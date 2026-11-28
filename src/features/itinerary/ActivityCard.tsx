@@ -12,7 +12,7 @@ export function CategoryChip({ category }: { category: ActivityCategory }) {
   const Icon = c.icon;
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap ${c.chip}`}
+      className={`inline-flex items-center gap-1 shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap ${c.chip}`}
     >
       <Icon size={12} />
       {c.label}
@@ -41,21 +41,21 @@ export function NumberBadge({
 const actionCls =
   'inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs whitespace-nowrap text-slate-600 hover:bg-slate-100';
 
-export function ActivityLinks({ activity, compact }: { activity: Activity; compact?: boolean }) {
+function ActivityLinks({ activity }: { activity: Activity }) {
   const { place } = activity;
   const link = safeHttpUrl(activity.link);
-  const cls = compact ? 'inline-flex items-center gap-1 text-blue-600 hover:underline' : actionCls;
+  const cls = actionCls;
   return (
     <>
       {place && (
         <>
           <a href={googleMapsUrl(place)} target="_blank" rel="noopener" className={cls}>
             <ExternalLink size={14} />
-            {compact ? 'Mở' : 'Google Maps'}
+            Google Maps
           </a>
           <a href={directionsUrl(place)} target="_blank" rel="noopener" className={cls}>
             <Navigation size={14} />
-            {compact ? 'Đường' : 'Chỉ đường'}
+            Chỉ đường
           </a>
         </>
       )}

@@ -1,8 +1,9 @@
-import { Pencil } from 'lucide-react';
+import { Navigation, Pencil } from 'lucide-react';
 import { formatTimeRange } from '../../lib/dates';
+import { directionsUrl } from '../../lib/maps';
 import { formatVnd } from '../../lib/money';
 import type { Activity } from '../../types/trip';
-import { ActivityLinks, CategoryChip, NumberBadge } from './ActivityCard';
+import { CategoryChip, NumberBadge } from './ActivityCard';
 
 type Props = {
   activities: Activity[];
@@ -11,7 +12,7 @@ type Props = {
   onEdit: (activity: Activity) => void;
 };
 
-const th = 'px-3 py-2 text-left font-medium whitespace-nowrap text-slate-500';
+const th = 'px-2 py-2 xl:px-3 text-left font-medium whitespace-nowrap text-slate-500';
 
 export function ActivityTable({ activities, selectedId, onSelect, onEdit }: Props) {
   return (
@@ -44,29 +45,47 @@ export function ActivityTable({ activities, selectedId, onSelect, onEdit }: Prop
                   a.id === selectedId ? 'bg-blue-50' : ''
                 } ${skipped ? 'text-slate-400' : ''}`}
               >
-                <td className="px-3 py-2">
+                <td className="px-2 py-2 xl:px-3">
                   <NumberBadge activity={a} index={i} small />
                 </td>
-                <td className="px-3 py-2 whitespace-nowrap tabular-nums">
+                <td className="px-2 py-2 xl:px-3 whitespace-nowrap tabular-nums">
                   {formatTimeRange(a.startTime, a.endTime)}
                 </td>
-                <td className={`px-3 py-2 font-medium ${skipped ? 'line-through' : ''}`}>
+                <td
+                  className={`min-w-32 xl:min-w-36 px-2 py-2 xl:px-3 font-medium ${skipped ? 'line-through' : ''}`}
+                >
                   {a.title}
                 </td>
-                <td className="px-3 py-2 text-slate-600">{a.place?.name ?? '–'}</td>
-                <td className="px-3 py-2">
+                <td className="min-w-28 px-2 py-2 xl:px-3 text-slate-600">
+                  {a.place?.name ?? '–'}
+                </td>
+                <td className="px-2 py-2 xl:px-3">
                   <CategoryChip category={a.category} />
                 </td>
-                <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">
+                <td className="px-2 py-2 xl:px-3 text-right whitespace-nowrap tabular-nums">
                   {a.plannedCost ? formatVnd(a.plannedCost) : '–'}
                 </td>
-                <td className="max-w-[180px] px-3 py-2 text-xs whitespace-pre-line text-slate-500">
+                <td className="max-w-48 min-w-20 xl:min-w-24 px-2 py-2 xl:px-3 text-xs whitespace-pre-line text-slate-500">
                   {a.note}
                 </td>
-                <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
-                  <div className="flex gap-2 whitespace-nowrap">
-                    <ActivityLinks activity={a} compact />
-                  </div>
+                <td
+                  className="px-2 py-2 xl:px-3 whitespace-nowrap"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {/* One link: directions in Google Maps (opens the app on phones). */}
+                  {a.place ? (
+                    <a
+                      href={directionsUrl(a.place)}
+                      target="_blank"
+                      rel="noopener"
+                      className="inline-flex items-center gap-1 text-blue-600 hover:underline"
+                    >
+                      <Navigation size={14} />
+                      Chỉ đường
+                    </a>
+                  ) : (
+                    <span className="text-slate-400">–</span>
+                  )}
                 </td>
                 <td className="px-2 py-2" onClick={(e) => e.stopPropagation()}>
                   <button

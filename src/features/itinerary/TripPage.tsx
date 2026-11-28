@@ -219,7 +219,8 @@ function Itinerary({ trip }: { trip: Trip }) {
         <div
           className={`lg:grid lg:gap-4 ${
             view === 'table'
-              ? 'lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]'
+              ? // Table needs the width; the map just stays as a small overview beside it.
+                'lg:grid-cols-[minmax(0,1fr)_minmax(240px,25%)]'
               : 'lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]'
           }`}
         >
