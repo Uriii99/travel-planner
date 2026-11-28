@@ -326,3 +326,8 @@ Mục tiêu: dùng thực tế trong chuyến đi.
 | Chi tiêu | Nhập nhanh ở GĐ3, tổng kết + báo cáo ở GĐ4 | Có dữ liệu thật từ chuyến đầu tiên rồi mới làm báo cáo |
 | Lưu tiền | Số nguyên VND | Tránh lỗi làm tròn số thực |
 | Chia tiền nhóm | Giai đoạn 6 | Chưa cần ngay; schema `Expense` mở rộng thêm trường được |
+| Bản đồ trong app | MapLibre GL + bản đồ vector OpenFreeMap (style `positron`), chỉnh style cho Việt Nam; bỏ Leaflet | Tile ảnh OSM vẽ đường tranh chấp và nhãn tiếng Trung ở Biển Đông, không sửa được. Vector cho phép bỏ mọi ranh giới tranh chấp/trên biển, nhãn tiếng Việt, ghi rõ Hoàng Sa/Trường Sa thuộc Việt Nam. Miễn phí, không key. Chỉ đường giao cho Google Maps |
+| Nguồn bản đồ chuẩn (Vietmap) | Để sau | Có key + chưa rõ phí sau 2 tháng miễn phí; khi tích hợp sẽ có dự phòng quay về OpenFreeMap |
+| Tìm địa điểm | Photon `lang=default` + `bbox` Việt Nam; địa chỉ ghi theo 2 cấp (phường/xã, tỉnh/thành) từ 1/7/2025 | Photon không hỗ trợ `lang=vi` (trả 400); `default` cho tên tiếng Việt ở VN |
+| Router | Tự viết (History API + `useSyncExternalStore`) | Chỉ 2 route, không cần thêm thư viện |
+| Đổi ngày chuyến đi | Mặc định dời cả lịch trình (Ngày N giữ nguyên); có lựa chọn giữ theo ngày lịch | Lùi/tiến chuyến đi là trường hợp thường gặp, không được làm mất kế hoạch |

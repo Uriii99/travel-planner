@@ -188,7 +188,7 @@ CREATE TABLE checklist_templates (
 | Bản đồ | MapLibre GL + bản đồ vector OpenFreeMap (dữ liệu OSM, miễn phí, không cần key), chỉnh style cho Việt Nam: bỏ mọi đường ranh giới tranh chấp/trên biển (không có “đường lưỡi bò”), nhãn tiếng Việt, ghi rõ Quần đảo Hoàng Sa / Trường Sa (Việt Nam) |
 | Biểu đồ chi tiêu | Recharts |
 | Test | Vitest (ưu tiên các hàm thuần: `parseVnd`, tính tổng kết) |
-| Tìm địa điểm | Photon (autocomplete), Nominatim (dự phòng, ≤ 1 req/s), parse link Google Maps |
+| Tìm địa điểm | Photon (autocomplete), parse link Google Maps; Nominatim chỉ là phương án dự phòng (≤ 1 req/s, chưa dùng) |
 | *(Giai đoạn sau)* AI | Gemini API — tên model đặt trong biến môi trường, không hard-code |
 | *(Giai đoạn sau)* Đọc file | SheetJS (`xlsx`) cho Excel/CSV; ảnh/PDF gửi thẳng cho Gemini |
 
