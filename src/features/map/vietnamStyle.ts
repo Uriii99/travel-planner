@@ -38,21 +38,21 @@ export const SOVEREIGNTY_LABEL_SOURCE = 'vn-sovereignty-labels';
  */
 export const SOVEREIGNTY_LABELS = [
   {
-    name: 'Quần đảo Hoàng Sa (Việt Nam)\nĐặc khu Hoàng Sa, TP. Đà Nẵng',
-    // Starts at the archipelago's west edge and runs east, so it never covers the coast.
-    lng: 111.2,
+    name: 'Quần đảo Hoàng Sa (Việt Nam)',
+    sub: 'Đặc khu Hoàng Sa, TP. Đà Nẵng',
+    // Centred over the archipelago: east of the coast, inside the area box.
+    lng: 111.9,
     lat: 16.5,
     kind: 'islands',
-    anchor: 'left',
   },
   {
-    name: 'Quần đảo Trường Sa (Việt Nam)\nĐặc khu Trường Sa, tỉnh Khánh Hòa',
+    name: 'Quần đảo Trường Sa (Việt Nam)',
+    sub: 'Đặc khu Trường Sa, tỉnh Khánh Hòa',
     lng: 114.3,
     lat: 9.9,
     kind: 'islands',
-    anchor: 'center',
   },
-  { name: 'Biển Đông', lng: 113.2, lat: 13.2, kind: 'sea', anchor: 'center' },
+  { name: 'Biển Đông', sub: '', lng: 113.2, lat: 13.2, kind: 'sea' },
 ] as const;
 
 const SEA_NAMES_REPLACED = ['South China Sea', 'Biển Đông'];
@@ -124,7 +124,28 @@ export function vietnamizeStyle(style: Style): Style {
     layers.push(next);
   }
 
-  const labelFont = (kind: string) => (kind === 'sea' ? ['Noto Sans Italic'] : ['Noto Sans Bold']);
+  // Quiet cartography: small type that grows gently with zoom. The archipelago name sits
+  // above the point in bold red; the administrative line hangs below it in small grey.
+  const symbol = (id: string, filter: Expr, layout: object, paint: object, maxzoom: number) =>
+    ({
+      id,
+      type: 'symbol',
+      source: SOVEREIGNTY_LABEL_SOURCE,
+      filter,
+      maxzoom,
+      layout: {
+        'text-max-width': 30,
+        'text-allow-overlap': true,
+        'text-ignore-placement': true,
+        ...layout,
+      },
+      paint: {
+        'text-halo-color': 'rgba(255,255,255,0.85)',
+        'text-halo-width': 1.2,
+        ...paint,
+      },
+    }) as Layer;
+  const islands: Expr = ['==', ['get', 'kind'], 'islands'];
   return {
     ...style,
     sources: {
@@ -135,7 +156,7 @@ export function vietnamizeStyle(style: Style): Style {
           type: 'FeatureCollection',
           features: SOVEREIGNTY_LABELS.map((l) => ({
             type: 'Feature',
-            properties: { name: l.name, kind: l.kind, anchor: l.anchor },
+            properties: { name: l.name, sub: l.sub, kind: l.kind },
             geometry: { type: 'Point', coordinates: [l.lng, l.lat] },
           })),
         },
@@ -143,30 +164,46 @@ export function vietnamizeStyle(style: Style): Style {
     },
     layers: [
       ...layers,
-      ...(['islands', 'sea'] as const).map((kind): Layer => ({
-        id: `vn-sovereignty-${kind}`,
-        type: 'symbol',
-        source: SOVEREIGNTY_LABEL_SOURCE,
-        filter: ['==', ['get', 'kind'], kind],
-        maxzoom: kind === 'sea' ? 9 : 11,
-        layout: {
+      symbol(
+        'vn-sovereignty-islands',
+        islands,
+        {
           'text-field': ['get', 'name'],
-          'text-font': labelFont(kind),
-          'text-size': kind === 'sea' ? 15 : 12,
-          'text-letter-spacing': kind === 'sea' ? 0.2 : 0.02,
-          // Break lines only where the label has "\n", not every ~10 characters.
-          'text-max-width': 30,
-          'text-anchor': ['get', 'anchor'],
-          'text-justify': 'auto',
-          'text-allow-overlap': true,
-          'text-ignore-placement': true,
+          'text-font': ['Noto Sans Bold'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 3, 9, 8, 11.5],
+          'text-letter-spacing': 0.02,
+          'text-anchor': 'bottom',
+          'text-offset': [0, -0.1],
         },
-        paint: {
-          'text-color': kind === 'sea' ? '#3b6ea5' : '#b91c1c',
-          'text-halo-color': 'rgba(255,255,255,0.85)',
-          'text-halo-width': 1.5,
+        { 'text-color': '#b91c1c' },
+        11,
+      ),
+      symbol(
+        'vn-sovereignty-islands-sub',
+        islands,
+        {
+          'text-field': ['get', 'sub'],
+          'text-font': ['Noto Sans Regular'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 3, 7, 8, 9],
+          'text-anchor': 'top',
+          'text-offset': [0, 0.1],
         },
-      })),
+        { 'text-color': '#78716c' },
+        11,
+      ),
+      symbol(
+        'vn-sovereignty-sea',
+        ['==', ['get', 'kind'], 'sea'],
+        {
+          'text-field': ['get', 'name'],
+          'text-font': ['Noto Sans Italic'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 3, 10, 8, 13],
+          'text-letter-spacing': 0.15,
+          'text-anchor': 'center',
+        },
+        { 'text-color': '#3b6ea5' },
+        9,
+      ),
     ],
   };
 }

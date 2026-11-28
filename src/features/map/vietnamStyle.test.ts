@@ -136,14 +136,18 @@ describe('vietnamizeStyle', () => {
 
   it('adds Hoàng Sa and Trường Sa as Vietnamese, drawn on top', () => {
     const source = out.sources[SOVEREIGNTY_LABEL_SOURCE] as unknown as {
-      data: { features: { properties: { name: string } }[] };
+      data: { features: { properties: { name: string; sub: string } }[] };
     };
     const names = source.data.features.map((f) => f.properties.name);
     expect(names).toEqual(SOVEREIGNTY_LABELS.map((l) => l.name));
-    expect(names[0]).toBe('Quần đảo Hoàng Sa (Việt Nam)\nĐặc khu Hoàng Sa, TP. Đà Nẵng');
-    expect(names[1]).toBe('Quần đảo Trường Sa (Việt Nam)\nĐặc khu Trường Sa, tỉnh Khánh Hòa');
+    expect(names[0]).toBe('Quần đảo Hoàng Sa (Việt Nam)');
+    expect(names[1]).toBe('Quần đảo Trường Sa (Việt Nam)');
+    const subs = source.data.features.map((f) => f.properties.sub);
+    expect(subs[0]).toBe('Đặc khu Hoàng Sa, TP. Đà Nẵng');
+    expect(subs[1]).toBe('Đặc khu Trường Sa, tỉnh Khánh Hòa');
     expect(out.layers.at(-1)!.id).toMatch(/^vn-sovereignty-/);
     expect(out.layers.at(-2)!.id).toMatch(/^vn-sovereignty-/);
+    expect(out.layers.at(-3)!.id).toMatch(/^vn-sovereignty-/);
   });
 
   it('does not mutate the input style', () => {
