@@ -64,10 +64,11 @@ Phạm vi: **dùng cá nhân, du lịch trong nước** (tiền tệ VND, múi g
 Trình duyệt (React PWA)
   ├─ Zustand store  ──persist──>  IndexedDB (bản sao offline + hàng đợi đồng bộ)
   └─ fetch /api/*
-        │   (Cloudflare Access: chỉ email của bạn mới gọi được)
+        │   (cookie phiên đăng nhập — chỉ bạn mới gọi được)
         ▼
 Cloudflare Worker (Hono)
   ├─ Static Assets: phục vụ frontend đã build
+  ├─ /api/auth/*         đăng nhập / đăng xuất / kiểm tra phiên
   ├─ /api/trips/*        CRUD chuyến đi
   ├─ /api/geo/*          proxy tìm địa điểm, giải link Google Maps rút gọn
   └─ D1 (SQLite)         lưu chuyến đi dạng JSON
@@ -78,7 +79,7 @@ Cloudflare Worker (Hono)
 - Mỗi lần sửa: cập nhật store → lưu IndexedDB → đẩy lên server (debounce). Offline thì xếp hàng, có mạng lại thì đẩy lên.
 - Xung đột: mỗi chuyến đi có `version`; server từ chối nếu version cũ, client tải bản mới về (đủ cho 1 người dùng nhiều thiết bị).
 
-**Bảo mật:** Cloudflare Access (gói Free, đăng nhập bằng mã OTP qua email) bảo vệ toàn bộ app; Worker kiểm tra header `Cf-Access-Jwt-Assertion`. Không tự viết đăng nhập. Chi tiết ở mục [Bảo mật](#bảo-mật).
+**Bảo mật:** đăng nhập một tài khoản bằng mật khẩu (tự làm trong Worker, không dùng Zero Trust). Mật khẩu chỉ lưu dạng hash trong Worker secret; đăng nhập xong nhận cookie phiên có chữ ký. Mọi `/api/*` (trừ đăng nhập và health) bắt buộc có phiên hợp lệ. Chi tiết ở mục [Bảo mật](#bảo-mật).
 
 ---
 
@@ -177,7 +178,8 @@ CREATE TABLE checklist_templates (
 
 | Phần | Công nghệ |
 | :--- | :--- |
-| Hạ tầng | Cloudflare Workers + Static Assets, D1, Cloudflare Access; `wrangler` để dev/deploy |
+| Hạ tầng | Cloudflare Workers + Static Assets, D1; `wrangler` để dev/deploy |
+| Đăng nhập | Tự làm: PBKDF2 (WebCrypto) + cookie phiên ký HMAC, không thư viện ngoài |
 | API | Hono (+ Zod để validate dữ liệu) |
 | Frontend | React + TypeScript + Vite |
 | UI | Tailwind CSS, Lucide Icons; 2 cột trên desktop, tab trên mobile |
@@ -217,7 +219,10 @@ Dựa trên OWASP ASVS / OWASP Top 10, áp dụng ở mức phù hợp cho app c
 
 | Lớp | Biện pháp |
 | :--- | :--- |
-| Truy cập | Cloudflare Access chặn ở edge trước khi request tới Worker (bật ngay sau lần deploy đầu). Worker xác minh JWT của Access (chữ ký, `aud`, `iss`, hạn dùng) — phòng thủ 2 lớp. Tắt preview URLs. |
+| Đăng nhập | Một tài khoản, mật khẩu ≥ 12 ký tự lưu dạng hash PBKDF2-SHA256 (≥ 600k vòng, salt ngẫu nhiên) trong Worker secret; so sánh thời gian hằng. Không có chức năng đăng ký. |
+| Phiên | Cookie `__Host-session` ký HMAC-SHA256 (khóa trong secret), `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`, hết hạn sau 30 ngày; đổi khóa = thu hồi mọi phiên. Có đăng xuất. |
+| Chống dò mật khẩu | Giới hạn 5 lần sai / 15 phút mỗi IP và 20 lần sai / giờ toàn hệ thống (đếm trong D1); trả thông báo lỗi giống nhau cho mọi trường hợp sai. |
+| Phân quyền API | Middleware bắt buộc phiên hợp lệ cho mọi `/api/*` trừ `/api/auth/login` và `/api/health`; thiếu/sai → `401`. Request ghi dữ liệu kiểm tra header `Origin` (chống CSRF, bổ sung cho `SameSite=Strict`). Tắt preview URLs. |
 | Dữ liệu vào | Mọi body/params của API validate bằng Zod; giới hạn kích thước request; chỉ dùng prepared statement (`.bind()`) với D1, không nối chuỗi SQL. |
 | Trình duyệt | CSP chặt (`default-src 'self'`, chỉ mở đúng domain cần như tile bản đồ), HSTS, `nosniff`, chặn nhúng iframe, `Referrer-Policy`, `Permissions-Policy`; render text người dùng nhập qua React (không dùng `dangerouslySetInnerHTML`). |
 | Bí mật | API key chỉ nằm trong Worker secrets (`wrangler secret put`) và `.dev.vars` local (đã gitignore); không bao giờ gửi xuống trình duyệt hay ghi log. |
