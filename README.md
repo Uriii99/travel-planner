@@ -4,7 +4,7 @@
 
 Chạy hoàn toàn trên **Cloudflare (Workers + Static Assets + D1)**, chi phí 0đ với quy mô dùng cá nhân.
 
-> Lộ trình phát triển chi tiết: xem [ROADMAP.md](./ROADMAP.md)
+> Lộ trình phát triển chi tiết: xem [ROADMAP.md](./ROADMAP.md) · Cách làm việc, lệnh, deploy, sự cố: xem [WORKFLOW.md](./WORKFLOW.md) · Cách hệ thống chạy (các luồng dev/build/deploy/request): xem [ARCHITECTURE.md](./ARCHITECTURE.md)
 
 ---
 

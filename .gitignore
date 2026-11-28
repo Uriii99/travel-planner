@@ -25,6 +25,9 @@ yarn-debug.log*
 # Test & coverage
 coverage/
 
+# Database backups (personal data)
+backups/
+
 # Local mockups
 mockup/
 
