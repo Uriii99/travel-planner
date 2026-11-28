@@ -54,14 +54,26 @@ export function TodayView({
   const phase = getTripPhase(trip, now);
   if (phase.phase === 'before') return <Before trip={trip} daysUntil={phase.daysUntil} />;
   if (phase.phase === 'after') return <After trip={trip} onOpenExpenses={onOpenExpenses} />;
-  return <During trip={trip} dayIndex={phase.dayIndex} date={phase.date} now={now} onLogExpense={onLogExpense} />;
+  return (
+    <During
+      trip={trip}
+      dayIndex={phase.dayIndex}
+      date={phase.date}
+      now={now}
+      onLogExpense={onLogExpense}
+    />
+  );
 }
 
 /* ---------------------------------- before ---------------------------------- */
 
 function Before({ trip, daysUntil }: { trip: Trip; daysUntil: number }) {
   const upcoming = [...trip.bookings]
-    .filter((b) => b.start.slice(0, 10) >= trip.startDate || b.start.slice(0, 10) >= new Date().toISOString().slice(0, 10))
+    .filter(
+      (b) =>
+        b.start.slice(0, 10) >= trip.startDate ||
+        b.start.slice(0, 10) >= new Date().toISOString().slice(0, 10),
+    )
     .sort((a, b) => a.start.localeCompare(b.start))
     .slice(0, 4);
   const total = trip.checklist.length;
@@ -143,7 +155,9 @@ function BookingRow({ booking: b }: { booking: Booking }) {
           {b.code ? ` · ${b.code}` : ''}
         </p>
       </div>
-      {b.cost != null && <span className="text-xs font-medium text-slate-500">{formatVnd(b.cost)}</span>}
+      {b.cost != null && (
+        <span className="text-xs font-medium text-slate-500">{formatVnd(b.cost)}</span>
+      )}
     </li>
   );
 }
@@ -266,10 +280,14 @@ function TodayCard({
           {formatTimeRange(a.startTime, a.endTime) || '—'}
         </span>
         <div className="min-w-0 flex-1">
-          <p className={`font-medium ${done ? 'line-through' : ''} ${skipped ? 'text-slate-500' : ''}`}>
+          <p
+            className={`font-medium ${done ? 'line-through' : ''} ${skipped ? 'text-slate-500' : ''}`}
+          >
             {isCurrent && <Clock size={13} className="mr-1 inline text-emerald-600" />}
             {isUpcoming && !isCurrent && a.status === 'planned' && (
-              <span className="mr-1 rounded bg-sky-100 px-1 text-[10px] font-medium text-sky-700">sắp tới</span>
+              <span className="mr-1 rounded bg-sky-100 px-1 text-[10px] font-medium text-sky-700">
+                sắp tới
+              </span>
             )}
             {a.title}
           </p>
@@ -333,7 +351,10 @@ function TodayCard({
           </button>
         )}
         {(done || skipped) && (
-          <button onClick={() => onStatus('planned')} className="text-slate-400 active:text-slate-600">
+          <button
+            onClick={() => onStatus('planned')}
+            className="text-slate-400 active:text-slate-600"
+          >
             Hoàn tác
           </button>
         )}
@@ -413,7 +434,9 @@ function After({ trip, onOpenExpenses }: { trip: Trip; onOpenExpenses: () => voi
         </h2>
         <p className="mt-2 text-2xl font-bold">{formatVnd(spent)}</p>
         {trip.budget != null && trip.budget > 0 && (
-          <p className={`mt-1 text-sm ${spent > trip.budget ? 'font-medium text-red-600' : 'text-slate-500'}`}>
+          <p
+            className={`mt-1 text-sm ${spent > trip.budget ? 'font-medium text-red-600' : 'text-slate-500'}`}
+          >
             {spent > trip.budget ? 'Vượt' : 'Còn lại so với'} ngân sách {formatVnd(trip.budget)}:{' '}
             {formatVnd(Math.abs(trip.budget - spent))}
           </p>

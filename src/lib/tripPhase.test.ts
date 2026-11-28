@@ -54,7 +54,11 @@ describe('getTripPhase', () => {
     // 2026-03-09T17:30:00Z is still Monday afternoon in London but already
     // 00:30 on March 10 in Vietnam — the trip has started for the traveller.
     const utc = new Date('2026-03-09T17:30:00Z');
-    expect(getTripPhase(TRIP, utc)).toMatchObject({ phase: 'during', dayIndex: 0, date: '2026-03-10' });
+    expect(getTripPhase(TRIP, utc)).toMatchObject({
+      phase: 'during',
+      dayIndex: 0,
+      date: '2026-03-10',
+    });
     // And the reverse: 16:59Z is 23:59 in Vietnam — still the day BEFORE the start.
     expect(getTripPhase(TRIP, new Date('2026-03-09T16:59:00Z'))).toMatchObject({
       phase: 'before',

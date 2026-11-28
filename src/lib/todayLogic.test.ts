@@ -100,16 +100,21 @@ describe('lateMinutes', () => {
 
 describe('expenses helpers', () => {
   it('sums integer amounts exactly (no float drift)', () => {
-    expect(sumExpenses([exp({ amount: 50500 }), exp({ amount: 1200000 }), exp({ amount: 99900 })])).toBe(
-      1350400,
-    );
+    expect(
+      sumExpenses([exp({ amount: 50500 }), exp({ amount: 1200000 }), exp({ amount: 99900 })]),
+    ).toBe(1350400);
   });
 });
 
 describe('activitySummary', () => {
   it('counts by status', () => {
     expect(
-      activitySummary([act({ status: 'done' }), act({ status: 'done' }), act({ status: 'skipped' }), act({})]),
+      activitySummary([
+        act({ status: 'done' }),
+        act({ status: 'done' }),
+        act({ status: 'skipped' }),
+        act({}),
+      ]),
     ).toEqual({ done: 2, skipped: 1, planned: 1 });
   });
 });

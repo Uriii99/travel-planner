@@ -90,17 +90,27 @@ export function ExpenseForm({
       note: note.trim() || undefined,
       activityId: editing?.activityId ?? prefill.activityId,
     };
-    updateTrip(trip.id, (t) => (editing ? updateExpense(t, editing.id, input) : addExpense(t, input)));
+    updateTrip(trip.id, (t) =>
+      editing ? updateExpense(t, editing.id, input) : addExpense(t, input),
+    );
     onClose();
   };
 
   return (
-    <div className="fixed inset-0 z-[1300] flex items-end justify-center bg-black/40 sm:items-center" role="dialog" aria-label="Ghi chi tiêu">
+    <div
+      className="fixed inset-0 z-[1300] flex items-end justify-center bg-black/40 sm:items-center"
+      role="dialog"
+      aria-label="Ghi chi tiêu"
+    >
       <button aria-label="Đóng" className="absolute inset-0 cursor-default" onClick={onClose} />
       <div className="relative w-full max-w-md rounded-t-2xl bg-white p-4 pb-6 shadow-xl sm:rounded-2xl">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="font-semibold">{editing ? 'Sửa khoản chi' : 'Ghi chi tiêu'}</h2>
-          <button onClick={onClose} aria-label="Đóng" className="rounded-lg p-1.5 hover:bg-slate-100">
+          <button
+            onClick={onClose}
+            aria-label="Đóng"
+            className="rounded-lg p-1.5 hover:bg-slate-100"
+          >
             <X size={18} />
           </button>
         </div>
@@ -120,8 +130,14 @@ export function ExpenseForm({
           placeholder="vd 50k, 1tr2, 150.000"
           className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-3 text-lg font-semibold outline-none focus:border-blue-500"
         />
-        <p className={`mt-1 min-h-5 text-sm ${invalid ? 'font-medium text-red-600' : 'text-emerald-700'}`}>
-          {invalid ? 'Chưa hiểu số tiền này — thử kiểu 50k, 1tr2, 150.000' : amount ? `= ${formatVnd(amount)}` : ' '}
+        <p
+          className={`mt-1 min-h-5 text-sm ${invalid ? 'font-medium text-red-600' : 'text-emerald-700'}`}
+        >
+          {invalid
+            ? 'Chưa hiểu số tiền này — thử kiểu 50k, 1tr2, 150.000'
+            : amount
+              ? `= ${formatVnd(amount)}`
+              : ' '}
         </p>
 
         <p className="mt-1 text-sm font-medium">Danh mục</p>

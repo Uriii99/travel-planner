@@ -22,7 +22,8 @@ export function getTripPhase(
   now: Date = new Date(),
 ): TripPhase {
   const today = todayInVietnam(now);
-  if (today < trip.startDate) return { phase: 'before', daysUntil: daysBetween(today, trip.startDate) };
+  if (today < trip.startDate)
+    return { phase: 'before', daysUntil: daysBetween(today, trip.startDate) };
   if (today > trip.endDate) return { phase: 'after' };
   return { phase: 'during', dayIndex: daysBetween(trip.startDate, today), date: today };
 }

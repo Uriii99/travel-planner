@@ -8,7 +8,7 @@ import { deleteExpense } from '../../store/tripOps';
 import { useTrips } from '../../store/trips';
 import type { Expense, ExpenseCategory, PaymentMethod, Trip } from '../../types/trip';
 
-export const EXPENSE_CATEGORY_LABEL: Record<ExpenseCategory, string> = {
+const EXPENSE_CATEGORY_LABEL: Record<ExpenseCategory, string> = {
   food: 'Ăn uống',
   transport: 'Di chuyển',
   stay: 'Lưu trú',
@@ -66,8 +66,7 @@ export function ExpensesView({
         <p className="mt-0.5 text-2xl font-bold">{formatVnd(total)}</p>
         {trip.budget != null && trip.budget > 0 && (
           <p className="mt-1 text-sm opacity-90">
-            Ngân sách {formatVnd(trip.budget)} ·{' '}
-            {spent_over(total, trip.budget)}
+            Ngân sách {formatVnd(trip.budget)} · {spent_over(total, trip.budget)}
           </p>
         )}
       </section>
@@ -76,7 +75,9 @@ export function ExpensesView({
         <div className="rounded-2xl border-2 border-dashed border-slate-300 py-10 text-center">
           <Wallet size={28} className="mx-auto text-slate-300" />
           <p className="mt-2 font-medium text-slate-600">Chưa có khoản chi nào</p>
-          <p className="mt-1 text-sm text-slate-500">Bấm "+ Chi tiêu" để ghi khoản đầu tiên — mất chưa tới 10 giây.</p>
+          <p className="mt-1 text-sm text-slate-500">
+            Bấm "+ Chi tiêu" để ghi khoản đầu tiên — mất chưa tới 10 giây.
+          </p>
           <button
             onClick={onAdd}
             className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-medium text-white"
@@ -91,12 +92,16 @@ export function ExpensesView({
               <p className="text-sm font-medium">
                 {weekdayVi(date)}, {formatDayMonth(date)}
               </p>
-              <p className="text-sm font-semibold text-slate-700">{formatVnd(sumExpenses(items))}</p>
+              <p className="text-sm font-semibold text-slate-700">
+                {formatVnd(sumExpenses(items))}
+              </p>
             </header>
             <ul className="divide-y">
               {items.map((e) => (
                 <li key={e.id} className="flex items-center gap-3 px-4 py-2.5">
-                  <span className={`rounded-lg px-2 py-1 text-xs font-medium ${CATEGORY_CHIP[e.category]}`}>
+                  <span
+                    className={`rounded-lg px-2 py-1 text-xs font-medium ${CATEGORY_CHIP[e.category]}`}
+                  >
                     {EXPENSE_CATEGORY_LABEL[e.category]}
                   </span>
                   <div className="min-w-0 flex-1">

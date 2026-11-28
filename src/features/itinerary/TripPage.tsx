@@ -52,7 +52,8 @@ export function TripPage({ id }: { id: string }) {
   // Ongoing trips open straight on the Today screen — that is the one the traveller
   // needs ten times a day; everyone else wants the planner.
   const [screen, setScreen] = useState<Screen>(() =>
-    getTripPhase({ startDate: trip?.startDate ?? '', endDate: trip?.endDate ?? '' }).phase === 'during'
+    getTripPhase({ startDate: trip?.startDate ?? '', endDate: trip?.endDate ?? '' }).phase ===
+    'during'
       ? 'today'
       : 'plan',
   );
@@ -62,9 +63,7 @@ export function TripPage({ id }: { id: string }) {
 
   const openLogExpense = (activity?: Activity) =>
     setExpenseForm(
-      activity
-        ? { activityId: activity.id, category: activityToExpenseCategory(activity) }
-        : {},
+      activity ? { activityId: activity.id, category: activityToExpenseCategory(activity) } : {},
     );
 
   return (
