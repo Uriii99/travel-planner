@@ -37,10 +37,12 @@ describe('placesFromPhoton', () => {
   it('maps features to places with lat/lng swapped from GeoJSON order', () => {
     const json = {
       features: [
+        // Real Photon payload (Nov 2026): mixes the old city with the new ward.
         feature({
           name: 'Hồ Xuân Hương',
           district: 'Xuân Hương',
           city: 'Đà Lạt',
+          county: 'Phường Xuân Hương - Đà Lạt',
           state: 'Lâm Đồng',
         }),
       ],
@@ -50,7 +52,7 @@ describe('placesFromPhoton', () => {
         name: 'Hồ Xuân Hương',
         lat: 11.9451,
         lng: 108.4487,
-        address: 'Xuân Hương, Đà Lạt, Lâm Đồng',
+        address: 'Phường Xuân Hương - Đà Lạt, Lâm Đồng',
       },
     ]);
   });
@@ -83,6 +85,37 @@ describe('photonAddress', () => {
       '12 Lê Lợi, Huế',
     );
     expect(photonAddress({})).toBeUndefined();
+  });
+
+  it('uses the two-level administration: commune then province, no pre-2025 city', () => {
+    // Đà Lạt is no longer a unit: ward + province only
+    expect(photonAddress({ district: 'Xuân Hương', city: 'Đà Lạt', state: 'Lâm Đồng' })).toBe(
+      'Xuân Hương, Lâm Đồng',
+    );
+    // Hội An now belongs to Đà Nẵng (city given, no state)
+    expect(photonAddress({ district: 'Hội An', city: 'Đà Nẵng' })).toBe('Hội An, Đà Nẵng');
+    expect(
+      photonAddress({
+        street: 'Công trường Quách Thị Trang',
+        locality: 'Khu phố 1',
+        district: 'Bến Thành',
+        city: 'Thành phố Hồ Chí Minh',
+      }),
+    ).toBe('Công trường Quách Thị Trang, Bến Thành, Thành phố Hồ Chí Minh');
+  });
+
+  it('prefers the full official commune name when Photon has it', () => {
+    expect(
+      photonAddress({
+        district: 'Xuân Hương',
+        county: 'Phường Xuân Hương - Đà Lạt',
+        state: 'Lâm Đồng',
+      }),
+    ).toBe('Phường Xuân Hương - Đà Lạt, Lâm Đồng');
+    // a county that is not a commune (e.g. an old district) is not used
+    expect(photonAddress({ district: 'Phú Lộc', county: 'Huyện Phú Lộc', city: 'Huế' })).toBe(
+      'Phú Lộc, Huế',
+    );
   });
 });
 
