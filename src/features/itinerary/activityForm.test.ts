@@ -81,6 +81,12 @@ describe('fromFormValues', () => {
     });
   });
 
+  it('names an unnamed place after the activity', () => {
+    const place = { name: '  ', lat: 11.9, lng: 108.4 };
+    const r = fromFormValues(blank({ title: 'Cà phê', place }));
+    expect(r.ok && r.input.place).toEqual({ name: 'Cà phê', lat: 11.9, lng: 108.4 });
+  });
+
   it('accepts a zero cost', () => {
     const r = fromFormValues(blank({ title: 'x', cost: '0' }));
     expect(r.ok && r.input.plannedCost).toBe(0);

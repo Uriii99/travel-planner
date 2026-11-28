@@ -90,6 +90,13 @@ const dndAccessibility = {
   },
 };
 
+/** A known place of this day (or else the trip) to start the pick-map from. */
+function nearPlace(trip: Trip, dayId: string) {
+  const firstPlace = (days: Trip['days']) =>
+    days.flatMap((d) => d.activities).find((a) => a.place)?.place;
+  return firstPlace(trip.days.filter((d) => d.id === dayId)) ?? firstPlace(trip.days) ?? null;
+}
+
 function initialDay(trip: Trip): number {
   const i = trip.days.findIndex((d) => d.date === todayInVietnam());
   return Math.max(i, 0);
@@ -217,6 +224,7 @@ function Itinerary({ trip }: { trip: Trip }) {
           activity={editing.activity}
           onClose={() => setEditing(null)}
           onSave={saveActivity}
+          near={nearPlace(trip, day.id)}
           onDelete={() =>
             editing.activity && update((t) => deleteActivity(t, editing.activity!.id))
           }

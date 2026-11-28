@@ -1,0 +1,123 @@
+import type { GeoResolveResponse } from '../types/api';
+import type { Place } from '../types/trip';
+import { isGoogleMapsUrl, isShortMapsUrl, parseGoogleMapsUrl } from './maps';
+
+const PHOTON = 'https://photon.komoot.io';
+/** Vietnam bounding box (minLon,minLat,maxLon,maxLat). */
+export const VN_BBOX = '102.14,8.18,109.46,23.39';
+export const VN_CENTER: [number, number] = [16, 106];
+export const SEARCH_LIMIT = 5;
+
+/**
+ * Photon only supports lang=default|en|de|fr (vi returns 400). "default" gives the local
+ * OSM names, which are Vietnamese for places in Vietnam.
+ */
+export function photonSearchUrl(query: string): string {
+  const params = new URLSearchParams({
+    q: query.trim(),
+    limit: String(SEARCH_LIMIT),
+    lang: 'default',
+    bbox: VN_BBOX,
+  });
+  return `${PHOTON}/api/?${params.toString()}`;
+}
+
+export function photonReverseUrl(lat: number, lng: number): string {
+  const params = new URLSearchParams({
+    lat: String(lat),
+    lon: String(lng),
+    limit: '1',
+    lang: 'default',
+  });
+  return `${PHOTON}/reverse?${params.toString()}`;
+}
+
+type PhotonProps = Record<string, unknown>;
+type PhotonFeature = { geometry?: { coordinates?: unknown }; properties?: PhotonProps } | null;
+const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
+
+export function photonAddress(p: PhotonProps): string | undefined {
+  const street = [str(p.housenumber), str(p.street)].filter(Boolean).join(' ');
+  const parts = [street, str(p.district), str(p.city) ?? str(p.county), str(p.state)];
+  const unique = parts.filter((x, i): x is string => !!x && parts.indexOf(x) === i);
+  return unique.length ? unique.join(', ') : undefined;
+}
+
+/** Places from a Photon GeoJSON response; malformed features are skipped. */
+export function placesFromPhoton(json: unknown): Place[] {
+  const features = (json as { features?: unknown })?.features;
+  if (!Array.isArray(features)) return [];
+  const places: Place[] = [];
+  const seen = new Set<string>();
+  for (const f of features as PhotonFeature[]) {
+    const coords = f?.geometry?.coordinates;
+    const props: PhotonProps = f?.properties ?? {};
+    if (!Array.isArray(coords)) continue;
+    const [lng, lat] = coords;
+    if (typeof lat !== 'number' || typeof lng !== 'number') continue;
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+    const address = photonAddress(props);
+    const name = str(props.name) ?? str(props.street) ?? address;
+    if (!name) continue;
+    const key = `${name}|${lat.toFixed(4)}|${lng.toFixed(4)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    places.push({ name, lat, lng, ...(address && address !== name ? { address } : {}) });
+  }
+  return places;
+}
+
+/** A Place for a pasted Google Maps link; the link itself is kept for opening Google Maps. */
+export function placeFromMapsUrl(
+  resolvedUrl: string,
+  originalUrl: string,
+  fallbackName: string,
+): Place | null {
+  const parsed = parseGoogleMapsUrl(resolvedUrl);
+  if (!parsed) return null;
+  return {
+    name: parsed.name ?? fallbackName,
+    lat: parsed.lat,
+    lng: parsed.lng,
+    mapsUrl: originalUrl.trim(),
+  };
+}
+
+export const looksLikeUrl = (input: string) => /^\s*https?:\/\//i.test(input);
+
+export async function searchPlaces(query: string, signal: AbortSignal): Promise<Place[]> {
+  const res = await fetch(photonSearchUrl(query), { signal });
+  if (!res.ok) throw new Error('Không tìm được địa điểm, thử lại sau');
+  return placesFromPhoton(await res.json());
+}
+
+export async function reversePlace(
+  lat: number,
+  lng: number,
+  signal: AbortSignal,
+): Promise<Place | null> {
+  const res = await fetch(photonReverseUrl(lat, lng), { signal });
+  if (!res.ok) return null;
+  return placesFromPhoton(await res.json())[0] ?? null;
+}
+
+/** Turn a pasted Google Maps link (long or maps.app.goo.gl) into a Place. Throws a Vietnamese message. */
+export async function placeFromMapsLink(
+  input: string,
+  fallbackName: string,
+  signal: AbortSignal,
+): Promise<Place> {
+  const url = input.trim();
+  if (isGoogleMapsUrl(url)) {
+    const place = placeFromMapsUrl(url, url, fallbackName);
+    if (place) return place;
+    throw new Error('Link này không có tọa độ. Mở địa điểm trên Google Maps rồi bấm Chia sẻ.');
+  }
+  if (!isShortMapsUrl(url)) throw new Error('Không phải link Google Maps');
+  const res = await fetch(`/api/geo/resolve?url=${encodeURIComponent(url)}`, { signal });
+  const data = (await res.json().catch(() => null)) as GeoResolveResponse | null;
+  if (!res.ok || !data || !('url' in data)) throw new Error('Không mở được link rút gọn này');
+  const place = placeFromMapsUrl(data.url, url, fallbackName);
+  if (!place) throw new Error('Link này không có tọa độ');
+  return place;
+}

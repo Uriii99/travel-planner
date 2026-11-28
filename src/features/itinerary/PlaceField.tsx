@@ -1,0 +1,210 @@
+import { ExternalLink, LoaderCircle, LocateFixed, MapPin, Search, X } from 'lucide-react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { inputCls, labelCls } from '../../components/Dialog';
+import { looksLikeUrl, placeFromMapsLink, reversePlace, searchPlaces } from '../../lib/geo';
+import { googleMapsUrl } from '../../lib/maps';
+import type { Place } from '../../types/trip';
+
+const PickMap = lazy(() => import('../map/PickMap'));
+
+const DEBOUNCE_MS = 300;
+
+type Props = {
+  value: Place | null;
+  onChange: (place: Place | null) => void;
+  /** Name to use when a link or map click gives coordinates only. */
+  fallbackName: string;
+  /** A point to centre the pick-map on when nothing is chosen yet. */
+  near: { lat: number; lng: number } | null;
+};
+
+type Lookup =
+  | { status: 'idle' }
+  | { status: 'loading' }
+  | { status: 'results'; places: Place[] }
+  | { status: 'error'; message: string };
+
+export function PlaceField({ value, onChange, fallbackName, near }: Props) {
+  const [query, setQuery] = useState('');
+  const [lookup, setLookup] = useState<Lookup>({ status: 'idle' });
+  const [picking, setPicking] = useState(false);
+  const reverseAbort = useRef<AbortController | null>(null);
+  const latest = useRef(value);
+  useEffect(() => {
+    latest.current = value;
+  });
+
+  // Typing searches Photon; pasting a Google Maps link reads its coordinates.
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      setLookup({ status: 'loading' });
+      try {
+        if (looksLikeUrl(q)) {
+          onChange(await placeFromMapsLink(q, fallbackName, controller.signal));
+          setQuery('');
+          setLookup({ status: 'idle' });
+        } else {
+          setLookup({ status: 'results', places: await searchPlaces(q, controller.signal) });
+        }
+      } catch (e) {
+        if (controller.signal.aborted) return;
+        setLookup({
+          status: 'error',
+          message:
+            e instanceof Error && !(e instanceof TypeError) ? e.message : 'Lỗi mạng, thử lại',
+        });
+      }
+    }, DEBOUNCE_MS);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+    // fallbackName/onChange only matter at the moment a link is resolved.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query]);
+
+  useEffect(() => () => reverseAbort.current?.abort(), []);
+
+  const choose = (place: Place) => {
+    onChange(place);
+    setQuery('');
+    setLookup({ status: 'idle' });
+  };
+
+  const pickOnMap = (lat: number, lng: number) => {
+    const name = value && !value.mapsUrl ? value.name : fallbackName;
+    onChange({ name, lat, lng });
+    // Best effort: fill in the address of the clicked point.
+    reverseAbort.current?.abort();
+    const controller = new AbortController();
+    reverseAbort.current = controller;
+    reversePlace(lat, lng, controller.signal)
+      .then((found) => {
+        const current = latest.current;
+        if (!found || controller.signal.aborted || !current) return;
+        if (current.lat !== lat || current.lng !== lng) return;
+        onChange({ ...current, address: found.address ?? found.name });
+      })
+      .catch(() => {});
+  };
+
+  const showDropdown = query.trim().length >= 2 && lookup.status !== 'idle';
+
+  return (
+    <div>
+      <div className={labelCls}>Địa điểm</div>
+
+      {value && (
+        <div className="mb-2 flex items-start gap-2 rounded-lg border border-blue-200 bg-blue-50/60 p-2.5">
+          <MapPin size={16} className="mt-2 shrink-0 text-blue-600" />
+          <div className="min-w-0 flex-1">
+            <input
+              value={value.name}
+              maxLength={200}
+              onChange={(e) => onChange({ ...value, name: e.target.value })}
+              aria-label="Tên địa điểm"
+              className="w-full rounded-md border border-transparent bg-transparent px-1.5 py-1 text-sm font-medium outline-none hover:border-blue-200 focus:border-blue-400 focus:bg-white"
+            />
+            <div className="truncate px-1.5 text-xs text-slate-500">
+              {value.address ? `${value.address} · ` : ''}
+              {value.lat.toFixed(5)}, {value.lng.toFixed(5)}
+              {value.mapsUrl ? ' · từ link Google Maps' : ''}
+            </div>
+          </div>
+          <a
+            href={googleMapsUrl(value)}
+            target="_blank"
+            rel="noopener"
+            className="rounded-md p-1.5 text-slate-500 hover:bg-white"
+            title="Xem trên Google Maps"
+          >
+            <ExternalLink size={16} />
+          </a>
+          <button
+            type="button"
+            onClick={() => onChange(null)}
+            className="rounded-md p-1.5 text-slate-500 hover:bg-white hover:text-red-600"
+            title="Xóa địa điểm"
+            aria-label="Xóa địa điểm"
+          >
+            <X size={16} />
+          </button>
+        </div>
+      )}
+
+      <div className="relative">
+        <Search size={16} className="pointer-events-none absolute top-2.5 left-3 text-slate-400" />
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            if (e.target.value.trim().length < 2) setLookup({ status: 'idle' });
+          }}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter') return;
+            e.preventDefault(); // don't submit the activity form
+            if (lookup.status === 'results' && lookup.places[0]) choose(lookup.places[0]);
+          }}
+          placeholder={
+            value ? 'Đổi địa điểm: tìm hoặc dán link' : 'Tìm địa điểm hoặc dán link Google Maps'
+          }
+          aria-label="Tìm địa điểm"
+          autoComplete="off"
+          className={`${inputCls} pl-9`}
+        />
+        {showDropdown && (
+          <div className="absolute inset-x-0 top-full z-10 mt-1 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg">
+            {lookup.status === 'loading' && (
+              <p className="flex items-center gap-2 px-3 py-2 text-sm text-slate-500">
+                <LoaderCircle size={14} className="animate-spin" />
+                {looksLikeUrl(query) ? 'Đang đọc link…' : 'Đang tìm…'}
+              </p>
+            )}
+            {lookup.status === 'error' && (
+              <p className="px-3 py-2 text-sm text-red-600">{lookup.message}</p>
+            )}
+            {lookup.status === 'results' && lookup.places.length === 0 && (
+              <p className="px-3 py-2 text-sm text-slate-500">
+                Không thấy kết quả. Thử tên khác, dán link Google Maps hoặc chọn trên bản đồ.
+              </p>
+            )}
+            {lookup.status === 'results' &&
+              lookup.places.map((p) => (
+                <button
+                  key={`${p.name}|${p.lat}|${p.lng}`}
+                  type="button"
+                  onClick={() => choose(p)}
+                  className="block w-full border-b border-slate-100 px-3 py-2 text-left last:border-0 hover:bg-blue-50"
+                >
+                  <div className="text-sm font-medium">{p.name}</div>
+                  {p.address && <div className="truncate text-xs text-slate-500">{p.address}</div>}
+                </button>
+              ))}
+          </div>
+        )}
+      </div>
+
+      <button
+        type="button"
+        onClick={() => setPicking((v) => !v)}
+        aria-expanded={picking}
+        className="mt-2 inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-sm text-blue-600 hover:bg-blue-50"
+      >
+        <LocateFixed size={14} />
+        {picking ? 'Ẩn bản đồ' : 'Chọn trên bản đồ'}
+      </button>
+      {picking && (
+        <div className="mt-1">
+          <Suspense fallback={<div className="h-60 rounded-lg bg-slate-100" />}>
+            <PickMap value={value} near={near} onPick={pickOnMap} />
+          </Suspense>
+          <p className="mt-1 text-xs text-slate-500">Bấm vào bản đồ để đặt điểm.</p>
+        </div>
+      )}
+    </div>
+  );
+}

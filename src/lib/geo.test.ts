@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'vitest';
+import {
+  looksLikeUrl,
+  photonAddress,
+  photonReverseUrl,
+  photonSearchUrl,
+  placeFromMapsUrl,
+  placesFromPhoton,
+} from './geo';
+
+const feature = (props: Record<string, unknown>, coords: unknown = [108.4487, 11.9451]) => ({
+  type: 'Feature',
+  properties: props,
+  geometry: { type: 'Point', coordinates: coords },
+});
+
+describe('photon urls', () => {
+  it('searches within Vietnam with a supported language', () => {
+    const url = new URL(photonSearchUrl('  hồ xuân hương '));
+    expect(url.origin + url.pathname).toBe('https://photon.komoot.io/api/');
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      q: 'hồ xuân hương',
+      limit: '5',
+      lang: 'default',
+      bbox: '102.14,8.18,109.46,23.39',
+    });
+  });
+
+  it('builds a reverse lookup', () => {
+    expect(photonReverseUrl(11.94, 108.44)).toBe(
+      'https://photon.komoot.io/reverse?lat=11.94&lon=108.44&limit=1&lang=default',
+    );
+  });
+});
+
+describe('placesFromPhoton', () => {
+  it('maps features to places with lat/lng swapped from GeoJSON order', () => {
+    const json = {
+      features: [
+        feature({
+          name: 'Hồ Xuân Hương',
+          district: 'Xuân Hương',
+          city: 'Đà Lạt',
+          state: 'Lâm Đồng',
+        }),
+      ],
+    };
+    expect(placesFromPhoton(json)).toEqual([
+      {
+        name: 'Hồ Xuân Hương',
+        lat: 11.9451,
+        lng: 108.4487,
+        address: 'Xuân Hương, Đà Lạt, Lâm Đồng',
+      },
+    ]);
+  });
+
+  it('falls back to the street name and skips broken or duplicate features', () => {
+    const json = {
+      features: [
+        feature({ street: 'Trần Phú', city: 'Nha Trang' }, [109.2, 12.2]),
+        feature({ street: 'Trần Phú', city: 'Nha Trang' }, [109.2, 12.2]),
+        feature({ name: 'x' }, ['a', 'b']),
+        feature({ name: 'y' }, null),
+        feature({}, [1, 2]),
+        null,
+      ],
+    };
+    expect(placesFromPhoton(json)).toEqual([
+      { name: 'Trần Phú', lat: 12.2, lng: 109.2, address: 'Trần Phú, Nha Trang' },
+    ]);
+  });
+
+  it('returns nothing for unexpected payloads', () => {
+    expect(placesFromPhoton(null)).toEqual([]);
+    expect(placesFromPhoton({ features: 'no' })).toEqual([]);
+  });
+});
+
+describe('photonAddress', () => {
+  it('joins house number and street and drops repeats', () => {
+    expect(photonAddress({ housenumber: '12', street: 'Lê Lợi', city: 'Huế', state: 'Huế' })).toBe(
+      '12 Lê Lợi, Huế',
+    );
+    expect(photonAddress({})).toBeUndefined();
+  });
+});
+
+describe('placeFromMapsUrl', () => {
+  it('keeps the original link and the place name from the URL', () => {
+    const long =
+      'https://www.google.com/maps/place/Ch%E1%BB%A3+%C4%90%C3%A0+L%E1%BA%A1t/@11.94,108.43,17z';
+    expect(placeFromMapsUrl(long, 'https://maps.app.goo.gl/abc', 'Chợ')).toEqual({
+      name: 'Chợ Đà Lạt',
+      lat: 11.94,
+      lng: 108.43,
+      mapsUrl: 'https://maps.app.goo.gl/abc',
+    });
+  });
+
+  it('uses the fallback name when the link only has coordinates', () => {
+    const url = 'https://www.google.com/maps?q=11.9,108.4';
+    expect(placeFromMapsUrl(url, url, 'Cà phê')).toMatchObject({ name: 'Cà phê', lat: 11.9 });
+  });
+
+  it('returns null for links without coordinates', () => {
+    expect(placeFromMapsUrl('https://www.google.com/maps/search/pho', 'x', 'y')).toBeNull();
+  });
+});
+
+describe('looksLikeUrl', () => {
+  it('detects pasted links', () => {
+    expect(looksLikeUrl(' https://maps.app.goo.gl/x')).toBe(true);
+    expect(looksLikeUrl('Hồ Gươm')).toBe(false);
+  });
+});

@@ -21,6 +21,7 @@ import {
   type ActivityFormValues,
 } from './activityForm';
 import { CATEGORIES, CATEGORY_KEYS } from './categories';
+import { PlaceField } from './PlaceField';
 
 type Props = {
   days: Day[];
@@ -30,10 +31,12 @@ type Props = {
   onClose: () => void;
   onSave: (input: ActivityInput, dayId: string) => void;
   onDelete: () => void;
+  /** Where the pick-map starts when the activity has no place yet. */
+  near: { lat: number; lng: number } | null;
 };
 
 /** Mount only while open so the form starts from fresh values each time. */
-export function ActivityDialog({ days, dayId, activity, onClose, onSave, onDelete }: Props) {
+export function ActivityDialog({ days, dayId, activity, onClose, onSave, onDelete, near }: Props) {
   const [values, setValues] = useState<ActivityFormValues>(() => toFormValues(activity, dayId));
   const [errors, setErrors] = useState<ActivityFormErrors>({});
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -72,6 +75,13 @@ export function ActivityDialog({ days, dayId, activity, onClose, onSave, onDelet
             className={inputCls}
           />
         </Field>
+
+        <PlaceField
+          value={values.place}
+          onChange={(place) => set({ place })}
+          fallbackName={values.title.trim() || 'Địa điểm đã chọn'}
+          near={near}
+        />
 
         <div className="grid grid-cols-2 gap-3">
           <Field label="Giờ bắt đầu" htmlFor="act-start">

@@ -68,7 +68,7 @@ export function fromFormValues(
       plannedCost: cost ?? undefined,
       note: opt(v.note.slice(0, NOTE_MAX)),
       link: link ?? undefined,
-      place: v.place ?? undefined,
+      place: v.place ? { ...v.place, name: v.place.name.trim() || title } : undefined,
     },
   };
 }
