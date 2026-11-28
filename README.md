@@ -1,0 +1,218 @@
+# Travel Planner
+
+Ứng dụng web cá nhân để **lên kế hoạch du lịch** và **theo dõi hành trình trong lúc đi**. Lên plan trên laptop, mở trên điện thoại khi đi, dữ liệu luôn đồng bộ và vẫn xem được khi mất mạng.
+
+Chạy hoàn toàn trên **Cloudflare (Workers + Static Assets + D1)**, chi phí 0đ với quy mô dùng cá nhân.
+
+> Lộ trình phát triển chi tiết: xem [ROADMAP.md](./ROADMAP.md)
+
+---
+
+## Mục đích
+
+- **Một nơi cho cả chuyến đi:** lịch trình theo ngày, bản đồ, đặt chỗ, chi phí, hành lý — thay cho Sheets + Google Maps + ghi chú điện thoại.
+- **Kiểm tra cung đường trực quan:** nhìn bản đồ theo ngày để biết có đi vòng vèo, ngược đường không.
+- **Dùng tốt trong lúc đi:** mở app là thấy ngay việc tiếp theo, đánh dấu đã đi/bỏ qua, ghi chi phí phát sinh, hoạt động cả khi offline.
+- **Gọn nhẹ, miễn phí:** không server, không tự viết hệ thống đăng nhập.
+
+Phạm vi: **dùng cá nhân, du lịch trong nước** (tiền tệ VND, múi giờ `Asia/Ho_Chi_Minh`).
+
+---
+
+## Tính năng
+
+### Lên kế hoạch (trước chuyến đi)
+| Tính năng | Chi tiết |
+| :--- | :--- |
+| Chuyến đi | Tạo/sửa/xóa chuyến đi; chọn ngày bắt đầu–kết thúc, tự sinh danh sách ngày. |
+| Lịch trình theo ngày | Thêm/sửa/xóa hoạt động (giờ, địa điểm, loại, chi phí dự kiến, ghi chú, link). Kéo thả đổi thứ tự hoặc chuyển sang ngày khác. |
+| Dạng bảng | Xem lịch trình dạng bảng (Giờ, Hoạt động, Địa điểm, Loại, Chi phí, Ghi chú, **Google Maps**) bên cạnh dạng thẻ. Trên mobile hiện dạng thẻ có nút Google Maps. |
+| Link Google Maps | Mỗi hoạt động có nút mở Google Maps (trên điện thoại mở thẳng app); nút "Mở lộ trình cả ngày" chứa toàn bộ điểm theo thứ tự. Miễn phí, không cần API key. |
+| Tìm địa điểm | Gợi ý khi gõ (Photon/OSM), hoặc dán link Google Maps để lấy tọa độ, hoặc chọn trực tiếp trên bản đồ. |
+| Bản đồ lộ trình | Marker đánh số theo thứ tự trong ngày, đường nối giữa các điểm, click đồng bộ giữa thẻ hoạt động và bản đồ. |
+| Đặt chỗ | Lưu vé xe/tàu/máy bay, khách sạn: thời gian, mã đặt chỗ, địa chỉ, giá. |
+| Ngân sách | Đặt ngân sách cho chuyến đi, xem tổng chi phí dự kiến theo ngày và theo danh mục. |
+| Checklist hành lý | Danh sách đồ mang theo, nhóm theo loại, có mẫu dùng lại cho chuyến sau. |
+
+### Theo dõi hành trình (trong chuyến đi)
+| Tính năng | Chi tiết |
+| :--- | :--- |
+| Màn hình "Hôm nay" | Hiện hoạt động hiện tại/tiếp theo, đặt chỗ trong ngày, nút chỉ đường Google Maps. |
+| Trạng thái hoạt động | `Chưa đi` / `Đã đi` / `Bỏ qua`; dời nhanh hoạt động bị bỏ sang ngày khác. |
+| Nhật ký | Ghi chú cảm nhận sau mỗi điểm đến. |
+| Offline | Cài như app (PWA), xem và chỉnh sửa khi mất mạng, tự đồng bộ khi có mạng lại. |
+
+### Quản lý chi tiêu
+| Tính năng | Chi tiết |
+| :--- | :--- |
+| Nhập nhanh | Nút "+ Chi tiêu" ở mọi màn hình; gõ tiền kiểu Việt `50k`, `1tr2`, `1.5tr` → tự đổi thành số; chọn danh mục bằng nút bấm. |
+| Thông tin khoản chi | Số tiền, danh mục (Ăn uống, Di chuyển, Lưu trú, Vé tham quan, Mua sắm, Khác), hình thức thanh toán (Tiền mặt / Chuyển khoản / Thẻ), ngày, ghi chú, gắn với hoạt động (tùy chọn). |
+| Tổng kết | Tổng đã chi, còn lại so với ngân sách, trung bình/ngày; chia theo danh mục, theo ngày, theo hình thức thanh toán; so sánh dự kiến vs thực tế. |
+| Biểu đồ | Biểu đồ tròn theo danh mục, biểu đồ cột theo ngày, thanh tiến độ ngân sách (cảnh báo khi sắp vượt). |
+| Báo cáo cuối chuyến | Trang tổng kết, sao chép tóm tắt dạng text để gửi Zalo/Messenger, xuất CSV mở bằng Excel. |
+| *(Sau)* Chia tiền nhóm | Ai trả, chia cho ai, cuối chuyến tính ai cần chuyển cho ai bao nhiêu. |
+
+### Giai đoạn sau
+- AI gợi ý lịch trình và **Smart Import** (dán văn bản, ảnh chụp, PDF, Excel/CSV → plan).
+- Link chia sẻ chỉ-xem, in/xuất PDF, đường đi thực tế + thời gian di chuyển, đính kèm file vé (R2).
+
+---
+
+## Kiến trúc
+
+```
+Trình duyệt (React PWA)
+  ├─ Zustand store  ──persist──>  IndexedDB (bản sao offline + hàng đợi đồng bộ)
+  └─ fetch /api/*
+        │   (Cloudflare Access: chỉ email của bạn mới gọi được)
+        ▼
+Cloudflare Worker (Hono)
+  ├─ Static Assets: phục vụ frontend đã build
+  ├─ /api/trips/*        CRUD chuyến đi
+  ├─ /api/geo/*          proxy tìm địa điểm, giải link Google Maps rút gọn
+  └─ D1 (SQLite)         lưu chuyến đi dạng JSON
+```
+
+**Nguyên tắc lưu trữ:**
+- **D1 là nguồn dữ liệu chính.** IndexedDB chỉ là bản sao để mở nhanh và dùng offline.
+- Mỗi lần sửa: cập nhật store → lưu IndexedDB → đẩy lên server (debounce). Offline thì xếp hàng, có mạng lại thì đẩy lên.
+- Xung đột: mỗi chuyến đi có `version`; server từ chối nếu version cũ, client tải bản mới về (đủ cho 1 người dùng nhiều thiết bị).
+
+**Bảo mật:** Cloudflare Access (gói Free, đăng nhập bằng mã OTP qua email) bảo vệ toàn bộ app; Worker kiểm tra header `Cf-Access-Jwt-Assertion`. Không tự viết đăng nhập.
+
+---
+
+## Mô hình dữ liệu
+
+Mỗi chuyến đi lưu thành một tài liệu JSON:
+
+```ts
+type Trip = {
+  id: string;
+  name: string;
+  startDate: string;          // YYYY-MM-DD
+  endDate: string;
+  budget?: number;            // VND
+  days: Day[];
+  bookings: Booking[];
+  expenses: Expense[];
+  checklist: ChecklistItem[];
+  version: number;
+  updatedAt: string;
+};
+
+type Day = { id: string; date: string; title?: string; activities: Activity[] };
+
+type Activity = {
+  id: string;
+  title: string;
+  startTime?: string;         // HH:mm
+  endTime?: string;
+  place?: Place;
+  category: 'sight' | 'food' | 'move' | 'stay' | 'shopping' | 'other';
+  plannedCost?: number;
+  status: 'planned' | 'done' | 'skipped';
+  note?: string;              // ghi chú khi lên plan
+  journal?: string;           // nhật ký sau khi đi
+  link?: string;
+};
+
+type Place = {
+  name: string;
+  lat: number;
+  lng: number;
+  address?: string;
+  mapsUrl?: string;           // link Google Maps người dùng dán vào (ưu tiên dùng khi mở Google Maps)
+};
+
+type Booking = {
+  id: string;
+  type: 'flight' | 'train' | 'bus' | 'hotel' | 'other';
+  title: string;
+  start: string;              // ISO datetime
+  end?: string;
+  code?: string;              // mã đặt chỗ
+  place?: Place;
+  cost?: number;
+  note?: string;
+};
+
+type Expense = {
+  id: string;
+  date: string;               // YYYY-MM-DD
+  amount: number;             // số nguyên VND
+  category: ExpenseCategory;
+  paymentMethod: 'cash' | 'transfer' | 'card';
+  note?: string;
+  activityId?: string;
+  createdAt: string;
+};
+
+type ExpenseCategory = 'food' | 'transport' | 'stay' | 'ticket' | 'shopping' | 'other';
+
+type ChecklistItem = { id: string; text: string; group?: string; checked: boolean };
+```
+
+Bảng D1:
+
+```sql
+CREATE TABLE trips (
+  id          TEXT PRIMARY KEY,
+  data        TEXT NOT NULL,      -- JSON của Trip
+  version     INTEGER NOT NULL,
+  updated_at  TEXT NOT NULL,
+  deleted_at  TEXT
+);
+
+CREATE TABLE checklist_templates (
+  id    TEXT PRIMARY KEY,
+  name  TEXT NOT NULL,
+  data  TEXT NOT NULL           -- JSON: ChecklistItem[]
+);
+```
+
+---
+
+## Tech Stack
+
+| Phần | Công nghệ |
+| :--- | :--- |
+| Hạ tầng | Cloudflare Workers + Static Assets, D1, Cloudflare Access; `wrangler` để dev/deploy |
+| API | Hono (+ Zod để validate dữ liệu) |
+| Frontend | React + TypeScript + Vite |
+| UI | Tailwind CSS, Lucide Icons; 2 cột trên desktop, tab trên mobile |
+| State & offline | Zustand + IndexedDB (`idb-keyval`), `vite-plugin-pwa` |
+| Kéo thả | `@dnd-kit/core`, `@dnd-kit/sortable` |
+| Bản đồ | `react-leaflet` + OpenStreetMap tiles |
+| Biểu đồ chi tiêu | Recharts |
+| Test | Vitest (ưu tiên các hàm thuần: `parseVnd`, tính tổng kết) |
+| Tìm địa điểm | Photon (autocomplete), Nominatim (dự phòng, ≤ 1 req/s), parse link Google Maps |
+| *(Giai đoạn sau)* AI | Gemini API — tên model đặt trong biến môi trường, không hard-code |
+| *(Giai đoạn sau)* Đọc file | SheetJS (`xlsx`) cho Excel/CSV; ảnh/PDF gửi thẳng cho Gemini |
+
+---
+
+## Cấu trúc thư mục (dự kiến)
+
+```
+.
+├─ src/                 # Frontend React
+│  ├─ features/         # trips, itinerary, map, today, expenses, bookings, checklist
+│  ├─ store/            # Zustand store, persist, sync
+│  ├─ lib/              # geo, date, money (parseVnd, formatVnd), expense summary
+│  └─ types/            # kiểu dữ liệu dùng chung với worker
+├─ worker/              # Hono API chạy trên Cloudflare Worker
+│  ├─ routes/
+│  └─ index.ts
+├─ migrations/          # SQL migration cho D1
+├─ wrangler.jsonc
+└─ vite.config.ts
+```
+
+---
+
+## Lưu ý khi dùng dịch vụ miễn phí
+
+- **Nominatim:** tối đa 1 request/giây, không dùng cho autocomplete, phải gửi User-Agent → dùng Photon cho gợi ý khi gõ.
+- **OSM tiles:** không được tải trước hàng loạt; khi offline bản đồ chỉ hiện vùng đã xem (cache), danh sách lịch trình vẫn dùng bình thường.
+- **Đường nối trên bản đồ là đường thẳng**, đủ để kiểm tra thứ tự; đường đi thực tế (OSRM/OpenRouteService) để giai đoạn sau.
