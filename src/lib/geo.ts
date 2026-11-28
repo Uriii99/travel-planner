@@ -65,6 +65,10 @@ export function placesFromPhoton(json: unknown): Place[] {
     const coords = f?.geometry?.coordinates;
     const props: PhotonProps = f?.properties ?? {};
     if (!Array.isArray(coords)) continue;
+    // Vietnam's bbox necessarily covers Laos/Cambodia/eastern Thailand, so foreign
+    // results leak through the bbox filter; drop anything Photon marks as another country.
+    const countrycode = str(props.countrycode);
+    if (countrycode && countrycode !== 'VN') continue;
     const [lng, lat] = coords;
     if (typeof lat !== 'number' || typeof lng !== 'number') continue;
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;

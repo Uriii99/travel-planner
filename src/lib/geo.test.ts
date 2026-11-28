@@ -57,6 +57,17 @@ describe('placesFromPhoton', () => {
     ]);
   });
 
+  it('drops results in other countries that leak through the Vietnam bbox', () => {
+    const json = {
+      features: [
+        feature({ name: 'Berlin bar', countrycode: 'TH', state: 'Chiang Mai' }),
+        feature({ name: 'Hồ Xuân Hương', countrycode: 'VN', state: 'Lâm Đồng' }),
+        feature({ name: 'Không rõ nước', state: 'Lâm Đồng' }),
+      ],
+    };
+    expect(placesFromPhoton(json).map((p) => p.name)).toEqual(['Hồ Xuân Hương', 'Không rõ nước']);
+  });
+
   it('falls back to the street name and skips broken or duplicate features', () => {
     const json = {
       features: [
