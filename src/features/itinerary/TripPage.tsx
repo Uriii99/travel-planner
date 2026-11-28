@@ -38,6 +38,7 @@ import { DayHeader, Segment, type ListView } from './DayHeader';
 import { DayTabs } from './DayTabs';
 import { isDayDropId, resolveDrop } from './dnd';
 import { SortableActivityCard } from './SortableActivityCard';
+import { AccountMenu } from '../../components/AccountMenu';
 
 export function TripPage({ id }: { id: string }) {
   const trip = useTrip(id);
@@ -71,6 +72,7 @@ function TripHeader({ trip }: { trip: Trip }) {
             {formatDateRange(trip.startDate, trip.endDate)} · {trip.days.length} ngày
           </div>
         </div>
+        <AccountMenu />
       </div>
     </header>
   );

@@ -3,11 +3,53 @@ import { secureHeaders } from 'hono/secure-headers';
 import { z } from 'zod';
 import { isGoogleMapsUrl, isShortMapsUrl } from '../src/lib/maps';
 import type { GeoResolveResponse, HealthResponse } from '../src/types/api';
+import { tripSchema } from '../src/types/tripSchema';
+import { constantTimeEqual, hashPassword, verifyPassword } from './auth/password';
+import { clearAuthKeys, hitAuthKeys } from './auth/rateLimit';
+import {
+  createSessionToken,
+  SESSION_TTL_MS,
+  verifySessionToken,
+  type SessionUser,
+} from './auth/session';
 
 const MAX_REDIRECTS = 3;
-const resolveQuery = z.object({ url: z.string().max(500).refine(isShortMapsUrl) });
+const MAX_BODY_BYTES = 1_000_000;
+const SESSION_COOKIE = '__Host-session';
+// Active sessions slide forward: once fewer than this many ms remain, the next request
+// silently re-keys the cookie for a fresh 30 days (an active user never falls out).
+const RENEW_WITHIN_MS = 7 * 24 * 60 * 60 * 1000;
 
-const app = new Hono<{ Bindings: Env }>().basePath('/api');
+/** Valid-format hash of a nonexistent password: keeps wrong-user logins as slow as wrong-password ones. */
+const DUMMY_HASH =
+  'pbkdf2-sha256-c100k$600000$4v9RT2DrUH48q5dunV+Weg==$pbrIAL4JCQplLNDCsYx+mKTEc8hVze7pKx6xy/+85nc=';
+
+type Bindings = Env & {
+  INVITE_CODE?: string;
+  RESET_CODE?: string;
+  SESSION_SECRET?: string;
+  LEGACY_OWNER_USERNAME?: string;
+};
+type Variables = { user: SessionUser };
+
+const resolveQuery = z.object({ url: z.string().max(500).refine(isShortMapsUrl) });
+const usernameSchema = z
+  .string()
+  .min(3)
+  .max(32)
+  .transform((s) => s.toLowerCase())
+  .pipe(z.string().regex(/^[a-z0-9._-]+$/));
+const passwordSchema = z.string().min(12).max(200);
+const loginBody = z.object({ username: usernameSchema, password: z.string().min(1).max(200) });
+// Register and reset share the exact same shape; `code` is the invite for register,
+// the admin reset code for reset-password.
+const credentialsBody = z.object({
+  username: usernameSchema,
+  password: passwordSchema,
+  code: z.string().min(1).max(200),
+});
+
+const app = new Hono<{ Bindings: Bindings; Variables: Variables }>().basePath('/api');
 
 app.use(
   secureHeaders({
@@ -20,6 +62,88 @@ app.use(async (c, next) => {
   c.header('X-Robots-Tag', 'noindex, nofollow');
 });
 
+// Cheap early rejection of oversized bodies; readJson below is the backstop for chunked ones.
+app.use(async (c, next) => {
+  if (Number(c.req.header('content-length') ?? 0) > MAX_BODY_BYTES)
+    return c.json({ error: 'Payload too large' }, 413);
+  await next();
+});
+
+// Mutations must come from the app's own pages: same-host Origin, never absent.
+app.use(async (c, next) => {
+  if (!['POST', 'PUT', 'DELETE'].includes(c.req.method)) return next();
+  const origin = c.req.header('origin');
+  let originHost: string | undefined;
+  try {
+    originHost = origin ? new URL(origin).host : undefined;
+  } catch {
+    originHost = undefined;
+  }
+  if (!originHost || originHost !== c.req.header('host'))
+    return c.json({ error: 'Forbidden' }, 403);
+  await next();
+});
+
+const OPEN_PATHS = new Set([
+  '/api/health',
+  '/api/auth/login',
+  '/api/auth/register',
+  '/api/auth/reset-password',
+  // Logout stays open on purpose: it must clear the cookie even when the session inside it
+  // is already dead (expired, reset, rotated secret) — otherwise it can never be cleared.
+  '/api/auth/logout',
+]);
+
+const cookieToken = (header: string | undefined): string | undefined => {
+  for (const part of header?.split(';') ?? []) {
+    const eq = part.indexOf('=');
+    if (eq > 0 && part.slice(0, eq).trim() === SESSION_COOKIE) return part.slice(eq + 1).trim();
+  }
+  return undefined;
+};
+
+/**
+ * Read a JSON body with a hard byte cap regardless of framing: content-length is only a
+ * hint and chunked bodies otherwise bypass it. Returns null when unreadable or oversized.
+ */
+async function readJson(c: {
+  req: { arrayBuffer: () => Promise<ArrayBuffer> };
+}): Promise<unknown | null> {
+  const buf = await c.req.arrayBuffer();
+  if (buf.byteLength > MAX_BODY_BYTES) return null;
+  try {
+    return JSON.parse(new TextDecoder().decode(buf));
+  } catch {
+    return null;
+  }
+}
+
+// Everything under /api requires a valid session except the open paths.
+// The session user is stashed in the context so handlers can isolate data per user.
+app.use(async (c, next) => {
+  if (OPEN_PATHS.has(c.req.path)) return next();
+  if (!c.env.SESSION_SECRET) return c.json({ error: 'Unauthorized' }, 401);
+  const user = await verifySessionToken(cookieToken(c.req.header('cookie')), c.env.SESSION_SECRET);
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+  // Stateless HMAC proves authenticity, but sessions must die when the password changes:
+  // compare the token's version against the user's current one (one small indexed read).
+  const userRow = await c.env.DB.prepare('SELECT token_version FROM users WHERE id = ?')
+    .bind(user.userId)
+    .first<{ token_version: number }>();
+  if (!userRow || userRow.token_version !== user.tv) return c.json({ error: 'Unauthorized' }, 401);
+  // Defense in depth for shared browsers: when the client pins a user id, it must be the
+  // session's own — a stale tab of account A can never push A's data into B's account.
+  const pinnedUser = c.req.header('x-user-id');
+  if (pinnedUser && pinnedUser !== user.userId) return c.json({ error: 'Unauthorized' }, 401);
+  c.set('user', user);
+  // Sliding renewal: active users never hit the 30-day wall mid-trip.
+  if (user.exp !== undefined && user.exp - Date.now() < RENEW_WITHIN_MS) {
+    const fresh = await createSessionToken(c.env.SESSION_SECRET, user);
+    c.header('Set-Cookie', sessionCookie(fresh));
+  }
+  await next();
+});
+
 app.get('/health', async (c) => {
   try {
     await c.env.DB.prepare('SELECT 1 FROM trips LIMIT 1').first();
@@ -28,6 +152,249 @@ app.get('/health', async (c) => {
     console.error('health check failed', err);
     return c.json<HealthResponse>({ ok: false, error: 'Database unavailable' }, 500);
   }
+});
+
+// ---------- Auth ----------
+
+function sessionCookie(token: string): string {
+  return `${SESSION_COOKIE}=${token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`;
+}
+
+function codeMatches(given: string, secret: string): boolean {
+  return constantTimeEqual(new TextEncoder().encode(given), new TextEncoder().encode(secret));
+}
+
+const clientIp = (c: { req: { header: (n: string) => string | undefined } }) =>
+  c.req.header('cf-connecting-ip') ?? 'unknown';
+
+app.post('/auth/register', async (c) => {
+  if (!c.env.SESSION_SECRET || !c.env.INVITE_CODE) {
+    console.error('auth secrets are not configured');
+    return c.json({ error: 'Internal error' }, 500);
+  }
+  const raw = await readJson(c);
+  if (raw === null) return c.json({ error: 'Invalid body' }, 400);
+  const parsed = credentialsBody.safeParse(raw);
+  if (!parsed.success) return c.json({ error: 'Invalid body' }, 400);
+  const body = parsed.data;
+
+  const now = Date.now();
+  const ip = clientIp(c);
+  // Invite guessing now burns the same budget as password guessing — unlimited 403s are gone.
+  if (await hitAuthKeys(c.env.DB, ip, body.username, now))
+    return c.json({ error: 'Too many attempts, try again later' }, 429);
+  if (!codeMatches(body.code, c.env.INVITE_CODE))
+    return c.json({ error: 'Invalid invite code' }, 403);
+
+  const id = crypto.randomUUID();
+  const passwordHash = await hashPassword(body.password);
+  const nowIso = new Date().toISOString();
+  try {
+    await c.env.DB.prepare(
+      'INSERT INTO users (id, username, password_hash, created_at) VALUES (?, ?, ?, ?)',
+    )
+      .bind(id, body.username, passwordHash, nowIso)
+      .run();
+  } catch (err) {
+    if (err instanceof Error && err.message.includes('UNIQUE'))
+      return c.json({ error: 'Username already taken' }, 409);
+    throw err;
+  }
+  // Legacy rows (user_id = '') go only to the designated owner, never to whoever happens
+  // to register first — otherwise a relative registering before the owner inherits everything.
+  if (c.env.LEGACY_OWNER_USERNAME && body.username === c.env.LEGACY_OWNER_USERNAME.toLowerCase()) {
+    await c.env.DB.prepare("UPDATE trips SET user_id = ? WHERE user_id = ''").bind(id).run();
+    await c.env.DB.prepare("UPDATE checklist_templates SET user_id = ? WHERE user_id = ''")
+      .bind(id)
+      .run();
+  }
+  await clearAuthKeys(c.env.DB, ip, body.username);
+  const token = await createSessionToken(c.env.SESSION_SECRET, {
+    userId: id,
+    username: body.username,
+    tv: 0,
+  });
+  c.header('Set-Cookie', sessionCookie(token));
+  return c.json({ user: { id, username: body.username } }, 201);
+});
+
+app.post('/auth/login', async (c) => {
+  if (!c.env.SESSION_SECRET) {
+    console.error('auth secrets are not configured');
+    return c.json({ error: 'Internal error' }, 500);
+  }
+  const raw = await readJson(c);
+  if (raw === null) return c.json({ error: 'Invalid body' }, 400);
+  const parsed = loginBody.safeParse(raw);
+  if (!parsed.success) return c.json({ error: 'Invalid body' }, 400);
+  const body = parsed.data;
+
+  const now = Date.now();
+  const ip = clientIp(c);
+  // Counted BEFORE any hashing: the atomic upsert closes the parallel-request race and
+  // rate limiting doubles as a CPU shield — limited requests never reach PBKDF2.
+  if (await hitAuthKeys(c.env.DB, ip, body.username, now))
+    return c.json({ error: 'Too many attempts, try again later' }, 429);
+
+  const row = await c.env.DB.prepare(
+    'SELECT id, password_hash, token_version FROM users WHERE username = ?',
+  )
+    .bind(body.username)
+    .first<{ id: string; password_hash: string; token_version: number }>();
+  // Unknown users still pay the full PBKDF2 cost against a dummy hash — the response
+  // time can't reveal whether the account exists.
+  const ok = await verifyPassword(body.password, row?.password_hash ?? DUMMY_HASH);
+  if (!row || !ok) return c.json({ error: 'Invalid credentials' }, 401);
+  await clearAuthKeys(c.env.DB, ip, body.username);
+  const token = await createSessionToken(c.env.SESSION_SECRET, {
+    userId: row.id,
+    username: body.username,
+    tv: row.token_version,
+  });
+  c.header('Set-Cookie', sessionCookie(token));
+  return c.json({ user: { id: row.id, username: body.username } });
+});
+
+app.post('/auth/reset-password', async (c) => {
+  if (!c.env.SESSION_SECRET || !c.env.RESET_CODE) {
+    console.error('auth secrets are not configured');
+    return c.json({ error: 'Internal error' }, 500);
+  }
+  const raw = await readJson(c);
+  if (raw === null) return c.json({ error: 'Invalid body' }, 400);
+  const parsed = credentialsBody.safeParse(raw);
+  if (!parsed.success) return c.json({ error: 'Invalid body' }, 400);
+  const body = parsed.data;
+
+  const now = Date.now();
+  const ip = clientIp(c);
+  if (await hitAuthKeys(c.env.DB, ip, body.username, now))
+    return c.json({ error: 'Too many attempts, try again later' }, 429);
+
+  const row = await c.env.DB.prepare('SELECT id FROM users WHERE username = ?')
+    .bind(body.username)
+    .first<{ id: string }>();
+  // RESET_CODE is an admin-only secret, separate from the family invite code — knowing the
+  // invite must never be enough to take over someone's account.
+  const codeOk = codeMatches(body.code, c.env.RESET_CODE);
+  // Exactly one expensive crypto op on every path: response timing can reveal neither
+  // code validity nor whether the username exists. Failed attempts are capped by the
+  // rate limiter above, so the CPU cost stays bounded.
+  const newHash = await hashPassword(body.password);
+  if (!codeOk || !row) return c.json({ error: 'Invalid reset code or username' }, 403);
+  await c.env.DB.prepare(
+    'UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ?',
+  )
+    .bind(newHash, row.id)
+    .run();
+  await clearAuthKeys(c.env.DB, ip, body.username);
+  return c.json({ ok: true });
+});
+
+app.post('/auth/logout', (c) => {
+  c.header(
+    'Set-Cookie',
+    `${SESSION_COOKIE}=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0`,
+  );
+  return c.json({ ok: true });
+});
+
+app.get('/auth/me', (c) => {
+  const user = c.get('user');
+  return c.json({ user: { id: user.userId, username: user.username } });
+});
+
+// ---------- Trips ----------
+
+type TripRow = { id: string; data: string; version: number; updated_at: string };
+
+const rowToTrip = (row: TripRow) => ({
+  ...JSON.parse(row.data),
+  version: row.version,
+  updatedAt: row.updated_at,
+});
+
+app.get('/trips', async (c) => {
+  const { results } = await c.env.DB.prepare(
+    `SELECT id, json_extract(data, '$.name') AS name,
+            json_extract(data, '$.startDate') AS startDate,
+            json_extract(data, '$.endDate') AS endDate,
+            version, updated_at AS updatedAt
+     FROM trips WHERE deleted_at IS NULL AND user_id = ? ORDER BY updated_at DESC`,
+  )
+    .bind(c.get('user').userId)
+    .all();
+  return c.json({ trips: results });
+});
+
+app.get('/trips/:id', async (c) => {
+  const row = await c.env.DB.prepare(
+    'SELECT * FROM trips WHERE id = ? AND user_id = ? AND deleted_at IS NULL',
+  )
+    .bind(c.req.param('id'), c.get('user').userId)
+    .first<TripRow>();
+  if (!row) return c.json({ error: 'Not found' }, 404);
+  return c.json({ trip: rowToTrip(row) });
+});
+
+app.put('/trips/:id', async (c) => {
+  const raw = await readJson(c);
+  if (raw === null) return c.json({ error: 'Invalid body' }, 400);
+  const parsed = tripSchema.safeParse(raw);
+  if (!parsed.success) return c.json({ error: 'Invalid body' }, 400);
+  const trip = parsed.data;
+  if (trip.id !== c.req.param('id')) return c.json({ error: 'Invalid body' }, 400);
+  const userId = c.get('user').userId;
+
+  // A soft-deleted row is tombstoned: re-creating under the same id would either collide
+  // with it or silently resurrect — the client must pick a fresh id instead.
+  const anyRow = await c.env.DB.prepare(
+    'SELECT user_id, version, deleted_at FROM trips WHERE id = ?',
+  )
+    .bind(trip.id)
+    .first<{ user_id: string; version: number; deleted_at: string | null }>();
+
+  const now = new Date().toISOString();
+  if (!anyRow) {
+    // Creation is only valid for a brand-new trip (version 1).
+    if (trip.version !== 1) return c.json({ error: 'Conflict', current: null }, 409);
+    await c.env.DB.prepare(
+      'INSERT INTO trips (id, data, version, updated_at, user_id) VALUES (?, ?, 1, ?, ?)',
+    )
+      .bind(trip.id, JSON.stringify({ ...trip, version: 1, updatedAt: now }), now, userId)
+      .run();
+    return c.json({ version: 1, updatedAt: now }, 201);
+  }
+  if (anyRow.user_id !== userId) return c.json({ error: 'Not found' }, 404);
+  // 410 Gone — distinct from 404/409 so the client can offer restore-or-discard explicitly.
+  if (anyRow.deleted_at) return c.json({ error: 'Trip was deleted', gone: true }, 410);
+
+  // Atomic compare-and-swap: the WHERE version = ? clause is the optimistic lock.
+  const data = JSON.stringify({ ...trip, version: anyRow.version + 1, updatedAt: now });
+  const result = await c.env.DB.prepare(
+    'UPDATE trips SET data = ?, version = version + 1, updated_at = ? WHERE id = ? AND version = ? AND user_id = ? AND deleted_at IS NULL',
+  )
+    .bind(data, now, trip.id, trip.version, userId)
+    .run();
+  if (result.meta.changes === 0) {
+    const current = await c.env.DB.prepare(
+      'SELECT * FROM trips WHERE id = ? AND user_id = ? AND deleted_at IS NULL',
+    )
+      .bind(trip.id, userId)
+      .first<TripRow>();
+    return c.json({ error: 'Conflict', current: current ? rowToTrip(current) : null }, 409);
+  }
+  return c.json({ version: anyRow.version + 1, updatedAt: now });
+});
+
+app.delete('/trips/:id', async (c) => {
+  const result = await c.env.DB.prepare(
+    'UPDATE trips SET deleted_at = ? WHERE id = ? AND user_id = ? AND deleted_at IS NULL',
+  )
+    .bind(new Date().toISOString(), c.req.param('id'), c.get('user').userId)
+    .run();
+  if (result.meta.changes === 0) return c.json({ error: 'Not found' }, 404);
+  return c.json({ ok: true });
 });
 
 /**

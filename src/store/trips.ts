@@ -1,10 +1,17 @@
 import { del, get, set } from 'idb-keyval';
 import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
+import { cachedUserId, storageKey } from '../lib/userKey';
 import type { Trip } from '../types/trip';
 import { createTrip, type TripInput } from './tripOps';
 
-const STORE_NAME = 'travel-planner:trips';
+/**
+ * Namespaced per user (see lib/userKey.ts): two accounts on one browser never share
+ * local data. Fixed at page load — auth transitions reload the page.
+ */
+const STORE_NAME = storageKey('travel-planner:trips');
+/** Pre-multi-user key: data there is adopted once by the first user who signs in. */
+const LEGACY_STORE_NAME = 'travel-planner:trips';
 
 /** Tells other open tabs that the stored trips changed, so they reload instead of overwriting. */
 const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(STORE_NAME);
@@ -72,8 +79,10 @@ export const useTrips = create<TripsState>()(
       version: 1,
       storage: createJSONStorage(() => idbStorage),
       partialize: (s) => ({ trips: s.trips }),
-      onRehydrateStorage: () => (_state: TripsState | undefined, error: unknown) =>
-        useTrips.setState({ hydrated: true, ...(error ? { storageError: true } : {}) }),
+      onRehydrateStorage: () => (_state: TripsState | undefined, error: unknown) => {
+        useTrips.setState({ hydrated: true, ...(error ? { storageError: true } : {}) });
+        void adoptLegacyData();
+      },
     },
   ),
 );
@@ -96,6 +105,38 @@ async function reloadFromOtherTab() {
   if (!Array.isArray(trips)) return;
   lastValue = raw; // already stored: don't write it back
   useTrips.setState({ trips: trips as Trip[] });
+}
+
+/**
+ * One-time migration: trips stored under the pre-multi-user key belong to whoever signs
+ * in first on this browser. Adopted into their namespace, then the legacy key is removed
+ * so a second account can't inherit them too.
+ */
+async function adoptLegacyData() {
+  if (!cachedUserId()) return;
+  if (STORE_NAME === LEGACY_STORE_NAME) return;
+  if (useTrips.getState().trips.length > 0) return;
+  const raw = await get<string>(LEGACY_STORE_NAME).catch(() => undefined);
+  if (!raw) return;
+  let trips: unknown;
+  try {
+    trips = (JSON.parse(raw) as { state?: { trips?: unknown } }).state?.trips;
+  } catch {
+    return;
+  }
+  if (!Array.isArray(trips) || trips.length === 0) return;
+  // Review 1.6: write the legacy payload to the namespaced key FIRST and only then drop
+  // the legacy key. The previous version relied on persist echoing the write (which the
+  // lastValue fast-path correctly skipped) — a reload before the first server sync lost
+  // every phase-1 trip. The string is stored verbatim: same content, no re-serialization.
+  try {
+    await set(STORE_NAME, raw);
+  } catch {
+    return; // keep the legacy key in place so the next load retries the adoption
+  }
+  lastValue = raw; // identical content is already stored: persist may skip its echo write
+  useTrips.setState({ trips: trips as Trip[] });
+  await del(LEGACY_STORE_NAME).catch(() => {});
 }
 
 channel?.addEventListener('message', () => void reloadFromOtherTab());

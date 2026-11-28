@@ -52,3 +52,10 @@ body {
   transform: scale(1.25);
   box-shadow: 0 0 0 4px rgb(37 99 235 / 0.35);
 }
+
+/* Edge/Chrome render their own reveal-button inside password inputs — hide it,
+   the app provides its own accessible toggle. */
+input[type='password']::-ms-reveal,
+input[type='password']::-ms-clear {
+  display: none;
+}

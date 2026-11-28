@@ -203,6 +203,29 @@ migrations/0002_xxx.sql ───┤  đánh số thứ tự, KHÔNG sửa file 
 
 ---
 
+## 6.5. Luồng đăng nhập & đồng bộ đa người dùng
+
+```
+Đăng ký:  username + password (≥ 12 ký tự) + mã mời
+          → server so mã mời với INVITE_CODE (constant-time)
+          → hash PBKDF2-SHA256 600k (chained: 6 đoạn 100k nối tiếp — workerd giới hạn
+            cứng 100k vòng/lần deriveBits trên production, local miniflare KHÔNG giới hạn
+            nên test local không bao giờ phát hiện — nhớ khi nâng số vòng), lưu vào users
+Đăng nhập: users theo username (lowercase) → verify constant-time
+          → user không tồn tại vẫn băm giả (DUMMY_HASH) chống timing attack
+          → rate-limit: 5 lần/15 phút mỗi IP và mỗi username, 20 lần/giờ toàn hệ thống
+Phiên:    cookie __Host-session = b64({userId, username, tv, exp}) + chữ ký HMAC — tv là token_version của user, kiểm tra với D1 mỗi request nên đổi/đặt lại mật khẩu vô hiệu mọi phiên cũ ngay lập tức; phiên tự gia hạn khi còn dưới 7 ngày
+          → mọi /api/* đọc userId từ phiên, mọi query trips lọc user_id đó (chống IDOR)
+
+Client:   IndexedDB namespaced theo userId (travel-planner:trips:<userId>)
+          → đổi tài khoản trên cùng trình duyệt không lẫn dữ liệu
+          → login/logout reload trang để chuyển namespace sạch sẽ
+          → user đầu tiên đăng nhập trên máy nhận luôn dữ liệu legacy (không namespace)
+Server:   user đầu tiên đăng ký nhận luôn trips cũ user_id = '' (thời một tài khoản)
+```
+
+---
+
 ## 7. File nào làm gì
 
 | File / thư mục | Vai trò trong luồng chạy |

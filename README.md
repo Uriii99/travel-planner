@@ -219,10 +219,10 @@ Dựa trên OWASP ASVS / OWASP Top 10, áp dụng ở mức phù hợp cho app c
 
 | Lớp | Biện pháp |
 | :--- | :--- |
-| Đăng nhập | Một tài khoản, mật khẩu ≥ 12 ký tự lưu dạng hash PBKDF2-SHA256 (≥ 600k vòng, salt ngẫu nhiên) trong Worker secret; so sánh thời gian hằng. Không có chức năng đăng ký. |
-| Phiên | Cookie `__Host-session` ký HMAC-SHA256 (khóa trong secret), `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`, hết hạn sau 30 ngày; đổi khóa = thu hồi mọi phiên. Có đăng xuất. |
-| Chống dò mật khẩu | Giới hạn 5 lần sai / 15 phút mỗi IP và 20 lần sai / giờ toàn hệ thống (đếm trong D1); trả thông báo lỗi giống nhau cho mọi trường hợp sai. |
-| Phân quyền API | Middleware bắt buộc phiên hợp lệ cho mọi `/api/*` trừ `/api/auth/login` và `/api/health`; thiếu/sai → `401`. Request ghi dữ liệu kiểm tra header `Origin` (chống CSRF, bổ sung cho `SameSite=Strict`). Tắt preview URLs. |
+| Đăng nhập | Nhiều tài khoản (username + mật khẩu ≥ 12 ký tự), đăng ký cần **mã mời** (`INVITE_CODE` trong secret, so sánh thời gian hằng). Hash PBKDF2-SHA256 (≥ 600k vòng, salt ngẫu nhiên) trong D1; username không tồn tại vẫn băm giả chống timing attack. |
+| Phiên | Cookie `__Host-session` chứa `{ userId, username, exp }` ký HMAC-SHA256 (khóa trong secret), `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`, hết hạn sau 30 ngày; đổi khóa = thu hồi mọi phiên. Có đăng xuất. |
+| Chống dò mật khẩu | Giới hạn 5 lần sai / 15 phút mỗi IP **và** mỗi username, 20 lần sai / giờ toàn hệ thống (đếm trong D1); thông báo lỗi giống nhau cho mọi trường hợp sai. |
+| Phân quyền API | Middleware bắt buộc phiên hợp lệ cho mọi `/api/*` trừ `/api/auth/login`, `/api/auth/register`, `/api/auth/reset-password`, `/api/auth/logout` (luôn xóa được cookie kể cả khi phiên đã chết) và `/api/health`; thiếu/sai → `401`. Mọi truy vấn trips lọc theo `user_id` của phiên — user này không đọc/sửa/xóa được dữ liệu user khác (chống IDOR). Request ghi dữ liệu kiểm tra header `Origin`. Tắt preview URLs. |
 | Dữ liệu vào | Mọi body/params của API validate bằng Zod; giới hạn kích thước request; chỉ dùng prepared statement (`.bind()`) với D1, không nối chuỗi SQL. |
 | Trình duyệt | CSP chặt (`default-src 'self'`, chỉ mở đúng domain cần như tile bản đồ), HSTS, `nosniff`, chặn nhúng iframe, `Referrer-Policy`, `Permissions-Policy`; render text người dùng nhập qua React (không dùng `dangerouslySetInnerHTML`). |
 | Bí mật | API key chỉ nằm trong Worker secrets (`wrangler secret put`) và `.dev.vars` local (đã gitignore); không bao giờ gửi xuống trình duyệt hay ghi log. |
@@ -232,6 +232,29 @@ Dựa trên OWASP ASVS / OWASP Top 10, áp dụng ở mức phù hợp cho app c
 | Phụ thuộc | Chỉ cài bản phát hành ≥ 7 ngày; `npm audit` trước mỗi lần deploy; Dependabot (cooldown 7 ngày); chỉ cho phép install script của gói đã duyệt (`allowScripts`). |
 | Mã nguồn | Repo GitHub Private; bật secret scanning + push protection; không commit `.env`, `.dev.vars`, token. |
 | Sao lưu | Xuất JSON trước mỗi migration; D1 Time Travel cho phép khôi phục về thời điểm trước. |
+### Vận hành tài khoản & phiên
+
+**Thêm người dùng mới:** người đó tự mở app → tab **Tạo tài khoản** → nhập username, mật khẩu (≥ 12 ký tự) và **mã mời**. Không có cách đăng ký khi không có mã mời.
+
+**Đổi mã mời** (khi nghi bị lộ — mã mời CHỈ dùng để đăng ký tài khoản mới, không ảnh hưởng tài khoản đã tạo và **không** dùng được để đặt lại mật khẩu):
+
+```bash
+npx wrangler secret put INVITE_CODE   # nhập mã mới khi được hỏi
+npm run deploy
+```
+
+**Quên/đặt lại mật khẩu:** màn đăng nhập → **Quên mật khẩu?** → nhập username, **mã khôi phục** (`RESET_CODE`) và mật khẩu mới. Mã khôi phục là secret **chỉ chủ sở hữu biết** — khác hoàn toàn mã mời: ai biết mã khôi phục đặt lại được mật khẩu của BẤT KỲ tài khoản nào, nên tuyệt đối không đưa cho người thân; người thân quên mật khẩu thì nhờ chủ sở hữu thực hiện hộ. Sau khi đặt lại, mọi phiên đăng nhập cũ của tài khoản đó lập tức vô hiệu (cơ chế `token_version`) — bắt buộc đăng nhập lại bằng mật khẩu mới. Đặt/cập nhật mã khôi phục: `npx wrangler secret put RESET_CODE` rồi `npm run deploy` (không ảnh hưởng phiên đang đăng nhập).
+
+**Giám sát CPU:** các endpoint auth tốn CPU cho PBKDF2 (600k vòng chained, giới hạn workerd 100k vòng/lần derive). Đường sai mã khôi phục/mật khẩu dùng DUMMY_HASH nên rẻ hơn, nhưng khi nghi bị tấn công brute-force hãy xem CPU thực tế tại Cloudflare Dashboard → Workers → travel-planner → Observability — nếu vượt ngân sách gói Free, nâng cấp paid plan hoặc thêm Turnstile.
+
+**Thu hồi mọi phiên đăng nhập** (mọi thiết bị phải đăng nhập lại — dùng khi nghi lộ mật khẩu/mất thiết bị):
+
+```bash
+npm run auth:setup   # script sinh SESSION_SECRET mới (và đặt lại cả INVITE/RESET — ghi lại chúng)
+npm run deploy
+```
+
+Vì cookie phiên được ký bằng `SESSION_SECRET`, đổi khóa làm mọi cookie cũ không còn hợp lệ.
 
 ---
 

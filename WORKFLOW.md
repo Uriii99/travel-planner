@@ -97,13 +97,21 @@ Rồi:
 
 1. Nghiệm thu trên **laptop** và **điện thoại** theo mục "Nghiệm thu" của giai đoạn.
 2. Rà soát bảo mật (checklist trong ROADMAP).
-3. Merge + tag + push:
+3. Merge + tag + push. **Message của merge commit phải mô tả rõ merge đó làm gì** — đọc lại sau này phải hiểu được nội dung mà không cần mở từng commit con. Gồm 3 phần:
+   - Dòng đầu: tóm tắt tính năng chính của giai đoạn (vd `Merge phase-2: multi-user auth + server sync qua D1`)
+   - Thân: bằng chứng nghiệm thu (số test, đã deploy/kiểm chứng gì) và các quyết định kỹ thuật quan trọng
+   - Cuối: issue/tồn đọng còn mở (nếu có)
+
+   Tag message cũng ghi nội dung chính của mốc, không để trống.
    ```powershell
    git switch main
-   git merge --no-ff phase-1 -m "Merge phase-1: ..."
-   git tag -a v0.1 -m "Phase 1: ..."
+   git merge --no-ff phase-1 -m "Merge phase-1: <tóm tắt tính năng>
+   <nghiệm thu + quyết định kỹ thuật + tồn đọng>"
+   git tag -a v0.1 -m "Phase 1: <nội dung chính>"
    git push origin main phase-1 v0.1
    ```
+   **Nếu `main` đã chạy trước** (vd hotfix/PR khác merge vào main khi nhánh giai đoạn chưa xong): dùng **merge-forward** — `git merge origin/main` vào nhánh giai đoạn, resolve conflict trên nhánh đó rồi `npm run check` trước khi merge ngược về main. **Không rebase** nhánh đã push + đã deploy production, vì rebase viết lại commit mà production đang chạy → mất truy vết "bản production build từ commit nào".
+
 4. Xóa nhánh giai đoạn (đã merge, cấu trúc vẫn hiển thị trong đồ thị):
    ```powershell
    git branch -d phase-1

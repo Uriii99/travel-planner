@@ -1,0 +1,84 @@
+import { cachedUserId } from './userKey';
+import type { Trip } from '../types/trip';
+
+/** Thin typed wrapper over the API. 401 is a first-class outcome: callers route it to auth. */
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+    /** Parsed error body when there is one (e.g. the 409 conflict payload). */
+    public body?: unknown,
+  ) {
+    super(message);
+  }
+}
+
+/** True for network-level failures (offline, DNS) as opposed to HTTP error statuses. */
+export function isNetworkError(err: unknown): boolean {
+  return err instanceof TypeError;
+}
+
+async function req<T>(path: string, init?: RequestInit): Promise<T> {
+  // Pin the page-load's user id: the server rejects the call if the cookie meanwhile
+  // switched to another account (multi-account shared-browser protection, review 1.5).
+  const uid = cachedUserId();
+  const headers: Record<string, string> = {
+    ...(init?.body ? { 'content-type': 'application/json' } : {}),
+    ...(uid ? { 'x-user-id': uid } : {}),
+  };
+  const res = await fetch(path, { ...init, headers });
+  if (!res.ok) {
+    let body: unknown;
+    try {
+      body = await res.json();
+    } catch {
+      body = undefined;
+    }
+    const message =
+      body && typeof body === 'object' && 'error' in body
+        ? String(body.error)
+        : `HTTP ${res.status}`;
+    throw new ApiError(res.status, message, body);
+  }
+  return (await res.json()) as T;
+}
+
+export type AuthUser = { id: string; username: string };
+
+export type TripMeta = {
+  id: string;
+  name: string;
+  startDate: string;
+  endDate: string;
+  updatedAt: string;
+  version: number;
+};
+
+export const api = {
+  login: (username: string, password: string) =>
+    req<{ user: AuthUser }>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    }),
+  register: (username: string, password: string, inviteCode: string) =>
+    req<{ user: AuthUser }>('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ username, password, code: inviteCode }),
+    }),
+  logout: () => req<{ ok: true }>('/api/auth/logout', { method: 'POST' }),
+  resetPassword: (username: string, password: string, resetCode: string) =>
+    req<{ ok: true }>('/api/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify({ username, password, code: resetCode }),
+    }),
+  me: () => req<{ user: AuthUser }>('/api/auth/me'),
+  listTrips: () => req<{ trips: TripMeta[] }>('/api/trips'),
+  getTrip: (id: string) => req<{ trip: Trip }>(`/api/trips/${encodeURIComponent(id)}`),
+  putTrip: (trip: Trip) =>
+    req<{ version: number; updatedAt: string }>(`/api/trips/${encodeURIComponent(trip.id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(trip),
+    }),
+  deleteTrip: (id: string) =>
+    req<{ ok: true }>(`/api/trips/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+};

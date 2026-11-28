@@ -1,0 +1,57 @@
+// @vitest-environment jsdom
+/**
+ * UI tests for the password eye toggle (LoginPage) and the account menu — the review's
+ * missing component coverage. Real zustand stores are driven via setState; no network
+ * happens because we never submit forms or click the logout actions.
+ */
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { LoginPage } from '../features/auth/LoginPage';
+import { AccountMenu } from './AccountMenu';
+import { useAuth } from '../store/auth';
+
+afterEach(cleanup);
+
+describe('password eye toggle', () => {
+  it('switches the input type and aria-label both ways', () => {
+    render(<LoginPage />);
+    const input = document.querySelector<HTMLInputElement>('input[type="password"]');
+    expect(input).not.toBeNull();
+
+    const toggle = screen.getByRole('button', { name: 'Hiện mật khẩu' });
+    fireEvent.click(toggle);
+    expect(document.querySelector('input[type="text"]#password')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Ẩn mật khẩu' })).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ẩn mật khẩu' }));
+    expect(document.querySelector('input[type="password"]')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Hiện mật khẩu' })).toBeDefined();
+  });
+});
+
+describe('AccountMenu', () => {
+  it('opens with focus on the first item, arrow-keys move focus, Escape closes', () => {
+    useAuth.setState({
+      status: 'authed',
+      user: { id: 'u1', username: 'bob' },
+    } as never);
+    render(<AccountMenu />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tài khoản bob' }));
+    const first = screen.getByRole('menuitem', { name: 'Thoát' });
+    expect(document.activeElement).toBe(first);
+
+    fireEvent.keyDown(document, { key: 'ArrowDown' });
+    const second = screen.getByRole('menuitem', { name: /xóa dữ liệu/ });
+    expect(document.activeElement).toBe(second);
+
+    fireEvent.keyDown(document, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(first);
+
+    fireEvent.keyDown(document, { key: 'End' });
+    expect(document.activeElement).toBe(second);
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+});

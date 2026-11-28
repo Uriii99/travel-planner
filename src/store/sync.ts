@@ -1,0 +1,444 @@
+import { del, get, set } from 'idb-keyval';
+import { create } from 'zustand';
+import { api, ApiError, isNetworkError } from '../lib/api';
+import type { Trip } from '../types/trip';
+import { storageKey } from '../lib/userKey';
+import { useAuth } from './auth';
+import {
+  cleanMeta,
+  indicatorFor,
+  newTripMeta,
+  onConflict,
+  onLocalDelete,
+  onLocalEdit,
+  onPushOk,
+  onServerCopy,
+  putBody,
+  pushOrder,
+  reconcilePull,
+  resolveConflict as resolveConflictLogic,
+  type SyncIndicator,
+  type TripSyncMeta,
+} from './syncLogic';
+import { useTrips } from './trips';
+
+// Namespaced per user, same reasoning as the trips store (lib/userKey.ts).
+const META_KEY = storageKey('travel-planner:syncmeta');
+const LEGACY_META_KEY = 'travel-planner:syncmeta';
+const PUSH_DEBOUNCE_MS = 1500;
+const LOCK_NAME = 'travel-planner:sync-leader';
+
+type SyncState = {
+  meta: Record<string, TripSyncMeta>;
+  online: boolean;
+  saving: boolean;
+  lastError: boolean;
+  /**
+   * Server copies of conflicted trips, waiting for the user to choose.
+   * `null` means the trip was deleted on the server (410) — the choice is restore-or-discard.
+   */
+  conflicts: Record<string, Trip | null>;
+  started: boolean;
+  indicator: SyncIndicator;
+};
+
+export const useSync = create<SyncState>()(() => ({
+  meta: {},
+  online: typeof navigator === 'undefined' ? true : navigator.onLine,
+  saving: false,
+  lastError: false,
+  conflicts: {},
+  started: false,
+  indicator: 'saved',
+}));
+
+/** Set while sync itself writes to the trips store, so edits aren't re-detected as local. */
+let applyingRemote = false;
+let pushTimer: ReturnType<typeof setTimeout> | undefined;
+let draining = false;
+/**
+ * Only one tab pushes/pulls (review 1.7): multi-tab false conflicts happened because every
+ * tab ran the same queue with diverging in-memory meta. Leadership is a Web Lock held for
+ * the tab's lifetime; when the leader closes, a queued tab acquires it and boots its own
+ * sync state from IndexedDB. Without navigator.locks every tab is its own leader (the old
+ * behavior — better than nothing).
+ */
+let isLeader = false;
+
+function persistMeta() {
+  void set(META_KEY, useSync.getState().meta).catch(() => {});
+}
+
+function recompute() {
+  const s = useSync.getState();
+  const metas = Object.values(s.meta);
+  useSync.setState({
+    indicator: indicatorFor({
+      online: s.online,
+      saving: s.saving,
+      anyDirty: metas.some((m) => m.dirty || m.pendingDelete),
+      anyConflict: metas.some((m) => m.conflict),
+      lastError: s.lastError,
+    }),
+  });
+}
+
+function setMeta(id: string, meta: TripSyncMeta) {
+  useSync.setState((s) => ({ meta: { ...s.meta, [id]: meta } }));
+  persistMeta();
+  recompute();
+}
+
+/** Remove a trip's meta entirely (never-uploaded creates, finished deletes, discards). */
+function dropMeta(id: string) {
+  useSync.setState((s) => {
+    const meta = { ...s.meta };
+    delete meta[id];
+    return { meta };
+  });
+  persistMeta();
+}
+
+function dropConflict(id: string) {
+  useSync.setState((s) => {
+    const conflicts = { ...s.conflicts };
+    delete conflicts[id];
+    return { conflicts };
+  });
+}
+
+const metaFor = (id: string): TripSyncMeta => useSync.getState().meta[id] ?? newTripMeta();
+
+/** Write to the trips store without triggering edit detection. */
+function withRemote(fn: () => void) {
+  applyingRemote = true;
+  try {
+    fn();
+  } finally {
+    applyingRemote = false;
+  }
+}
+
+function replaceTripInStore(trip: Trip) {
+  withRemote(() => {
+    useTrips.setState((s) => {
+      const exists = s.trips.some((t) => t.id === trip.id);
+      return {
+        trips: exists ? s.trips.map((t) => (t.id === trip.id ? trip : t)) : [...s.trips, trip],
+      };
+    });
+  });
+}
+
+function removeTripFromStore(id: string) {
+  withRemote(() => useTrips.setState((s) => ({ trips: s.trips.filter((t) => t.id !== id) })));
+}
+
+// ---------- Edit detection ----------
+
+function watchTrips(state: { trips: Trip[] }, prev: { trips: Trip[] }) {
+  if (applyingRemote || !isLeader) return;
+  const before = new Map(prev.trips.map((t) => [t.id, t]));
+  let changed = false;
+  for (const t of state.trips) {
+    if (before.get(t.id) === t) continue;
+    const m = metaFor(t.id);
+    setMeta(t.id, onLocalEdit(m));
+    changed = true;
+  }
+  for (const t of prev.trips) {
+    if (state.trips.some((x) => x.id === t.id)) continue;
+    const m = metaFor(t.id);
+    const next = onLocalDelete(m);
+    if (next.pendingDelete) {
+      setMeta(t.id, next);
+    } else {
+      // Never uploaded: nothing to push — drop the meta entirely.
+      dropMeta(t.id);
+    }
+    changed = true;
+  }
+  if (changed) {
+    recompute();
+    schedulePush();
+  }
+}
+
+// ---------- Push ----------
+
+function schedulePush() {
+  if (!isLeader) return;
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(() => void drainQueue(), PUSH_DEBOUNCE_MS);
+}
+
+async function drainQueue() {
+  if (!isLeader) return;
+  if (draining) return;
+  if (!useSync.getState().online) return;
+  if (useAuth.getState().status !== 'authed') return;
+  draining = true;
+  useSync.setState({ saving: true });
+  recompute();
+  try {
+    const entries = Object.entries(useSync.getState().meta)
+      .filter(([, m]) => m.dirty || m.pendingDelete)
+      .sort(([, a], [, b]) => pushOrder(a, b));
+    for (const [id, m] of entries) {
+      const authed = useAuth.getState().status === 'authed';
+      if (!authed || !useSync.getState().online) break;
+      try {
+        if (m.pendingDelete) {
+          await api.deleteTrip(id);
+        } else {
+          const trip = useTrips.getState().trips.find((t) => t.id === id);
+          if (!trip) {
+            // Gone locally (never-uploaded create that was deleted): nothing to push.
+            dropMeta(id);
+            continue;
+          }
+          // Review 1.1: remember exactly which object was sent. If the user edits while the
+          // request is in flight, the store holds a NEW object — only a still-identical one
+          // may be marked clean, otherwise the edit must stay dirty for the next round.
+          const sent = trip;
+          const res = await api.putTrip(putBody(sent, m));
+          const now = useTrips.getState().trips.find((t) => t.id === id);
+          if (now === sent) {
+            replaceTripInStore({ ...sent, version: res.version, updatedAt: res.updatedAt });
+            setMeta(id, onPushOk(metaFor(id), res.version));
+          } else {
+            // Edited mid-flight: the server has the older snapshot — the newer one must
+            // go up next round, but the base version DID move forward.
+            if (now) replaceTripInStore({ ...now, version: res.version });
+            setMeta(id, { ...metaFor(id), syncedVersion: res.version, dirty: true });
+          }
+          if (useSync.getState().lastError) useSync.setState({ lastError: false });
+          continue;
+        }
+        // Delete succeeded (or the trip no longer exists).
+        dropMeta(id);
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          useAuth.getState().expire();
+          break; // keep everything dirty; resume after the user logs back in
+        }
+        if (err instanceof ApiError && err.status === 409 && !m.pendingDelete) {
+          const current = (err.body as { current?: Trip | null } | undefined)?.current;
+          setMeta(id, onConflict(metaFor(id)));
+          // current can be null (server never had it / already gone) — the conflict UI
+          // must still offer a way out, so the sentinel rides along either way.
+          useSync.setState((s) => ({ conflicts: { ...s.conflicts, [id]: current ?? null } }));
+          continue;
+        }
+        if (err instanceof ApiError && err.status === 410 && !m.pendingDelete) {
+          // Deleted on the server (another device) while we have unpushed local work:
+          // not a version conflict — a restore-or-discard question (review 1.3/P3).
+          setMeta(id, onConflict(metaFor(id)));
+          useSync.setState((s) => ({ conflicts: { ...s.conflicts, [id]: null } }));
+          continue;
+        }
+        if (err instanceof ApiError && err.status === 404 && m.pendingDelete) {
+          // Already gone on the server — that was the goal.
+          dropMeta(id);
+          continue;
+        }
+        useSync.setState({ lastError: true });
+        // Review 1.3: a single broken trip must not block the queue. Network-level failure
+        // means every later request fails too — pointless but harmless; a 5xx is exactly
+        // the case where the other trips deserve their own attempt.
+        if (isNetworkError(err)) break;
+        continue;
+      }
+    }
+  } finally {
+    draining = false;
+    useSync.setState({ saving: false });
+    recompute();
+    // Review 1.2: edits that arrived while draining never scheduled anything (the timer
+    // fired into the busy drain and returned early). If work remains, re-arm now.
+    const remaining = Object.values(useSync.getState().meta).some(
+      (m) => (m.dirty || m.pendingDelete) && !m.conflict,
+    );
+    if (remaining && useSync.getState().online && useAuth.getState().status === 'authed')
+      schedulePush();
+  }
+}
+
+// ---------- Pull ----------
+
+async function initialSync() {
+  if (!isLeader) return;
+  if (useAuth.getState().status !== 'authed') return;
+  try {
+    const { trips: serverList } = await api.listTrips();
+    const local = useTrips.getState().trips.map((t) => ({ id: t.id, version: t.version }));
+    const actions = reconcilePull(local, useSync.getState().meta, serverList);
+    for (const action of actions) {
+      if (action.type === 'remove-local') {
+        removeTripFromStore(action.id);
+        dropMeta(action.id);
+        continue;
+      }
+      try {
+        const { trip } = await api.getTrip(action.id);
+        const m = useSync.getState().meta[action.id];
+        // Never overwrite unpushed work — re-checked right before applying.
+        if (m && (m.dirty || m.pendingDelete)) continue;
+        replaceTripInStore(trip);
+        setMeta(action.id, onServerCopy(m ?? cleanMeta(trip.version), trip.version));
+      } catch {
+        // A single fetch failing shouldn't stop the rest.
+      }
+    }
+    useSync.setState({ lastError: false });
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) useAuth.getState().expire();
+    else useSync.setState({ lastError: true });
+    return;
+  }
+  persistMeta();
+  recompute();
+  await drainQueue();
+}
+
+// ---------- Conflict resolution ----------
+
+export function resolveConflictMine(id: string) {
+  const server = useSync.getState().conflicts[id];
+  dropConflict(id);
+  if (server === undefined) return;
+  if (server === null) {
+    // Server deleted it: "mine" means restore — as a brand-new trip with a fresh id,
+    // because the old id is tombstoned forever (410, review 1.3).
+    const local = useTrips.getState().trips.find((t) => t.id === id);
+    dropMeta(id);
+    if (!local) {
+      recompute();
+      return;
+    }
+    const copy: Trip = { ...local, id: crypto.randomUUID(), version: 0 };
+    withRemote(() => {
+      useTrips.setState((s) => ({
+        trips: [...s.trips.filter((t) => t.id !== id), copy],
+      }));
+    });
+    setMeta(copy.id, newTripMeta());
+    recompute();
+    schedulePush();
+    return;
+  }
+  setMeta(id, resolveConflictLogic(metaFor(id), 'mine', server.version));
+  recompute();
+  schedulePush();
+}
+
+export function resolveConflictTheirs(id: string) {
+  const server = useSync.getState().conflicts[id];
+  dropConflict(id);
+  if (server === undefined) return;
+  if (server === null) {
+    // Server deleted it: "theirs" means accept the deletion.
+    dropMeta(id);
+    removeTripFromStore(id);
+    recompute();
+    return;
+  }
+  replaceTripInStore(server);
+  setMeta(id, resolveConflictLogic(metaFor(id), 'theirs', server.version));
+  recompute();
+}
+
+// ---------- Boot ----------
+
+/** Seed in-memory meta from IndexedDB and reconcile with the server (leader-only work). */
+async function bootLeaderState() {
+  let stored = await get<Record<string, TripSyncMeta>>(META_KEY).catch(() => undefined);
+  // One-time migration of pre-multi-user sync metadata (same reasoning as trips.ts).
+  if ((!stored || Object.keys(stored).length === 0) && META_KEY !== LEGACY_META_KEY) {
+    const legacy = await get<Record<string, TripSyncMeta>>(LEGACY_META_KEY).catch(() => undefined);
+    if (legacy && Object.keys(legacy).length > 0) {
+      stored = legacy;
+      void del(LEGACY_META_KEY).catch(() => {});
+    }
+  }
+  if (stored) useSync.setState({ meta: stored });
+  // Migration path for pre-sync data: every trip without meta is treated as local
+  // work that was never uploaded — it must be pushed, never "reconciled" away.
+  const meta = { ...useSync.getState().meta };
+  let seeded = false;
+  for (const t of useTrips.getState().trips) {
+    if (!meta[t.id]) {
+      meta[t.id] = newTripMeta();
+      seeded = true;
+    }
+  }
+  if (seeded) {
+    useSync.setState({ meta });
+    persistMeta();
+  }
+  recompute();
+  if (useAuth.getState().status === 'authed') void initialSync();
+}
+
+function assumeLeadership() {
+  if (isLeader) return;
+  isLeader = true;
+  void bootLeaderState();
+}
+
+function electLeader() {
+  type LocksAPI = { request: (name: string, cb: () => Promise<void>) => Promise<unknown> };
+  const locks = (navigator as { locks?: LocksAPI }).locks;
+  if (!locks) {
+    assumeLeadership();
+    return;
+  }
+  // Held for the tab's lifetime (the callback's promise never settles); the browser
+  // releases it when the tab closes and the next queued tab's request acquires it.
+  void locks
+    .request(LOCK_NAME, () => {
+      assumeLeadership();
+      return new Promise<void>(() => {});
+    })
+    .catch(() => {});
+}
+
+export function startSync() {
+  if (useSync.getState().started) return;
+  useSync.setState({ started: true });
+
+  electLeader();
+  useTrips.subscribe(watchTrips);
+
+  window.addEventListener('online', () => {
+    useSync.setState({ online: true });
+    recompute();
+    void initialSync();
+  });
+  window.addEventListener('offline', () => {
+    useSync.setState({ online: false });
+    recompute();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && useAuth.getState().status === 'authed') void drainQueue();
+  });
+
+  useAuth.subscribe((state, prev) => {
+    if (state.status === 'authed' && prev.status !== 'authed') void initialSync();
+  });
+}
+
+/** Tests and hot reloads need a way back to the initial state. */
+export function _resetSyncForTests() {
+  clearTimeout(pushTimer);
+  draining = false;
+  isLeader = false;
+  useSync.setState({
+    meta: {},
+    saving: false,
+    lastError: false,
+    conflicts: {},
+    started: false,
+    indicator: 'saved',
+  });
+}
