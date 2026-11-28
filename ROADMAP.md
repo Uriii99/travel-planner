@@ -10,9 +10,9 @@ Chia theo giai đoạn, mỗi giai đoạn kết thúc bằng một bản **dùn
 
 - [x] **Lên kế hoạch** — README, ROADMAP, mockup giao diện (local), khởi tạo git
 - [x] **A. Chuẩn bị** — cài Node.js, tài khoản Cloudflare, repo GitHub *(bạn)*
-- [ ] **GĐ 0. Khởi tạo** — khung dự án, D1, deploy bản trống → tag `v0.0`
+- [x] **GĐ 0. Khởi tạo** — khung dự án, D1, deploy bản trống → tag `v0.0`
 - [ ] **GĐ 1. Lõi lập kế hoạch** — lịch trình, kéo thả, bảng, bản đồ, Google Maps → tag `v0.1`
-- [ ] **GĐ 2. Đồng bộ & bảo mật** — API + D1, offline/online, Cloudflare Access → tag `v0.2`
+- [ ] **GĐ 2. Đồng bộ & bảo mật** — đăng nhập mật khẩu, API + D1, offline/online → tag `v0.2`
 - [ ] **GĐ 3. Theo dõi hành trình** — màn Hôm nay, trạng thái, nhập chi tiêu, PWA → tag `v0.3`
 - [ ] **Đi thử thực tế** — dùng app cho một chuyến thật, ghi lại góp ý *(bạn)*
 - [ ] **GĐ 4. Chi tiêu & tiện ích** — tổng kết, báo cáo, đặt chỗ, hành lý → tag `v0.4`
@@ -43,9 +43,11 @@ Chia theo giai đoạn, mỗi giai đoạn kết thúc bằng một bản **dùn
 - [ ] Hàm thuần có unit test (Vitest): `parseVnd`, `getTripPhase`, `googleMapsUrl`, tổng kết chi tiêu, logic đồng bộ…
 - [ ] `npm run typecheck`, `npm run lint`, `npm test` đều qua trước khi commit
 - [ ] *(Từ GĐ 2)* Trước khi đổi schema/migration D1: xuất JSON sao lưu dữ liệu thật
+- [ ] Thêm thư viện mới: chỉ bản phát hành ≥ 7 ngày, kiểm tra install script trước khi `approve`
 
 **Kết thúc**
 - [ ] Đánh dấu xong các task trong file này
+- [ ] **Rà soát bảo mật:** `npm audit` không còn lỗi high/critical; không có secret trong diff; API mới có validate input + kiểm tra quyền; CSP vẫn chặt (chỉ mở thêm domain thật sự cần)
 - [ ] Deploy (`npm run deploy`, hoặc Workers Builds khi đã nối GitHub)
 - [ ] Test tay trên **laptop** theo mục "Nghiệm thu"
 - [ ] Test tay trên **điện thoại** theo mục "Nghiệm thu"
@@ -56,20 +58,36 @@ Chia theo giai đoạn, mỗi giai đoạn kết thúc bằng một bản **dùn
 
 ## Giai đoạn 0 — Khởi tạo dự án
 
-- [ ] Tạo dự án Vite + React + TypeScript kèm `@cloudflare/vite-plugin` (chạy frontend và Worker chung một lệnh `npm run dev`)
-- [ ] Cài Tailwind CSS, Lucide Icons
-- [ ] Thêm Worker Hono, cấu hình `wrangler.jsonc` dùng Static Assets (SPA fallback về `index.html`)
-- [ ] `wrangler login`, tạo D1 database, viết migration đầu tiên (`trips`), chạy migration local + remote
-- [ ] Endpoint `GET /api/health` (đọc thử D1) chạy được cả local lẫn khi deploy
-- [ ] Thư mục `src/types` dùng chung giữa frontend và Worker
-- [ ] ESLint + Prettier + Vitest, script `dev` / `build` / `deploy` / `typecheck` / `test` / `lint`
-- [ ] Deploy bản trống lên Cloudflare
+- [x] Tạo dự án Vite + React + TypeScript kèm `@cloudflare/vite-plugin` (chạy frontend và Worker chung một lệnh `npm run dev`)
+- [x] Cài Tailwind CSS, Lucide Icons
+- [x] Thêm Worker Hono, cấu hình `wrangler.jsonc` dùng Static Assets (SPA fallback về `index.html`)
+- [x] `wrangler login`, viết migration đầu tiên (`trips`), chạy migration local
+- [x] Tạo D1 database thật (`travel-planner`, APAC), chạy migration remote
+- [x] Endpoint `GET /api/health` (đọc thử D1) chạy được cả local lẫn khi deploy
+- [x] Thư mục `src/types` dùng chung giữa frontend và Worker
+- [x] ESLint + Prettier + Vitest, script `dev` / `build` / `deploy` / `typecheck` / `test` / `lint`
+- [x] `npm run check` gộp typecheck + lint + format + test; `deploy` tự chạy `check` + `npm audit` trước
+- [x] Test cho Worker: health OK / DB lỗi (không lộ chi tiết), 404, security headers, không bật CORS
+- [x] CI GitHub Actions: `check` + `audit` + `build` mỗi lần push (action ghim theo SHA, quyền chỉ đọc)
+- [x] Ràng buộc dữ liệu D1: `json_valid(data)`, `version >= 1`
+- [x] Deploy bản trống lên Cloudflare — https://travel-planner.nhut-tran-hoang0308.workers.dev
+
+**Bảo mật nền tảng**
+- [x] Security headers cho trang (`public/_headers`): CSP chặt, HSTS, `nosniff`, chặn iframe, `Referrer-Policy`, `Permissions-Policy`, `noindex`
+- [x] Security headers cho API (`hono/secure-headers`), `Cache-Control: no-store`, lỗi trả thông báo chung chung
+- [x] `/api/health` không lộ dữ liệu (không trả số lượng chuyến đi)
+- [x] Tắt preview URLs (`preview_urls: false`)
+- [x] Dependabot cập nhật thư viện hàng tuần, cooldown 7 ngày (`.github/dependabot.yml`)
+- [x] `npm audit`: 0 lỗ hổng; chỉ duyệt install script của `esbuild`, `workerd`
+- [x] Chấp nhận để app công khai tạm thời vì chưa có dữ liệu; **bắt buộc có đăng nhập trước khi lưu dữ liệu thật** (GĐ 2)
+- [ ] GitHub: xác nhận repo **Private**, bật Dependabot alerts, Secret scanning + Push protection *(bạn, Settings → Security)*
 
 **Nghiệm thu**
-- [ ] `npm run dev` chạy được frontend + API trên máy
-- [ ] Mở URL `*.workers.dev` thấy trang
-- [ ] `/api/health` trả về OK và đọc được D1
-- [ ] `typecheck`, `lint`, `test` đều qua
+- [x] `npm run dev` chạy được frontend + API trên máy
+- [x] Mở URL `*.workers.dev` thấy trang
+- [x] `/api/health` trả về OK và đọc được D1
+- [x] Response có đủ security headers, giao diện chạy được dưới CSP (không có vi phạm)
+- [x] `typecheck`, `lint`, `test` đều qua
 
 ---
 
@@ -129,11 +147,20 @@ Mục tiêu: sửa trên laptop, mở điện thoại thấy ngay.
   - `GET /api/trips/:id`
   - `PUT /api/trips/:id` — kèm `version`; trả `409` nếu version cũ
   - `DELETE /api/trips/:id` — xóa mềm (`deleted_at`)
-- [ ] Middleware kiểm tra JWT của Cloudflare Access (`Cf-Access-Jwt-Assertion`), bỏ qua khi chạy local
+- [ ] Validate mọi body/params bằng Zod, trả `400` khi sai; giới hạn kích thước body (vd 1 MB)
+- [ ] Chỉ dùng prepared statement `.bind()` với D1, không nối chuỗi SQL
+- [ ] Chỉ cho phép request cùng origin (không bật CORS); `POST`/`PUT`/`DELETE` kiểm tra header `Origin`
 
-**Cloudflare Access**
-- [ ] Bật Zero Trust (gói Free), tạo Application bảo vệ domain của app
-- [ ] Policy: chỉ cho phép email của bạn, đăng nhập bằng OTP qua email
+**Đăng nhập (làm đầu tiên, trước API dữ liệu)**
+- [ ] Script `npm run auth:hash` sinh hash PBKDF2-SHA256 (≥ 600k vòng, salt 16 byte) từ mật khẩu nhập vào; mật khẩu ≥ 12 ký tự
+- [ ] Secrets: `AUTH_PASSWORD_HASH`, `SESSION_SECRET` (≥ 32 byte ngẫu nhiên) qua `wrangler secret put`; local dùng `.dev.vars` (đã gitignore)
+- [ ] `POST /api/auth/login`: so sánh hash thời gian hằng → cấp cookie `__Host-session` (HMAC-SHA256, `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`, 30 ngày)
+- [ ] `POST /api/auth/logout` xóa cookie; `GET /api/auth/me` cho frontend biết đã đăng nhập chưa
+- [ ] Chống dò mật khẩu: bảng `login_attempts` trong D1; 5 lần sai / 15 phút mỗi IP, 20 lần sai / giờ toàn hệ thống → `429`; thông báo lỗi giống nhau cho mọi trường hợp
+- [ ] Middleware bắt buộc phiên hợp lệ cho mọi `/api/*` trừ `/api/auth/login`, `/api/health`
+- [ ] Màn hình đăng nhập ở frontend; hết phiên (`401`) → quay về màn đăng nhập, không mất dữ liệu đang chờ đồng bộ
+- [ ] Test: sai mật khẩu → `401`; cookie bị sửa / hết hạn / ký bằng khóa khác → `401`; vượt giới hạn → `429`; không có cookie gọi `/api/trips` → `401`; body sai schema → `400`; `Origin` lạ → `403`
+- [ ] Ghi lại cách đổi mật khẩu và thu hồi mọi phiên (đổi `SESSION_SECRET`) trong README
 
 **Đồng bộ ở client**
 - [ ] Khi mở app: hiện ngay dữ liệu từ IndexedDB, sau đó tải bản mới từ server
@@ -146,8 +173,10 @@ Mục tiêu: sửa trên laptop, mở điện thoại thấy ngay.
 - [ ] Sửa trên laptop → mở điện thoại thấy thay đổi
 - [ ] Sửa luân phiên trên 2 thiết bị không mất dữ liệu; xung đột có thông báo
 - [ ] Tắt mạng sửa → bật mạng tự đồng bộ
-- [ ] Mở URL bằng trình duyệt ẩn danh / email khác → bị chặn ở màn đăng nhập
-- [ ] Gọi thẳng `/api/trips` khi chưa đăng nhập → bị từ chối
+- [ ] Mở URL bằng trình duyệt ẩn danh → chỉ thấy màn đăng nhập, không thấy dữ liệu
+- [ ] Gọi thẳng `/api/trips` khi chưa đăng nhập → `401`
+- [ ] Nhập sai mật khẩu 5 lần → bị khóa tạm (`429`)
+- [ ] Đăng xuất → gọi API bị từ chối; đổi `SESSION_SECRET` → mọi thiết bị phải đăng nhập lại
 
 ---
 
@@ -256,6 +285,8 @@ Mục tiêu: dùng thực tế trong chuyến đi.
 - [ ] Màn xem trước: sửa/xóa từng hoạt động, đánh dấu địa điểm chưa tìm được tọa độ, rồi mới lưu
 - [ ] Tên model + API key đặt trong biến môi trường/secret của Worker
 - [ ] Giới hạn kích thước file, nén ảnh trên client trước khi gửi
+- [ ] Nội dung import là dữ liệu không tin cậy: prompt tách rõ chỉ dẫn và dữ liệu; output AI validate bằng Zod, bỏ trường lạ
+- [ ] Giới hạn số lần gọi AI mỗi ngày (tránh tốn tiền nếu bị lạm dụng); đặt hạn mức chi tiêu trên Google Cloud
 
 **Nghiệm thu**
 - [ ] Tạo plan bằng AI cho một điểm đến → xem trước, sửa, lưu được
@@ -271,7 +302,7 @@ Mục tiêu: dùng thực tế trong chuyến đi.
   - Danh sách thành viên của chuyến đi
   - Mỗi khoản chi có thêm: ai trả (`paidBy`), chia cho ai (`splitAmong`), chia đều hoặc theo số tiền
   - Tổng kết ai đã trả bao nhiêu, phần của mỗi người, và gợi ý chuyển khoản tối thiểu "A trả B x đồng"
-- [ ] Link chia sẻ chỉ-xem: token ngẫu nhiên, route `/s/:token` không qua Access, có thể thu hồi
+- [ ] Link chia sẻ chỉ-xem: token ngẫu nhiên, route `/s/:token` không cần đăng nhập nhưng chỉ đọc đúng chuyến được chia sẻ, có thể thu hồi
 - [ ] In / xuất PDF bằng `@media print`
 - [ ] Đường đi thực tế + thời gian di chuyển giữa các điểm (OSRM / OpenRouteService)
 - [ ] Đính kèm file vé, voucher (R2)
@@ -286,7 +317,8 @@ Mục tiêu: dùng thực tế trong chuyến đi.
 | :--- | :--- | :--- |
 | Hosting | Workers + Static Assets | Hướng Cloudflare khuyến nghị cho dự án mới; một Worker phục vụ cả frontend và API |
 | Nguồn dữ liệu chính | D1, IndexedDB làm bản sao offline | Dùng nhiều thiết bị cần đồng bộ, không chỉ chia sẻ |
-| Đăng nhập | Cloudflare Access | Miễn phí, không phải tự viết auth |
+| Đăng nhập | Tự làm: mật khẩu (PBKDF2) + cookie phiên ký HMAC | Không cần thiết lập Zero Trust; một người dùng nên đủ đơn giản để tự làm đúng chuẩn OWASP |
+| Truy cập GĐ 0–1 | Để công khai tạm thời | Chưa có dữ liệu; đăng nhập bắt buộc trước khi lưu dữ liệu thật (GĐ 2) |
 | Lưu trữ | Mỗi trip một JSON | Một người dùng, đơn giản, đổi schema dễ |
 | Xung đột | Kiểm tra `version`, trả 409 | Đủ cho 1 người, tránh ghi đè ngầm |
 | Phạm vi | Trong nước, VND, `Asia/Ho_Chi_Minh` | Đúng nhu cầu hiện tại, giảm độ phức tạp |

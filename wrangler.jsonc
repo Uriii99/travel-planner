@@ -1,0 +1,23 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "travel-planner",
+  "main": "./worker/index.ts",
+  "compatibility_date": "2026-11-17",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"],
+  },
+  "observability": {
+    "enabled": true,
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "travel-planner",
+      "database_id": "86f5aa5d-9466-47c3-925b-493aabc137c2",
+      "migrations_dir": "migrations",
+    },
+  ],
+}
