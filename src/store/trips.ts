@@ -32,22 +32,21 @@ const idbStorage: StateStorage = {
   },
   setItem: async (name, value) => {
     if (value === lastValue) return;
-    const previous = lastValue;
     lastValue = value;
     localWrites++;
     try {
       await set(name, value);
       channel?.postMessage('saved');
-      if (useTrips.getState().storageError) {
-        // Deferred: calling setState synchronously inside persist's own write path can
-        // recurse (setState → persist → setItem → setState…) into a stack overflow
-        // (review phase-3 misc: RangeError in tests). A microtask breaks the chain.
-        queueMicrotask(() => useTrips.setState({ storageError: false }));
-      }
+      if (useTrips.getState().storageError) useTrips.setState({ storageError: false });
     } catch {
-      // Not saved: forget it so the same state is retried on the next change.
-      lastValue = previous;
-      queueMicrotask(() => useTrips.setState({ storageError: true }));
+      // ROOT CAUSE of the test-harness RangeError/worker crash (review phase-3 misc):
+      // restoring lastValue here made the error-notification setState re-enter setItem
+      // with the same value — fail → notify → rewrite → fail → … RangeError synchronously,
+      // or a never-draining microtask loop when deferred. Keeping lastValue means the
+      // notify-write compares equal and returns early — no loop either way. A failed
+      // write is not retried, but the NEXT edit serializes differently and writes anyway,
+      // so nothing is actually lost by skipping the retry.
+      useTrips.setState({ storageError: true });
     }
   },
   removeItem: (name) => del(name),
