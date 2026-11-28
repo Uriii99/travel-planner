@@ -13,12 +13,14 @@ type Props = {
   dayId: string;
   activities: Activity[];
   selectedId: string | null;
+  /** Changes on every selection, including re-selecting the same activity. */
+  selectTick: number;
   onSelect: (id: string) => void;
 };
 
 const ROUTE_STYLE = { color: '#2563eb', weight: 3, opacity: 0.7, dashArray: '6 6' };
 
-export default function TripMap({ dayId, activities, selectedId, onSelect }: Props) {
+export default function TripMap({ dayId, activities, selectedId, selectTick, onSelect }: Props) {
   // Number = position in the day (same as the cards), even if some have no place.
   const points = activities
     .map((a, i) => ({ a, n: i + 1 }))
@@ -35,7 +37,7 @@ export default function TripMap({ dayId, activities, selectedId, onSelect }: Pro
     <MapContainer center={VN_CENTER} zoom={5} className="h-full w-full">
       <OsmTiles />
       <FitView dayId={dayId} points={all} />
-      <FollowSelection id={selectedId} target={selected ? selected.a.place : null} />
+      <FollowSelection tick={selectTick} target={selected ? selected.a.place : null} />
       {route.length > 1 && <Polyline positions={route} pathOptions={ROUTE_STYLE} />}
       {points.map(({ a, n }) => (
         <ActivityMarker
@@ -43,6 +45,7 @@ export default function TripMap({ dayId, activities, selectedId, onSelect }: Pro
           activity={a}
           number={n}
           selected={a.id === selectedId}
+          selectTick={selectTick}
           onSelect={onSelect}
         />
       ))}
@@ -54,16 +57,17 @@ type MarkerProps = {
   activity: Activity & { place: NonNullable<Activity['place']> };
   number: number;
   selected: boolean;
+  selectTick: number;
   onSelect: (id: string) => void;
 };
 
-function ActivityMarker({ activity: a, number, selected, onSelect }: MarkerProps) {
+function ActivityMarker({ activity: a, number, selected, selectTick, onSelect }: MarkerProps) {
   const ref = useRef<LeafletMarker>(null);
   const time = formatTimeRange(a.startTime, a.endTime);
 
   useEffect(() => {
     if (selected) ref.current?.openPopup();
-  }, [selected]);
+  }, [selected, selectTick]);
 
   return (
     <Marker
@@ -130,12 +134,12 @@ function FitView({ dayId, points }: { dayId: string; points: LatLngTuple[] }) {
   return null;
 }
 
-/** Pan to the selected activity's place when the selection changes. */
+/** Pan to the selected activity's place each time something is selected. */
 function FollowSelection({
-  id,
+  tick,
   target,
 }: {
-  id: string | null;
+  tick: number;
   target: { lat: number; lng: number } | null;
 }) {
   const map = useMap();
@@ -145,7 +149,7 @@ function FollowSelection({
   });
   useEffect(() => {
     const t = latest.current;
-    if (id && t) map.panTo([t.lat, t.lng]);
-  }, [id, map]);
+    if (tick && t) map.panTo([t.lat, t.lng]);
+  }, [tick, map]);
   return null;
 }

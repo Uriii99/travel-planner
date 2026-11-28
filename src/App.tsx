@@ -8,6 +8,7 @@ import { useTrips } from './store/trips';
 export default function App() {
   const route = matchRoute(usePathname());
   const hydrated = useTrips((s) => s.hydrated);
+  const storageError = useTrips((s) => s.storageError);
 
   if (!hydrated) {
     return (
@@ -16,7 +17,21 @@ export default function App() {
       </p>
     );
   }
-  if (route.name === 'trips') return <TripsPage />;
-  if (route.name === 'trip') return <TripPage key={route.id} id={route.id} />;
-  return <NotFound message="Không tìm thấy trang này." />;
+  return (
+    <>
+      {storageError && (
+        <p role="alert" className="bg-red-600 px-4 py-2 text-center text-sm text-white">
+          Trình duyệt không cho lưu dữ liệu (IndexedDB). Thay đổi sẽ mất khi tải lại trang — thử tắt
+          chế độ ẩn danh hoặc dùng trình duyệt khác.
+        </p>
+      )}
+      {route.name === 'trips' ? (
+        <TripsPage />
+      ) : route.name === 'trip' ? (
+        <TripPage key={route.id} id={route.id} />
+      ) : (
+        <NotFound message="Không tìm thấy trang này." />
+      )}
+    </>
+  );
 }

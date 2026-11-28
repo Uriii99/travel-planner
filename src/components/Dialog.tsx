@@ -16,6 +16,7 @@ type Props = {
  */
 export function Dialog({ open, onClose, title, children, size = 'sm:max-w-md' }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
+  const pressedOnBackdrop = useRef(false);
 
   useEffect(() => {
     const el = ref.current;
@@ -27,13 +28,23 @@ export function Dialog({ open, onClose, title, children, size = 'sm:max-w-md' }:
   return (
     <dialog
       ref={ref}
-      onClose={onClose}
+      // React propagates close/cancel from a nested <dialog> (e.g. a confirm inside this
+      // one) up the component tree, so only react to events of this element itself.
+      onClose={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
       onCancel={(e) => {
+        if (e.target !== e.currentTarget) return;
         e.preventDefault();
         onClose();
       }}
+      // Close on a backdrop click, but not when a text selection merely ends there.
+      onPointerDown={(e) => {
+        pressedOnBackdrop.current = e.target === e.currentTarget;
+      }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget && pressedOnBackdrop.current) onClose();
+        pressedOnBackdrop.current = false;
       }}
       className={`m-0 mt-auto max-h-[92dvh] w-full max-w-full overflow-hidden rounded-t-2xl bg-white p-0 text-slate-800 shadow-xl backdrop:bg-black/40 sm:m-auto sm:rounded-2xl ${size}`}
     >

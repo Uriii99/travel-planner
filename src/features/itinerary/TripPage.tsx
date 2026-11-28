@@ -125,6 +125,12 @@ function Itinerary({ trip }: { trip: Trip }) {
 
   const [dayIndexRaw, setDayIndex] = useState(() => initialDay(trip));
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Bumped on every pick (even of the same activity) so the map re-opens its popup.
+  const [selectTick, setSelectTick] = useState(0);
+  const select = (id: string) => {
+    setSelectedId(id);
+    setSelectTick((n) => n + 1);
+  };
   const [view, setView] = useState<ListView>('cards');
   const [pane, setPane] = useState<'list' | 'map'>('list');
   const [editing, setEditing] = useState<{ activity?: Activity } | null>(null);
@@ -222,7 +228,7 @@ function Itinerary({ trip }: { trip: Trip }) {
                     activity={a}
                     index={i}
                     selected={a.id === selectedId}
-                    onSelect={() => setSelectedId(a.id)}
+                    onSelect={() => select(a.id)}
                     onEdit={() => setEditing({ activity: a })}
                   />
                 ))}
@@ -238,7 +244,7 @@ function Itinerary({ trip }: { trip: Trip }) {
                 <ActivityTable
                   activities={day.activities}
                   selectedId={selectedId}
-                  onSelect={setSelectedId}
+                  onSelect={select}
                   onEdit={(activity) => setEditing({ activity })}
                 />
               </div>
@@ -260,7 +266,8 @@ function Itinerary({ trip }: { trip: Trip }) {
                     dayId={day.id}
                     activities={day.activities}
                     selectedId={selectedId}
-                    onSelect={setSelectedId}
+                    selectTick={selectTick}
+                    onSelect={select}
                   />
                 </Suspense>
               </div>
