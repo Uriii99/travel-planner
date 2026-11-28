@@ -3,9 +3,18 @@ import { useState } from 'react';
 import { NotFound } from '../../components/NotFound';
 import { formatDateRange, todayInVietnam } from '../../lib/dates';
 import { linkClick } from '../../lib/router';
-import { setDayTitle, sortDayByTime } from '../../store/tripOps';
+import {
+  addActivity,
+  deleteActivity,
+  moveActivity,
+  setDayTitle,
+  sortDayByTime,
+  updateActivity,
+  type ActivityInput,
+} from '../../store/tripOps';
 import { useTrip, useTrips } from '../../store/trips';
-import type { Trip } from '../../types/trip';
+import type { Activity, Trip } from '../../types/trip';
+import { ActivityDialog } from './ActivityDialog';
 import { ActivityCard } from './ActivityCard';
 import { DayHeader, Segment, type ListView } from './DayHeader';
 import { DayTabs } from './DayTabs';
@@ -60,9 +69,23 @@ function Itinerary({ trip }: { trip: Trip }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [view, setView] = useState<ListView>('cards');
   const [pane, setPane] = useState<'list' | 'map'>('list');
+  const [editing, setEditing] = useState<{ activity?: Activity } | null>(null);
 
   const dayIndex = Math.min(dayIndexRaw, trip.days.length - 1);
   const day = trip.days[dayIndex]!;
+
+  const saveActivity = (input: ActivityInput, toDayId: string) => {
+    const current = editing?.activity;
+    if (!current) {
+      update((t) => addActivity(t, toDayId, input));
+      return;
+    }
+    update((t) => {
+      const updated = updateActivity(t, current.id, input);
+      return toDayId === day.id ? updated : moveActivity(updated, current.id, toDayId);
+    });
+    if (toDayId !== day.id) setSelectedId(null);
+  };
 
   const selectDay = (i: number) => {
     setDayIndex(i);
@@ -102,7 +125,7 @@ function Itinerary({ trip }: { trip: Trip }) {
                 index={i}
                 selected={a.id === selectedId}
                 onSelect={() => setSelectedId(a.id)}
-                onEdit={() => {}}
+                onEdit={() => setEditing({ activity: a })}
               />
             ))}
             {day.activities.length === 0 && (
@@ -113,6 +136,7 @@ function Itinerary({ trip }: { trip: Trip }) {
           </div>
           <button
             type="button"
+            onClick={() => setEditing({})}
             className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-slate-300 py-3 text-sm font-medium text-slate-500 hover:border-blue-400 hover:text-blue-600"
           >
             <Plus size={16} />
@@ -125,6 +149,19 @@ function Itinerary({ trip }: { trip: Trip }) {
           </div>
         </section>
       </div>
+
+      {editing && (
+        <ActivityDialog
+          days={trip.days}
+          dayId={day.id}
+          activity={editing.activity}
+          onClose={() => setEditing(null)}
+          onSave={saveActivity}
+          onDelete={() =>
+            editing.activity && update((t) => deleteActivity(t, editing.activity!.id))
+          }
+        />
+      )}
     </>
   );
 }
