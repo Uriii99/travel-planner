@@ -96,37 +96,37 @@ Chia theo giai đoạn, mỗi giai đoạn kết thúc bằng một bản **dùn
 Mục tiêu: lên được một lịch trình hoàn chỉnh có bản đồ, dữ liệu lưu trong IndexedDB.
 
 **Dữ liệu & state**
-- [ ] Định nghĩa types (`Trip`, `Day`, `Activity`, `Place`...) trong `src/types`
-- [ ] Zustand store + persist vào IndexedDB
-- [ ] Hàm tiện ích: sinh danh sách ngày từ `startDate`–`endDate`, format VND, format giờ
+- [x] Định nghĩa types (`Trip`, `Day`, `Activity`, `Place`...) trong `src/types`
+- [x] Zustand store + persist vào IndexedDB
+- [x] Hàm tiện ích: sinh danh sách ngày từ `startDate`–`endDate`, format VND, format giờ
 
 **Chuyến đi**
-- [ ] Trang danh sách chuyến đi: tạo / đổi tên / xóa
-- [ ] Đổi ngày chuyến đi → thêm/bớt ngày (cảnh báo nếu ngày bị xóa còn hoạt động)
+- [x] Trang danh sách chuyến đi: tạo / đổi tên / xóa
+- [x] Đổi ngày chuyến đi → thêm/bớt ngày (cảnh báo nếu ngày bị xóa còn hoạt động)
 
 **Lịch trình**
-- [ ] Tab/danh sách ngày, thẻ hoạt động (giờ, tên, loại, chi phí, ghi chú)
-- [ ] Form thêm/sửa hoạt động
-- [ ] Kéo thả trong ngày và sang ngày khác (`@dnd-kit`)
-- [ ] Sắp xếp tự động theo giờ (tùy chọn)
-- [ ] Chế độ xem **dạng bảng** (desktop): cột Giờ | Hoạt động | Địa điểm | Loại | Chi phí | Ghi chú | Google Maps; nút chuyển Thẻ ↔ Bảng
+- [x] Tab/danh sách ngày, thẻ hoạt động (giờ, tên, loại, chi phí, ghi chú)
+- [x] Form thêm/sửa hoạt động
+- [x] Kéo thả trong ngày và sang ngày khác (`@dnd-kit`)
+- [x] Sắp xếp tự động theo giờ (tùy chọn)
+- [x] Chế độ xem **dạng bảng** (desktop): cột Giờ | Hoạt động | Địa điểm | Loại | Chi phí | Ghi chú | Google Maps; nút chuyển Thẻ ↔ Bảng
 
 **Địa điểm & bản đồ**
-- [ ] Ô tìm địa điểm: Photon autocomplete (debounce ~300ms, ưu tiên khu vực Việt Nam)
-- [ ] Dán link Google Maps → lấy tọa độ (link dài parse ở client; link rút gọn `maps.app.goo.gl` resolve qua `/api/geo/resolve`)
-- [ ] Chọn điểm bằng cách click trên bản đồ
-- [ ] Bản đồ: marker đánh số theo ngày đang chọn, polyline nối các điểm, tự fit bounds
-- [ ] Click thẻ ↔ highlight marker và ngược lại
-- [ ] **Link Google Maps** cho từng hoạt động (icon trên thẻ và cột trong bảng), hàm `googleMapsUrl(place)` chọn theo thứ tự:
+- [x] Ô tìm địa điểm: Photon autocomplete (debounce ~300ms, ưu tiên khu vực Việt Nam)
+- [x] Dán link Google Maps → lấy tọa độ (link dài parse ở client; link rút gọn `maps.app.goo.gl` resolve qua `/api/geo/resolve`)
+- [x] Chọn điểm bằng cách click trên bản đồ
+- [x] Bản đồ: marker đánh số theo ngày đang chọn, polyline nối các điểm, tự fit bounds
+- [x] Click thẻ ↔ highlight marker và ngược lại
+- [x] **Link Google Maps** cho từng hoạt động (icon trên thẻ và cột trong bảng), hàm `googleMapsUrl(place)` chọn theo thứ tự:
   1. `place.mapsUrl` nếu người dùng đã dán link
   2. Có tọa độ → `https://www.google.com/maps/search/?api=1&query=<lat>,<lng>`
   3. Chỉ có tên → `https://www.google.com/maps/search/?api=1&query=<tên + địa chỉ>`
-- [ ] Nút "Chỉ đường" → `https://www.google.com/maps/dir/?api=1&destination=<lat>,<lng>`
-- [ ] Nút **"Mở lộ trình cả ngày"**: link `dir` với `origin`, `destination` và `waypoints` theo thứ tự hoạt động (tối đa ~9 điểm dừng mỗi link; nhiều hơn thì tách link)
-- [ ] Mở tab mới (`target="_blank"`); trên điện thoại hệ điều hành tự mở app Google Maps
+- [x] Nút "Chỉ đường" → `https://www.google.com/maps/dir/?api=1&destination=<lat>,<lng>`
+- [x] Nút **"Mở lộ trình cả ngày"**: link `dir` với `origin`, `destination` và `waypoints` theo thứ tự hoạt động (tối đa ~9 điểm dừng mỗi link; nhiều hơn thì tách link)
+- [x] Mở tab mới (`target="_blank"`); trên điện thoại hệ điều hành tự mở app Google Maps
 
 **Giao diện**
-- [ ] Desktop: 2 cột (lịch trình | bản đồ). Mobile: tab chuyển giữa lịch trình và bản đồ
+- [x] Desktop: 2 cột (lịch trình | bản đồ). Mobile: tab chuyển giữa lịch trình và bản đồ
 
 **Nghiệm thu**
 - [ ] Nhập trọn plan chuyến đi thật (≥ 3 ngày) chỉ bằng app
