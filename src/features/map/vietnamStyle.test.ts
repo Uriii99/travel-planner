@@ -68,9 +68,14 @@ describe('vietnamizeStyle', () => {
   it('keeps land borders but filters out maritime, disputed and claimed lines', () => {
     const undisputed = [
       'all',
-      ['!=', ['get', 'maritime'], 1],
-      ['!=', ['get', 'disputed'], 1],
-      ['!', ['has', 'claimed_by']],
+      [
+        'all',
+        ['!=', ['get', 'maritime'], 1],
+        ['!=', ['get', 'disputed'], 1],
+        ['!', ['has', 'claimed_by']],
+      ],
+      // no admin lines of unknown country inside Hoàng Sa / Trường Sa
+      ['!', ['within', ARCHIPELAGO_AREAS]],
     ];
     expect(byId.boundary_2.filter).toEqual(['all', ['==', ['get', 'admin_level'], 2], undisputed]);
     expect(byId.boundary_nofilter.filter).toEqual(undisputed);
@@ -84,8 +89,13 @@ describe('vietnamizeStyle', () => {
 
   it('inside Hoàng Sa/Trường Sa hides settlement labels and names without a Vietnamese form', () => {
     const outside = ['!', ['within', ARCHIPELAGO_AREAS]];
-    // place layer: settlements there belong to other administrations -> never shown there
-    expect(byId.label_city.filter).toEqual(outside);
+    // place layer: settlements there belong to other administrations -> never shown there;
+    // islands of the same layer are kept when they have a Vietnamese name
+    expect(byId.label_city.filter).toEqual([
+      'any',
+      ['all', ['==', ['get', 'class'], 'island'], ['has', 'name:vi']],
+      outside,
+    ]);
     // other name labels (reefs, islands, seas): only when they have name:vi
     expect(JSON.stringify(byId.water_name_point_label.filter)).toContain(
       JSON.stringify(['any', ['has', 'name:vi'], outside]),

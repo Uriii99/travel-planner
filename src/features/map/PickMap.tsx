@@ -36,7 +36,9 @@ export default function PickMap({ value, near, onPick }: Props) {
       const p = e.lngLat.wrap();
       onPickRef.current(round(p.lat), round(p.lng));
     });
+    // A marker needs no style: show it even if the basemap fails to load (offline).
     m.on('load', () => setMap(m));
+    m.once('error', () => setMap(m));
     return () => m.remove();
   }, []);
 

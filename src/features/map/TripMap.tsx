@@ -38,15 +38,22 @@ export default function TripMap({ dayId, activities, selectedId, selectTick, onS
   );
   const fitKey = `${dayId}|${points.map((p) => `${p.a.place.lat},${p.a.place.lng}`).join(';')}`;
   const latest = useRef(points);
+  const selectedIdRef = useRef(selectedId);
   useEffect(() => {
     latest.current = points;
+    selectedIdRef.current = selectedId;
   });
 
-  // Create the map once; add the (empty) route line when the style is ready.
+  // Route coordinates of the current day, kept so the line can be drawn whenever the
+  // style finishes loading (it may load after the markers, or never when offline).
+  const routeRef = useRef<number[][]>([]);
+
+  // Create the map once. Markers don't need the style, so the map is handed over as soon
+  // as the style loads OR fails (offline, service down): the itinerary still shows.
   useEffect(() => {
     const m = createMap(container.current!, VN_VIEW);
     m.on('load', () => {
-      m.addSource(ROUTE_SOURCE, { type: 'geojson', data: emptyLine() });
+      m.addSource(ROUTE_SOURCE, { type: 'geojson', data: routeData(routeRef.current) });
       m.addLayer({
         id: ROUTE_SOURCE,
         type: 'line',
@@ -61,6 +68,7 @@ export default function TripMap({ dayId, activities, selectedId, selectTick, onS
       });
       setMap(m);
     });
+    m.once('error', () => setMap(m));
     const markerMap = markers.current;
     return () => {
       markerMap.clear();
@@ -77,17 +85,19 @@ export default function TripMap({ dayId, activities, selectedId, selectTick, onS
     for (const { a, n } of pts) {
       const el = markerElement(n, a.status);
       el.title = `${n}. ${a.title}`;
-      el.addEventListener('click', () => onSelectRef.current(a.id));
+      el.addEventListener('click', (e) => {
+        // Keep the click from reaching the map, which would close the popup it opens.
+        e.stopPropagation();
+        onSelectRef.current(a.id);
+      });
       const marker = new Marker({ element: el }).setLngLat([a.place.lng, a.place.lat]).addTo(map);
       markers.current.set(a.id, { marker, popup: () => popupContent(a, n) });
     }
-    const route = pts
+    routeRef.current = pts
       .filter((p) => p.a.status !== 'skipped')
       .map((p) => [p.a.place.lng, p.a.place.lat]);
     (map.getSource(ROUTE_SOURCE) as GeoJSONSource | undefined)?.setData(
-      route.length > 1
-        ? { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: route } }
-        : emptyLine(),
+      routeData(routeRef.current),
     );
   }, [map, dataKey]);
 
@@ -122,31 +132,42 @@ export default function TripMap({ dayId, activities, selectedId, selectTick, onS
     return () => observer.disconnect();
   }, [map, fitKey]);
 
-  // Highlight the selected marker, open its popup and bring it into view.
+  // Highlight the selected marker and show its popup (rebuilt when its data changes).
+  // One popup driven only by the selection; MapLibre's per-marker popups would toggle
+  // on the same click and fight with this.
   useEffect(() => {
     if (!map) return;
-    // One popup, driven only by the selection (MapLibre's own marker popups would toggle
-    // on the same click and fight with this).
     for (const [id, { marker }] of markers.current)
       setMarkerSelected(marker.getElement(), id === selectedId);
     const entry = selectedId ? markers.current.get(selectedId) : undefined;
     if (!entry) return;
-    const at = entry.marker.getLngLat();
     const popup = new Popup({ offset: 18, maxWidth: '260px' })
-      .setLngLat(at)
+      .setLngLat(entry.marker.getLngLat())
       .setDOMContent(entry.popup())
       .addTo(map);
-    map.easeTo({ center: at, duration: 400 });
     return () => {
       popup.remove();
     };
   }, [map, selectedId, selectTick, dataKey]);
 
+  // Move the view only when the user picks an activity — not when data changes.
+  useEffect(() => {
+    if (!map || selectTick === 0) return;
+    const entry = selectedIdRef.current ? markers.current.get(selectedIdRef.current) : undefined;
+    if (entry) map.easeTo({ center: entry.marker.getLngLat(), duration: 400 });
+  }, [map, selectTick]);
+
   return <div ref={container} className="h-full w-full" />;
 }
 
-function emptyLine() {
-  return { type: 'FeatureCollection' as const, features: [] };
+function routeData(coordinates: number[][]) {
+  return coordinates.length > 1
+    ? {
+        type: 'Feature' as const,
+        properties: {},
+        geometry: { type: 'LineString' as const, coordinates },
+      }
+    : { type: 'FeatureCollection' as const, features: [] };
 }
 
 /** Popup built with DOM APIs: user text goes in as textContent, never as HTML. */

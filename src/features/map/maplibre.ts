@@ -32,7 +32,8 @@ export function createMap(container: HTMLElement, view: { center: LngLatLike; zo
  */
 export function markerElement(label: number | null, status: ActivityStatus | 'pick') {
   const outer = document.createElement('div');
-  outer.className = 'mk-wrap';
+  // The pick marker is only an indicator: clicks pass through to the map (to re-pick).
+  outer.className = status === 'pick' ? 'mk-wrap mk-wrap-static' : 'mk-wrap';
   const inner = document.createElement('div');
   inner.className = `mk mk-${status}`;
   inner.textContent = label === null ? '' : String(label);

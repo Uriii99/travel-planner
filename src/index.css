@@ -15,6 +15,9 @@ body {
 .mk-wrap {
   cursor: pointer;
 }
+.mk-wrap-static {
+  pointer-events: none;
+}
 .mk-wrap-sel {
   z-index: 2;
 }

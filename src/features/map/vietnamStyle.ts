@@ -77,10 +77,15 @@ export const ARCHIPELAGO_AREAS = {
  * Inside the archipelagos the OSM data carries settlements of other countries'
  * administrations (e.g. "Sansha" neighbourhoods) and names without a Vietnamese form.
  * There we drop settlement labels and keep only features that have a Vietnamese name.
+ * The `place` layer mixes settlements with islands, so islands are judged like other
+ * features (shown when they have a Vietnamese name) and every other place class is hidden.
  */
 function archipelagoLabelFilter(sourceLayer: string | undefined): Expr {
   const outside = ['!', ['within', ARCHIPELAGO_AREAS]];
-  return sourceLayer === 'place' ? outside : ['any', ['has', 'name:vi'], outside];
+  const hasViName = ['has', 'name:vi'];
+  const allowedInside =
+    sourceLayer === 'place' ? ['all', ['==', ['get', 'class'], 'island'], hasViName] : hasViName;
+  return ['any', allowedInside, outside];
 }
 
 function isNameExpression(value: unknown): boolean {
@@ -104,7 +109,9 @@ export function vietnamizeStyle(style: Style): Style {
     if (sourceLayer === 'boundary') {
       // Layers that exist only to show disputes are removed outright.
       if (/disputed|claim/i.test(layer.id)) continue;
-      layers.push(withFilter(layer, UNDISPUTED));
+      // Inside the archipelagos the data has admin lines with no country attached (could be
+      // another administration's), so no boundary at all is drawn there.
+      layers.push(withFilter(layer, ['all', UNDISPUTED, ['!', ['within', ARCHIPELAGO_AREAS]]]));
       continue;
     }
     let next = layer;
