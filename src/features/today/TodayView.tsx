@@ -16,7 +16,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { formatDayMonth, formatTimeRange, todayInVietnam, weekdayVi } from '../../lib/dates';
+import { formatDayMonth, formatTimeRange, weekdayVi } from '../../lib/dates';
 import { directionsUrl } from '../../lib/maps';
 import { formatVnd } from '../../lib/money';
 import {
@@ -71,7 +71,9 @@ export function TodayView({
 function Before({ trip, daysUntil }: { trip: Trip; daysUntil: number }) {
   const upcoming = [...trip.bookings]
     .filter(
-      (b) => b.start.slice(0, 10) >= trip.startDate || b.start.slice(0, 10) >= todayInVietnam(),
+      // Before-phase means today < startDate, so >= startDate already covers "sắp tới"
+      // without also dragging in bookings dated after the trip ends (review 1.6).
+      (b) => b.start.slice(0, 10) >= trip.startDate,
     )
     .sort((a, b) => a.start.localeCompare(b.start))
     .slice(0, 4);
@@ -461,16 +463,19 @@ function After({ trip, onOpenExpenses }: { trip: Trip; onOpenExpenses: () => voi
  */
 function JournalEditor({ initial, onSave }: { initial: string; onSave: (j: string) => void }) {
   const [value, setValue] = useState(initial);
+  // Refs so the flush effects stay stable — an effect depending on `value` tears down
+  // and flushes on EVERY keystroke, defeating the debounce entirely (self-review).
+  const valueRef = useRef(initial);
   const savedRef = useRef(initial);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flush = useCallback(() => {
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = null;
-    if (value !== savedRef.current) {
-      savedRef.current = value;
-      onSave(value);
+    if (valueRef.current !== savedRef.current) {
+      savedRef.current = valueRef.current;
+      onSave(valueRef.current);
     }
-  }, [value, onSave]);
+  }, [onSave]);
   useEffect(() => {
     const onHidden = () => {
       if (document.visibilityState === 'hidden') flush();
@@ -488,6 +493,7 @@ function JournalEditor({ initial, onSave }: { initial: string; onSave: (j: strin
       maxLength={20000}
       onChange={(e) => {
         setValue(e.target.value);
+        valueRef.current = e.target.value;
         if (timerRef.current) clearTimeout(timerRef.current);
         timerRef.current = setTimeout(flush, 800);
       }}
