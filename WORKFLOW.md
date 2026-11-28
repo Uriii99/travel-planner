@@ -120,10 +120,13 @@ build + migrate D1 + `wrangler deploy`. Vì vậy thứ tự kết thúc giai đ
       git push origin v0.N            # tag pushed → deploy.yml TỰ deploy production
       ```
 
-   **Chống push trực tiếp lên main (làm một lần)**: GitHub repo → Settings → Branches →
-   Add branch ruleset cho `main`: bật *Require a pull request before merging* và
-   *Require status checks to pass* (chọn check `check`), áp dụng cả cho administrators.
-   Từ đó main chỉ thay đổi qua PR có CI xanh — kể cả bạn cũng không push trực tiếp được.
+   **Về cấm cứng push trực tiếp lên main**: GitHub chỉ enforce ruleset trên private repo
+   khi trả phí (Pro/Team) — tài khoản free chỉ enforce trên repo public. Hiện tại dự án
+   chạy bằng **kỷ luật quy trình**: không ai (kể cả AI) push trực tiếp lên main, mọi thay
+   đổi đi qua PR có CI xanh. Rủi ro còn lại chấp nhận được vì production đã được khóa
+   riêng bởi cơ chế deploy-on-tag — push nhầm lên main không ảnh hưởng production.
+   Ruleset (require PR + check `check`) đã cấu hình sẵn trong repo settings và sẽ TỰ có
+   hiệu lực nếu sau này repo chuyển public hoặc nâng Pro — không cần làm lại.
    **Nếu `main` đã chạy trước** (vd hotfix/PR khác merge vào main khi nhánh giai đoạn chưa xong): dùng **merge-forward** — `git merge origin/main` vào nhánh giai đoạn, resolve conflict trên nhánh đó rồi `npm run check` trước khi merge ngược về main. **Không rebase** nhánh đã push + đã deploy production, vì rebase viết lại commit mà production đang chạy → mất truy vết "bản production build từ commit nào".
 
 5. Xóa nhánh giai đoạn (đã merge, cấu trúc vẫn hiển thị trong đồ thị):
