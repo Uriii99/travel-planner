@@ -66,6 +66,10 @@ Chia theo giai đoạn, mỗi giai đoạn kết thúc bằng một bản **dùn
 - [x] Endpoint `GET /api/health` (đọc thử D1) chạy được local
 - [x] Thư mục `src/types` dùng chung giữa frontend và Worker
 - [x] ESLint + Prettier + Vitest, script `dev` / `build` / `deploy` / `typecheck` / `test` / `lint`
+- [x] `npm run check` gộp typecheck + lint + format + test; `deploy` tự chạy `check` + `npm audit` trước
+- [x] Test cho Worker: health OK / DB lỗi (không lộ chi tiết), 404, security headers, không bật CORS
+- [x] CI GitHub Actions: `check` + `audit` + `build` mỗi lần push (action ghim theo SHA, quyền chỉ đọc)
+- [x] Ràng buộc dữ liệu D1: `json_valid(data)`, `version >= 1`
 - [ ] Deploy bản trống lên Cloudflare
 
 **Bảo mật nền tảng**
