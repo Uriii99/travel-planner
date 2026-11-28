@@ -175,13 +175,13 @@ Mục tiêu: sửa trên laptop, mở điện thoại thấy ngay.
 - [x] Chỉ báo trạng thái: Đã lưu / Đang lưu / Offline / Lỗi
 
 **Nghiệm thu**
-- [ ] Sửa trên laptop → mở điện thoại thấy thay đổi
-- [ ] Sửa luân phiên trên 2 thiết bị không mất dữ liệu; xung đột có thông báo
-- [ ] Tắt mạng sửa → bật mạng tự đồng bộ
-- [ ] Mở URL bằng trình duyệt ẩn danh → chỉ thấy màn đăng nhập, không thấy dữ liệu
-- [ ] Gọi thẳng `/api/trips` khi chưa đăng nhập → `401`
-- [ ] Nhập sai mật khẩu 5 lần → bị khóa tạm (`429`)
-- [ ] Đăng xuất → gọi API bị từ chối; đổi `SESSION_SECRET` → mọi thiết bị phải đăng nhập lại
+- [x] Sửa trên laptop → mở điện thoại thấy thay đổi
+- [x] Sửa luân phiên trên 2 thiết bị không mất dữ liệu; xung đột có thông báo
+- [x] Tắt mạng sửa → bật mạng tự đồng bộ
+- [x] Mở URL bằng trình duyệt ẩn danh → chỉ thấy màn đăng nhập, không thấy dữ liệu
+- [x] Gọi thẳng `/api/trips` khi chưa đăng nhập → `401`
+- [x] Nhập sai mật khẩu 5 lần → bị khóa tạm (`429`)
+- [x] Đăng xuất → gọi API bị từ chối; đổi `SESSION_SECRET` → mọi thiết bị phải đăng nhập lại
 
 ---
 
