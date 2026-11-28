@@ -4,14 +4,28 @@ import type { HealthResponse } from './types/api';
 
 type HealthState = { status: 'loading' } | { status: 'done'; data: HealthResponse };
 
+async function fetchHealth(signal: AbortSignal): Promise<HealthResponse> {
+  try {
+    const res = await fetch('/api/health', { signal });
+    if (!res.headers.get('content-type')?.includes('application/json')) {
+      return { ok: false, error: `API trả về lỗi ${res.status}` };
+    }
+    const data = (await res.json()) as HealthResponse;
+    return res.ok || !data.ok ? data : { ok: false, error: `API trả về lỗi ${res.status}` };
+  } catch {
+    return { ok: false, error: 'Không kết nối được API' };
+  }
+}
+
 export default function App() {
   const [health, setHealth] = useState<HealthState>({ status: 'loading' });
 
   useEffect(() => {
-    fetch('/api/health')
-      .then((res) => res.json() as Promise<HealthResponse>)
-      .catch((): HealthResponse => ({ ok: false, error: 'Không kết nối được API' }))
-      .then((data) => setHealth({ status: 'done', data }));
+    const controller = new AbortController();
+    fetchHealth(controller.signal).then((data) => {
+      if (!controller.signal.aborted) setHealth({ status: 'done', data });
+    });
+    return () => controller.abort();
   }, []);
 
   return (
