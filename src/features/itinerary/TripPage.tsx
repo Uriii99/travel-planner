@@ -1,4 +1,20 @@
 import { ArrowLeft, List, Map as MapIcon, Plus } from 'lucide-react';
+import {
+  closestCenter,
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  pointerWithin,
+  useSensor,
+  useSensors,
+  type CollisionDetection,
+  type DragEndEvent,
+} from '@dnd-kit/core';
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
 import { useState } from 'react';
 import { NotFound } from '../../components/NotFound';
 import { formatDateRange, todayInVietnam } from '../../lib/dates';
@@ -15,9 +31,10 @@ import {
 import { useTrip, useTrips } from '../../store/trips';
 import type { Activity, Trip } from '../../types/trip';
 import { ActivityDialog } from './ActivityDialog';
-import { ActivityCard } from './ActivityCard';
 import { DayHeader, Segment, type ListView } from './DayHeader';
 import { DayTabs } from './DayTabs';
+import { isDayDropId, resolveDrop } from './dnd';
+import { SortableActivityCard } from './SortableActivityCard';
 
 export function TripPage({ id }: { id: string }) {
   const trip = useTrip(id);
@@ -56,6 +73,23 @@ function TripHeader({ trip }: { trip: Trip }) {
   );
 }
 
+/** Day tabs win when the pointer is over them; otherwise the nearest card. */
+const collision: CollisionDetection = (args) => {
+  const tab = pointerWithin(args).find((c) => isDayDropId(c.id));
+  if (tab) return [tab];
+  return closestCenter({
+    ...args,
+    droppableContainers: args.droppableContainers.filter((c) => !isDayDropId(c.id)),
+  });
+};
+
+const dndAccessibility = {
+  screenReaderInstructions: {
+    draggable:
+      'Nhấn Space hoặc Enter để nhấc hoạt động, dùng phím mũi tên để di chuyển, Space/Enter để thả, Esc để hủy.',
+  },
+};
+
 function initialDay(trip: Trip): number {
   const i = trip.days.findIndex((d) => d.date === todayInVietnam());
   return Math.max(i, 0);
@@ -87,6 +121,18 @@ function Itinerary({ trip }: { trip: Trip }) {
     if (toDayId !== day.id) setSelectedId(null);
   };
 
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    const drop = resolveDrop(day, String(active.id), over ? String(over.id) : null);
+    if (!drop) return;
+    update((t) => moveActivity(t, String(active.id), drop.toDayId, drop.toIndex));
+    if (drop.toDayId !== day.id && selectedId === active.id) setSelectedId(null);
+  };
+
   const selectDay = (i: number) => {
     setDayIndex(i);
     setSelectedId(null);
@@ -105,50 +151,64 @@ function Itinerary({ trip }: { trip: Trip }) {
         </Segment>
       </div>
 
-      <DayTabs days={trip.days} current={dayIndex} today={todayInVietnam()} onSelect={selectDay} />
+      <DndContext
+        sensors={sensors}
+        collisionDetection={collision}
+        onDragEnd={onDragEnd}
+        accessibility={dndAccessibility}
+      >
+        <DayTabs
+          days={trip.days}
+          current={dayIndex}
+          today={todayInVietnam()}
+          onSelect={selectDay}
+        />
 
-      <div className="lg:grid lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-4">
-        <section className={pane === 'map' ? 'hidden lg:block' : ''}>
-          <DayHeader
-            day={day}
-            index={dayIndex}
-            view={view}
-            onViewChange={setView}
-            onRename={(title) => update((t) => setDayTitle(t, day.id, title))}
-            onSortByTime={() => update((t) => sortDayByTime(t, day.id))}
-          />
-          <div className="space-y-2">
-            {day.activities.map((a, i) => (
-              <ActivityCard
-                key={a.id}
-                activity={a}
-                index={i}
-                selected={a.id === selectedId}
-                onSelect={() => setSelectedId(a.id)}
-                onEdit={() => setEditing({ activity: a })}
-              />
-            ))}
-            {day.activities.length === 0 && (
-              <p className="py-6 text-center text-sm text-slate-500">
-                Chưa có hoạt động nào trong ngày này.
-              </p>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={() => setEditing({})}
-            className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-slate-300 py-3 text-sm font-medium text-slate-500 hover:border-blue-400 hover:text-blue-600"
-          >
-            <Plus size={16} />
-            Thêm hoạt động
-          </button>
-        </section>
-        <section className={pane === 'list' ? 'hidden lg:block' : ''}>
-          <div className="lg:sticky lg:top-18">
-            <div className="h-[calc(100dvh-220px)] rounded-xl border border-slate-200 bg-slate-200 lg:h-[calc(100dvh-110px)]" />
-          </div>
-        </section>
-      </div>
+        <div className="lg:grid lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-4">
+          <section className={pane === 'map' ? 'hidden lg:block' : ''}>
+            <DayHeader
+              day={day}
+              index={dayIndex}
+              view={view}
+              onViewChange={setView}
+              onRename={(title) => update((t) => setDayTitle(t, day.id, title))}
+              onSortByTime={() => update((t) => sortDayByTime(t, day.id))}
+            />
+            <SortableContext items={day.activities} strategy={verticalListSortingStrategy}>
+              <div className="space-y-2">
+                {day.activities.map((a, i) => (
+                  <SortableActivityCard
+                    key={a.id}
+                    activity={a}
+                    index={i}
+                    selected={a.id === selectedId}
+                    onSelect={() => setSelectedId(a.id)}
+                    onEdit={() => setEditing({ activity: a })}
+                  />
+                ))}
+                {day.activities.length === 0 && (
+                  <p className="py-6 text-center text-sm text-slate-500">
+                    Chưa có hoạt động nào trong ngày này.
+                  </p>
+                )}
+              </div>
+            </SortableContext>
+            <button
+              type="button"
+              onClick={() => setEditing({})}
+              className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-slate-300 py-3 text-sm font-medium text-slate-500 hover:border-blue-400 hover:text-blue-600"
+            >
+              <Plus size={16} />
+              Thêm hoạt động
+            </button>
+          </section>
+          <section className={pane === 'list' ? 'hidden lg:block' : ''}>
+            <div className="lg:sticky lg:top-18">
+              <div className="h-[calc(100dvh-220px)] rounded-xl border border-slate-200 bg-slate-200 lg:h-[calc(100dvh-110px)]" />
+            </div>
+          </section>
+        </div>
+      </DndContext>
 
       {editing && (
         <ActivityDialog

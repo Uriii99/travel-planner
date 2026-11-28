@@ -1,6 +1,8 @@
+import { useDroppable } from '@dnd-kit/core';
 import { useEffect, useRef } from 'react';
 import { formatDayMonth, weekdayVi } from '../../lib/dates';
 import type { Day } from '../../types/trip';
+import { dayDropId } from './dnd';
 
 type Props = {
   days: Day[];
@@ -48,8 +50,12 @@ type TabProps = {
 };
 
 function DayTab({ day, index, active, isToday, onSelect }: TabProps) {
+  // Dropping a dragged activity on a tab moves it to the end of that day.
+  const { setNodeRef, isOver, active: dragging } = useDroppable({ id: dayDropId(day.id) });
+  const target = isOver && !!dragging && !active;
   return (
     <button
+      ref={setNodeRef}
       type="button"
       role="tab"
       aria-selected={active}
@@ -58,7 +64,9 @@ function DayTab({ day, index, active, isToday, onSelect }: TabProps) {
       className={`shrink-0 rounded-lg border px-3 py-2 text-left transition ${
         active
           ? 'border-blue-600 bg-blue-600 text-white'
-          : 'border-slate-200 bg-white hover:border-blue-300'
+          : target
+            ? 'scale-105 border-blue-500 bg-blue-50 ring-2 ring-blue-200'
+            : `border-slate-200 bg-white hover:border-blue-300 ${dragging ? 'border-dashed' : ''}`
       }`}
     >
       <div className={`text-xs ${active ? 'text-blue-100' : 'text-slate-500'}`}>
