@@ -44,23 +44,22 @@ const actionCls =
 function ActivityLinks({ activity }: { activity: Activity }) {
   const { place } = activity;
   const link = safeHttpUrl(activity.link);
-  const cls = actionCls;
   return (
     <>
       {place && (
         <>
-          <a href={googleMapsUrl(place)} target="_blank" rel="noopener" className={cls}>
+          <a href={googleMapsUrl(place)} target="_blank" rel="noopener" className={actionCls}>
             <ExternalLink size={14} />
             Google Maps
           </a>
-          <a href={directionsUrl(place)} target="_blank" rel="noopener" className={cls}>
+          <a href={directionsUrl(place)} target="_blank" rel="noopener" className={actionCls}>
             <Navigation size={14} />
             Chỉ đường
           </a>
         </>
       )}
       {link && (
-        <a href={link} target="_blank" rel="noopener" className={cls}>
+        <a href={link} target="_blank" rel="noopener" className={actionCls}>
           <Link2 size={14} />
           Link
         </a>

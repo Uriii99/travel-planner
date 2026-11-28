@@ -1,7 +1,8 @@
-import { Navigation, Pencil } from 'lucide-react';
+import { Link2, Navigation, Pencil } from 'lucide-react';
 import { formatTimeRange } from '../../lib/dates';
 import { directionsUrl } from '../../lib/maps';
 import { formatVnd } from '../../lib/money';
+import { safeHttpUrl } from '../../lib/url';
 import type { Activity } from '../../types/trip';
 import { CategoryChip, NumberBadge } from './ActivityCard';
 
@@ -36,6 +37,7 @@ export function ActivityTable({ activities, selectedId, onSelect, onEdit }: Prop
         <tbody>
           {activities.map((a, i) => {
             const skipped = a.status === 'skipped';
+            const link = safeHttpUrl(a.link);
             return (
               <tr
                 key={a.id}
@@ -87,7 +89,19 @@ export function ActivityTable({ activities, selectedId, onSelect, onEdit }: Prop
                     <span className="text-slate-400">–</span>
                   )}
                 </td>
-                <td className="px-2 py-2" onClick={(e) => e.stopPropagation()}>
+                <td className="px-2 py-2 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                  {link && (
+                    <a
+                      href={link}
+                      target="_blank"
+                      rel="noopener"
+                      className="inline-flex rounded-md p-1.5 text-slate-500 hover:bg-slate-100"
+                      title="Mở link của hoạt động"
+                      aria-label={`Link của ${a.title}`}
+                    >
+                      <Link2 size={14} />
+                    </a>
+                  )}
                   <button
                     type="button"
                     onClick={() => onEdit(a)}

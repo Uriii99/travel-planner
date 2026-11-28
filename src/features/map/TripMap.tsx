@@ -3,7 +3,13 @@ import { useEffect, useRef, useState } from 'react';
 import { formatTimeRange } from '../../lib/dates';
 import { directionsUrl, googleMapsUrl } from '../../lib/maps';
 import type { Activity, Place } from '../../types/trip';
-import { createMap, markerElement, setMarkerSelected, VN_VIEW } from './maplibre';
+import {
+  createMap,
+  markerElement,
+  setMarkerSelected,
+  VN_VIEW,
+  whenBasemapSettles,
+} from './maplibre';
 
 type Props = {
   dayId: string;
@@ -68,7 +74,7 @@ export default function TripMap({ dayId, activities, selectedId, selectTick, onS
       });
       setMap(m);
     });
-    m.once('error', () => setMap(m));
+    whenBasemapSettles(m, () => setMap(m));
     const markerMap = markers.current;
     return () => {
       markerMap.clear();
@@ -150,9 +156,13 @@ export default function TripMap({ dayId, activities, selectedId, selectTick, onS
     };
   }, [map, selectedId, selectTick, dataKey]);
 
-  // Move the view only when the user picks an activity — not when data changes.
+  // Move the view only when the user picks an activity — not when data changes, and not
+  // for a pick made before the map existed (mobile map tab opened later).
+  const handledTick = useRef(selectTick);
   useEffect(() => {
-    if (!map || selectTick === 0) return;
+    if (!map || selectTick === handledTick.current) return;
+    handledTick.current = selectTick;
+    if (!map.getContainer().offsetWidth) return; // hidden map pane
     const entry = selectedIdRef.current ? markers.current.get(selectedIdRef.current) : undefined;
     if (entry) map.easeTo({ center: entry.marker.getLngLat(), duration: 400 });
   }, [map, selectTick]);

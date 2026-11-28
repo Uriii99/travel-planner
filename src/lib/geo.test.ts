@@ -104,6 +104,19 @@ describe('photonAddress', () => {
     ).toBe('Công trường Quách Thị Trang, Bến Thành, Thành phố Hồ Chí Minh');
   });
 
+  it('keeps the best locality when there is no commune', () => {
+    expect(photonAddress({ street: 'Trần Phú', city: 'Nha Trang', state: 'Khánh Hòa' })).toBe(
+      'Trần Phú, Nha Trang, Khánh Hòa',
+    );
+    expect(photonAddress({ county: 'Côn Đảo' })).toBe('Côn Đảo');
+  });
+
+  it('recognises commune names regardless of case', () => {
+    expect(photonAddress({ district: 'Xuân Hương', county: 'phường Xuân Hương - Đà Lạt' })).toBe(
+      'phường Xuân Hương - Đà Lạt',
+    );
+  });
+
   it('prefers the full official commune name when Photon has it', () => {
     expect(
       photonAddress({

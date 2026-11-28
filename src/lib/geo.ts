@@ -35,19 +35,22 @@ type PhotonProps = Record<string, unknown>;
 type PhotonFeature = { geometry?: { coordinates?: unknown }; properties?: PhotonProps } | null;
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
 
-const COMMUNE_PREFIX = /^(Phường|Xã|Đặc khu|Thị trấn)\s/;
+const COMMUNE_PREFIX = /^(phường|xã|đặc khu)\s/i;
 
 /**
  * Address in Vietnam's two-level administration (from 1/7/2025): street, commune
  * (phường/xã/đặc khu), province. OSM still carries some pre-2025 cities (e.g. "Đà Lạt")
- * in `city`; they are no longer administrative units, so `city` is only used when there is
- * no `state` (centrally-run cities such as Hà Nội or TP. Hồ Chí Minh are often tagged so).
+ * in `city`; they are no longer administrative units, so when a commune is known the
+ * address goes straight to the province. Without a commune, the county/city is kept as
+ * the best locality there is, so results stay distinguishable.
  */
 export function photonAddress(p: PhotonProps): string | undefined {
   const street = [str(p.housenumber), str(p.street)].filter(Boolean).join(' ');
   const county = str(p.county);
+  const province = str(p.state) ?? str(p.city);
   const commune = county && COMMUNE_PREFIX.test(county) ? county : str(p.district);
-  const parts = [street, commune, str(p.state) ?? str(p.city)];
+  const locality = commune ?? county ?? str(p.city);
+  const parts = [street, locality, province];
   const unique = parts.filter((x, i): x is string => !!x && parts.indexOf(x) === i);
   return unique.length ? unique.join(', ') : undefined;
 }

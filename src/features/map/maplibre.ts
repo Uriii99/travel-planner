@@ -27,6 +27,18 @@ export function createMap(container: HTMLElement, view: { center: LngLatLike; zo
 }
 
 /**
+ * Run `fn` once the basemap style has loaded — or has failed to load (offline, service
+ * down). Markers don't need the style, so the itinerary can still be shown. Errors of single
+ * tiles (they carry a `sourceId`) are ignored: they don't stop the style from loading.
+ */
+export function whenBasemapSettles(m: MapLibreMap, fn: () => void) {
+  m.on('load', fn);
+  m.on('error', (e) => {
+    if (!('sourceId' in e) && !m.isStyleLoaded()) fn();
+  });
+}
+
+/**
  * Round numbered marker. The outer element is positioned by MapLibre (it owns its
  * transform); the inner one carries our classes, so colours need no inline style.
  */

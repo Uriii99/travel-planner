@@ -1,6 +1,6 @@
 import { Marker, type Map } from 'maplibre-gl';
 import { useEffect, useRef, useState } from 'react';
-import { createMap, markerElement, VN_VIEW } from './maplibre';
+import { createMap, markerElement, VN_VIEW, whenBasemapSettles } from './maplibre';
 
 type Point = { lat: number; lng: number };
 
@@ -37,8 +37,7 @@ export default function PickMap({ value, near, onPick }: Props) {
       onPickRef.current(round(p.lat), round(p.lng));
     });
     // A marker needs no style: show it even if the basemap fails to load (offline).
-    m.on('load', () => setMap(m));
-    m.once('error', () => setMap(m));
+    whenBasemapSettles(m, () => setMap(m));
     return () => m.remove();
   }, []);
 
