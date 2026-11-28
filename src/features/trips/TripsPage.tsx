@@ -9,6 +9,7 @@ import { shiftTripDates, updateTripInfo } from '../../store/tripOps';
 import { useTrips } from '../../store/trips';
 import type { Trip } from '../../types/trip';
 import { TripFormDialog } from './TripFormDialog';
+import { AccountMenu } from '../../components/AccountMenu';
 
 const STATUS: Record<TripStatus, { label: string; cls: string }> = {
   upcoming: { label: 'Sắp tới', cls: 'bg-sky-100 text-sky-700' },
@@ -44,10 +45,13 @@ export function TripsPage() {
           <h1 className="text-2xl font-bold">Chuyến đi của tôi</h1>
           <p className="text-sm text-slate-500">{trips.length} chuyến</p>
         </div>
-        <button className={btnPrimary} onClick={() => setEditing({ mode: 'new' })}>
-          <Plus size={18} />
-          Chuyến mới
-        </button>
+        <div className="flex items-center gap-2">
+          <button className={btnPrimary} onClick={() => setEditing({ mode: 'new' })}>
+            <Plus size={18} />
+            Chuyến mới
+          </button>
+          <AccountMenu />
+        </div>
       </div>
 
       {sorted.length === 0 ? (

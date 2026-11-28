@@ -142,32 +142,37 @@ Mục tiêu: lên được một lịch trình hoàn chỉnh có bản đồ, d�
 Mục tiêu: sửa trên laptop, mở điện thoại thấy ngay.
 
 **Backend**
-- [ ] API với Hono + Zod:
+- [x] API với Hono + Zod:
   - `GET /api/trips` — danh sách (id, tên, ngày, updatedAt)
   - `GET /api/trips/:id`
   - `PUT /api/trips/:id` — kèm `version`; trả `409` nếu version cũ
   - `DELETE /api/trips/:id` — xóa mềm (`deleted_at`)
-- [ ] Validate mọi body/params bằng Zod, trả `400` khi sai; giới hạn kích thước body (vd 1 MB)
-- [ ] Chỉ dùng prepared statement `.bind()` với D1, không nối chuỗi SQL
-- [ ] Chỉ cho phép request cùng origin (không bật CORS); `POST`/`PUT`/`DELETE` kiểm tra header `Origin`
+- [x] Validate mọi body/params bằng Zod, trả `400` khi sai; giới hạn kích thước body (vd 1 MB)
+- [x] Chỉ dùng prepared statement `.bind()` với D1, không nối chuỗi SQL
+- [x] Chỉ cho phép request cùng origin (không bật CORS); `POST`/`PUT`/`DELETE` kiểm tra header `Origin`
 
 **Đăng nhập (làm đầu tiên, trước API dữ liệu)**
-- [ ] Script `npm run auth:hash` sinh hash PBKDF2-SHA256 (≥ 600k vòng, salt 16 byte) từ mật khẩu nhập vào; mật khẩu ≥ 12 ký tự
-- [ ] Secrets: `AUTH_PASSWORD_HASH`, `SESSION_SECRET` (≥ 32 byte ngẫu nhiên) qua `wrangler secret put`; local dùng `.dev.vars` (đã gitignore)
-- [ ] `POST /api/auth/login`: so sánh hash thời gian hằng → cấp cookie `__Host-session` (HMAC-SHA256, `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`, 30 ngày)
-- [ ] `POST /api/auth/logout` xóa cookie; `GET /api/auth/me` cho frontend biết đã đăng nhập chưa
-- [ ] Chống dò mật khẩu: bảng `login_attempts` trong D1; 5 lần sai / 15 phút mỗi IP, 20 lần sai / giờ toàn hệ thống → `429`; thông báo lỗi giống nhau cho mọi trường hợp
-- [ ] Middleware bắt buộc phiên hợp lệ cho mọi `/api/*` trừ `/api/auth/login`, `/api/health`
-- [ ] Màn hình đăng nhập ở frontend; hết phiên (`401`) → quay về màn đăng nhập, không mất dữ liệu đang chờ đồng bộ
-- [ ] Test: sai mật khẩu → `401`; cookie bị sửa / hết hạn / ký bằng khóa khác → `401`; vượt giới hạn → `429`; không có cookie gọi `/api/trips` → `401`; body sai schema → `400`; `Origin` lạ → `403`
-- [ ] Ghi lại cách đổi mật khẩu và thu hồi mọi phiên (đổi `SESSION_SECRET`) trong README
+- [x] Đăng ký đa người dùng: username (3–32 ký tự `[a-z0-9._-]`, lowercase) + mật khẩu ≥ 12 ký tự + mã mời `INVITE_CODE` so constant-time; hash PBKDF2-SHA256 (≥ 600k vòng, salt 16 byte) lưu trong D1; trùng username → `409`; username không tồn tại vẫn băm giả chống timing attack
+- [x] Secrets: `INVITE_CODE` (mã mời đăng ký, sinh ngẫu nhiên ≥ 20 ký tự), `RESET_CODE` (mã khôi phục — chỉ chủ sở hữu biết), `SESSION_SECRET` (≥ 32 byte ngẫu nhiên) qua `wrangler secret put` (script `npm run auth:setup`); local dùng `.dev.vars` (đã gitignore)
+- [x] `POST /api/auth/register` + `POST /api/auth/login` → cookie `__Host-session` chứa `{ userId, username, tv, exp }` (HMAC-SHA256, `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`, 30 ngày); mọi query trips lọc `user_id` của phiên (chống IDOR); IndexedDB client namespaced theo userId
+- [x] `POST /api/auth/logout` xóa cookie; `GET /api/auth/me` cho frontend biết đã đăng nhập chưa
+- [x] Chống dò mật khẩu: bảng `login_attempts` trong D1, upsert nguyên tử chống race + dọn rác; 20 lần sai / 15 phút mỗi IP (đủ cho gia đình chung NAT) **và** 5 lần / 15 phút mỗi username → `429`; áp cho cả login, register (chống dò mã mời) và reset-password; thông báo lỗi giống nhau cho mọi trường hợp. ~~Khóa toàn hệ thống~~ — bỏ vì 20 request rác có thể khóa chéo cả gia đình
+- [x] Middleware bắt buộc phiên hợp lệ cho mọi `/api/*` trừ `/api/auth/login`, `/api/auth/register`, `/api/auth/reset-password`, `/api/auth/logout` (luôn xóa được cookie kể cả phiên đã chết), `/api/health`; header `X-User-Id` phải khớp phiên (chống tab cũ đẩy nhầm tài khoản)
+- [x] `POST /api/auth/reset-password`: đặt lại mật khẩu bằng `RESET_CODE` (admin-only, tách khỏi mã mời); `token_version` trong payload phiên kiểm tra với D1 mỗi request → đổi/reset mật khẩu vô hiệu mọi phiên cũ ngay lập tức; phiên tự gia hạn khi còn dưới 7 ngày
+- [x] Màn hình đăng nhập ở frontend; hết phiên (`401`) → quay về màn đăng nhập, không mất dữ liệu đang chờ đồng bộ
+- [x] Test: sai mật khẩu → `401`; cookie bị sửa / hết hạn / ký bằng khóa khác → `401`; vượt giới hạn → `429`; không có cookie gọi `/api/trips` → `401`; body sai schema → `400`; `Origin` lạ → `403`
+- [x] Ghi lại cách đổi mật khẩu và thu hồi mọi phiên (đổi `SESSION_SECRET`) trong README
 
 **Đồng bộ ở client**
-- [ ] Khi mở app: hiện ngay dữ liệu từ IndexedDB, sau đó tải bản mới từ server
-- [ ] Khi sửa: đánh dấu `dirty`, debounce ~1–2s rồi `PUT`
-- [ ] Offline: giữ hàng đợi, đẩy lên khi có sự kiện `online`
-- [ ] Xử lý `409`: tải bản server về, báo cho người dùng
-- [ ] Chỉ báo trạng thái: Đã lưu / Đang lưu / Offline / Lỗi
+- [x] Khi mở app: hiện ngay dữ liệu từ IndexedDB, sau đó tải bản mới từ server
+- [x] Khi sửa: đánh dấu `dirty`, debounce ~1–2s rồi `PUT`
+- [x] Offline: giữ hàng đợi, đẩy lên khi có sự kiện `online`
+- [x] Xử lý `409`: tải bản server về, báo cho người dùng chọn bản (kể cả khi `current` null); `410` (trip đã xóa trên server) hỏi "khôi phục hay bỏ" — khôi phục tạo bản sao id mới
+- [x] Sửa trong lúc đang `PUT` không bị đánh dấu sạch nhầm; hàng đợi tự chạy lại khi có sửa đổi giữa chừng; một trip lỗi 5xx không chặn các trip khác
+- [x] Mở app khi mất mạng: vào chế độ offline với dữ liệu local (có phiên cache) thay vì bị đá về màn đăng nhập; lỗi máy chủ có màn hình riêng kèm nút thử lại
+- [x] Đa tab: leader election qua Web Locks — chỉ một tab sync, không còn xung đột giả; tab cũ tự reload khi tài khoản thay đổi ở tab khác
+- [x] Menu tài khoản (avatar góc phải): thoát, tùy chọn xóa dữ liệu local trên máy dùng chung kèm cảnh báo thay đổi chưa đồng bộ
+- [x] Chỉ báo trạng thái: Đã lưu / Đang lưu / Offline / Lỗi
 
 **Nghiệm thu**
 - [ ] Sửa trên laptop → mở điện thoại thấy thay đổi

@@ -2,11 +2,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import app from './index';
 
 function mockEnv(first: () => Promise<unknown>): Env {
-  const DB = { prepare: () => ({ first }) } as unknown as D1Database;
-  return { DB } as Env;
+  const DB = { prepare: () => ({ first, bind: () => ({ first }) }) } as unknown as D1Database;
+  return { DB, SESSION_SECRET: 'test-session-secret-32-bytes-long!' } as unknown as Env;
 }
 
-const okEnv = () => mockEnv(async () => null);
+const authCookie = async () => {
+  const { createSessionToken } = await import('./auth/session');
+  return `__Host-session=${await createSessionToken('test-session-secret-32-bytes-long!', { userId: 'u-test', username: 'tester', tv: 0 })}`;
+};
+
+const okEnv = () => mockEnv(async () => ({ token_version: 0 }) as never as unknown);
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -34,8 +39,12 @@ describe('GET /api/health', () => {
 });
 
 describe('GET /api/geo/resolve', () => {
-  const resolve = (url: string) =>
-    app.request(`/api/geo/resolve?url=${encodeURIComponent(url)}`, {}, okEnv());
+  const resolve = async (url: string) =>
+    app.request(
+      `/api/geo/resolve?url=${encodeURIComponent(url)}`,
+      { headers: { cookie: await authCookie() } },
+      okEnv(),
+    );
   const redirect = (location: string) => new Response(null, { status: 302, headers: { location } });
 
   it('follows a short link to a Google Maps URL', async () => {
@@ -78,8 +87,14 @@ describe('GET /api/geo/resolve', () => {
 });
 
 describe('API hardening', () => {
-  it('returns JSON 404 for unknown API routes', async () => {
-    const res = await app.request('/api/does-not-exist', {}, okEnv());
+  it('returns JSON 404 for unknown API routes when authenticated, 401 when not', async () => {
+    const anon = await app.request('/api/does-not-exist', {}, okEnv());
+    expect(anon.status).toBe(401);
+    const res = await app.request(
+      '/api/does-not-exist',
+      { headers: { cookie: await authCookie() } },
+      okEnv(),
+    );
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: 'Not found' });
   });

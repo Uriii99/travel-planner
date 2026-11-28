@@ -1,0 +1,171 @@
+import { create } from 'zustand';
+import { api, ApiError, isNetworkError, type AuthUser } from '../lib/api';
+import {
+  cachedUserId,
+  cachedUsername,
+  clearCachedUser,
+  setCachedUser,
+  UID_KEY,
+} from '../lib/userKey';
+
+type AuthStatus = 'unknown' | 'authed' | 'guest';
+
+type AuthState = {
+  status: AuthStatus;
+  user: AuthUser | null;
+  /** Server unreachable while checking — distinct from being logged out. */
+  unreachable: boolean;
+  /** The /me check failed with a server error (not network, not 401) — user can retry. */
+  serverError: boolean;
+  /** Ask the server whether the session cookie is valid. */
+  check: () => Promise<void>;
+  /** Returns an error message to show, or null on success (which reloads the page). */
+  login: (username: string, password: string) => Promise<string | null>;
+  /** Returns an error message to show, or null on success (which reloads the page). */
+  register: (username: string, password: string, inviteCode: string) => Promise<string | null>;
+  /** Reset password via the admin reset code. Returns an error message, or null on success. */
+  resetPassword: (username: string, password: string, resetCode: string) => Promise<string | null>;
+  /**
+   * Sign out. clearLocal also wipes this browser's namespaced IndexedDB data — the shared
+   * -machine option. Dirty unpushed data triggers a confirm upstream, before this is called.
+   */
+  logout: (clearLocal?: boolean) => Promise<void>;
+  /** A 401 happened anywhere: the session is gone. Dirty data is NOT touched. */
+  expire: () => void;
+};
+
+/**
+ * After a successful login/registration the page reloads: the trips store and sync engine
+ * namespace their IndexedDB keys by the cached user id read at page load, so a fresh load is
+ * the simplest correct way to switch namespaces (see lib/userKey.ts).
+ */
+function enterSession(user: AuthUser): null {
+  setCachedUser(user.id, user.username);
+  useAuth.setState({ status: 'authed', user, unreachable: false });
+  if (typeof location !== 'undefined') location.reload();
+  return null;
+}
+
+function errorMessage(err: unknown, kind: 'login' | 'register'): string {
+  if (err instanceof ApiError) {
+    if (err.status === 401) return 'Sai tên đăng nhập hoặc mật khẩu';
+    if (err.status === 403 && kind === 'register') return 'Mã mời không đúng';
+    if (err.status === 409) return 'Tên đăng nhập đã có người dùng';
+    if (err.status === 429) return 'Thử quá nhiều lần — đợi một lúc rồi thử lại';
+    if (err.status === 400) return 'Thông tin nhập chưa hợp lệ';
+    return 'Lỗi máy chủ, thử lại sau';
+  }
+  return 'Không kết nối được máy chủ';
+}
+
+export const useAuth = create<AuthState>()((set, get) => ({
+  status: 'unknown',
+  user: null,
+  unreachable: false,
+  serverError: false,
+  check: async () => {
+    try {
+      const { user } = await api.me();
+      const pinned = cachedUserId();
+      if (pinned && pinned !== user.id) {
+        // The cookie belongs to a DIFFERENT account than this page-load's namespace
+        // (another tab signed out and into another account). Continuing would push this
+        // namespace's data into the wrong account — reload onto the right namespace first.
+        setCachedUser(user.id, user.username);
+        if (typeof location !== 'undefined') location.reload();
+        return;
+      }
+      setCachedUser(user.id, user.username);
+      set({ status: 'authed', user, unreachable: false, serverError: false });
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401)
+        set({ status: 'guest', user: null, unreachable: false, serverError: false });
+      else if (isNetworkError(err)) {
+        // Offline-open (review 1.4): the whole point of the app is working without signal.
+        // With a cached user, enter an offline-authed session — local IndexedDB data is
+        // fully usable, sync simply waits for the network. Without one, nothing local
+        // belongs to anybody, so the login screen is correct.
+        const id = cachedUserId();
+        if (id && get().status !== 'authed') {
+          set({
+            status: 'authed',
+            user: { id, username: cachedUsername() ?? '?' },
+            unreachable: true,
+            serverError: false,
+          });
+        } else {
+          set({ unreachable: true, serverError: false, ...(id ? {} : { status: 'guest' }) });
+        }
+      } else {
+        // 5xx or anything unexpected (review 1.10): say so and offer a retry instead of
+        // silently degrading to the login screen.
+        set({ serverError: true, unreachable: false });
+      }
+    }
+  },
+  login: async (username, password) => {
+    try {
+      const { user } = await api.login(username, password);
+      return enterSession(user);
+    } catch (err) {
+      return errorMessage(err, 'login');
+    }
+  },
+  register: async (username, password, inviteCode) => {
+    try {
+      const { user } = await api.register(username, password, inviteCode);
+      return enterSession(user);
+    } catch (err) {
+      return errorMessage(err, 'register');
+    }
+  },
+  resetPassword: async (username, password, resetCode) => {
+    try {
+      await api.resetPassword(username, password, resetCode);
+      return null;
+    } catch (err) {
+      if (err instanceof ApiError) {
+        if (err.status === 403) return 'Mã khôi phục hoặc tên đăng nhập không đúng';
+        if (err.status === 429) return 'Thử quá nhiều lần — đợi một lúc rồi thử lại';
+        if (err.status === 400) return 'Thông tin nhập chưa hợp lệ';
+        return 'Lỗi máy chủ, thử lại sau';
+      }
+      return 'Không kết nối được máy chủ';
+    }
+  },
+  logout: async (clearLocal = false) => {
+    const keysToWipe: string[] = [];
+    if (clearLocal) {
+      const { storageKey } = await import('../lib/userKey');
+      keysToWipe.push(storageKey('travel-planner:trips'), storageKey('travel-planner:syncmeta'));
+    }
+    try {
+      await api.logout();
+    } catch {
+      // Even if the request fails, drop locally: the cookie expires on its own anyway.
+    }
+    clearCachedUser();
+    if (keysToWipe.length > 0) {
+      const { del } = await import('idb-keyval');
+      await Promise.all(keysToWipe.map((k) => del(k).catch(() => {})));
+    }
+    set({ status: 'guest', user: null });
+    // Reload so the other user's in-memory state never leaks into the login screen
+    // or the next account's session on a shared browser.
+    if (typeof location !== 'undefined') location.reload();
+  },
+  expire: () => {
+    if (get().status === 'authed') set({ status: 'guest', user: null });
+  },
+}));
+
+/**
+ * Cross-tab account protection (review 1.5): another tab signing into a different account
+ * rewrites the cached user id — every other tab must reload before its next sync cycle,
+ * or it would push this namespace's data into the wrong account.
+ */
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key === UID_KEY && typeof location !== 'undefined') location.reload();
+  });
+}
