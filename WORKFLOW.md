@@ -25,13 +25,16 @@ Tài liệu này mô tả **cách làm việc hằng ngày** với dự án, t�
       │                                   ▼
       │                         GitHub Actions CI tự chạy check + audit + build
       ▼
- Hết giai đoạn: npm run deploy  ──►  Cloudflare (Worker + Static Assets + D1)
+ Hết giai đoạn: merge squash vào main, gắn tag v0.<n>, push tag
+      │
+      ▼
+ GitHub Actions deploy.yml TỰ deploy production (check + audit + migrate D1 + wrangler)
       │                                   │
       ▼                                   ▼
  Nghiệm thu trên laptop + điện thoại   https://travel-planner.nhut-tran-hoang0308.workers.dev
-      │
+      │              └── nghiệm thu fail → rollback (mục 8), sửa trên nhánh hotfix
       ▼
- Merge vào main, gắn tag v0.<n>, push  ──►  tick ROADMAP  ──►  giai đoạn tiếp theo
+ tick ROADMAP  ──►  giai đoạn tiếp theo
 ```
 
 
@@ -88,36 +91,44 @@ git switch -c phase-1       # thay 1 bằng số giai đoạn
 
 ### 3.3 Kết thúc giai đoạn
 
-```powershell
-npm audit --audit-level=high      # không còn lỗi high/critical
-npm run deploy                    # tự chạy check + audit + build rồi deploy
-```
+**Nhánh phase không bao giờ deploy production** — chỉ test local + CI check. Production
+chỉ thay đổi khi một tag `v*` được push: workflow `deploy.yml` tự chạy check + audit +
+build + migrate D1 + `wrangler deploy`. Vì vậy thứ tự kết thúc giai đoạn là:
 
-Rồi:
-
-1. Nghiệm thu trên **laptop** và **điện thoại** theo mục "Nghiệm thu" của giai đoạn.
+1. `npm audit --audit-level=high` và `npm run check` sạch trên nhánh phase.
 2. Rà soát bảo mật (checklist trong ROADMAP).
-3. Merge + tag + push. **Message của merge commit phải mô tả rõ merge đó làm gì** — đọc lại sau này phải hiểu được nội dung mà không cần mở từng commit con. Gồm 3 phần:
+3. Merge squash + tag + push (như dưới) — CI tự deploy ngay sau khi tag lên GitHub.
+4. Nghiệm thu trên **laptop** và **điện thoại** trên production theo mục "Nghiệm thu".
+   Nếu fail: rollback (mục 8) rồi sửa — xem như giai đoạn chưa xong. **Message của merge commit phải mô tả rõ merge đó làm gì** — đọc lại sau này phải hiểu được nội dung mà không cần mở từng commit con. Gồm 3 phần:
    - Dòng đầu: tóm tắt tính năng chính của giai đoạn (vd `Merge phase-2: multi-user auth + server sync qua D1`)
    - Thân: bằng chứng nghiệm thu (số test, đã deploy/kiểm chứng gì) và các quyết định kỹ thuật quan trọng
    - Cuối: issue/tồn đọng còn mở (nếu có)
 
    Tag message cũng ghi nội dung chính của mốc, không để trống.
+   **Lịch sử gọn**: squash toàn bộ commit của nhánh thành một commit nội dung duy nhất
+   rồi merge `--no-ff` commit đó — main giữ cấu trúc merge commit mà không lôi theo
+   các commit nhiễu (style, wip) của quá trình phát triển:
    ```powershell
    git switch main
-   git merge --no-ff phase-1 -m "Merge phase-1: <tóm tắt tính năng>
+   git switch -c v0.N-content           # nhánh tạm để squash
+   git merge --squash phase-N
+   git commit -m "phase-N: <kiểm kê nội dung chi tiết>"
+   git switch main
+   git merge --no-ff v0.N-content -m "Merge phase-N: <tóm tắt tính năng>
    <nghiệm thu + quyết định kỹ thuật + tồn đọng>"
-   git tag -a v0.1 -m "Phase 1: <nội dung chính>"
-   git push origin main phase-1 v0.1
+   git tag -a v0.N -m "Phase N: <nội dung chính>"
+   git push origin main v0.N            # tag pushed → CI tự deploy production
+   git branch -d v0.N-content           # nhãn tạm không cần nữa (commit vẫn trong đồ thị)
    ```
+   Kiểm chứng trước khi push: `git diff phase-N v0.N-content` phải RỖNG (squash khớp 100%).
    **Nếu `main` đã chạy trước** (vd hotfix/PR khác merge vào main khi nhánh giai đoạn chưa xong): dùng **merge-forward** — `git merge origin/main` vào nhánh giai đoạn, resolve conflict trên nhánh đó rồi `npm run check` trước khi merge ngược về main. **Không rebase** nhánh đã push + đã deploy production, vì rebase viết lại commit mà production đang chạy → mất truy vết "bản production build từ commit nào".
 
-4. Xóa nhánh giai đoạn (đã merge, cấu trúc vẫn hiển thị trong đồ thị):
+5. Xóa nhánh giai đoạn (đã merge, cấu trúc vẫn hiển thị trong đồ thị):
    ```powershell
    git branch -d phase-1
    git push origin --delete phase-1
    ```
-5. Tick giai đoạn trong mục "Tổng quan A → Z" của ROADMAP.
+6. Tick giai đoạn trong mục "Tổng quan A → Z" của ROADMAP.
 
 ---
 
@@ -178,6 +189,10 @@ npx wrangler d1 export travel-planner --remote --output backups/travel-planner-2
 
 - **Không bao giờ** để secret trong code, `wrangler.jsonc`, commit, ảnh chụp màn hình hay chat.
 - Sau khi thêm secret mới: `npm run cf-typegen` để có kiểu trong `Env`.
+- Hai secret khác sống ở **GitHub repo → Settings → Secrets → Actions** cho CI deploy:
+  `CLOUDFLARE_API_TOKEN` (tạo ở Cloudflare → My Profile → API Tokens — quyền Workers Scripts:Edit,
+  D1:Edit, Account của bạn) và `CLOUDFLARE_ACCOUNT_ID` (`bc81bbc74267bb2a78390bc239718e5c`).
+  Chúng KHÔNG nằm trong Cloudflare Worker secrets — chỉ dùng để CI đăng nhập deploy.
 - Lộ secret → tạo giá trị mới bằng `wrangler secret put` ngay (với `SESSION_SECRET` = đăng xuất mọi thiết bị).
 
 ---
@@ -211,15 +226,23 @@ Không bao giờ dùng `--force` / `--legacy-peer-deps` để "chữa" lỗi ph�
 
 ## 8. Deploy & quay lại bản cũ
 
+Production deploy **tự động** khi push tag `v*` (workflow `deploy.yml`) — đó là đường
+duy nhất thay đổi production trong điều kiện bình thường. Cần 2 GitHub secrets (tạo một
+lần, xem mục 6): `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
+
 ```powershell
-npm run deploy                         # deploy bản hiện tại
 npx wrangler deployments list          # xem 10 lần deploy gần nhất
-npx wrangler rollback                  # quay lại bản trước đó
+npx wrangler rollback                  # quay lại bản trước đó (khẩn cấp, chạy từ máy)
 npx wrangler tail                      # xem log production trực tiếp
+npm run deploy                         # CHỈ khẩn cấp/khôi phục — deploy tay từ máy
 ```
 
+- Rollback của CI: vào GitHub Actions → workflow Deploy của **tag cũ** → Re-run jobs —
+  production quay về đúng nội dung tag đó. Hoặc `npx wrangler rollback` cho nhanh.
 - Rollback chỉ quay lại **code**, không quay lại **database** — đổi DB thì dùng Time Travel (mục 5).
 - Sau deploy, kiểm tra nhanh: mở app, `/api/health` trả `{"ok":true}`.
+- `npm run deploy` tay chỉ dùng khi GitHub Actions hỏng hoặc cần vá khẩn — và phải đứng
+  đúng tag/release tương ứng, không deploy từ working tree bẩn.
 
 ---
 
