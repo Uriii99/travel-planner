@@ -52,7 +52,7 @@ function HealthStatus({ health }: { health: HealthState }) {
   }
   return (
     <p className="mt-2 flex items-center gap-2 text-emerald-600">
-      <CircleCheck size={18} /> API và database hoạt động · {data.trips} chuyến đi
+      <CircleCheck size={18} /> API và database hoạt động
     </p>
   );
 }

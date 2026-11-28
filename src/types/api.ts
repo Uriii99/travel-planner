@@ -1,2 +1,1 @@
-export type HealthResponse =
-  { ok: true; db: 'ok'; trips: number; time: string } | { ok: false; error: string };
+export type HealthResponse = { ok: true; time: string } | { ok: false; error: string };

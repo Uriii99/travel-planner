@@ -43,9 +43,11 @@ Chia theo giai đoạn, mỗi giai đoạn kết thúc bằng một bản **dùn
 - [ ] Hàm thuần có unit test (Vitest): `parseVnd`, `getTripPhase`, `googleMapsUrl`, tổng kết chi tiêu, logic đồng bộ…
 - [ ] `npm run typecheck`, `npm run lint`, `npm test` đều qua trước khi commit
 - [ ] *(Từ GĐ 2)* Trước khi đổi schema/migration D1: xuất JSON sao lưu dữ liệu thật
+- [ ] Thêm thư viện mới: chỉ bản phát hành ≥ 7 ngày, kiểm tra install script trước khi `approve`
 
 **Kết thúc**
 - [ ] Đánh dấu xong các task trong file này
+- [ ] **Rà soát bảo mật:** `npm audit` không còn lỗi high/critical; không có secret trong diff; API mới có validate input + kiểm tra quyền; CSP vẫn chặt (chỉ mở thêm domain thật sự cần)
 - [ ] Deploy (`npm run deploy`, hoặc Workers Builds khi đã nối GitHub)
 - [ ] Test tay trên **laptop** theo mục "Nghiệm thu"
 - [ ] Test tay trên **điện thoại** theo mục "Nghiệm thu"
@@ -56,20 +58,32 @@ Chia theo giai đoạn, mỗi giai đoạn kết thúc bằng một bản **dùn
 
 ## Giai đoạn 0 — Khởi tạo dự án
 
-- [ ] Tạo dự án Vite + React + TypeScript kèm `@cloudflare/vite-plugin` (chạy frontend và Worker chung một lệnh `npm run dev`)
-- [ ] Cài Tailwind CSS, Lucide Icons
-- [ ] Thêm Worker Hono, cấu hình `wrangler.jsonc` dùng Static Assets (SPA fallback về `index.html`)
-- [ ] `wrangler login`, tạo D1 database, viết migration đầu tiên (`trips`), chạy migration local + remote
-- [ ] Endpoint `GET /api/health` (đọc thử D1) chạy được cả local lẫn khi deploy
-- [ ] Thư mục `src/types` dùng chung giữa frontend và Worker
-- [ ] ESLint + Prettier + Vitest, script `dev` / `build` / `deploy` / `typecheck` / `test` / `lint`
+- [x] Tạo dự án Vite + React + TypeScript kèm `@cloudflare/vite-plugin` (chạy frontend và Worker chung một lệnh `npm run dev`)
+- [x] Cài Tailwind CSS, Lucide Icons
+- [x] Thêm Worker Hono, cấu hình `wrangler.jsonc` dùng Static Assets (SPA fallback về `index.html`)
+- [x] `wrangler login`, viết migration đầu tiên (`trips`), chạy migration local
+- [ ] Tạo D1 database thật, chạy migration remote
+- [x] Endpoint `GET /api/health` (đọc thử D1) chạy được local
+- [x] Thư mục `src/types` dùng chung giữa frontend và Worker
+- [x] ESLint + Prettier + Vitest, script `dev` / `build` / `deploy` / `typecheck` / `test` / `lint`
 - [ ] Deploy bản trống lên Cloudflare
 
+**Bảo mật nền tảng**
+- [x] Security headers cho trang (`public/_headers`): CSP chặt, HSTS, `nosniff`, chặn iframe, `Referrer-Policy`, `Permissions-Policy`, `noindex`
+- [x] Security headers cho API (`hono/secure-headers`), `Cache-Control: no-store`, lỗi trả thông báo chung chung
+- [x] `/api/health` không lộ dữ liệu (không trả số lượng chuyến đi)
+- [x] Tắt preview URLs (`preview_urls: false`)
+- [x] Dependabot cập nhật thư viện hàng tuần, cooldown 7 ngày (`.github/dependabot.yml`)
+- [x] `npm audit`: 0 lỗ hổng; chỉ duyệt install script của `esbuild`, `workerd`
+- [ ] **Ngay sau lần deploy đầu:** bật Cloudflare Access cho `*.workers.dev` (chỉ email của bạn) *(bạn, trên dashboard)*
+- [ ] GitHub: xác nhận repo **Private**, bật Dependabot alerts, Secret scanning + Push protection *(bạn, Settings → Security)*
+
 **Nghiệm thu**
-- [ ] `npm run dev` chạy được frontend + API trên máy
-- [ ] Mở URL `*.workers.dev` thấy trang
+- [x] `npm run dev` chạy được frontend + API trên máy
+- [ ] Mở URL `*.workers.dev` → bị chặn ở màn đăng nhập Access; đăng nhập bằng email của bạn → thấy trang
 - [ ] `/api/health` trả về OK và đọc được D1
-- [ ] `typecheck`, `lint`, `test` đều qua
+- [ ] Response có đủ security headers (kiểm tra bằng DevTools → Network)
+- [x] `typecheck`, `lint`, `test` đều qua
 
 ---
 
@@ -129,7 +143,11 @@ Mục tiêu: sửa trên laptop, mở điện thoại thấy ngay.
   - `GET /api/trips/:id`
   - `PUT /api/trips/:id` — kèm `version`; trả `409` nếu version cũ
   - `DELETE /api/trips/:id` — xóa mềm (`deleted_at`)
-- [ ] Middleware kiểm tra JWT của Cloudflare Access (`Cf-Access-Jwt-Assertion`), bỏ qua khi chạy local
+- [ ] Middleware kiểm tra JWT của Cloudflare Access (`Cf-Access-Jwt-Assertion`): xác minh chữ ký qua JWKS của team, `aud`, `iss`, hạn dùng; chỉ bỏ qua khi chạy local (`wrangler dev`), không bao giờ bỏ qua trên production
+- [ ] Validate mọi body/params bằng Zod, trả `400` khi sai; giới hạn kích thước body (vd 1 MB)
+- [ ] Chỉ dùng prepared statement `.bind()` với D1, không nối chuỗi SQL
+- [ ] Chỉ cho phép request cùng origin (không bật CORS); `PUT`/`DELETE` kiểm tra header `Origin`
+- [ ] Test: request không có/sai JWT → `401`; body sai schema → `400`
 
 **Cloudflare Access**
 - [ ] Bật Zero Trust (gói Free), tạo Application bảo vệ domain của app
@@ -256,6 +274,8 @@ Mục tiêu: dùng thực tế trong chuyến đi.
 - [ ] Màn xem trước: sửa/xóa từng hoạt động, đánh dấu địa điểm chưa tìm được tọa độ, rồi mới lưu
 - [ ] Tên model + API key đặt trong biến môi trường/secret của Worker
 - [ ] Giới hạn kích thước file, nén ảnh trên client trước khi gửi
+- [ ] Nội dung import là dữ liệu không tin cậy: prompt tách rõ chỉ dẫn và dữ liệu; output AI validate bằng Zod, bỏ trường lạ
+- [ ] Giới hạn số lần gọi AI mỗi ngày (tránh tốn tiền nếu bị lạm dụng); đặt hạn mức chi tiêu trên Google Cloud
 
 **Nghiệm thu**
 - [ ] Tạo plan bằng AI cho một điểm đến → xem trước, sửa, lưu được

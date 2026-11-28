@@ -78,7 +78,7 @@ Cloudflare Worker (Hono)
 - Mỗi lần sửa: cập nhật store → lưu IndexedDB → đẩy lên server (debounce). Offline thì xếp hàng, có mạng lại thì đẩy lên.
 - Xung đột: mỗi chuyến đi có `version`; server từ chối nếu version cũ, client tải bản mới về (đủ cho 1 người dùng nhiều thiết bị).
 
-**Bảo mật:** Cloudflare Access (gói Free, đăng nhập bằng mã OTP qua email) bảo vệ toàn bộ app; Worker kiểm tra header `Cf-Access-Jwt-Assertion`. Không tự viết đăng nhập.
+**Bảo mật:** Cloudflare Access (gói Free, đăng nhập bằng mã OTP qua email) bảo vệ toàn bộ app; Worker kiểm tra header `Cf-Access-Jwt-Assertion`. Không tự viết đăng nhập. Chi tiết ở mục [Bảo mật](#bảo-mật).
 
 ---
 
@@ -208,6 +208,25 @@ CREATE TABLE checklist_templates (
 ├─ wrangler.jsonc
 └─ vite.config.ts
 ```
+
+---
+
+## Bảo mật
+
+Dựa trên OWASP ASVS / OWASP Top 10, áp dụng ở mức phù hợp cho app cá nhân.
+
+| Lớp | Biện pháp |
+| :--- | :--- |
+| Truy cập | Cloudflare Access chặn ở edge trước khi request tới Worker (bật ngay sau lần deploy đầu). Worker xác minh JWT của Access (chữ ký, `aud`, `iss`, hạn dùng) — phòng thủ 2 lớp. Tắt preview URLs. |
+| Dữ liệu vào | Mọi body/params của API validate bằng Zod; giới hạn kích thước request; chỉ dùng prepared statement (`.bind()`) với D1, không nối chuỗi SQL. |
+| Trình duyệt | CSP chặt (`default-src 'self'`, chỉ mở đúng domain cần như tile bản đồ), HSTS, `nosniff`, chặn nhúng iframe, `Referrer-Policy`, `Permissions-Policy`; render text người dùng nhập qua React (không dùng `dangerouslySetInnerHTML`). |
+| Bí mật | API key chỉ nằm trong Worker secrets (`wrangler secret put`) và `.dev.vars` local (đã gitignore); không bao giờ gửi xuống trình duyệt hay ghi log. |
+| Lỗi & log | Trả thông báo lỗi chung chung, chi tiết chỉ ghi log phía server; không log dữ liệu chuyến đi hay token. |
+| Chia sẻ *(sau)* | Token ngẫu nhiên ≥ 128 bit, chỉ-xem, thu hồi được, `noindex`. |
+| AI & import *(sau)* | Nội dung import coi là dữ liệu không tin cậy; output AI validate bằng Zod trước khi dùng; giới hạn kích thước file và số lần gọi. |
+| Phụ thuộc | Chỉ cài bản phát hành ≥ 7 ngày; `npm audit` trước mỗi lần deploy; Dependabot (cooldown 7 ngày); chỉ cho phép install script của gói đã duyệt (`allowScripts`). |
+| Mã nguồn | Repo GitHub Private; bật secret scanning + push protection; không commit `.env`, `.dev.vars`, token. |
+| Sao lưu | Xuất JSON trước mỗi migration; D1 Time Travel cho phép khôi phục về thời điểm trước. |
 
 ---
 
