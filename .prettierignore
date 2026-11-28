@@ -1,0 +1,7 @@
+dist
+.wrangler
+mockup
+node_modules
+package-lock.json
+worker-configuration.d.ts
+*.md
