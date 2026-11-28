@@ -92,10 +92,15 @@ Mục tiêu: sửa trên laptop, mở điện thoại thấy ngay.
 
 Mục tiêu: dùng thực tế trong chuyến đi.
 
-**Màn hình "Hôm nay"**
+**Màn hình "Hôm nay"** — chạy theo đồng hồ thiết bị, múi giờ `Asia/Ho_Chi_Minh`, không cần mạng
+- [ ] Hàm `getTripPhase(trip, now)` → `before` / `during` (kèm chỉ số ngày) / `after`, có unit test
+- [ ] Tự cập nhật mỗi phút (không cần reload) và khi app được mở lại từ nền (`visibilitychange`)
 - [ ] Nếu hôm nay nằm trong chuyến đi → mặc định mở màn này
-- [ ] Hiện hoạt động hiện tại/tiếp theo theo giờ, danh sách còn lại trong ngày
-- [ ] Nút lớn: Chỉ đường, Đánh dấu đã đi, Bỏ qua
+- [ ] **Trước chuyến:** đếm ngược số ngày, đặt chỗ sắp tới, tiến độ checklist hành lý, xem trước lịch trình ngày 1
+- [ ] **Đang đi:** hoạt động tiếp theo theo giờ, danh sách còn lại trong ngày, đặt chỗ + chi tiêu hôm nay
+  - Nút lớn: Chỉ đường, Đánh dấu đã đi, Bỏ qua
+  - Quá giờ mà chưa đánh dấu → vẫn hiện, ghi "trễ X phút" để bấm Đã đi / Bỏ qua
+- [ ] **Sau chuyến:** tóm tắt (số điểm đã đi/bỏ qua, tổng chi so với ngân sách) + link sang báo cáo chi tiêu
 
 **Trạng thái & điều chỉnh**
 - [ ] Trạng thái `planned` / `done` / `skipped`, hiển thị khác nhau trên thẻ và marker

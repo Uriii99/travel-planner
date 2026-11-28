@@ -25,6 +25,12 @@ yarn-debug.log*
 # Test & coverage
 coverage/
 
+# Local mockups
+mockup/
+
+# Local Agents
+AGENTS.md
+
 # Editor / OS
 .vscode/*
 !.vscode/extensions.json
