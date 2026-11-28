@@ -1,0 +1,430 @@
+import {
+  Bed,
+  CalendarClock,
+  Check,
+  CheckCircle2,
+  Circle,
+  Clock,
+  ListChecks,
+  MapPin,
+  Navigation,
+  Plane,
+  SkipForward,
+  Train,
+  Bus,
+  Hotel,
+  Wallet,
+} from 'lucide-react';
+import { useState } from 'react';
+import { formatDayMonth, formatTimeRange, weekdayVi } from '../../lib/dates';
+import { directionsUrl } from '../../lib/maps';
+import { formatVnd } from '../../lib/money';
+import {
+  activitySummary,
+  currentIndex,
+  expensesOn,
+  lateMinutes,
+  sumExpenses,
+  upcomingIndexes,
+  vietnamMinutes,
+} from '../../lib/todayLogic';
+import { getTripPhase } from '../../lib/tripPhase';
+import { useNow } from '../../lib/useNow';
+import { moveActivityToDay, updateActivity } from '../../store/tripOps';
+import { useTrips } from '../../store/trips';
+import type { Activity, Booking, Trip } from '../../types/trip';
+import { CATEGORIES } from '../itinerary/categories';
+
+const BOOKING_ICON = { flight: Plane, train: Train, bus: Bus, hotel: Hotel, other: Bed } as const;
+
+/**
+ * The "Hôm nay" screen — designed for the trip itself: big one-thumb buttons, everything
+ * computable offline from the device clock in Asia/Ho_Chi_Minh.
+ */
+export function TodayView({
+  trip,
+  onLogExpense,
+  onOpenExpenses,
+}: {
+  trip: Trip;
+  onLogExpense: (activity: Activity) => void;
+  onOpenExpenses: () => void;
+}) {
+  const now = useNow();
+  const phase = getTripPhase(trip, now);
+  if (phase.phase === 'before') return <Before trip={trip} daysUntil={phase.daysUntil} />;
+  if (phase.phase === 'after') return <After trip={trip} onOpenExpenses={onOpenExpenses} />;
+  return <During trip={trip} dayIndex={phase.dayIndex} date={phase.date} now={now} onLogExpense={onLogExpense} />;
+}
+
+/* ---------------------------------- before ---------------------------------- */
+
+function Before({ trip, daysUntil }: { trip: Trip; daysUntil: number }) {
+  const upcoming = [...trip.bookings]
+    .filter((b) => b.start.slice(0, 10) >= trip.startDate || b.start.slice(0, 10) >= new Date().toISOString().slice(0, 10))
+    .sort((a, b) => a.start.localeCompare(b.start))
+    .slice(0, 4);
+  const total = trip.checklist.length;
+  const checked = trip.checklist.filter((c) => c.checked).length;
+  const firstDay = trip.days[0];
+
+  return (
+    <div className="space-y-4">
+      <section className="rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 p-5 text-white">
+        <p className="text-sm opacity-90">{trip.name}</p>
+        <p className="mt-1 text-3xl font-bold">
+          {daysUntil === 1 ? 'Ngày mai khởi hành!' : `Còn ${daysUntil} ngày`}
+        </p>
+        <p className="mt-1 text-sm opacity-90">
+          {formatDayMonth(trip.startDate)} · {weekdayVi(trip.startDate)}
+        </p>
+      </section>
+
+      {total > 0 && (
+        <section className="rounded-2xl border bg-white p-4">
+          <h2 className="flex items-center gap-2 font-medium">
+            <ListChecks size={17} className="text-emerald-600" /> Hành lý
+          </h2>
+          <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200">
+            <div
+              className="h-full rounded-full bg-emerald-500 transition-all"
+              style={{ width: `${Math.round((checked / total) * 100)}%` }}
+            />
+          </div>
+          <p className="mt-1.5 text-sm text-slate-500">
+            {checked}/{total} món{checked === total ? ' — xong hết, sẵn sàng!' : ''}
+          </p>
+        </section>
+      )}
+
+      {upcoming.length > 0 && (
+        <section className="rounded-2xl border bg-white p-4">
+          <h2 className="flex items-center gap-2 font-medium">
+            <CalendarClock size={17} className="text-sky-600" /> Đặt chỗ sắp tới
+          </h2>
+          <ul className="mt-2 space-y-2">
+            {upcoming.map((b) => (
+              <BookingRow key={b.id} booking={b} />
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {firstDay && firstDay.activities.length > 0 && (
+        <section className="rounded-2xl border bg-white p-4">
+          <h2 className="flex items-center gap-2 font-medium">
+            <MapPin size={17} className="text-rose-500" /> Ngày đầu tiên
+          </h2>
+          <ul className="mt-2 space-y-1.5 text-sm">
+            {firstDay.activities.slice(0, 5).map((a) => (
+              <li key={a.id} className="flex items-center gap-2 text-slate-600">
+                <span className="w-20 shrink-0 text-xs text-slate-400">
+                  {formatTimeRange(a.startTime, a.endTime) || '—'}
+                </span>
+                <span className="truncate">{a.title}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}
+
+function BookingRow({ booking: b }: { booking: Booking }) {
+  const Icon = BOOKING_ICON[b.type] ?? Bed;
+  return (
+    <li className="flex items-center gap-3 rounded-xl bg-slate-50 px-3 py-2.5">
+      <Icon size={17} className="shrink-0 text-slate-500" />
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium">{b.title}</p>
+        <p className="text-xs text-slate-500">
+          {b.start.slice(0, 10)} {b.start.slice(11, 16)}
+          {b.code ? ` · ${b.code}` : ''}
+        </p>
+      </div>
+      {b.cost != null && <span className="text-xs font-medium text-slate-500">{formatVnd(b.cost)}</span>}
+    </li>
+  );
+}
+
+/* ---------------------------------- during ---------------------------------- */
+
+function During({
+  trip,
+  dayIndex,
+  date,
+  now,
+  onLogExpense,
+}: {
+  trip: Trip;
+  dayIndex: number;
+  date: string;
+  now: Date;
+  onLogExpense: (activity: Activity) => void;
+}) {
+  const updateTrip = useTrips((s) => s.updateTrip);
+  const update = (fn: (t: Trip) => Trip) => updateTrip(trip.id, fn);
+  const day = trip.days[dayIndex];
+  const nowMin = vietnamMinutes(now);
+  const todaySpend = sumExpenses(expensesOn(trip.expenses, date));
+  const todayBookings = trip.bookings.filter((b) => b.start.slice(0, 10) === date);
+
+  if (!day)
+    return <p className="py-10 text-center text-slate-500">Không có dữ liệu ngày hôm nay.</p>;
+
+  const acts = day.activities;
+  const current = currentIndex(acts, nowMin);
+  const nextUp = upcomingIndexes(acts, nowMin)[0];
+  const doneCount = acts.filter((a) => a.status === 'done').length;
+
+  return (
+    <div className="space-y-3">
+      <section className="rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 p-4 text-white">
+        <p className="text-sm opacity-90">
+          Ngày {dayIndex + 1}/{trip.days.length} · {weekdayVi(date)} {formatDayMonth(date)}
+        </p>
+        <div className="mt-1 flex items-end justify-between">
+          <p className="text-lg font-semibold">
+            {doneCount}/{acts.length} hoạt động đã đi
+          </p>
+          <p className="flex items-center gap-1 text-sm">
+            <Wallet size={14} /> {formatVnd(todaySpend)}
+          </p>
+        </div>
+      </section>
+
+      {todayBookings.length > 0 && (
+        <section className="rounded-2xl border bg-white p-3">
+          <ul className="space-y-2">
+            {todayBookings.map((b) => (
+              <BookingRow key={b.id} booking={b} />
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {acts.length === 0 && (
+        <p className="rounded-2xl border-2 border-dashed py-8 text-center text-sm text-slate-500">
+          Hôm nay chưa có hoạt động nào — ngày tự do!
+        </p>
+      )}
+
+      {acts.map((a, i) => (
+        <TodayCard
+          key={a.id}
+          activity={a}
+          trip={trip}
+          isCurrent={i === current}
+          isUpcoming={i === nextUp}
+          late={lateMinutes(a, nowMin)}
+          onStatus={(status) => update((t) => updateActivity(t, a.id, { status }))}
+          onMoveDay={(toDayId) => update((t) => moveActivityToDay(t, a.id, toDayId))}
+          onJournal={(journal) => update((t) => updateActivity(t, a.id, { journal }))}
+          onLogExpense={() => onLogExpense(a)}
+        />
+      ))}
+    </div>
+  );
+}
+
+function TodayCard({
+  activity: a,
+  trip,
+  isCurrent,
+  isUpcoming,
+  late,
+  onStatus,
+  onMoveDay,
+  onJournal,
+  onLogExpense,
+}: {
+  activity: Activity;
+  trip: Trip;
+  isCurrent: boolean;
+  isUpcoming: boolean;
+  late: number;
+  onStatus: (s: Activity['status']) => void;
+  onMoveDay: (dayId: string) => void;
+  onJournal: (j: string) => void;
+  onLogExpense: () => void;
+}) {
+  const [moving, setMoving] = useState(false);
+  const [journalOpen, setJournalOpen] = useState(false);
+  const cat = CATEGORIES[a.category];
+  const done = a.status === 'done';
+  const skipped = a.status === 'skipped';
+
+  return (
+    <section
+      className={`rounded-2xl border bg-white p-3.5 ${
+        isCurrent ? 'border-emerald-400 ring-2 ring-emerald-200' : ''
+      } ${done ? 'opacity-75' : ''} ${skipped ? 'border-dashed opacity-70' : ''}`}
+    >
+      <div className="flex items-start gap-3">
+        <span className={`mt-0.5 rounded-lg px-2 py-1 text-xs font-medium ${cat.chip}`}>
+          {formatTimeRange(a.startTime, a.endTime) || '—'}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className={`font-medium ${done ? 'line-through' : ''} ${skipped ? 'text-slate-500' : ''}`}>
+            {isCurrent && <Clock size={13} className="mr-1 inline text-emerald-600" />}
+            {isUpcoming && !isCurrent && a.status === 'planned' && (
+              <span className="mr-1 rounded bg-sky-100 px-1 text-[10px] font-medium text-sky-700">sắp tới</span>
+            )}
+            {a.title}
+          </p>
+          {a.place && <p className="truncate text-xs text-slate-500">{a.place.name}</p>}
+          {late > 0 && <p className="mt-0.5 text-xs font-medium text-amber-600">Trễ {late} phút</p>}
+          {skipped && <p className="mt-0.5 text-xs text-slate-400">Đã bỏ qua</p>}
+        </div>
+        {done ? (
+          <CheckCircle2 size={20} className="shrink-0 text-emerald-600" />
+        ) : (
+          <Circle size={20} className="shrink-0 text-slate-300" />
+        )}
+      </div>
+
+      {/* One-thumb action row: big touch targets, the most-used action first. */}
+      <div className="mt-3 flex gap-2">
+        {!done && !skipped && (
+          <button
+            onClick={() => onStatus('done')}
+            className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 text-sm font-medium text-white active:bg-emerald-700"
+          >
+            <Check size={17} /> Đã đi
+          </button>
+        )}
+        {!done && !skipped && (
+          <button
+            onClick={() => onStatus('skipped')}
+            className="flex min-h-11 items-center justify-center gap-1 rounded-xl border border-slate-300 px-3 text-sm text-slate-600 active:bg-slate-100"
+          >
+            <SkipForward size={15} /> Bỏ qua
+          </button>
+        )}
+        {a.place && (
+          <a
+            href={directionsUrl(a.place)}
+            target="_blank"
+            rel="noreferrer"
+            className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-blue-600 text-sm font-medium text-white active:bg-blue-700"
+          >
+            <Navigation size={15} /> Chỉ đường
+          </a>
+        )}
+      </div>
+
+      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+        <button onClick={onLogExpense} className="font-medium text-blue-600 active:text-blue-800">
+          + Ghi chi phí
+        </button>
+        <button
+          onClick={() => setJournalOpen((v) => !v)}
+          className="font-medium text-slate-500 active:text-slate-700"
+        >
+          {journalOpen ? 'Đóng nhật ký' : a.journal ? 'Nhật ký ✎' : '+ Nhật ký'}
+        </button>
+        {skipped && (
+          <button
+            onClick={() => setMoving((v) => !v)}
+            className="font-medium text-amber-600 active:text-amber-800"
+          >
+            Dời sang ngày khác
+          </button>
+        )}
+        {(done || skipped) && (
+          <button onClick={() => onStatus('planned')} className="text-slate-400 active:text-slate-600">
+            Hoàn tác
+          </button>
+        )}
+      </div>
+
+      {moving && (
+        <div className="mt-2 flex items-center gap-2">
+          <select
+            aria-label="Chọn ngày đích"
+            className="min-h-11 flex-1 rounded-xl border border-slate-300 px-3 text-sm"
+            defaultValue=""
+            onChange={(e) => {
+              if (e.target.value) {
+                onMoveDay(e.target.value);
+                setMoving(false);
+              }
+            }}
+          >
+            <option value="" disabled>
+              Chọn ngày…
+            </option>
+            {trip.days.map((d, i) => (
+              <option key={d.id} value={d.id}>
+                Ngày {i + 1} · {formatDayMonth(d.date)} {weekdayVi(d.date)}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      {journalOpen && (
+        <textarea
+          aria-label="Nhật ký hoạt động"
+          defaultValue={a.journal ?? ''}
+          onBlur={(e) => {
+            if (e.target.value !== (a.journal ?? '')) onJournal(e.target.value);
+          }}
+          placeholder="Ghi lại cảm nhận, tips, giá thực trả…"
+          rows={3}
+          className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-blue-400"
+        />
+      )}
+    </section>
+  );
+}
+
+/* ---------------------------------- after ----------------------------------- */
+
+function After({ trip, onOpenExpenses }: { trip: Trip; onOpenExpenses: () => void }) {
+  const all = trip.days.flatMap((d) => d.activities);
+  const sum = activitySummary(all);
+  const spent = sumExpenses(trip.expenses);
+
+  return (
+    <div className="space-y-4">
+      <section className="rounded-2xl bg-gradient-to-br from-slate-600 to-slate-800 p-5 text-white">
+        <p className="text-sm opacity-90">{trip.name} đã kết thúc</p>
+        <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+          <div>
+            <p className="text-2xl font-bold text-emerald-300">{sum.done}</p>
+            <p className="text-xs opacity-80">Đã đi</p>
+          </div>
+          <div>
+            <p className="text-2xl font-bold text-slate-300">{sum.skipped}</p>
+            <p className="text-xs opacity-80">Bỏ qua</p>
+          </div>
+          <div>
+            <p className="text-2xl font-bold text-amber-300">{sum.planned}</p>
+            <p className="text-xs opacity-80">Chưa đi</p>
+          </div>
+        </div>
+      </section>
+
+      <section className="rounded-2xl border bg-white p-4">
+        <h2 className="flex items-center gap-2 font-medium">
+          <Wallet size={17} className="text-blue-600" /> Chi tiêu
+        </h2>
+        <p className="mt-2 text-2xl font-bold">{formatVnd(spent)}</p>
+        {trip.budget != null && trip.budget > 0 && (
+          <p className={`mt-1 text-sm ${spent > trip.budget ? 'font-medium text-red-600' : 'text-slate-500'}`}>
+            {spent > trip.budget ? 'Vượt' : 'Còn lại so với'} ngân sách {formatVnd(trip.budget)}:{' '}
+            {formatVnd(Math.abs(trip.budget - spent))}
+          </p>
+        )}
+        <button
+          onClick={onOpenExpenses}
+          className="mt-3 w-full rounded-xl bg-blue-600 py-2.5 text-sm font-medium text-white active:bg-blue-700"
+        >
+          Xem báo cáo chi tiêu
+        </button>
+      </section>
+    </div>
+  );
+}
