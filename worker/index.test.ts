@@ -33,6 +33,50 @@ describe('GET /api/health', () => {
   });
 });
 
+describe('GET /api/geo/resolve', () => {
+  const resolve = (url: string) =>
+    app.request(`/api/geo/resolve?url=${encodeURIComponent(url)}`, {}, okEnv());
+  const redirect = (location: string) => new Response(null, { status: 302, headers: { location } });
+
+  it('follows a short link to a Google Maps URL', async () => {
+    const target = 'https://www.google.com/maps/place/X/@11.9,108.4,15z';
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(redirect(target));
+    const res = await resolve('https://maps.app.goo.gl/abc');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ url: target });
+    expect(fetchMock).toHaveBeenCalledWith('https://maps.app.goo.gl/abc', { redirect: 'manual' });
+  });
+
+  it.each([
+    'https://evil.example/x',
+    'http://maps.app.goo.gl/abc',
+    'https://maps.app.goo.gl.evil.example/x',
+    '',
+  ])('rejects %s without fetching', async (url) => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch');
+    expect((await resolve(url)).status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('does not follow redirects to other hosts', async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(redirect('https://evil.example/maps'));
+    expect((await resolve('https://maps.app.goo.gl/abc')).status).toBe(422);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives up after a few hops and on non-redirects', async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(redirect('https://maps.app.goo.gl/loop'));
+    expect((await resolve('https://maps.app.goo.gl/abc')).status).toBe(422);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    fetchMock.mockResolvedValue(new Response('nope', { status: 404 }));
+    expect((await resolve('https://maps.app.goo.gl/abc')).status).toBe(422);
+  });
+});
+
 describe('API hardening', () => {
   it('returns JSON 404 for unknown API routes', async () => {
     const res = await app.request('/api/does-not-exist', {}, okEnv());

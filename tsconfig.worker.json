@@ -16,5 +16,5 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["worker", "src/types"]
+  "include": ["worker", "src/types", "src/lib/maps.ts"]
 }
