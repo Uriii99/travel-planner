@@ -39,6 +39,24 @@ export function updateTripInfo(trip: Trip, { name, startDate, endDate }: TripInp
   return touch({ ...trip, name: name.trim(), startDate, endDate, days });
 }
 
+/**
+ * Move the whole plan to new dates: day N keeps its title and activities and lands on
+ * the N-th date of the new range. Extra new dates get empty days.
+ */
+export function shiftTripDates(trip: Trip, { name, startDate, endDate }: TripInput): Trip {
+  const days = datesInRange(startDate, endDate).map((date, i) => {
+    const old = trip.days[i];
+    return old ? { ...old, date } : { id: newId(), date, activities: [] };
+  });
+  return touch({ ...trip, name: name.trim(), startDate, endDate, days });
+}
+
+/** Days dropped (and still holding activities) when shifting to a shorter range. */
+export function daysLostByShift(trip: Trip, startDate: string, endDate: string): Day[] {
+  const count = datesInRange(startDate, endDate).length;
+  return trip.days.slice(count).filter((d) => d.activities.length > 0);
+}
+
 const mapDay = (trip: Trip, dayId: string, fn: (d: Day) => Day): Trip =>
   touch({ ...trip, days: trip.days.map((d) => (d.id === dayId ? fn(d) : d)) });
 

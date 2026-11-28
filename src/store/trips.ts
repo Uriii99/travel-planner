@@ -15,6 +15,8 @@ const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastCh
  * write and keeps two tabs from bouncing "saved" messages back and forth forever.
  */
 let lastValue: string | null = null;
+/** Counts this tab's writes, so a reload started before a local edit can be discarded. */
+let localWrites = 0;
 
 const idbStorage: StateStorage = {
   getItem: async (name) => {
@@ -23,11 +25,16 @@ const idbStorage: StateStorage = {
   },
   setItem: async (name, value) => {
     if (value === lastValue) return;
+    const previous = lastValue;
     lastValue = value;
+    localWrites++;
     try {
       await set(name, value);
       channel?.postMessage('saved');
+      if (useTrips.getState().storageError) useTrips.setState({ storageError: false });
     } catch {
+      // Not saved: forget it so the same state is retried on the next change.
+      lastValue = previous;
       useTrips.setState({ storageError: true });
     }
   },
@@ -71,6 +78,26 @@ export const useTrips = create<TripsState>()(
   ),
 );
 
-channel?.addEventListener('message', () => void useTrips.persist.rehydrate());
+/**
+ * Another tab saved: load its data. If this tab wrote something while the read was in
+ * flight, the read is stale and is dropped (the local edit stays on screen and in storage)
+ * instead of silently replacing it.
+ */
+async function reloadFromOtherTab() {
+  const started = localWrites;
+  const raw = await get<string>(STORE_NAME).catch(() => undefined);
+  if (!raw || started !== localWrites) return;
+  let trips: unknown;
+  try {
+    trips = (JSON.parse(raw) as { state?: { trips?: unknown } }).state?.trips;
+  } catch {
+    return;
+  }
+  if (!Array.isArray(trips)) return;
+  lastValue = raw; // already stored: don't write it back
+  useTrips.setState({ trips: trips as Trip[] });
+}
+
+channel?.addEventListener('message', () => void reloadFromOtherTab());
 
 export const useTrip = (id: string) => useTrips((s) => s.trips.find((t) => t.id === id));

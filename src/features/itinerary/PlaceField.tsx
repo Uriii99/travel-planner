@@ -1,7 +1,13 @@
 import { ExternalLink, LoaderCircle, LocateFixed, MapPin, Search, X } from 'lucide-react';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { inputCls, labelCls } from '../../components/Dialog';
-import { looksLikeUrl, placeFromMapsLink, reversePlace, searchPlaces } from '../../lib/geo';
+import {
+  GeoError,
+  looksLikeUrl,
+  placeFromMapsLink,
+  reversePlace,
+  searchPlaces,
+} from '../../lib/geo';
 import { googleMapsUrl } from '../../lib/maps';
 import type { Place } from '../../types/trip';
 
@@ -30,8 +36,11 @@ export function PlaceField({ value, onChange, fallbackName, near }: Props) {
   const [picking, setPicking] = useState(false);
   const reverseAbort = useRef<AbortController | null>(null);
   const latest = useRef(value);
+  // Read at the moment a link resolves (after the debounce), so always the newest values.
+  const live = useRef({ onChange, fallbackName });
   useEffect(() => {
     latest.current = value;
+    live.current = { onChange, fallbackName };
   });
 
   // Typing searches Photon; pasting a Google Maps link reads its coordinates.
@@ -43,7 +52,8 @@ export function PlaceField({ value, onChange, fallbackName, near }: Props) {
       setLookup({ status: 'loading' });
       try {
         if (looksLikeUrl(q)) {
-          onChange(await placeFromMapsLink(q, fallbackName, controller.signal));
+          const place = await placeFromMapsLink(q, live.current.fallbackName, controller.signal);
+          live.current.onChange(place);
           setQuery('');
           setLookup({ status: 'idle' });
         } else {
@@ -51,10 +61,10 @@ export function PlaceField({ value, onChange, fallbackName, near }: Props) {
         }
       } catch (e) {
         if (controller.signal.aborted) return;
+        // Only our own messages are shown; anything else (network, bad JSON…) is generic.
         setLookup({
           status: 'error',
-          message:
-            e instanceof Error && !(e instanceof TypeError) ? e.message : 'Lỗi mạng, thử lại',
+          message: e instanceof GeoError ? e.message : 'Không tìm được, kiểm tra mạng rồi thử lại',
         });
       }
     }, DEBOUNCE_MS);
@@ -62,8 +72,6 @@ export function PlaceField({ value, onChange, fallbackName, near }: Props) {
       clearTimeout(timer);
       controller.abort();
     };
-    // fallbackName/onChange only matter at the moment a link is resolved.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query]);
 
   useEffect(() => () => reverseAbort.current?.abort(), []);
@@ -142,7 +150,8 @@ export function PlaceField({ value, onChange, fallbackName, near }: Props) {
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);
-            if (e.target.value.trim().length < 2) setLookup({ status: 'idle' });
+            // Old results no longer match: Enter must not pick one before the new search.
+            setLookup({ status: e.target.value.trim().length < 2 ? 'idle' : 'loading' });
           }}
           onKeyDown={(e) => {
             if (e.key !== 'Enter') return;

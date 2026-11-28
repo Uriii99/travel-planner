@@ -95,11 +95,14 @@ export function placeFromMapsUrl(
   };
 }
 
+/** Error whose message is meant for the user (Vietnamese). */
+export class GeoError extends Error {}
+
 export const looksLikeUrl = (input: string) => /^\s*https?:\/\//i.test(input);
 
 export async function searchPlaces(query: string, signal: AbortSignal): Promise<Place[]> {
   const res = await fetch(photonSearchUrl(query), { signal });
-  if (!res.ok) throw new Error('Không tìm được địa điểm, thử lại sau');
+  if (!res.ok) throw new GeoError('Không tìm được địa điểm, thử lại sau');
   return placesFromPhoton(await res.json());
 }
 
@@ -123,13 +126,13 @@ export async function placeFromMapsLink(
   if (isGoogleMapsUrl(url)) {
     const place = placeFromMapsUrl(url, url, fallbackName);
     if (place) return place;
-    throw new Error('Link này không có tọa độ. Mở địa điểm trên Google Maps rồi bấm Chia sẻ.');
+    throw new GeoError('Link này không có tọa độ. Mở địa điểm trên Google Maps rồi bấm Chia sẻ.');
   }
-  if (!isShortMapsUrl(url)) throw new Error('Không phải link Google Maps');
+  if (!isShortMapsUrl(url)) throw new GeoError('Không phải link Google Maps');
   const res = await fetch(`/api/geo/resolve?url=${encodeURIComponent(url)}`, { signal });
   const data = (await res.json().catch(() => null)) as GeoResolveResponse | null;
-  if (!res.ok || !data || !('url' in data)) throw new Error('Không mở được link rút gọn này');
+  if (!res.ok || !data || !('url' in data)) throw new GeoError('Không mở được link rút gọn này');
   const place = placeFromMapsUrl(data.url, url, fallbackName);
-  if (!place) throw new Error('Link này không có tọa độ');
+  if (!place) throw new GeoError('Link này không có tọa độ');
   return place;
 }

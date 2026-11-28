@@ -11,7 +11,9 @@ export function formatVndShort(amount: number): string {
   return formatVnd(amount);
 }
 
-const UNIT_RE = /^(\d+(?:[.,]\d+)?)(k|nghìn|ngàn|tr|triệu|m)(\d*)$/;
+const UNIT_RE = /^(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)(k|nghìn|ngàn|tr|triệu|m)(\d*)$/;
+/** "2.500" / "1.200.000": dots/commas followed by groups of exactly 3 digits are thousands. */
+const GROUPED = /^\d{1,3}([.,]\d{3})+$/;
 
 /** Parse Vietnamese money shorthand: "50k", "1tr2", "1.5tr", "1.200.000", "200000đ". */
 export function parseVnd(input: string): number | null {
@@ -23,13 +25,15 @@ export function parseVnd(input: string): number | null {
   const m = UNIT_RE.exec(s);
   if (m) {
     const [, num, unit, rest] = m as unknown as [string, string, string, string];
-    const n = parseFloat(num.replace(',', '.'));
+    // "2.500k" is 2.500 thousand (Vietnamese grouping), "1.5tr" / "1,5tr" is a decimal.
+    const n = GROUPED.test(num)
+      ? parseInt(num.replace(/[.,]/g, ''), 10)
+      : parseFloat(num.replace(',', '.'));
     if (unit === 'k' || unit === 'nghìn' || unit === 'ngàn')
       return rest ? null : Math.round(n * 1e3);
     if (rest) return /[.,]/.test(num) ? null : Math.round((n + parseFloat(`0.${rest}`)) * 1e6);
     return Math.round(n * 1e6);
   }
-  if (/^\d+$/.test(s) || /^\d{1,3}([.,]\d{3})+$/.test(s))
-    return parseInt(s.replace(/[.,]/g, ''), 10);
+  if (/^\d+$/.test(s) || GROUPED.test(s)) return parseInt(s.replace(/[.,]/g, ''), 10);
   return null;
 }

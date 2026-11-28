@@ -10,14 +10,17 @@ import {
 } from '../../components/Dialog';
 import { addDays, formatDayMonth, todayInVietnam, weekdayVi } from '../../lib/dates';
 import { MAX_NAME_LENGTH, validateTripInput, type TripFormValues } from '../../lib/tripValidation';
-import { daysLostByRange } from '../../store/tripOps';
+import { daysLostByRange, daysLostByShift } from '../../store/tripOps';
 import type { Trip } from '../../types/trip';
+
+/** How existing days follow a date change: move the plan, or keep activities on their dates. */
+export type DateChangeMode = 'shift' | 'keep';
 
 type Props = {
   /** Trip being edited; omit to create a new one. */
   trip?: Trip;
   onClose: () => void;
-  onSubmit: (values: TripFormValues) => void;
+  onSubmit: (values: TripFormValues, mode: DateChangeMode) => void;
 };
 
 /** Mount only while open so the form starts from fresh values each time. */
@@ -29,9 +32,20 @@ export function TripFormDialog({ trip, onClose, onSubmit }: Props) {
   });
   const [touched, setTouched] = useState(false);
   const [confirmLoss, setConfirmLoss] = useState(false);
+  const [mode, setMode] = useState<DateChangeMode>('shift');
 
   const error = validateTripInput(values);
-  const lost = trip && !error ? daysLostByRange(trip, values.startDate, values.endDate) : [];
+  // Moving the start date: offer to move the whole plan (the usual intent) instead of
+  // keeping activities pinned to calendar dates that are no longer in the trip.
+  const hasActivities = !!trip?.days.some((d) => d.activities.length > 0);
+  const startMoved = !!trip && !error && values.startDate !== trip.startDate && hasActivities;
+  const effectiveMode: DateChangeMode = startMoved ? mode : 'keep';
+  const lost =
+    trip && !error
+      ? effectiveMode === 'shift'
+        ? daysLostByShift(trip, values.startDate, values.endDate)
+        : daysLostByRange(trip, values.startDate, values.endDate)
+      : [];
   const dayNumber = (dayId: string) => (trip?.days.findIndex((d) => d.id === dayId) ?? 0) + 1;
 
   const set = (patch: Partial<TripFormValues>) => {
@@ -52,7 +66,7 @@ export function TripFormDialog({ trip, onClose, onSubmit }: Props) {
       setConfirmLoss(true);
       return;
     }
-    onSubmit({ ...values, name: values.name.trim() });
+    onSubmit({ ...values, name: values.name.trim() }, effectiveMode);
     onClose();
   };
 
@@ -102,6 +116,40 @@ export function TripFormDialog({ trip, onClose, onSubmit }: Props) {
         </div>
 
         {touched && error && <p className="text-sm text-red-600">{error}</p>}
+
+        {startMoved && (
+          <fieldset className="space-y-1.5 rounded-lg border border-slate-200 p-3 text-sm">
+            <legend className="px-1 text-xs font-medium text-slate-500">Lịch trình đã có</legend>
+            <label className="flex items-start gap-2">
+              <input
+                type="radio"
+                name="date-mode"
+                checked={mode === 'shift'}
+                onChange={() => {
+                  setMode('shift');
+                  setConfirmLoss(false);
+                }}
+                className="mt-0.5"
+              />
+              <span>
+                <b>Dời cả lịch trình</b> theo ngày bắt đầu mới (Ngày 1 vẫn là Ngày 1)
+              </span>
+            </label>
+            <label className="flex items-start gap-2">
+              <input
+                type="radio"
+                name="date-mode"
+                checked={mode === 'keep'}
+                onChange={() => {
+                  setMode('keep');
+                  setConfirmLoss(false);
+                }}
+                className="mt-0.5"
+              />
+              <span>Giữ hoạt động ở đúng ngày lịch cũ (ngày nằm ngoài khoảng mới sẽ bị xóa)</span>
+            </label>
+          </fieldset>
+        )}
 
         {confirmLoss && lost.length > 0 && (
           <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">

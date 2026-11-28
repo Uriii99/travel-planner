@@ -4,8 +4,10 @@ import {
   addActivity,
   createTrip,
   daysLostByRange,
+  daysLostByShift,
   deleteActivity,
   moveActivity,
+  shiftTripDates,
   sortDayByTime,
   updateActivity,
   updateTripInfo,
@@ -55,6 +57,38 @@ describe('updateTripInfo', () => {
       '2026-12-18',
     ]);
     expect(daysLostByRange(trip, '2026-12-18', '2026-12-19')).toEqual([]);
+  });
+});
+
+describe('shiftTripDates', () => {
+  it('moves the whole plan to new dates, day by day', () => {
+    const trip = sample();
+    const next = shiftTripDates(trip, {
+      name: 'Đà Lạt',
+      startDate: '2026-12-25',
+      endDate: '2026-12-27',
+    });
+    expect(next.days.map((d) => d.date)).toEqual(['2026-12-25', '2026-12-26', '2026-12-27']);
+    expect(next.days.map((d) => d.id)).toEqual(trip.days.map((d) => d.id));
+    expect(titles(next, 0)).toEqual(['A', 'B', 'C']);
+    expect(titles(next, 1)).toEqual(['D']);
+    expect(daysLostByShift(trip, '2026-12-25', '2026-12-27')).toEqual([]);
+  });
+
+  it('adds empty days for a longer range and reports days lost for a shorter one', () => {
+    const trip = sample();
+    const longer = shiftTripDates(trip, {
+      name: 'X',
+      startDate: '2027-01-01',
+      endDate: '2027-01-04',
+    });
+    expect(longer.days).toHaveLength(4);
+    expect(longer.days[3]!.activities).toEqual([]);
+    expect(longer.days[3]!.date).toBe('2027-01-04');
+    // one day only: day 2 (with D) would be dropped
+    expect(daysLostByShift(trip, '2027-01-01', '2027-01-01').map((d) => d.id)).toEqual([
+      trip.days[1]!.id,
+    ]);
   });
 });
 

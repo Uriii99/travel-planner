@@ -11,6 +11,10 @@ describe('safeHttpUrl', () => {
     expect(safeHttpUrl('booking.com/hotel/x')).toBe('https://booking.com/hotel/x');
   });
 
+  it('accepts a bare domain with a port', () => {
+    expect(safeHttpUrl('myhotel.vn:8443/booking')).toBe('https://myhotel.vn:8443/booking');
+  });
+
   it.each([
     'javascript:alert(1)',
     'JavaScript:alert(1)',

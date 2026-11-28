@@ -31,6 +31,10 @@ describe('parseVnd', () => {
   it.each([
     ['50k', 50000],
     ['50 K', 50000],
+    // Vietnamese thousands grouping before a unit
+    ['2.500k', 2500000],
+    ['1.200tr', 1200000000],
+    ['1,5tr', 1500000],
     ['1.5k', 1500],
     ['2tr', 2000000],
     ['1tr2', 1200000],

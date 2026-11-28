@@ -48,7 +48,7 @@ export function fromFormValues(
   if (!title) errors.title = 'Nhập tên hoạt động';
   else if (title.length > TITLE_MAX) errors.title = `Tối đa ${TITLE_MAX} ký tự`;
 
-  if (v.startTime && v.endTime && v.endTime < v.startTime)
+  if (v.startTime && v.endTime && v.endTime <= v.startTime)
     errors.time = 'Giờ kết thúc phải sau giờ bắt đầu';
 
   const cost = v.cost.trim() ? parseVnd(v.cost) : undefined;

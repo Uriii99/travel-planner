@@ -87,6 +87,12 @@ describe('fromFormValues', () => {
     expect(r.ok && r.input.place).toEqual({ name: 'Cà phê', lat: 11.9, lng: 108.4 });
   });
 
+  it('rejects an end time equal to the start time', () => {
+    expect(
+      fromFormValues(blank({ title: 'x', startTime: '09:00', endTime: '09:00' })),
+    ).toMatchObject({ ok: false, errors: { time: expect.any(String) } });
+  });
+
   it('accepts a zero cost', () => {
     const r = fromFormValues(blank({ title: 'x', cost: '0' }));
     expect(r.ok && r.input.plannedCost).toBe(0);

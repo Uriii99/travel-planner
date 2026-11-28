@@ -5,7 +5,7 @@ import { formatDateRange, todayInVietnam } from '../../lib/dates';
 import { formatVndShort } from '../../lib/money';
 import { linkClick, navigate, tripPath } from '../../lib/router';
 import { sortTrips, tripStatus, type TripStatus } from '../../lib/tripStatus';
-import { updateTripInfo } from '../../store/tripOps';
+import { shiftTripDates, updateTripInfo } from '../../store/tripOps';
 import { useTrips } from '../../store/trips';
 import type { Trip } from '../../types/trip';
 import { TripFormDialog } from './TripFormDialog';
@@ -79,10 +79,17 @@ export function TripsPage() {
         <TripFormDialog
           trip={editing.mode === 'edit' ? editing.trip : undefined}
           onClose={() => setEditing(null)}
-          onSubmit={(values) => {
+          onSubmit={(values, dateMode) => {
             if (editing.mode === 'edit')
-              updateTrip(editing.trip.id, (t) => updateTripInfo(t, values));
-            else navigate(tripPath(addTrip(values).id));
+              updateTrip(editing.trip.id, (t) =>
+                dateMode === 'shift' ? shiftTripDates(t, values) : updateTripInfo(t, values),
+              );
+            else {
+              // Until sync (phase 2) the browser holds the only copy: ask it not to evict it
+              // under storage pressure. Done on a user action, where browsers allow it.
+              void navigator.storage?.persist?.().catch(() => {});
+              navigate(tripPath(addTrip(values).id));
+            }
           }}
         />
       )}
