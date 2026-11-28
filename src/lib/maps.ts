@@ -1,0 +1,109 @@
+import type { Place } from '../types/trip';
+
+const BASE = 'https://www.google.com/maps';
+/** Google Maps accepts up to 9 waypoints between origin and destination in a URL. */
+export const MAX_WAYPOINTS = 9;
+
+const coords = (p: Pick<Place, 'lat' | 'lng'>) => `${p.lat},${p.lng}`;
+
+function hasCoords(p: Place): boolean {
+  return Number.isFinite(p.lat) && Number.isFinite(p.lng);
+}
+
+export function googleMapsUrl(place: Place): string {
+  if (place.mapsUrl) return place.mapsUrl;
+  const query = hasCoords(place)
+    ? coords(place)
+    : [place.name, place.address].filter(Boolean).join(', ');
+  return `${BASE}/search/?api=1&query=${encodeURIComponent(query)}`;
+}
+
+export function directionsUrl(place: Place): string {
+  const destination = hasCoords(place) ? coords(place) : place.name;
+  return `${BASE}/dir/?api=1&destination=${encodeURIComponent(destination)}`;
+}
+
+/**
+ * Directions links visiting all places in order. Long days are split into several links;
+ * each link starts where the previous one ended.
+ */
+export function dayRouteUrls(places: Place[]): string[] {
+  const pts = places.filter(hasCoords);
+  if (pts.length === 0) return [];
+  if (pts.length === 1) return [googleMapsUrl(pts[0]!)];
+  const perLink = MAX_WAYPOINTS + 2;
+  const urls: string[] = [];
+  for (let i = 0; i < pts.length - 1; i += perLink - 1) {
+    const leg = pts.slice(i, i + perLink);
+    const params = new URLSearchParams({
+      api: '1',
+      origin: coords(leg[0]!),
+      destination: coords(leg.at(-1)!),
+      travelmode: 'driving',
+    });
+    const waypoints = leg.slice(1, -1).map(coords).join('|');
+    if (waypoints) params.set('waypoints', waypoints);
+    urls.push(`${BASE}/dir/?${params.toString()}`);
+  }
+  return urls;
+}
+
+const GOOGLE_HOST = /^(www\.)?google\.[a-z.]+$|^maps\.google\.[a-z.]+$/;
+const SHORT_HOSTS = new Set(['maps.app.goo.gl', 'goo.gl']);
+
+function parseUrl(input: string): URL | null {
+  try {
+    return new URL(input.trim());
+  } catch {
+    return null;
+  }
+}
+
+export function isShortMapsUrl(input: string): boolean {
+  const url = parseUrl(input);
+  return !!url && url.protocol === 'https:' && SHORT_HOSTS.has(url.hostname);
+}
+
+export function isGoogleMapsUrl(input: string): boolean {
+  const url = parseUrl(input);
+  return (
+    !!url &&
+    GOOGLE_HOST.test(url.hostname) &&
+    (url.pathname.startsWith('/maps') || url.hostname.startsWith('maps.'))
+  );
+}
+
+const validLatLng = (lat: number, lng: number) =>
+  Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+
+const LATLNG = /^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/;
+
+/** Extract coordinates (and a name when present) from a full Google Maps URL. */
+export function parseGoogleMapsUrl(
+  input: string,
+): { lat: number; lng: number; name?: string } | null {
+  if (!isGoogleMapsUrl(input)) return null;
+  const url = new URL(input.trim());
+  const path = decodeURIComponent(url.pathname);
+  const name = /\/place\/([^/]+)/.exec(path)?.[1]?.replace(/\+/g, ' ').trim();
+  const withName = (lat: number, lng: number) =>
+    name && !LATLNG.test(name) ? { lat, lng, name } : { lat, lng };
+
+  // Exact pin of a place: ...!3d<lat>!4d<lng>
+  const pin = /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/.exec(path + url.search);
+  if (pin && validLatLng(+pin[1]!, +pin[2]!)) return withName(+pin[1]!, +pin[2]!);
+
+  for (const key of ['q', 'query', 'destination', 'll']) {
+    const m = LATLNG.exec(url.searchParams.get(key) ?? '');
+    if (m && validLatLng(+m[1]!, +m[2]!)) return withName(+m[1]!, +m[2]!);
+  }
+
+  const place = /\/place\/(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/.exec(path);
+  if (place && validLatLng(+place[1]!, +place[2]!)) return { lat: +place[1]!, lng: +place[2]! };
+
+  // Map viewport centre: /@<lat>,<lng>,<zoom>z
+  const view = /@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/.exec(path);
+  if (view && validLatLng(+view[1]!, +view[2]!)) return withName(+view[1]!, +view[2]!);
+
+  return null;
+}
