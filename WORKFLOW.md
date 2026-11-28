@@ -97,30 +97,36 @@ build + migrate D1 + `wrangler deploy`. Vì vậy thứ tự kết thúc giai đ
 
 1. `npm audit --audit-level=high` và `npm run check` sạch trên nhánh phase.
 2. Rà soát bảo mật (checklist trong ROADMAP).
-3. Merge squash + tag + push (như dưới) — CI tự deploy ngay sau khi tag lên GitHub.
+3. Merge qua PR (squash) + tag + push tag (như dưới) — CI tự deploy ngay khi tag lên GitHub.
 4. Nghiệm thu trên **laptop** và **điện thoại** trên production theo mục "Nghiệm thu".
-   Nếu fail: rollback (mục 8) rồi sửa — xem như giai đoạn chưa xong. **Message của merge commit phải mô tả rõ merge đó làm gì** — đọc lại sau này phải hiểu được nội dung mà không cần mở từng commit con. Gồm 3 phần:
-   - Dòng đầu: tóm tắt tính năng chính của giai đoạn (vd `Merge phase-2: multi-user auth + server sync qua D1`)
-   - Thân: bằng chứng nghiệm thu (số test, đã deploy/kiểm chứng gì) và các quyết định kỹ thuật quan trọng
-   - Cuối: issue/tồn đọng còn mở (nếu có)
+   Nếu fail: rollback (mục 8) rồi sửa — xem như giai đoạn chưa xong.
 
    Tag message cũng ghi nội dung chính của mốc, không để trống.
-   **Lịch sử gọn**: squash toàn bộ commit của nhánh thành một commit nội dung duy nhất
-   rồi merge `--no-ff` commit đó — main giữ cấu trúc merge commit mà không lôi theo
-   các commit nhiễu (style, wip) của quá trình phát triển:
-   ```powershell
-   git switch main
-   git switch -c v0.N-content           # nhánh tạm để squash
-   git merge --squash phase-N
-   git commit -m "phase-N: <kiểm kê nội dung chi tiết>"
-   git switch main
-   git merge --no-ff v0.N-content -m "Merge phase-N: <tóm tắt tính năng>
-   <nghiệm thu + quyết định kỹ thuật + tồn đọng>"
-   git tag -a v0.N -m "Phase N: <nội dung chính>"
-   git push origin main v0.N            # tag pushed → CI tự deploy production
-   git branch -d v0.N-content           # nhãn tạm không cần nữa (commit vẫn trong đồ thị)
-   ```
-   Kiểm chứng trước khi push: `git diff phase-N v0.N-content` phải RỖNG (squash khớp 100%).
+   **Quy trình Pull Request (bắt buộc từ GĐ 3)** — không push/merge trực tiếp lên main:
+   1. Đảm bảo nhánh phase đã push hết (`git push`), CI trên nhánh xanh.
+   2. Tạo PR `phase-N` → `main` trên GitHub. **Tiêu đề PR** theo format
+      `phase-N: <tóm tắt tính năng>` vì nó sẽ trở thành message của commit squash.
+      **Mô tả PR** phải đủ 3 phần: chứng cứ (số test, đã kiểm chứng gì) — quyết định
+      kỹ thuật quan trọng — tồn đọng còn mở. Đây là tài liệu của giai đoạn, đọc lại
+      sau này không cần mở từng commit con.
+   3. Review (bạn đọc, hoặc nhờ AI review như GĐ 2). CI trên PR phải xanh.
+   4. Bấm **Squash and merge** — toàn bộ commit nhiễu của quá trình phát triển gộp
+      thành đúng 1 commit sạch trên main. Không dùng "Create a merge commit"
+      (lôi cả commit nhiễu vào main) hay "Rebase" (mất cấu trúc).
+   5. Tag và deploy:
+      ```powershell
+      git switch main && git pull
+      git tag -a v0.N -m "Phase N: <nội dung chính>"
+      git push origin v0.N            # tag pushed → deploy.yml TỰ deploy production
+      ```
+
+   **Về cấm cứng push trực tiếp lên main**: GitHub chỉ enforce ruleset trên private repo
+   khi trả phí (Pro/Team) — tài khoản free chỉ enforce trên repo public. Hiện tại dự án
+   chạy bằng **kỷ luật quy trình**: không ai (kể cả AI) push trực tiếp lên main, mọi thay
+   đổi đi qua PR có CI xanh. Rủi ro còn lại chấp nhận được vì production đã được khóa
+   riêng bởi cơ chế deploy-on-tag — push nhầm lên main không ảnh hưởng production.
+   Ruleset (require PR + check `check`) đã cấu hình sẵn trong repo settings và sẽ TỰ có
+   hiệu lực nếu sau này repo chuyển public hoặc nâng Pro — không cần làm lại.
    **Nếu `main` đã chạy trước** (vd hotfix/PR khác merge vào main khi nhánh giai đoạn chưa xong): dùng **merge-forward** — `git merge origin/main` vào nhánh giai đoạn, resolve conflict trên nhánh đó rồi `npm run check` trước khi merge ngược về main. **Không rebase** nhánh đã push + đã deploy production, vì rebase viết lại commit mà production đang chạy → mất truy vết "bản production build từ commit nào".
 
 5. Xóa nhánh giai đoạn (đã merge, cấu trúc vẫn hiển thị trong đồ thị):
