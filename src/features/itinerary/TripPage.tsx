@@ -15,7 +15,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
-import { useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { NotFound } from '../../components/NotFound';
 import { formatDateRange, todayInVietnam } from '../../lib/dates';
 import { linkClick } from '../../lib/router';
@@ -31,6 +31,7 @@ import {
 import { useTrip, useTrips } from '../../store/trips';
 import type { Activity, Trip } from '../../types/trip';
 import { ActivityDialog } from './ActivityDialog';
+import { STATUS_BG, STATUS_LABEL } from './categories';
 import { DayHeader, Segment, type ListView } from './DayHeader';
 import { DayTabs } from './DayTabs';
 import { isDayDropId, resolveDrop } from './dnd';
@@ -73,6 +74,8 @@ function TripHeader({ trip }: { trip: Trip }) {
   );
 }
 
+const TripMap = lazy(() => import('../map/TripMap'));
+
 /** Day tabs win when the pointer is over them; otherwise the nearest card. */
 const collision: CollisionDetection = (args) => {
   const tab = pointerWithin(args).find((c) => isDayDropId(c.id));
@@ -89,6 +92,19 @@ const dndAccessibility = {
       'Nhấn Space hoặc Enter để nhấc hoạt động, dùng phím mũi tên để di chuyển, Space/Enter để thả, Esc để hủy.',
   },
 };
+
+function MapLegend() {
+  return (
+    <div className="mt-2 flex gap-3 text-xs text-slate-500">
+      {(Object.keys(STATUS_BG) as (keyof typeof STATUS_BG)[]).map((status) => (
+        <span key={status} className="inline-flex items-center gap-1">
+          <span className={`h-2.5 w-2.5 rounded-full ${STATUS_BG[status]}`} />
+          {STATUS_LABEL[status]}
+        </span>
+      ))}
+    </div>
+  );
+}
 
 /** A known place of this day (or else the trip) to start the pick-map from. */
 function nearPlace(trip: Trip, dayId: string) {
@@ -127,6 +143,14 @@ function Itinerary({ trip }: { trip: Trip }) {
     });
     if (toDayId !== day.id) setSelectedId(null);
   };
+
+  // Bring the selected card into view (e.g. after clicking its marker).
+  useEffect(() => {
+    if (selectedId)
+      document
+        .getElementById(`card-${selectedId}`)
+        ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [selectedId]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -211,7 +235,17 @@ function Itinerary({ trip }: { trip: Trip }) {
           </section>
           <section className={pane === 'list' ? 'hidden lg:block' : ''}>
             <div className="lg:sticky lg:top-18">
-              <div className="h-[calc(100dvh-220px)] rounded-xl border border-slate-200 bg-slate-200 lg:h-[calc(100dvh-110px)]" />
+              <div className="isolate h-[calc(100dvh-250px)] min-h-72 overflow-hidden rounded-xl border border-slate-200 bg-slate-200 lg:h-[calc(100dvh-160px)]">
+                <Suspense fallback={null}>
+                  <TripMap
+                    dayId={day.id}
+                    activities={day.activities}
+                    selectedId={selectedId}
+                    onSelect={setSelectedId}
+                  />
+                </Suspense>
+              </div>
+              <MapLegend />
             </div>
           </section>
         </div>
