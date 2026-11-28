@@ -13,7 +13,7 @@ Chia theo giai đoạn, mỗi giai đoạn kết thúc bằng một bản **dùn
 - [x] **GĐ 0. Khởi tạo** — khung dự án, D1, deploy bản trống → tag `v0.0`
 - [ ] **GĐ 1. Lõi lập kế hoạch** — lịch trình, kéo thả, bảng, bản đồ, Google Maps → tag `v0.1`
 - [x] **GĐ 2. Đồng bộ & bảo mật** — đăng nhập mật khẩu, API + D1, offline/online → tag `v0.2`
-- [ ] **GĐ 3. Theo dõi hành trình** — màn Hôm nay, trạng thái, nhập chi tiêu, PWA → tag `v0.3`
+- [x] **GĐ 3. Theo dõi hành trình** — màn Hôm nay, trạng thái, nhập chi tiêu, PWA → tag `v0.3`
 - [ ] **Đi thử thực tế** — dùng app cho một chuyến thật, ghi lại góp ý *(bạn)*
 - [ ] **GĐ 4. Chi tiêu & tiện ích** — tổng kết, báo cáo, đặt chỗ, hành lý → tag `v0.4`
 - [ ] **GĐ 5. AI & Smart Import** → tag `v0.5`
