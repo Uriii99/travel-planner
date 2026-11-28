@@ -245,7 +245,7 @@ npx wrangler tail                      # xem log production trực tiếp
 | A | Chuẩn bị: Node.js, Cloudflare, GitHub | Xong |
 | 0 | Khởi tạo, bảo mật nền tảng, deploy đầu tiên — `v0.0` | Xong |
 | 1 | Lõi lập kế hoạch: lịch trình, kéo thả, bảng, bản đồ, Google Maps | Tiếp theo |
-| 2 | Đăng nhập mật khẩu, API + đồng bộ D1, offline/online | |
+| 2 | Đăng nhập mật khẩu, API + đồng bộ D1, offline/online — `v0.2` | Xong |
 | 3 | Theo dõi hành trình: màn Hôm nay, chi tiêu nhanh, PWA | |
 | — | Đi thử một chuyến thật, gom góp ý | |
 | 4 | Tổng kết chi tiêu, đặt chỗ, hành lý | |
