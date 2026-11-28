@@ -9,7 +9,7 @@ Chia theo giai đoạn, mỗi giai đoạn kết thúc bằng một bản **dùn
 ## Tổng quan A → Z
 
 - [x] **Lên kế hoạch** — README, ROADMAP, mockup giao diện (local), khởi tạo git
-- [ ] **A. Chuẩn bị** — cài Node.js, tài khoản Cloudflare, repo GitHub *(bạn)*
+- [x] **A. Chuẩn bị** — cài Node.js, tài khoản Cloudflare, repo GitHub *(bạn)*
 - [ ] **GĐ 0. Khởi tạo** — khung dự án, D1, deploy bản trống → tag `v0.0`
 - [ ] **GĐ 1. Lõi lập kế hoạch** — lịch trình, kéo thả, bảng, bản đồ, Google Maps → tag `v0.1`
 - [ ] **GĐ 2. Đồng bộ & bảo mật** — API + D1, offline/online, Cloudflare Access → tag `v0.2`
@@ -23,9 +23,9 @@ Chia theo giai đoạn, mỗi giai đoạn kết thúc bằng một bản **dùn
 
 ## A. Chuẩn bị (làm một lần, trước Giai đoạn 0)
 
-- [ ] Cài **Node.js** bản LTS mới nhất từ nodejs.org (kèm `npm`)
-- [ ] Mở terminal mới, kiểm tra `node -v` và `npm -v` chạy được
-- [ ] Tạo tài khoản **Cloudflare** (gói Free) — không bắt buộc mua domain, dùng subdomain `*.workers.dev`
+- [x] Cài **Node.js** bản LTS mới nhất từ nodejs.org (kèm `npm`) — v26.13.1
+- [x] Mở terminal mới, kiểm tra `node -v` và `npm -v` chạy được
+- [x] Tạo tài khoản **Cloudflare** (gói Free) — không bắt buộc mua domain, dùng subdomain `*.workers.dev`
 - [x] *(Khuyến nghị)* Tạo repo **GitHub Private** (để trống) và gắn `origin`
 - [ ] *(Tùy chọn)* VS Code extensions: ESLint, Prettier, Tailwind CSS IntelliSense
 - [ ] Chọn một chuyến đi thật sắp tới làm dữ liệu thử xuyên suốt
