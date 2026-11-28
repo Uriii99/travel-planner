@@ -33,6 +33,8 @@ type SyncState = {
   online: boolean;
   saving: boolean;
   lastError: boolean;
+  /** Trips the server rejected as malformed (400) — need user attention, not retries. */
+  invalidTrips: Record<string, true>;
   /**
    * Server copies of conflicted trips, waiting for the user to choose.
    * `null` means the trip was deleted on the server (410) — the choice is restore-or-discard.
@@ -47,6 +49,7 @@ export const useSync = create<SyncState>()(() => ({
   online: typeof navigator === 'undefined' ? true : navigator.onLine,
   saving: false,
   lastError: false,
+  invalidTrips: {},
   conflicts: {},
   started: false,
   indicator: 'saved',
@@ -164,6 +167,19 @@ function watchTrips(state: { trips: Trip[] }, prev: { trips: Trip[] }) {
   }
 }
 
+/** A fresh edit means the data may be valid again — clear the invalid marker so the next
+ * drain actually attempts the push instead of skipping forever. */
+export function clearInvalid(id: string) {
+  if (!useSync.getState().invalidTrips[id]) return;
+  useSync.setState((st) => {
+    const next = { ...st.invalidTrips };
+    delete next[id];
+    return { invalidTrips: next };
+  });
+  const m = useSync.getState().meta[id];
+  if (m) useSync.setState((st) => ({ meta: { ...st.meta, [id]: { ...m, invalid: false } } }));
+}
+
 // ---------- Push ----------
 
 function schedulePush() {
@@ -182,7 +198,7 @@ async function drainQueue() {
   recompute();
   try {
     const entries = Object.entries(useSync.getState().meta)
-      .filter(([, m]) => m.dirty || m.pendingDelete)
+      .filter(([, m]) => (m.dirty || m.pendingDelete) && !(m.invalid && !m.dirty))
       .sort(([, a], [, b]) => pushOrder(a, b));
     for (const [id, m] of entries) {
       const authed = useAuth.getState().status === 'authed';
@@ -205,7 +221,7 @@ async function drainQueue() {
           const now = useTrips.getState().trips.find((t) => t.id === id);
           if (now === sent) {
             replaceTripInStore({ ...sent, version: res.version, updatedAt: res.updatedAt });
-            setMeta(id, onPushOk(metaFor(id), res.version));
+            setMeta(id, { ...onPushOk(metaFor(id), res.version), invalid: false });
           } else {
             // Edited mid-flight: the server has the older snapshot — the newer one must
             // go up next round, but the base version DID move forward.
@@ -213,6 +229,12 @@ async function drainQueue() {
             setMeta(id, { ...metaFor(id), syncedVersion: res.version, dirty: true });
           }
           if (useSync.getState().lastError) useSync.setState({ lastError: false });
+          if (useSync.getState().invalidTrips[id])
+            useSync.setState((st) => {
+              const next = { ...st.invalidTrips };
+              delete next[id];
+              return { invalidTrips: next };
+            });
           continue;
         }
         // Delete succeeded (or the trip no longer exists).
@@ -235,6 +257,14 @@ async function drainQueue() {
           // not a version conflict — a restore-or-discard question (review 1.3/P3).
           setMeta(id, onConflict(metaFor(id)));
           useSync.setState((s) => ({ conflicts: { ...s.conflicts, [id]: null } }));
+          continue;
+        }
+        if (err instanceof ApiError && err.status === 400 && !m.pendingDelete) {
+          // The server validated and REJECTED the data itself — no retry will ever succeed,
+          // and retrying forever would block every later edit of this trip (review 1.1).
+          // Mark invalid: out of the queue, surfaced as a banner so the user can fix/export.
+          setMeta(id, { ...metaFor(id), invalid: true, dirty: false });
+          useSync.setState((st) => ({ invalidTrips: { ...st.invalidTrips, [id]: true } }));
           continue;
         }
         if (err instanceof ApiError && err.status === 404 && m.pendingDelete) {

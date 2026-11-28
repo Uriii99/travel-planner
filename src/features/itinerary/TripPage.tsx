@@ -16,7 +16,9 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { lazy, Suspense, useEffect, useState } from 'react';
+import { Z } from '../../lib/z';
 import { LG_QUERY, useMediaQuery } from '../../lib/useMediaQuery';
+import { useSync } from '../../store/sync';
 import { NotFound } from '../../components/NotFound';
 import { formatDateRange, todayInVietnam } from '../../lib/dates';
 import { linkClick } from '../../lib/router';
@@ -58,6 +60,9 @@ export function TripPage({ id }: { id: string }) {
       : 'plan',
   );
   const [expenseForm, setExpenseForm] = useState<ExpensePrefill | null>(null);
+  // Sync conflicts demand a decision at the bottom of the screen — the FAB must not sit
+  // on top of them or "Dùng bản server" becomes untappable on phones (review phase-3 1.2).
+  const hasConflicts = useSync((st) => Object.keys(st.conflicts).length > 0);
 
   if (!trip) return <NotFound message="Không tìm thấy chuyến đi này." />;
 
@@ -71,7 +76,8 @@ export function TripPage({ id }: { id: string }) {
       <TripHeader trip={trip} />
       <nav
         aria-label="Chế độ xem chuyến đi"
-        className="sticky top-14 z-[900] border-b border-slate-200 bg-white"
+        className="sticky top-14 border-b border-slate-200 bg-white"
+        style={{ zIndex: Z.stickyBar }}
       >
         <div className="mx-auto flex max-w-7xl gap-1 px-4 py-2">
           {(
@@ -122,7 +128,8 @@ export function TripPage({ id }: { id: string }) {
       <button
         onClick={() => setExpenseForm({})}
         aria-label="Ghi chi tiêu"
-        className="fixed bottom-16 right-3 z-[1100] flex h-14 items-center gap-1.5 rounded-full bg-rose-600 px-5 font-semibold text-white shadow-lg active:bg-rose-700"
+        style={{ zIndex: Z.fab, display: hasConflicts ? 'none' : undefined }}
+        className="fixed bottom-16 right-3 flex h-14 items-center gap-1.5 rounded-full bg-rose-600 px-5 font-semibold text-white shadow-lg active:bg-rose-700"
       >
         <Plus size={20} />
         Chi tiêu
@@ -155,7 +162,10 @@ function activityToExpenseCategory(activity: Activity): import('../../types/trip
 
 function TripHeader({ trip }: { trip: Trip }) {
   return (
-    <header className="sticky top-0 z-[1000] border-b border-slate-200 bg-white">
+    <header
+      className="sticky top-0 border-b border-slate-200 bg-white"
+      style={{ zIndex: Z.header }}
+    >
       <div className="mx-auto flex h-14 max-w-7xl items-center gap-3 px-4">
         <a
           href="/"

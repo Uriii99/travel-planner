@@ -5,8 +5,18 @@ import { z } from 'zod';
  * JSON can never reach the database. Sizes are capped as defense in depth.
  */
 const id = z.string().min(1).max(100);
-const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+/** YYYY-MM-DD that is also a REAL calendar date — regex alone lets 2026-13-45 through
+ * and a poisoned expense date then bricks sync for the whole trip (review phase-3 1.1/2.7). */
+export const isValidDate = (v: string): boolean => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+};
+const date = z.string().refine(isValidDate, { message: 'invalid calendar date' });
 const time = z.string().regex(/^\d{2}:\d{2}$/);
+/** Money is integer VND — floats round-trip with rounding drift (README principle). */
+const vnd = z.number().int().nonnegative().max(1e12);
 
 const place = z.object({
   name: z.string().min(1).max(500),
@@ -23,7 +33,7 @@ const activity = z.object({
   endTime: time.optional(),
   place: place.optional(),
   category: z.enum(['sight', 'food', 'move', 'stay', 'shopping', 'other']),
-  plannedCost: z.number().nonnegative().max(1e12).optional(),
+  plannedCost: vnd.optional(),
   status: z.enum(['planned', 'done', 'skipped']),
   note: z.string().max(5000).optional(),
   journal: z.string().max(20000).optional(),
@@ -45,14 +55,14 @@ const booking = z.object({
   end: z.string().max(50).optional(),
   code: z.string().max(100).optional(),
   place: place.optional(),
-  cost: z.number().nonnegative().max(1e12).optional(),
+  cost: vnd.optional(),
   note: z.string().max(5000).optional(),
 });
 
 const expense = z.object({
   id,
   date,
-  amount: z.number().nonnegative().max(1e12),
+  amount: z.number().int().positive().max(1e12),
   category: z.enum(['food', 'transport', 'stay', 'ticket', 'shopping', 'other']),
   paymentMethod: z.enum(['cash', 'transfer', 'card']),
   note: z.string().max(2000).optional(),
@@ -72,7 +82,7 @@ export const tripSchema = z.object({
   name: z.string().min(1).max(300),
   startDate: date,
   endDate: date,
-  budget: z.number().nonnegative().max(1e12).optional(),
+  budget: vnd.optional(),
   days: z.array(day).max(400),
   bookings: z.array(booking).max(500),
   expenses: z.array(expense).max(5000),

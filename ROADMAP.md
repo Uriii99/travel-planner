@@ -193,14 +193,14 @@ Mục tiêu: dùng thực tế trong chuyến đi.
 - [x] Hàm `getTripPhase(trip, now)` → `before` / `during` (kèm chỉ số ngày) / `after`, có unit test
 - [x] Tự cập nhật mỗi phút (không cần reload) và khi app được mở lại từ nền (`visibilitychange`)
 - [x] Nếu hôm nay nằm trong chuyến đi → mặc định mở màn này
-- [x] **Trước chuyến:** đếm ngược số ngày, đặt chỗ sắp tới, tiến độ checklist hành lý, xem trước lịch trình ngày 1
+- [x] **Trước chuyến:** đếm ngược số ngày, đặt chỗ sắp tới, tiến độ checklist hành lý, xem trước lịch trình ngày 1 *(khối đặt chỗ/checklist hiển thị khi có dữ liệu — nhập liệu ở GĐ4)*
 - [x] **Đang đi:** hoạt động tiếp theo theo giờ, danh sách còn lại trong ngày, đặt chỗ + chi tiêu hôm nay
   - Nút lớn: Chỉ đường, Đánh dấu đã đi, Bỏ qua
   - Quá giờ mà chưa đánh dấu → vẫn hiện, ghi "trễ X phút" để bấm Đã đi / Bỏ qua
 - [x] **Sau chuyến:** tóm tắt (số điểm đã đi/bỏ qua, tổng chi so với ngân sách) + link sang báo cáo chi tiêu
 
 **Trạng thái & điều chỉnh**
-- [x] Trạng thái `planned` / `done` / `skipped`, hiển thị khác nhau trên thẻ và marker
+- [x] Trạng thái `planned` / `done` / `skipped`, hiển thị khác nhau trên thẻ và marker *(quy ước: hoạt động skipped ẩn khỏi bản đồ — không còn trong kế hoạch ngày)*
 - [x] "Dời sang ngày khác" cho hoạt động bị bỏ qua
 - [x] Ô nhật ký (`journal`) cho từng hoạt động
 
@@ -217,7 +217,7 @@ Mục tiêu: dùng thực tế trong chuyến đi.
 
 **PWA & offline**
 - [x] `vite-plugin-pwa`: manifest, icon, cài lên màn hình chính
-- [x] Cache app shell; cache tile bản đồ đã xem (runtime cache, có giới hạn dung lượng)
+- [x] Cache app shell; cache tile bản đồ đã xem (runtime cache, giới hạn **số lượng** entry + purgeOnQuotaError)
 - [ ] Kiểm tra: bật chế độ máy bay → vẫn mở app, xem lịch trình, đánh dấu, ghi chi phí; tắt máy bay → tự đồng bộ
 
 **Nghiệm thu**

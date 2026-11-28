@@ -93,13 +93,19 @@ export function updateActivity(
 }
 
 export function deleteActivity(trip: Trip, activityId: string): Trip {
-  return touch({
+  const next = {
     ...trip,
     days: trip.days.map((d) => ({
       ...d,
       activities: d.activities.filter((a) => a.id !== activityId),
     })),
-  });
+    // Expenses keep their data but lose the dangling pointer (review phase-3 1.8).
+    expenses: trip.expenses.map((e) =>
+      e.activityId === activityId ? { ...e, activityId: undefined } : e,
+    ),
+    updatedAt: new Date().toISOString(),
+  };
+  return next;
 }
 
 /** Move an activity to `toIndex` within `toDayId` (same or another day). Index is clamped. */
@@ -168,6 +174,27 @@ export function moveActivityToDay(trip: Trip, activityId: string, toDayId: strin
   const target = trip.days.find((d) => d.id === toDayId);
   const found = findActivity(trip, activityId);
   if (!target || !found || target.id === found.day.id) return trip;
-  const activity = found.day.activities[found.index]!;
-  return moveActivity(trip, activityId, toDayId, insertionIndex(target.activities, activity));
+  // Moving a skipped activity to a new day means "vẫn muốn đi, chỉ là hôm khác" — keeping
+  // 'skipped' would hide its map marker and done-button in the new day (review phase-3 1.3).
+  const activity = { ...found.day.activities[found.index]!, status: 'planned' as const };
+  const moved = moveActivity(
+    trip,
+    activityId,
+    toDayId,
+    insertionIndex(target.activities, activity),
+  );
+  // moveActivity copies the original object — patch the status on the copy in the target day.
+  return {
+    ...moved,
+    days: moved.days.map((d) =>
+      d.id === toDayId
+        ? {
+            ...d,
+            activities: d.activities.map((a) =>
+              a.id === activityId ? { ...a, status: 'planned' as const } : a,
+            ),
+          }
+        : d,
+    ),
+  };
 }

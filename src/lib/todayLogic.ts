@@ -16,6 +16,19 @@ export function vietnamMinutes(now: Date): number {
 }
 
 /**
+ * End of an activity in minutes-since-midnight, handling the cases real trips hit:
+ * - no endTime → assumed one hour long;
+ * - end <= start → the activity crosses midnight (22:00–01:00), so end is next-day.
+ * Both currentIndex/upcomingIndexes/lateMinutes must agree on this or an overnight
+ * activity reads as simultaneously late-by-a-day and never-current (review phase-3 1.4).
+ */
+export function endMinutesOf(activity: Activity): number {
+  const start = minutesOf(activity.startTime!);
+  const raw = activity.endTime ? minutesOf(activity.endTime) : start + 60;
+  return raw <= start ? raw + 1440 : raw;
+}
+
+/**
  * The activity happening right now: started and not yet ended. An activity without an
  * endTime counts as in-progress for one hour. Untimed activities never qualify —
  * they can't be "now" because nobody knows when they are.
@@ -23,9 +36,7 @@ export function vietnamMinutes(now: Date): number {
 export function currentIndex(activities: Activity[], nowMin: number): number {
   return activities.findIndex((a) => {
     if (!a.startTime || a.status !== 'planned') return false;
-    const start = minutesOf(a.startTime);
-    const end = a.endTime ? minutesOf(a.endTime) : start + 60;
-    return nowMin >= start && nowMin < end;
+    return nowMin >= minutesOf(a.startTime) && nowMin < endMinutesOf(a);
   });
 }
 
@@ -39,8 +50,7 @@ export function upcomingIndexes(activities: Activity[], nowMin: number): number[
     .filter(({ a }) => {
       if (a.status !== 'planned') return false;
       if (!a.startTime) return true;
-      const end = a.endTime ? minutesOf(a.endTime) : minutesOf(a.startTime) + 60;
-      return nowMin < end;
+      return nowMin < endMinutesOf(a);
     })
     .map(({ i }) => i);
 }
@@ -50,8 +60,16 @@ export function upcomingIndexes(activities: Activity[], nowMin: number): number[
  * Positive means "trễ X phút"; zero means not late (in progress, untimed, or no end).
  */
 export function lateMinutes(activity: Activity, nowMin: number): number {
-  if (activity.status !== 'planned' || !activity.endTime) return 0;
-  return Math.max(0, nowMin - minutesOf(activity.endTime));
+  if (activity.status !== 'planned' || !activity.startTime) return 0;
+  return Math.max(0, nowMin - endMinutesOf(activity));
+}
+
+/** "Trễ 45 phút" / "Trễ 2 giờ 15 phút" — hours spelled out once lateness passes 60. */
+export function formatLate(minutes: number): string {
+  if (minutes < 60) return `Trễ ${minutes} phút`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m ? `Trễ ${h} giờ ${m} phút` : `Trễ ${h} giờ`;
 }
 
 export function expensesOn(expenses: Expense[], date: string): Expense[] {

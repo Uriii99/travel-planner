@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { Activity, Trip } from '../types/trip';
-import { addExpense, createTrip, deleteExpense, moveActivityToDay, updateExpense } from './tripOps';
+import {
+  addExpense,
+  createTrip,
+  deleteActivity,
+  deleteExpense,
+  moveActivityToDay,
+  updateExpense,
+} from './tripOps';
 
 const act = (over: Partial<Activity>): Activity => ({
   id: over.id ?? crypto.randomUUID(),
@@ -36,14 +43,28 @@ describe('moveActivityToDay (dời sang ngày khác)', () => {
     ]);
   });
 
-  it('keeps the activity status and bumps updatedAt for sync', () => {
+  it('resets a skipped activity back to planned — moving means "still want to go" (review 1.3)', () => {
     const trip = tripWithDays();
     trip.days[0]!.activities[1]!.status = 'skipped';
     const before = trip.updatedAt;
     const moved = moveActivityToDay(trip, 'd1-moving', trip.days[1]!.id);
     const movedAct = moved.days[1]!.activities.find((a) => a.id === 'd1-moving');
-    expect(movedAct?.status).toBe('skipped');
+    expect(movedAct?.status).toBe('planned');
     expect(moved.updatedAt >= before).toBe(true);
+  });
+
+  it('strips dangling activityId from expenses when the activity is deleted (review 1.8)', () => {
+    let trip = tripWithDays();
+    trip = addExpense(trip, {
+      date: '2026-03-10',
+      amount: 50000,
+      category: 'food',
+      paymentMethod: 'cash',
+      activityId: 'd1-moving',
+    });
+    const next = deleteActivity(trip, 'd1-moving');
+    expect(next.expenses[0]!.activityId).toBeUndefined();
+    expect(next.expenses[0]!.amount).toBe(50000); // the money record itself survives
   });
 
   it('no-ops on unknown ids', () => {

@@ -56,3 +56,16 @@ describe('parseVnd', () => {
     expect(parseVnd(input)).toBeNull();
   });
 });
+
+describe('parseVnd safety ceiling (review phase-3 1.1)', () => {
+  it('rejects amounts above the 1e12 schema ceiling', () => {
+    expect(parseVnd('99999999tr')).toBeNull();
+    expect(parseVnd('2000000000000')).toBeNull();
+  });
+  it('accepts exactly 1e12', () => {
+    expect(parseVnd('1000000tr')).toBe(1e12);
+  });
+  it('rejects numbers losing integer precision', () => {
+    expect(parseVnd('12345678901234567890')).toBeNull();
+  });
+});

@@ -9,14 +9,29 @@ export function useNow(stepMs = 30_000): Date {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const tick = () => setNow(new Date());
-    const timer = setInterval(tick, stepMs);
+    // Align to the minute boundary so the displayed clock flips at :00, not up to half a
+    // minute late — then repeat on the step. (review phase-3, misc)
+    let interval: ReturnType<typeof setInterval> | undefined;
+    const first = setTimeout(
+      () => {
+        tick();
+        interval = setInterval(tick, stepMs);
+      },
+      stepMs - (Date.now() % stepMs) + 50,
+    );
+    const timer = {
+      clear: () => {
+        clearTimeout(first);
+        if (interval) clearInterval(interval);
+      },
+    };
     const onVisible = () => {
       if (document.visibilityState === 'visible') tick();
     };
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', tick);
     return () => {
-      clearInterval(timer);
+      timer.clear();
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', tick);
     };

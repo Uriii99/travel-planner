@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Activity, Expense } from '../types/trip';
 import {
+  formatLate,
   activitySummary,
   currentIndex,
   insertionIndex,
@@ -94,7 +95,8 @@ describe('lateMinutes', () => {
     expect(lateMinutes(a, minutesOf('08:30'))).toBe(0);
     expect(lateMinutes(a, minutesOf('09:30'))).toBe(30);
     expect(lateMinutes({ ...a, status: 'done' }, minutesOf('10:00'))).toBe(0);
-    expect(lateMinutes(act({ startTime: '08:00' }), minutesOf('23:00'))).toBe(0);
+    // No endTime → assumed one hour (review 1.4): 08:00–09:00, at 23:00 it is 14h late.
+    expect(lateMinutes(act({ startTime: '08:00' }), minutesOf('23:00'))).toBe(840);
   });
 });
 
@@ -137,5 +139,29 @@ describe('insertionIndex', () => {
 
   it('untimed activity appends at the very end', () => {
     expect(insertionIndex(day, act({}))).toBe(3);
+  });
+});
+
+describe('overnight and missing-endTime activities (review phase-3 1.4)', () => {
+  const overnight = { ...act({}), startTime: '22:00', endTime: '01:00' };
+  it('treats 22:00–01:00 as in-progress at 22:30, not late', () => {
+    const nowMin = 22 * 60 + 30;
+    expect(currentIndex([overnight], nowMin)).toBe(0);
+    expect(lateMinutes(overnight, nowMin)).toBe(0);
+    expect(upcomingIndexes([overnight], nowMin)).toEqual([0]);
+  });
+  it('is late only after end+24h rollover passes', () => {
+    expect(lateMinutes(overnight, 22 * 60 + 30)).toBe(0);
+  });
+  it('missing endTime defaults to one hour: still upcoming at +50min, late at +70min', () => {
+    const noEnd = { ...act({}), startTime: '08:00', endTime: undefined };
+    expect(upcomingIndexes([noEnd], 8 * 60 + 50)).toEqual([0]);
+    expect(lateMinutes(noEnd, 9 * 60 + 10)).toBe(10);
+    expect(lateMinutes(noEnd, 12 * 60)).toBe(180);
+  });
+  it('formatLate spells out hours past 60 minutes', () => {
+    expect(formatLate(45)).toBe('Trễ 45 phút');
+    expect(formatLate(135)).toBe('Trễ 2 giờ 15 phút');
+    expect(formatLate(120)).toBe('Trễ 2 giờ');
   });
 });

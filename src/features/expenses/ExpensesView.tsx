@@ -1,4 +1,5 @@
 import { Pencil, Plus, Trash2, Wallet } from 'lucide-react';
+import { CATEGORY_CHIP, EXPENSE_CATEGORY_LABEL, PAYMENT_METHOD_LABEL } from './categories';
 import { useState } from 'react';
 import { ConfirmDialog } from '../../components/Dialog';
 import { formatDayMonth, weekdayVi } from '../../lib/dates';
@@ -6,31 +7,7 @@ import { formatVnd } from '../../lib/money';
 import { sumExpenses } from '../../lib/todayLogic';
 import { deleteExpense } from '../../store/tripOps';
 import { useTrips } from '../../store/trips';
-import type { Expense, ExpenseCategory, PaymentMethod, Trip } from '../../types/trip';
-
-const EXPENSE_CATEGORY_LABEL: Record<ExpenseCategory, string> = {
-  food: 'Ăn uống',
-  transport: 'Di chuyển',
-  stay: 'Lưu trú',
-  ticket: 'Vé tham quan',
-  shopping: 'Mua sắm',
-  other: 'Khác',
-};
-
-const METHOD_LABEL: Record<PaymentMethod, string> = {
-  cash: 'Tiền mặt',
-  transfer: 'Chuyển khoản',
-  card: 'Thẻ',
-};
-
-const CATEGORY_CHIP: Record<ExpenseCategory, string> = {
-  food: 'bg-orange-100 text-orange-700',
-  transport: 'bg-violet-100 text-violet-700',
-  stay: 'bg-emerald-100 text-emerald-700',
-  ticket: 'bg-sky-100 text-sky-700',
-  shopping: 'bg-pink-100 text-pink-700',
-  other: 'bg-slate-200 text-slate-600',
-};
+import type { Expense, Trip } from '../../types/trip';
 
 /**
  * Expenses tab: entries grouped by day (newest first) with per-day totals, edit and
@@ -66,7 +43,7 @@ export function ExpensesView({
         <p className="mt-0.5 text-2xl font-bold">{formatVnd(total)}</p>
         {trip.budget != null && trip.budget > 0 && (
           <p className="mt-1 text-sm opacity-90">
-            Ngân sách {formatVnd(trip.budget)} · {spent_over(total, trip.budget)}
+            Ngân sách {formatVnd(trip.budget)} · {budgetRemainText(total, trip.budget)}
           </p>
         )}
       </section>
@@ -108,7 +85,9 @@ export function ExpensesView({
                     <p className="truncate text-sm font-medium">
                       {e.note || EXPENSE_CATEGORY_LABEL[e.category]}
                     </p>
-                    <p className="text-xs text-slate-400">{METHOD_LABEL[e.paymentMethod]}</p>
+                    <p className="text-xs text-slate-400">
+                      {PAYMENT_METHOD_LABEL[e.paymentMethod]}
+                    </p>
                   </div>
                   <span className="text-sm font-semibold">{formatVnd(e.amount)}</span>
                   <button
@@ -146,7 +125,7 @@ export function ExpensesView({
   );
 }
 
-function spent_over(total: number, budget: number): string {
+function budgetRemainText(total: number, budget: number): string {
   const diff = budget - total;
   return diff >= 0 ? `còn lại ${formatVnd(diff)}` : `vượt ${formatVnd(-diff)}`;
 }

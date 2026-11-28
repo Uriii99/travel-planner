@@ -45,27 +45,39 @@ export default defineConfig({
         // looked at, hard-capped so the cache can't balloon without bound (review spec).
         runtimeCaching: [
           {
-            urlPattern: /^https:\/\/tiles\.openfreemap\.org\/.*/i,
-            handler: 'CacheFirst',
+            // Style/TileJSON/fonts/sprites have NO version in their URL — a 30-day hard cache
+            // would pin the app to a tileset version OpenFreeMap later deletes (review 2.3).
+            // SWR: instant render offline, but revalidated whenever online.
+            urlPattern:
+              /^https:\/\/tiles\.openfreemap\.org\/(styles|fonts|sprites)\/.*|^https:\/\/tiles\.openfreemap\.org\/planet\/?$/i,
+            handler: 'StaleWhileRevalidate',
             options: {
-              cacheName: 'map-tiles',
-              expiration: {
-                maxEntries: 600,
-                maxAgeSeconds: 30 * 24 * 60 * 60, // 30 days
-              },
-              cacheableResponse: { statuses: [0, 200] },
+              cacheName: 'map-style',
+              expiration: { maxEntries: 60, maxAgeSeconds: 7 * 24 * 60 * 60 },
+              cacheableResponse: { statuses: [200] },
             },
           },
           {
-            urlPattern: /^https:\/\/photon\.komoot\.io\/.*/i,
-            handler: 'NetworkFirst',
+            // Versioned tiles (/planet/20251001_…/z/x/y.pbf) are immutable — CacheFirst is safe.
+            // statuses [200] only: opaque responses cost ~7MB of quota each in Chrome; and
+            urlPattern: /^https:\/\/tiles\.openfreemap\.org\/planet\/\d{8}.*$/i,
+            handler: 'CacheFirst',
             options: {
-              cacheName: 'place-search',
-              expiration: { maxEntries: 100, maxAgeSeconds: 7 * 24 * 60 * 60 },
-              cacheableResponse: { statuses: [0, 200] },
+              cacheName: 'map-tiles',
+              expiration: { maxEntries: 400, maxAgeSeconds: 30 * 24 * 60 * 60 },
+              cacheableResponse: { statuses: [200] },
             },
           },
+          {
+            // Place search is useless offline anyway, and caching the URLs leaks the user's
+            // search history into shared CacheStorage on shared devices (review 2.4).
+            urlPattern: /^https:\/\/photon\.komoot\.io\/.*/i,
+            handler: 'NetworkOnly',
+          },
         ],
+        // /api/* must hit the worker, never the SPA fallback — debugging /api/health in the
+        // address bar should show JSON, not the app shell (review 2.5).
+        navigateFallbackDenylist: [/^\/api\//],
       },
     }),
   ],

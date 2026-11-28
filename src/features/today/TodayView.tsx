@@ -15,14 +15,15 @@ import {
   Hotel,
   Wallet,
 } from 'lucide-react';
-import { useState } from 'react';
-import { formatDayMonth, formatTimeRange, weekdayVi } from '../../lib/dates';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { formatDayMonth, formatTimeRange, todayInVietnam, weekdayVi } from '../../lib/dates';
 import { directionsUrl } from '../../lib/maps';
 import { formatVnd } from '../../lib/money';
 import {
   activitySummary,
   currentIndex,
   expensesOn,
+  formatLate,
   lateMinutes,
   sumExpenses,
   upcomingIndexes,
@@ -70,9 +71,7 @@ export function TodayView({
 function Before({ trip, daysUntil }: { trip: Trip; daysUntil: number }) {
   const upcoming = [...trip.bookings]
     .filter(
-      (b) =>
-        b.start.slice(0, 10) >= trip.startDate ||
-        b.start.slice(0, 10) >= new Date().toISOString().slice(0, 10),
+      (b) => b.start.slice(0, 10) >= trip.startDate || b.start.slice(0, 10) >= todayInVietnam(),
     )
     .sort((a, b) => a.start.localeCompare(b.start))
     .slice(0, 4);
@@ -179,7 +178,8 @@ function During({
 }) {
   const updateTrip = useTrips((s) => s.updateTrip);
   const update = (fn: (t: Trip) => Trip) => updateTrip(trip.id, fn);
-  const day = trip.days[dayIndex];
+  // Lookup by date, not array index — days can be sparse/reordered after edits (review 1.6).
+  const day = trip.days.find((d) => d.date === date) ?? trip.days[dayIndex];
   const nowMin = vietnamMinutes(now);
   const todaySpend = sumExpenses(expensesOn(trip.expenses, date));
   const todayBookings = trip.bookings.filter((b) => b.start.slice(0, 10) === date);
@@ -233,6 +233,8 @@ function During({
           isUpcoming={i === nextUp}
           late={lateMinutes(a, nowMin)}
           onStatus={(status) => update((t) => updateActivity(t, a.id, { status }))}
+          currentDayId={day.id}
+          todayDate={date}
           onMoveDay={(toDayId) => update((t) => moveActivityToDay(t, a.id, toDayId))}
           onJournal={(journal) => update((t) => updateActivity(t, a.id, { journal }))}
           onLogExpense={() => onLogExpense(a)}
@@ -248,6 +250,8 @@ function TodayCard({
   isCurrent,
   isUpcoming,
   late,
+  currentDayId,
+  todayDate,
   onStatus,
   onMoveDay,
   onJournal,
@@ -258,6 +262,8 @@ function TodayCard({
   isCurrent: boolean;
   isUpcoming: boolean;
   late: number;
+  currentDayId: string;
+  todayDate: string;
   onStatus: (s: Activity['status']) => void;
   onMoveDay: (dayId: string) => void;
   onJournal: (j: string) => void;
@@ -292,7 +298,9 @@ function TodayCard({
             {a.title}
           </p>
           {a.place && <p className="truncate text-xs text-slate-500">{a.place.name}</p>}
-          {late > 0 && <p className="mt-0.5 text-xs font-medium text-amber-600">Trễ {late} phút</p>}
+          {late > 0 && (
+            <p className="mt-0.5 text-xs font-medium text-amber-600">{formatLate(late)}</p>
+          )}
           {skipped && <p className="mt-0.5 text-xs text-slate-400">Đã bỏ qua</p>}
         </div>
         {done ? (
@@ -376,27 +384,20 @@ function TodayCard({
             <option value="" disabled>
               Chọn ngày…
             </option>
-            {trip.days.map((d, i) => (
-              <option key={d.id} value={d.id}>
-                Ngày {i + 1} · {formatDayMonth(d.date)} {weekdayVi(d.date)}
-              </option>
-            ))}
+            {trip.days
+              // Moving to the same day does nothing; moving backwards re-plans into the past —
+              // neither is ever what "dời sang ngày khác" means (review phase-3 1.3).
+              .filter((d) => d.id !== currentDayId && d.date >= todayDate)
+              .map((d, i) => (
+                <option key={d.id} value={d.id}>
+                  Ngày {i + 1} · {formatDayMonth(d.date)} {weekdayVi(d.date)}
+                </option>
+              ))}
           </select>
         </div>
       )}
 
-      {journalOpen && (
-        <textarea
-          aria-label="Nhật ký hoạt động"
-          defaultValue={a.journal ?? ''}
-          onBlur={(e) => {
-            if (e.target.value !== (a.journal ?? '')) onJournal(e.target.value);
-          }}
-          placeholder="Ghi lại cảm nhận, tips, giá thực trả…"
-          rows={3}
-          className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-blue-400"
-        />
-      )}
+      {journalOpen && <JournalEditor initial={a.journal ?? ''} onSave={onJournal} />}
     </section>
   );
 }
@@ -449,5 +450,51 @@ function After({ trip, onOpenExpenses }: { trip: Trip; onOpenExpenses: () => voi
         </button>
       </section>
     </div>
+  );
+}
+
+/**
+ * Journal textarea with debounced autosave. On a phone the blur event often never fires
+ * (user hits Home or locks the screen mid-typing) — so saving must not depend on blur
+ * alone: debounce on change, flush on blur AND when the app goes to background
+ * (review phase-3 1.5).
+ */
+function JournalEditor({ initial, onSave }: { initial: string; onSave: (j: string) => void }) {
+  const [value, setValue] = useState(initial);
+  const savedRef = useRef(initial);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flush = useCallback(() => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = null;
+    if (value !== savedRef.current) {
+      savedRef.current = value;
+      onSave(value);
+    }
+  }, [value, onSave]);
+  useEffect(() => {
+    const onHidden = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+    document.addEventListener('visibilitychange', onHidden);
+    return () => {
+      document.removeEventListener('visibilitychange', onHidden);
+      flush();
+    };
+  }, [flush]);
+  return (
+    <textarea
+      aria-label="Nhật ký hoạt động"
+      value={value}
+      maxLength={20000}
+      onChange={(e) => {
+        setValue(e.target.value);
+        if (timerRef.current) clearTimeout(timerRef.current);
+        timerRef.current = setTimeout(flush, 800);
+      }}
+      onBlur={flush}
+      placeholder="Ghi lại cảm nhận, tips, giá thực trả…"
+      rows={3}
+      className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-blue-400"
+    />
   );
 }

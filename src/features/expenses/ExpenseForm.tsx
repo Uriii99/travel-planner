@@ -3,23 +3,15 @@ import { useEffect, useMemo, useState } from 'react';
 import { todayInVietnam } from '../../lib/dates';
 import { formatVnd, parseVnd } from '../../lib/money';
 import { addExpense, updateExpense } from '../../store/tripOps';
+import { isValidDate } from '../../types/tripSchema';
+import {
+  EXPENSE_CATEGORIES,
+  EXPENSE_CATEGORY_LABEL,
+  PAYMENT_METHODS,
+  PAYMENT_METHOD_LABEL,
+} from './categories';
 import { useTrips } from '../../store/trips';
 import type { Expense, ExpenseCategory, PaymentMethod, Trip } from '../../types/trip';
-
-const CATEGORIES: { key: ExpenseCategory; label: string }[] = [
-  { key: 'food', label: 'Ăn uống' },
-  { key: 'transport', label: 'Di chuyển' },
-  { key: 'stay', label: 'Lưu trú' },
-  { key: 'ticket', label: 'Vé tham quan' },
-  { key: 'shopping', label: 'Mua sắm' },
-  { key: 'other', label: 'Khác' },
-];
-
-const METHODS: { key: PaymentMethod; label: string }[] = [
-  { key: 'cash', label: 'Tiền mặt' },
-  { key: 'transfer', label: 'Chuyển khoản' },
-  { key: 'card', label: 'Thẻ' },
-];
 
 /** Payment method of the previous entry — one less tap when logging a string of cash spends. */
 const METHOD_KEY = 'travel-planner:last-payment-method';
@@ -64,7 +56,10 @@ export function ExpenseForm({
 
   const amount = useMemo(() => parseVnd(raw), [raw]);
   const invalid = raw.trim() !== '' && amount === null;
-  const canSave = amount !== null && amount > 0;
+  // Mirror the server schema exactly — a bad value here bricks sync for the whole trip
+  // because the server 400s it forever (review phase-3 1.1).
+  const dateOk = isValidDate(date);
+  const canSave = amount !== null && amount > 0 && amount <= 1e12 && dateOk;
 
   // Close on Escape — bottom sheet is modal enough for that.
   useEffect(() => {
@@ -142,36 +137,36 @@ export function ExpenseForm({
 
         <p className="mt-1 text-sm font-medium">Danh mục</p>
         <div className="mt-1 grid grid-cols-3 gap-1.5">
-          {CATEGORIES.map((c) => (
+          {EXPENSE_CATEGORIES.map((c) => (
             <button
-              key={c.key}
-              onClick={() => setCategory(c.key)}
-              aria-pressed={category === c.key}
+              key={c}
+              onClick={() => setCategory(c)}
+              aria-pressed={category === c}
               className={`min-h-10 rounded-xl border text-sm font-medium ${
-                category === c.key
+                category === c
                   ? 'border-blue-600 bg-blue-600 text-white'
                   : 'border-slate-300 bg-white text-slate-600 active:bg-slate-100'
               }`}
             >
-              {c.label}
+              {EXPENSE_CATEGORY_LABEL[c]}
             </button>
           ))}
         </div>
 
         <p className="mt-3 text-sm font-medium">Thanh toán</p>
         <div className="mt-1 grid grid-cols-3 gap-1.5">
-          {METHODS.map((m) => (
+          {PAYMENT_METHODS.map((m) => (
             <button
-              key={m.key}
-              onClick={() => setMethod(m.key)}
-              aria-pressed={method === m.key}
+              key={m}
+              onClick={() => setMethod(m)}
+              aria-pressed={method === m}
               className={`min-h-10 rounded-xl border text-sm font-medium ${
-                method === m.key
+                method === m
                   ? 'border-slate-700 bg-slate-700 text-white'
                   : 'border-slate-300 bg-white text-slate-600 active:bg-slate-100'
               }`}
             >
-              {m.label}
+              {PAYMENT_METHOD_LABEL[m]}
             </button>
           ))}
         </div>
@@ -186,8 +181,11 @@ export function ExpenseForm({
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
+              className={`mt-1 w-full rounded-xl border px-3 py-2.5 text-sm outline-none focus:border-blue-500 ${dateOk ? 'border-slate-300' : 'border-red-400'}`}
             />
+            {!dateOk && (
+              <p className="mt-0.5 text-xs font-medium text-red-600">Ngày không hợp lệ</p>
+            )}
           </div>
           <div className="flex-[2]">
             <label className="text-sm font-medium" htmlFor="exp-note">
@@ -196,6 +194,7 @@ export function ExpenseForm({
             <input
               id="exp-note"
               value={note}
+              maxLength={2000}
               onChange={(e) => setNote(e.target.value)}
               placeholder="vd bún chả Obama"
               className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
