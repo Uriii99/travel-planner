@@ -1,0 +1,152 @@
+import { CalendarDays, ListChecks, Pencil, Plus, Trash2, Wallet } from 'lucide-react';
+import { useState } from 'react';
+import { btnPrimary, ConfirmDialog } from '../../components/Dialog';
+import { formatDateRange, todayInVietnam } from '../../lib/dates';
+import { formatVndShort } from '../../lib/money';
+import { linkClick, navigate, tripPath } from '../../lib/router';
+import { sortTrips, tripStatus, type TripStatus } from '../../lib/tripStatus';
+import { updateTripInfo } from '../../store/tripOps';
+import { useTrips } from '../../store/trips';
+import type { Trip } from '../../types/trip';
+import { TripFormDialog } from './TripFormDialog';
+
+const STATUS: Record<TripStatus, { label: string; cls: string }> = {
+  upcoming: { label: 'Sắp tới', cls: 'bg-sky-100 text-sky-700' },
+  ongoing: { label: 'Đang đi', cls: 'bg-emerald-100 text-emerald-700' },
+  past: { label: 'Đã đi', cls: 'bg-slate-200 text-slate-600' },
+};
+
+const GRADIENTS = [
+  'from-emerald-400 to-sky-500',
+  'from-sky-400 to-indigo-500',
+  'from-amber-400 to-rose-500',
+  'from-violet-400 to-fuchsia-500',
+  'from-teal-400 to-lime-500',
+];
+
+/** Stable colour per trip so cards don't change colour when the list is re-sorted. */
+const gradientFor = (id: string) =>
+  GRADIENTS[[...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 0) % GRADIENTS.length]!;
+
+type Editing = { mode: 'new' } | { mode: 'edit'; trip: Trip } | null;
+
+export function TripsPage() {
+  const { trips, addTrip, updateTrip, deleteTrip } = useTrips();
+  const [editing, setEditing] = useState<Editing>(null);
+  const [deleting, setDeleting] = useState<Trip | null>(null);
+  const today = todayInVietnam();
+  const sorted = sortTrips(trips, today);
+
+  return (
+    <div className="mx-auto max-w-5xl px-4 py-6">
+      <div className="mb-5 flex items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold">Chuyến đi của tôi</h1>
+          <p className="text-sm text-slate-500">{trips.length} chuyến</p>
+        </div>
+        <button className={btnPrimary} onClick={() => setEditing({ mode: 'new' })}>
+          <Plus size={18} />
+          Chuyến mới
+        </button>
+      </div>
+
+      {sorted.length === 0 ? (
+        <div className="rounded-xl border-2 border-dashed border-slate-300 bg-white px-6 py-12 text-center">
+          <p className="font-medium">Chưa có chuyến đi nào</p>
+          <p className="mt-1 text-sm text-slate-500">
+            Tạo chuyến đầu tiên, chọn ngày đi và ngày về để bắt đầu lên lịch trình.
+          </p>
+          <button className={`${btnPrimary} mt-4`} onClick={() => setEditing({ mode: 'new' })}>
+            <Plus size={18} />
+            Tạo chuyến đi
+          </button>
+        </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {sorted.map((trip) => (
+            <TripCard
+              key={trip.id}
+              trip={trip}
+              status={tripStatus(trip, today)}
+              onEdit={() => setEditing({ mode: 'edit', trip })}
+              onDelete={() => setDeleting(trip)}
+            />
+          ))}
+        </div>
+      )}
+
+      {editing && (
+        <TripFormDialog
+          trip={editing.mode === 'edit' ? editing.trip : undefined}
+          onClose={() => setEditing(null)}
+          onSubmit={(values) => {
+            if (editing.mode === 'edit')
+              updateTrip(editing.trip.id, (t) => updateTripInfo(t, values));
+            else navigate(tripPath(addTrip(values).id));
+          }}
+        />
+      )}
+
+      <ConfirmDialog
+        open={!!deleting}
+        title="Xóa chuyến đi?"
+        message={
+          <>
+            Chuyến <b className="text-slate-800">{deleting?.name}</b> cùng toàn bộ lịch trình sẽ bị
+            xóa vĩnh viễn khỏi máy này.
+          </>
+        }
+        confirmLabel="Xóa chuyến đi"
+        onConfirm={() => deleting && deleteTrip(deleting.id)}
+        onClose={() => setDeleting(null)}
+      />
+    </div>
+  );
+}
+
+type CardProps = { trip: Trip; status: TripStatus; onEdit: () => void; onDelete: () => void };
+
+function TripCard({ trip, status, onEdit, onDelete }: CardProps) {
+  const activities = trip.days.flatMap((d) => d.activities);
+  const planned = activities.reduce((sum, a) => sum + (a.plannedCost ?? 0), 0);
+  const href = tripPath(trip.id);
+  const iconBtn =
+    'rounded-lg bg-white/85 p-1.5 text-slate-700 shadow-sm backdrop-blur hover:bg-white';
+
+  return (
+    <div className="relative overflow-hidden rounded-xl bg-white shadow-sm transition hover:shadow-md">
+      <a href={href} onClick={linkClick(href)} className="block">
+        <div className={`flex h-24 items-end bg-gradient-to-br p-3 ${gradientFor(trip.id)}`}>
+          <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS[status].cls}`}>
+            {STATUS[status].label}
+          </span>
+        </div>
+        <div className="p-4">
+          <div className="truncate font-semibold">{trip.name}</div>
+          <div className="mt-1 flex items-center gap-1 text-sm text-slate-500">
+            <CalendarDays size={14} />
+            {formatDateRange(trip.startDate, trip.endDate)} · {trip.days.length} ngày
+          </div>
+          <div className="mt-0.5 flex items-center gap-1 text-sm text-slate-500">
+            <ListChecks size={14} />
+            {activities.length} hoạt động
+            {planned > 0 && (
+              <>
+                <Wallet size={14} className="ml-2" />
+                Dự kiến {formatVndShort(planned)}
+              </>
+            )}
+          </div>
+        </div>
+      </a>
+      <div className="absolute top-2 right-2 flex gap-1.5">
+        <button className={iconBtn} onClick={onEdit} title="Đổi tên / đổi ngày">
+          <Pencil size={16} />
+        </button>
+        <button className={iconBtn} onClick={onDelete} title="Xóa chuyến đi">
+          <Trash2 size={16} />
+        </button>
+      </div>
+    </div>
+  );
+}
