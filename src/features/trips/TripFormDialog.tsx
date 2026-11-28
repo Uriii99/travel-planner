@@ -1,0 +1,181 @@
+import { TriangleAlert } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
+import {
+  btnDanger,
+  btnPrimary,
+  btnSecondary,
+  Dialog,
+  inputCls,
+  labelCls,
+} from '../../components/Dialog';
+import { addDays, formatDayMonth, todayInVietnam, weekdayVi } from '../../lib/dates';
+import { MAX_NAME_LENGTH, validateTripInput, type TripFormValues } from '../../lib/tripValidation';
+import { daysLostByRange, daysLostByShift } from '../../store/tripOps';
+import type { Trip } from '../../types/trip';
+
+/** How existing days follow a date change: move the plan, or keep activities on their dates. */
+export type DateChangeMode = 'shift' | 'keep';
+
+type Props = {
+  /** Trip being edited; omit to create a new one. */
+  trip?: Trip;
+  onClose: () => void;
+  onSubmit: (values: TripFormValues, mode: DateChangeMode) => void;
+};
+
+/** Mount only while open so the form starts from fresh values each time. */
+export function TripFormDialog({ trip, onClose, onSubmit }: Props) {
+  const [values, setValues] = useState<TripFormValues>(() => {
+    if (trip) return { name: trip.name, startDate: trip.startDate, endDate: trip.endDate };
+    const start = addDays(todayInVietnam(), 7);
+    return { name: '', startDate: start, endDate: addDays(start, 2) };
+  });
+  const [touched, setTouched] = useState(false);
+  const [confirmLoss, setConfirmLoss] = useState(false);
+  const [mode, setMode] = useState<DateChangeMode>('shift');
+
+  const error = validateTripInput(values);
+  // Moving the start date: offer to move the whole plan (the usual intent) instead of
+  // keeping activities pinned to calendar dates that are no longer in the trip.
+  const hasActivities = !!trip?.days.some((d) => d.activities.length > 0);
+  const startMoved = !!trip && !error && values.startDate !== trip.startDate && hasActivities;
+  const effectiveMode: DateChangeMode = startMoved ? mode : 'keep';
+  const lost =
+    trip && !error
+      ? effectiveMode === 'shift'
+        ? daysLostByShift(trip, values.startDate, values.endDate)
+        : daysLostByRange(trip, values.startDate, values.endDate)
+      : [];
+  const dayNumber = (dayId: string) => (trip?.days.findIndex((d) => d.id === dayId) ?? 0) + 1;
+
+  const set = (patch: Partial<TripFormValues>) => {
+    setValues((v) => {
+      const next = { ...v, ...patch };
+      // Keep the range valid while picking: moving the start past the end drags the end along.
+      if (patch.startDate && next.endDate < patch.startDate) next.endDate = patch.startDate;
+      return next;
+    });
+    setConfirmLoss(false);
+  };
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    setTouched(true);
+    if (error) return;
+    if (lost.length > 0 && !confirmLoss) {
+      setConfirmLoss(true);
+      return;
+    }
+    onSubmit({ ...values, name: values.name.trim() }, effectiveMode);
+    onClose();
+  };
+
+  return (
+    <Dialog open onClose={onClose} title={trip ? 'Sửa chuyến đi' : 'Chuyến đi mới'}>
+      <form onSubmit={submit} className="space-y-4" noValidate>
+        <div>
+          <label htmlFor="trip-name" className={labelCls}>
+            Tên chuyến đi
+          </label>
+          <input
+            id="trip-name"
+            autoFocus
+            value={values.name}
+            maxLength={MAX_NAME_LENGTH}
+            onChange={(e) => set({ name: e.target.value })}
+            placeholder="vd Đà Lạt 3N2Đ"
+            className={inputCls}
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label htmlFor="trip-start" className={labelCls}>
+              Ngày bắt đầu
+            </label>
+            <input
+              id="trip-start"
+              type="date"
+              value={values.startDate}
+              onChange={(e) => set({ startDate: e.target.value })}
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label htmlFor="trip-end" className={labelCls}>
+              Ngày kết thúc
+            </label>
+            <input
+              id="trip-end"
+              type="date"
+              value={values.endDate}
+              min={values.startDate}
+              onChange={(e) => set({ endDate: e.target.value })}
+              className={inputCls}
+            />
+          </div>
+        </div>
+
+        {touched && error && <p className="text-sm text-red-600">{error}</p>}
+
+        {startMoved && (
+          <fieldset className="space-y-1.5 rounded-lg border border-slate-200 p-3 text-sm">
+            <legend className="px-1 text-xs font-medium text-slate-500">Lịch trình đã có</legend>
+            <label className="flex items-start gap-2">
+              <input
+                type="radio"
+                name="date-mode"
+                checked={mode === 'shift'}
+                onChange={() => {
+                  setMode('shift');
+                  setConfirmLoss(false);
+                }}
+                className="mt-0.5"
+              />
+              <span>
+                <b>Dời cả lịch trình</b> theo ngày bắt đầu mới (Ngày 1 vẫn là Ngày 1)
+              </span>
+            </label>
+            <label className="flex items-start gap-2">
+              <input
+                type="radio"
+                name="date-mode"
+                checked={mode === 'keep'}
+                onChange={() => {
+                  setMode('keep');
+                  setConfirmLoss(false);
+                }}
+                className="mt-0.5"
+              />
+              <span>Giữ hoạt động ở đúng ngày lịch cũ (ngày nằm ngoài khoảng mới sẽ bị xóa)</span>
+            </label>
+          </fieldset>
+        )}
+
+        {confirmLoss && lost.length > 0 && (
+          <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+            <p className="flex items-center gap-1.5 font-medium">
+              <TriangleAlert size={16} /> Các ngày sau sẽ bị xóa cùng hoạt động:
+            </p>
+            <ul className="mt-1.5 list-disc space-y-0.5 pl-6">
+              {lost.map((d) => (
+                <li key={d.id}>
+                  Ngày {dayNumber(d.id)} · {weekdayVi(d.date)} {formatDayMonth(d.date)}
+                  {d.title ? ` – ${d.title}` : ''}: {d.activities.length} hoạt động
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        <div className="flex justify-end gap-2 pt-1">
+          <button type="button" onClick={onClose} className={btnSecondary}>
+            Hủy
+          </button>
+          <button type="submit" className={confirmLoss ? btnDanger : btnPrimary}>
+            {confirmLoss ? `Xóa ${lost.length} ngày và lưu` : trip ? 'Lưu' : 'Tạo chuyến đi'}
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}

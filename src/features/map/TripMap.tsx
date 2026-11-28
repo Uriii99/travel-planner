@@ -1,0 +1,210 @@
+import { LngLatBounds, Marker, Popup, type GeoJSONSource, type Map } from 'maplibre-gl';
+import { useEffect, useRef, useState } from 'react';
+import { formatTimeRange } from '../../lib/dates';
+import { directionsUrl, googleMapsUrl } from '../../lib/maps';
+import type { Activity, Place } from '../../types/trip';
+import {
+  createMap,
+  markerElement,
+  setMarkerSelected,
+  VN_VIEW,
+  whenBasemapSettles,
+} from './maplibre';
+
+type Props = {
+  dayId: string;
+  activities: Activity[];
+  selectedId: string | null;
+  /** Changes on every selection, including re-selecting the same activity. */
+  selectTick: number;
+  onSelect: (id: string) => void;
+};
+
+type Placed = { a: Activity & { place: Place }; n: number };
+
+const ROUTE_SOURCE = 'day-route';
+
+export default function TripMap({ dayId, activities, selectedId, selectTick, onSelect }: Props) {
+  const container = useRef<HTMLDivElement>(null);
+  const [map, setMap] = useState<Map | null>(null);
+  const markers = useRef(
+    new globalThis.Map<string, { marker: Marker; popup: () => HTMLElement }>(),
+  );
+  const onSelectRef = useRef(onSelect);
+  useEffect(() => {
+    onSelectRef.current = onSelect;
+  });
+
+  // Number = position in the day (same as the cards), even if some have no place.
+  const points: Placed[] = activities
+    .map((a, i) => ({ a, n: i + 1 }))
+    .filter((p): p is Placed => Boolean(p.a.place));
+  const dataKey = JSON.stringify(
+    points.map((p) => [p.a.id, p.n, p.a.status, p.a.title, p.a.startTime, p.a.endTime, p.a.place]),
+  );
+  const fitKey = `${dayId}|${points.map((p) => `${p.a.place.lat},${p.a.place.lng}`).join(';')}`;
+  const latest = useRef(points);
+  const selectedIdRef = useRef(selectedId);
+  useEffect(() => {
+    latest.current = points;
+    selectedIdRef.current = selectedId;
+  });
+
+  // Route coordinates of the current day, kept so the line can be drawn whenever the
+  // style finishes loading (it may load after the markers, or never when offline).
+  const routeRef = useRef<number[][]>([]);
+
+  // Create the map once. Markers don't need the style, so the map is handed over as soon
+  // as the style loads OR fails (offline, service down): the itinerary still shows.
+  useEffect(() => {
+    const m = createMap(container.current!, VN_VIEW);
+    m.on('load', () => {
+      m.addSource(ROUTE_SOURCE, { type: 'geojson', data: routeData(routeRef.current) });
+      m.addLayer({
+        id: ROUTE_SOURCE,
+        type: 'line',
+        source: ROUTE_SOURCE,
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': '#2563eb',
+          'line-width': 3,
+          'line-opacity': 0.7,
+          'line-dasharray': [2, 2],
+        },
+      });
+      setMap(m);
+    });
+    whenBasemapSettles(m, () => setMap(m));
+    const markerMap = markers.current;
+    return () => {
+      markerMap.clear();
+      m.remove();
+    };
+  }, []);
+
+  // Markers and route line follow the activities.
+  useEffect(() => {
+    if (!map) return;
+    const pts = latest.current;
+    for (const { marker } of markers.current.values()) marker.remove();
+    markers.current.clear();
+    for (const { a, n } of pts) {
+      const el = markerElement(n, a.status);
+      el.title = `${n}. ${a.title}`;
+      el.addEventListener('click', (e) => {
+        // Keep the click from reaching the map, which would close the popup it opens.
+        e.stopPropagation();
+        onSelectRef.current(a.id);
+      });
+      const marker = new Marker({ element: el }).setLngLat([a.place.lng, a.place.lat]).addTo(map);
+      markers.current.set(a.id, { marker, popup: () => popupContent(a, n) });
+    }
+    routeRef.current = pts
+      .filter((p) => p.a.status !== 'skipped')
+      .map((p) => [p.a.place.lng, p.a.place.lat]);
+    (map.getSource(ROUTE_SOURCE) as GeoJSONSource | undefined)?.setData(
+      routeData(routeRef.current),
+    );
+  }, [map, dataKey]);
+
+  // Fit all points when the day or its places change; wait while the map is hidden.
+  useEffect(() => {
+    if (!map) return;
+    const fit = () => {
+      const el = map.getContainer();
+      if (!el.offsetWidth || !el.offsetHeight) return false;
+      map.resize();
+      const pts = latest.current;
+      if (pts.length === 0) map.jumpTo(VN_VIEW);
+      else if (pts.length === 1)
+        map.jumpTo({ center: [pts[0]!.a.place.lng, pts[0]!.a.place.lat], zoom: 14 });
+      else {
+        const bounds = new LngLatBounds();
+        for (const p of pts) bounds.extend([p.a.place.lng, p.a.place.lat]);
+        // Extra room at the bottom so no marker hides under the attribution box.
+        map.fitBounds(bounds, {
+          padding: { top: 50, left: 50, right: 50, bottom: 80 },
+          maxZoom: 15,
+          duration: 0,
+        });
+      }
+      return true;
+    };
+    if (fit()) return;
+    const observer = new ResizeObserver(() => {
+      if (fit()) observer.disconnect();
+    });
+    observer.observe(map.getContainer());
+    return () => observer.disconnect();
+  }, [map, fitKey]);
+
+  // Highlight the selected marker and show its popup (rebuilt when its data changes).
+  // One popup driven only by the selection; MapLibre's per-marker popups would toggle
+  // on the same click and fight with this.
+  useEffect(() => {
+    if (!map) return;
+    for (const [id, { marker }] of markers.current)
+      setMarkerSelected(marker.getElement(), id === selectedId);
+    const entry = selectedId ? markers.current.get(selectedId) : undefined;
+    if (!entry) return;
+    const popup = new Popup({ offset: 18, maxWidth: '260px' })
+      .setLngLat(entry.marker.getLngLat())
+      .setDOMContent(entry.popup())
+      .addTo(map);
+    return () => {
+      popup.remove();
+    };
+  }, [map, selectedId, selectTick, dataKey]);
+
+  // Move the view only when the user picks an activity — not when data changes, and not
+  // for a pick made before the map existed (mobile map tab opened later).
+  const handledTick = useRef(selectTick);
+  useEffect(() => {
+    if (!map || selectTick === handledTick.current) return;
+    handledTick.current = selectTick;
+    if (!map.getContainer().offsetWidth) return; // hidden map pane
+    const entry = selectedIdRef.current ? markers.current.get(selectedIdRef.current) : undefined;
+    if (entry) map.easeTo({ center: entry.marker.getLngLat(), duration: 400 });
+  }, [map, selectTick]);
+
+  return <div ref={container} className="h-full w-full" />;
+}
+
+function routeData(coordinates: number[][]) {
+  return coordinates.length > 1
+    ? {
+        type: 'Feature' as const,
+        properties: {},
+        geometry: { type: 'LineString' as const, coordinates },
+      }
+    : { type: 'FeatureCollection' as const, features: [] };
+}
+
+/** Popup built with DOM APIs: user text goes in as textContent, never as HTML. */
+function popupContent(a: Activity & { place: Place }, n: number): HTMLElement {
+  const root = document.createElement('div');
+  root.className = 'text-sm';
+  const title = document.createElement('div');
+  title.className = 'font-semibold';
+  title.textContent = `${n}. ${a.title}`;
+  const time = formatTimeRange(a.startTime, a.endTime);
+  const sub = document.createElement('div');
+  sub.className = 'text-slate-600';
+  sub.textContent = time ? `${time} · ${a.place.name}` : a.place.name;
+  const links = document.createElement('div');
+  links.className = 'mt-1 flex gap-3';
+  for (const [label, href] of [
+    ['Google Maps', googleMapsUrl(a.place)],
+    ['Chỉ đường', directionsUrl(a.place)],
+  ] as const) {
+    const link = document.createElement('a');
+    link.href = href;
+    link.target = '_blank';
+    link.rel = 'noopener';
+    link.className = 'text-blue-600 hover:underline';
+    link.textContent = label;
+    links.append(link);
+  }
+  root.append(title, sub, links);
+  return root;
+}

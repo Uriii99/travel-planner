@@ -1,0 +1,310 @@
+import { ArrowLeft, List, Map as MapIcon, Plus } from 'lucide-react';
+import {
+  closestCenter,
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  pointerWithin,
+  useSensor,
+  useSensors,
+  type CollisionDetection,
+  type DragEndEvent,
+} from '@dnd-kit/core';
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { LG_QUERY, useMediaQuery } from '../../lib/useMediaQuery';
+import { NotFound } from '../../components/NotFound';
+import { formatDateRange, todayInVietnam } from '../../lib/dates';
+import { linkClick } from '../../lib/router';
+import {
+  addActivity,
+  deleteActivity,
+  moveActivity,
+  setDayTitle,
+  sortDayByTime,
+  updateActivity,
+  type ActivityInput,
+} from '../../store/tripOps';
+import { useTrip, useTrips } from '../../store/trips';
+import type { Activity, Trip } from '../../types/trip';
+import { ActivityDialog } from './ActivityDialog';
+import { ActivityTable } from './ActivityTable';
+import { STATUS_BG, STATUS_LABEL } from './categories';
+import { DayHeader, Segment, type ListView } from './DayHeader';
+import { DayTabs } from './DayTabs';
+import { isDayDropId, resolveDrop } from './dnd';
+import { SortableActivityCard } from './SortableActivityCard';
+
+export function TripPage({ id }: { id: string }) {
+  const trip = useTrip(id);
+  if (!trip) return <NotFound message="Không tìm thấy chuyến đi này." />;
+  return (
+    <>
+      <TripHeader trip={trip} />
+      <main className="mx-auto max-w-7xl px-4 py-4 pb-24 lg:pb-8">
+        <Itinerary trip={trip} />
+      </main>
+    </>
+  );
+}
+
+function TripHeader({ trip }: { trip: Trip }) {
+  return (
+    <header className="sticky top-0 z-[1000] border-b border-slate-200 bg-white">
+      <div className="mx-auto flex h-14 max-w-7xl items-center gap-3 px-4">
+        <a
+          href="/"
+          onClick={linkClick('/')}
+          className="rounded-lg p-1.5 hover:bg-slate-100"
+          title="Danh sách chuyến đi"
+          aria-label="Danh sách chuyến đi"
+        >
+          <ArrowLeft size={18} />
+        </a>
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate font-semibold">{trip.name}</h1>
+          <div className="text-xs text-slate-500">
+            {formatDateRange(trip.startDate, trip.endDate)} · {trip.days.length} ngày
+          </div>
+        </div>
+      </div>
+    </header>
+  );
+}
+
+const TripMap = lazy(() => import('../map/TripMap'));
+
+/** Day tabs win when the pointer is over them; otherwise the nearest card. */
+const collision: CollisionDetection = (args) => {
+  const tab = pointerWithin(args).find((c) => isDayDropId(c.id));
+  if (tab) return [tab];
+  return closestCenter({
+    ...args,
+    droppableContainers: args.droppableContainers.filter((c) => !isDayDropId(c.id)),
+  });
+};
+
+const dndAccessibility = {
+  screenReaderInstructions: {
+    draggable:
+      'Nhấn Space hoặc Enter để nhấc hoạt động, dùng phím mũi tên để di chuyển, Space/Enter để thả, Esc để hủy.',
+  },
+};
+
+function MapLegend() {
+  return (
+    <div className="mt-2 flex gap-3 text-xs text-slate-500">
+      {(Object.keys(STATUS_BG) as (keyof typeof STATUS_BG)[]).map((status) => (
+        <span key={status} className="inline-flex items-center gap-1">
+          <span className={`h-2.5 w-2.5 rounded-full ${STATUS_BG[status]}`} />
+          {STATUS_LABEL[status]}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** A known place of this day (or else the trip) to start the pick-map from. */
+function nearPlace(trip: Trip, dayId: string) {
+  const firstPlace = (days: Trip['days']) =>
+    days.flatMap((d) => d.activities).find((a) => a.place)?.place;
+  return firstPlace(trip.days.filter((d) => d.id === dayId)) ?? firstPlace(trip.days) ?? null;
+}
+
+function initialDay(trip: Trip): number {
+  const i = trip.days.findIndex((d) => d.date === todayInVietnam());
+  return Math.max(i, 0);
+}
+
+function Itinerary({ trip }: { trip: Trip }) {
+  const updateTrip = useTrips((s) => s.updateTrip);
+  const update = (fn: (t: Trip) => Trip) => updateTrip(trip.id, fn);
+
+  const [dayIndexRaw, setDayIndex] = useState(() => initialDay(trip));
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Bumped on every pick (even of the same activity) so the map re-opens its popup.
+  const [selectTick, setSelectTick] = useState(0);
+  const select = (id: string) => {
+    setSelectedId(id);
+    setSelectTick((n) => n + 1);
+  };
+  const [view, setView] = useState<ListView>('cards');
+  const [pane, setPane] = useState<'list' | 'map'>('list');
+  // The map library is ~300 KB: on phones, fetch it only once the map tab is opened,
+  // then keep it mounted so switching tabs back and forth is instant.
+  const isDesktop = useMediaQuery(LG_QUERY);
+  const [mapOpened, setMapOpened] = useState(false);
+  const loadMap = isDesktop || mapOpened;
+  const [editing, setEditing] = useState<{ activity?: Activity } | null>(null);
+
+  const dayIndex = Math.min(dayIndexRaw, trip.days.length - 1);
+  const day = trip.days[dayIndex]!;
+
+  const saveActivity = (input: ActivityInput, toDayId: string) => {
+    const current = editing?.activity;
+    if (!current) {
+      update((t) => addActivity(t, toDayId, input));
+      return;
+    }
+    update((t) => {
+      const updated = updateActivity(t, current.id, input);
+      return toDayId === day.id ? updated : moveActivity(updated, current.id, toDayId);
+    });
+    if (toDayId !== day.id) setSelectedId(null);
+  };
+
+  // Bring the selected card into view (e.g. after clicking its marker).
+  useEffect(() => {
+    if (!selectedId) return;
+    // Card and table row both exist on desktop; scroll whichever is visible.
+    [`card-${selectedId}`, `row-${selectedId}`]
+      .map((id) => document.getElementById(id))
+      .find((el) => el?.offsetParent)
+      ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [selectedId]);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    const drop = resolveDrop(day, String(active.id), over ? String(over.id) : null);
+    if (!drop) return;
+    update((t) => moveActivity(t, String(active.id), drop.toDayId, drop.toIndex));
+    if (drop.toDayId !== day.id && selectedId === active.id) setSelectedId(null);
+  };
+
+  const selectDay = (i: number) => {
+    setDayIndex(i);
+    setSelectedId(null);
+  };
+
+  return (
+    <>
+      <div className="mb-3 grid grid-cols-2 rounded-lg bg-slate-200/70 p-1 lg:hidden">
+        <Segment active={pane === 'list'} onClick={() => setPane('list')}>
+          <List size={14} />
+          Lịch trình
+        </Segment>
+        <Segment
+          active={pane === 'map'}
+          onClick={() => {
+            setPane('map');
+            setMapOpened(true);
+          }}
+        >
+          <MapIcon size={14} />
+          Bản đồ
+        </Segment>
+      </div>
+
+      <DndContext
+        sensors={sensors}
+        collisionDetection={collision}
+        onDragEnd={onDragEnd}
+        accessibility={dndAccessibility}
+      >
+        <DayTabs
+          days={trip.days}
+          current={dayIndex}
+          today={todayInVietnam()}
+          onSelect={selectDay}
+        />
+
+        <div
+          className={`lg:grid lg:gap-4 ${
+            view === 'table'
+              ? // Table needs the width; the map just stays as a small overview beside it.
+                'lg:grid-cols-[minmax(0,1fr)_minmax(240px,25%)]'
+              : 'lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]'
+          }`}
+        >
+          <section className={pane === 'map' ? 'hidden lg:block' : ''}>
+            <DayHeader
+              day={day}
+              index={dayIndex}
+              view={view}
+              onViewChange={setView}
+              onRename={(title) => update((t) => setDayTitle(t, day.id, title))}
+              onSortByTime={() => update((t) => sortDayByTime(t, day.id))}
+            />
+            <SortableContext items={day.activities} strategy={verticalListSortingStrategy}>
+              <div className={`space-y-2 ${view === 'table' ? 'lg:hidden' : ''}`}>
+                {day.activities.map((a, i) => (
+                  <SortableActivityCard
+                    key={a.id}
+                    activity={a}
+                    index={i}
+                    selected={a.id === selectedId}
+                    onSelect={() => select(a.id)}
+                    onEdit={() => setEditing({ activity: a })}
+                  />
+                ))}
+                {day.activities.length === 0 && (
+                  <p className="py-6 text-center text-sm text-slate-500">
+                    Chưa có hoạt động nào trong ngày này.
+                  </p>
+                )}
+              </div>
+            </SortableContext>
+            {view === 'table' && (
+              <div className="hidden lg:block">
+                <ActivityTable
+                  activities={day.activities}
+                  selectedId={selectedId}
+                  onSelect={select}
+                  onEdit={(activity) => setEditing({ activity })}
+                />
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => setEditing({})}
+              className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-slate-300 py-3 text-sm font-medium text-slate-500 hover:border-blue-400 hover:text-blue-600"
+            >
+              <Plus size={16} />
+              Thêm hoạt động
+            </button>
+          </section>
+          <section className={pane === 'list' ? 'hidden lg:block' : ''}>
+            <div className="lg:sticky lg:top-18">
+              <div className="isolate h-[calc(100dvh-250px)] min-h-72 overflow-hidden rounded-xl border border-slate-200 bg-slate-200 lg:h-[calc(100dvh-160px)]">
+                {loadMap && (
+                  <Suspense fallback={null}>
+                    <TripMap
+                      dayId={day.id}
+                      activities={day.activities}
+                      selectedId={selectedId}
+                      selectTick={selectTick}
+                      onSelect={select}
+                    />
+                  </Suspense>
+                )}
+              </div>
+              <MapLegend />
+            </div>
+          </section>
+        </div>
+      </DndContext>
+
+      {editing && (
+        <ActivityDialog
+          days={trip.days}
+          dayId={day.id}
+          activity={editing.activity}
+          onClose={() => setEditing(null)}
+          onSave={saveActivity}
+          near={nearPlace(trip, day.id)}
+          onDelete={() =>
+            editing.activity && update((t) => deleteActivity(t, editing.activity!.id))
+          }
+        />
+      )}
+    </>
+  );
+}
