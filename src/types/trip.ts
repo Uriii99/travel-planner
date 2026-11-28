@@ -1,0 +1,70 @@
+export type Trip = {
+  id: string;
+  name: string;
+  startDate: string;
+  endDate: string;
+  budget?: number;
+  days: Day[];
+  bookings: Booking[];
+  expenses: Expense[];
+  checklist: ChecklistItem[];
+  version: number;
+  updatedAt: string;
+};
+
+export type Day = { id: string; date: string; title?: string; activities: Activity[] };
+
+export type ActivityCategory = 'sight' | 'food' | 'move' | 'stay' | 'shopping' | 'other';
+export type ActivityStatus = 'planned' | 'done' | 'skipped';
+
+export type Activity = {
+  id: string;
+  title: string;
+  startTime?: string;
+  endTime?: string;
+  place?: Place;
+  category: ActivityCategory;
+  plannedCost?: number;
+  status: ActivityStatus;
+  note?: string;
+  journal?: string;
+  link?: string;
+};
+
+export type Place = {
+  name: string;
+  lat: number;
+  lng: number;
+  address?: string;
+  mapsUrl?: string;
+};
+
+export type BookingType = 'flight' | 'train' | 'bus' | 'hotel' | 'other';
+
+export type Booking = {
+  id: string;
+  type: BookingType;
+  title: string;
+  start: string;
+  end?: string;
+  code?: string;
+  place?: Place;
+  cost?: number;
+  note?: string;
+};
+
+export type ExpenseCategory = 'food' | 'transport' | 'stay' | 'ticket' | 'shopping' | 'other';
+export type PaymentMethod = 'cash' | 'transfer' | 'card';
+
+export type Expense = {
+  id: string;
+  date: string;
+  amount: number;
+  category: ExpenseCategory;
+  paymentMethod: PaymentMethod;
+  note?: string;
+  activityId?: string;
+  createdAt: string;
+};
+
+export type ChecklistItem = { id: string; text: string; group?: string; checked: boolean };
