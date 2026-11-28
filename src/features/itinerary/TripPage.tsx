@@ -16,6 +16,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { lazy, Suspense, useEffect, useState } from 'react';
+import { LG_QUERY, useMediaQuery } from '../../lib/useMediaQuery';
 import { NotFound } from '../../components/NotFound';
 import { formatDateRange, todayInVietnam } from '../../lib/dates';
 import { linkClick } from '../../lib/router';
@@ -133,6 +134,11 @@ function Itinerary({ trip }: { trip: Trip }) {
   };
   const [view, setView] = useState<ListView>('cards');
   const [pane, setPane] = useState<'list' | 'map'>('list');
+  // The map library is ~300 KB: on phones, fetch it only once the map tab is opened,
+  // then keep it mounted so switching tabs back and forth is instant.
+  const isDesktop = useMediaQuery(LG_QUERY);
+  const [mapOpened, setMapOpened] = useState(false);
+  const loadMap = isDesktop || mapOpened;
   const [editing, setEditing] = useState<{ activity?: Activity } | null>(null);
 
   const dayIndex = Math.min(dayIndexRaw, trip.days.length - 1);
@@ -185,7 +191,13 @@ function Itinerary({ trip }: { trip: Trip }) {
           <List size={14} />
           Lịch trình
         </Segment>
-        <Segment active={pane === 'map'} onClick={() => setPane('map')}>
+        <Segment
+          active={pane === 'map'}
+          onClick={() => {
+            setPane('map');
+            setMapOpened(true);
+          }}
+        >
           <MapIcon size={14} />
           Bản đồ
         </Segment>
@@ -261,15 +273,17 @@ function Itinerary({ trip }: { trip: Trip }) {
           <section className={pane === 'list' ? 'hidden lg:block' : ''}>
             <div className="lg:sticky lg:top-18">
               <div className="isolate h-[calc(100dvh-250px)] min-h-72 overflow-hidden rounded-xl border border-slate-200 bg-slate-200 lg:h-[calc(100dvh-160px)]">
-                <Suspense fallback={null}>
-                  <TripMap
-                    dayId={day.id}
-                    activities={day.activities}
-                    selectedId={selectedId}
-                    selectTick={selectTick}
-                    onSelect={select}
-                  />
-                </Suspense>
+                {loadMap && (
+                  <Suspense fallback={null}>
+                    <TripMap
+                      dayId={day.id}
+                      activities={day.activities}
+                      selectedId={selectedId}
+                      selectTick={selectTick}
+                      onSelect={select}
+                    />
+                  </Suspense>
+                )}
               </div>
               <MapLegend />
             </div>

@@ -4,8 +4,12 @@ type Style = ReturnType<TransformStyleFunction>;
 type Layer = Style['layers'][number];
 type Expr = unknown[];
 
-/** Free vector basemap (OpenStreetMap data), no key or usage limits; attribution comes with it. */
-export const BASEMAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
+/**
+ * Free vector basemap (OpenStreetMap data), no key or usage limits; attribution comes with it.
+ * "positron" is a light, low-detail style: the numbered markers and route line stand out,
+ * which is all this map is for (turn-by-turn is left to Google Maps).
+ */
+export const BASEMAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
 
 /** Vietnamese name first, then the romanised name, then the local one. */
 export const VI_NAME: Expr = [
@@ -35,17 +39,20 @@ export const SOVEREIGNTY_LABEL_SOURCE = 'vn-sovereignty-labels';
 export const SOVEREIGNTY_LABELS = [
   {
     name: 'Quần đảo Hoàng Sa (Việt Nam)\nĐặc khu Hoàng Sa, TP. Đà Nẵng',
-    lng: 111.9,
+    // Starts at the archipelago's west edge and runs east, so it never covers the coast.
+    lng: 111.2,
     lat: 16.5,
     kind: 'islands',
+    anchor: 'left',
   },
   {
     name: 'Quần đảo Trường Sa (Việt Nam)\nĐặc khu Trường Sa, tỉnh Khánh Hòa',
     lng: 114.3,
     lat: 9.9,
     kind: 'islands',
+    anchor: 'center',
   },
-  { name: 'Biển Đông', lng: 113.2, lat: 13.2, kind: 'sea' },
+  { name: 'Biển Đông', lng: 113.2, lat: 13.2, kind: 'sea', anchor: 'center' },
 ] as const;
 
 const SEA_NAMES_REPLACED = ['South China Sea', 'Biển Đông'];
@@ -121,7 +128,7 @@ export function vietnamizeStyle(style: Style): Style {
           type: 'FeatureCollection',
           features: SOVEREIGNTY_LABELS.map((l) => ({
             type: 'Feature',
-            properties: { name: l.name, kind: l.kind },
+            properties: { name: l.name, kind: l.kind, anchor: l.anchor },
             geometry: { type: 'Point', coordinates: [l.lng, l.lat] },
           })),
         },
@@ -140,6 +147,10 @@ export function vietnamizeStyle(style: Style): Style {
           'text-font': labelFont(kind),
           'text-size': kind === 'sea' ? 15 : 12,
           'text-letter-spacing': kind === 'sea' ? 0.2 : 0.02,
+          // Break lines only where the label has "\n", not every ~10 characters.
+          'text-max-width': 30,
+          'text-anchor': ['get', 'anchor'],
+          'text-justify': 'auto',
           'text-allow-overlap': true,
           'text-ignore-placement': true,
         },

@@ -105,7 +105,12 @@ export default function TripMap({ dayId, activities, selectedId, selectTick, onS
       else {
         const bounds = new LngLatBounds();
         for (const p of pts) bounds.extend([p.a.place.lng, p.a.place.lat]);
-        map.fitBounds(bounds, { padding: 50, maxZoom: 15, duration: 0 });
+        // Extra room at the bottom so no marker hides under the attribution box.
+        map.fitBounds(bounds, {
+          padding: { top: 50, left: 50, right: 50, bottom: 80 },
+          maxZoom: 15,
+          duration: 0,
+        });
       }
       return true;
     };
