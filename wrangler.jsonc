@@ -16,7 +16,7 @@
     {
       "binding": "DB",
       "database_name": "travel-planner",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "86f5aa5d-9466-47c3-925b-493aabc137c2",
       "migrations_dir": "migrations",
     },
   ],
