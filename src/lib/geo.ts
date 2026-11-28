@@ -5,7 +5,6 @@ import { isGoogleMapsUrl, isShortMapsUrl, parseGoogleMapsUrl } from './maps';
 const PHOTON = 'https://photon.komoot.io';
 /** Vietnam bounding box (minLon,minLat,maxLon,maxLat). */
 export const VN_BBOX = '102.14,8.18,109.46,23.39';
-export const VN_CENTER: [number, number] = [16, 106];
 export const SEARCH_LIMIT = 5;
 
 /**

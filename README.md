@@ -185,7 +185,7 @@ CREATE TABLE checklist_templates (
 | UI | Tailwind CSS, Lucide Icons; 2 cột trên desktop, tab trên mobile |
 | State & offline | Zustand + IndexedDB (`idb-keyval`), `vite-plugin-pwa` |
 | Kéo thả | `@dnd-kit/core`, `@dnd-kit/sortable` |
-| Bản đồ | `react-leaflet` + OpenStreetMap tiles |
+| Bản đồ | MapLibre GL + bản đồ vector OpenFreeMap (dữ liệu OSM, miễn phí, không cần key), chỉnh style cho Việt Nam: bỏ mọi đường ranh giới tranh chấp/trên biển (không có “đường lưỡi bò”), nhãn tiếng Việt, ghi rõ Quần đảo Hoàng Sa / Trường Sa (Việt Nam) |
 | Biểu đồ chi tiêu | Recharts |
 | Test | Vitest (ưu tiên các hàm thuần: `parseVnd`, tính tổng kết) |
 | Tìm địa điểm | Photon (autocomplete), Nominatim (dự phòng, ≤ 1 req/s), parse link Google Maps |
@@ -238,5 +238,5 @@ Dựa trên OWASP ASVS / OWASP Top 10, áp dụng ở mức phù hợp cho app c
 ## Lưu ý khi dùng dịch vụ miễn phí
 
 - **Nominatim:** tối đa 1 request/giây, không dùng cho autocomplete, phải gửi User-Agent → dùng Photon cho gợi ý khi gõ.
-- **OSM tiles:** không được tải trước hàng loạt; khi offline bản đồ chỉ hiện vùng đã xem (cache), danh sách lịch trình vẫn dùng bình thường.
+- **Tile bản đồ (OpenFreeMap):** không tải trước hàng loạt; khi offline bản đồ chỉ hiện vùng đã xem (cache), danh sách lịch trình vẫn dùng bình thường.
 - **Đường nối trên bản đồ là đường thẳng**, đủ để kiểm tra thứ tự; đường đi thực tế (OSRM/OpenRouteService) để giai đoạn sau.

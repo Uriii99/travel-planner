@@ -1,42 +1,60 @@
-import { MapContainer, Marker, useMapEvents } from 'react-leaflet';
-import { VN_CENTER } from '../../lib/geo';
-import { markerIcon } from './leaflet';
-import { OsmTiles } from './OsmTiles';
-import { useAutoResize } from './useAutoResize';
+import { Marker, type Map } from 'maplibre-gl';
+import { useEffect, useRef, useState } from 'react';
+import { createMap, markerElement, VN_VIEW } from './maplibre';
+
+type Point = { lat: number; lng: number };
 
 type Props = {
   /** Currently chosen point, shown as a red marker. */
-  value: { lat: number; lng: number } | null;
+  value: Point | null;
   /** Where to look when nothing is chosen yet (e.g. other places of the day). */
-  near: { lat: number; lng: number } | null;
+  near: Point | null;
   onPick: (lat: number, lng: number) => void;
 };
 
+const round = (n: number) => Math.round(n * 1e6) / 1e6;
+
 /** Small map for choosing a point by clicking/tapping. */
 export default function PickMap({ value, near, onPick }: Props) {
-  const start = value ?? near;
+  const container = useRef<HTMLDivElement>(null);
+  const [map, setMap] = useState<Map | null>(null);
+  const marker = useRef<Marker | null>(null);
+  const onPickRef = useRef(onPick);
+  useEffect(() => {
+    onPickRef.current = onPick;
+  });
+  const startRef = useRef(value ?? near);
+
+  useEffect(() => {
+    const start = startRef.current;
+    const m = createMap(
+      container.current!,
+      start ? { center: [start.lng, start.lat], zoom: 14 } : VN_VIEW,
+    );
+    m.getCanvas().style.cursor = 'crosshair';
+    m.on('click', (e) => {
+      const p = e.lngLat.wrap();
+      onPickRef.current(round(p.lat), round(p.lng));
+    });
+    m.on('load', () => setMap(m));
+    return () => m.remove();
+  }, []);
+
+  useEffect(() => {
+    if (!map) return;
+    if (!value) {
+      marker.current?.remove();
+      marker.current = null;
+      return;
+    }
+    marker.current ??= new Marker({ element: markerElement(null, 'pick') });
+    marker.current.setLngLat([value.lng, value.lat]).addTo(map);
+  }, [map, value]);
+
   return (
-    <MapContainer
-      center={start ? [start.lat, start.lng] : VN_CENTER}
-      zoom={start ? 15 : 5}
-      className="h-60 w-full cursor-crosshair rounded-lg border border-slate-200"
-    >
-      <OsmTiles />
-      <ClickHandler onPick={onPick} />
-      {value && <Marker position={[value.lat, value.lng]} icon={markerIcon(null, 'pick')} />}
-    </MapContainer>
+    <div
+      ref={container}
+      className="h-60 w-full overflow-hidden rounded-lg border border-slate-200"
+    />
   );
 }
-
-function ClickHandler({ onPick }: { onPick: Props['onPick'] }) {
-  useAutoResize();
-  useMapEvents({
-    click: (e) => {
-      const p = e.latlng.wrap();
-      onPick(round(p.lat), round(p.lng));
-    },
-  });
-  return null;
-}
-
-const round = (n: number) => Math.round(n * 1e6) / 1e6;

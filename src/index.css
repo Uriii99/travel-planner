@@ -11,7 +11,13 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Map markers (Leaflet divIcon). Colours via classes: the CSP forbids inline styles. */
+/* Map markers (MapLibre). Colours via classes: the CSP forbids inline styles. */
+.mk-wrap {
+  cursor: pointer;
+}
+.mk-wrap-sel {
+  z-index: 2;
+}
 .mk {
   width: 28px;
   height: 28px;
