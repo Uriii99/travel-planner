@@ -26,9 +26,23 @@ export function SyncBadge() {
   const conflicts = useSync((s) => s.conflicts);
   const trips = useTrips((s) => s.trips);
   const conflictEntries = Object.entries(conflicts);
+  const invalidEntries = Object.entries(useSync((s) => s.invalidTrips));
 
   return (
     <>
+      {invalidEntries.length > 0 && (
+        <div
+          role="alert"
+          className="fixed inset-x-3 bottom-16 z-[45] mx-auto max-w-md rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 shadow-lg"
+        >
+          <p className="font-semibold">Dữ liệu chuyến đi không hợp lệ</p>
+          <p className="mt-0.5">
+            Máy chủ từ chối dữ liệu của {invalidEntries.length} chuyến đi (thường do khoản chi hoặc
+            ghi chú quá giới hạn). Hãy mở chuyến đi và sửa/xóa mục lỗi — thay đổi mới sẽ được đồng
+            bộ lại tự động.
+          </p>
+        </div>
+      )}
       {conflictEntries.length > 0 && (
         <div role="alert" className="fixed inset-x-3 bottom-16 z-40 mx-auto max-w-md space-y-2">
           {conflictEntries.map(([id, server]) => {

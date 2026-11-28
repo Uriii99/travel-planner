@@ -1,4 +1,4 @@
-import { ArrowLeft, List, Map as MapIcon, Plus } from 'lucide-react';
+import { ArrowLeft, CalendarCheck, List, Map as MapIcon, Plus, Wallet } from 'lucide-react';
 import {
   closestCenter,
   DndContext,
@@ -16,7 +16,9 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { lazy, Suspense, useEffect, useState } from 'react';
+import { Z } from '../../lib/z';
 import { LG_QUERY, useMediaQuery } from '../../lib/useMediaQuery';
+import { useSync } from '../../store/sync';
 import { NotFound } from '../../components/NotFound';
 import { formatDateRange, todayInVietnam } from '../../lib/dates';
 import { linkClick } from '../../lib/router';
@@ -39,23 +41,131 @@ import { DayTabs } from './DayTabs';
 import { isDayDropId, resolveDrop } from './dnd';
 import { SortableActivityCard } from './SortableActivityCard';
 import { AccountMenu } from '../../components/AccountMenu';
+import { getTripPhase } from '../../lib/tripPhase';
+import { TodayView } from '../today/TodayView';
+import { ExpenseForm, type ExpensePrefill } from '../expenses/ExpenseForm';
+import { ExpensesView } from '../expenses/ExpensesView';
+import type { Expense } from '../../types/trip';
+
+type Screen = 'today' | 'plan' | 'expenses';
 
 export function TripPage({ id }: { id: string }) {
   const trip = useTrip(id);
+  // Ongoing trips open straight on the Today screen — that is the one the traveller
+  // needs ten times a day; everyone else wants the planner.
+  const [screen, setScreen] = useState<Screen>(() =>
+    getTripPhase({ startDate: trip?.startDate ?? '', endDate: trip?.endDate ?? '' }).phase ===
+    'during'
+      ? 'today'
+      : 'plan',
+  );
+  const [expenseForm, setExpenseForm] = useState<ExpensePrefill | null>(null);
+  // Sync conflicts demand a decision at the bottom of the screen — the FAB must not sit
+  // on top of them or "Dùng bản server" becomes untappable on phones (review phase-3 1.2).
+  const hasConflicts = useSync((st) => Object.keys(st.conflicts).length > 0);
+
   if (!trip) return <NotFound message="Không tìm thấy chuyến đi này." />;
+
+  const openLogExpense = (activity?: Activity) =>
+    setExpenseForm(
+      activity ? { activityId: activity.id, category: activityToExpenseCategory(activity) } : {},
+    );
+
   return (
     <>
       <TripHeader trip={trip} />
-      <main className="mx-auto max-w-7xl px-4 py-4 pb-24 lg:pb-8">
-        <Itinerary trip={trip} />
+      <nav
+        aria-label="Chế độ xem chuyến đi"
+        className="sticky top-14 border-b border-slate-200 bg-white"
+        style={{ zIndex: Z.stickyBar }}
+      >
+        <div className="mx-auto flex max-w-7xl gap-1 px-4 py-2">
+          {(
+            [
+              ['today', 'Hôm nay', CalendarCheck],
+              ['plan', 'Lịch trình', List],
+              ['expenses', 'Chi tiêu', Wallet],
+            ] as const
+          ).map(([key, label, Icon]) => (
+            <button
+              key={key}
+              onClick={() => setScreen(key)}
+              aria-current={screen === key}
+              className={`flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl text-sm font-medium ${
+                screen === key ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              <Icon size={16} />
+              {label}
+            </button>
+          ))}
+        </div>
+      </nav>
+      <main className="mx-auto max-w-7xl px-4 py-4 pb-32 lg:pb-8">
+        {screen === 'today' && (
+          <div className="mx-auto max-w-2xl">
+            <TodayView
+              trip={trip}
+              onLogExpense={(a) => openLogExpense(a)}
+              onOpenExpenses={() => setScreen('expenses')}
+            />
+          </div>
+        )}
+        {screen === 'plan' && <Itinerary trip={trip} />}
+        {screen === 'expenses' && (
+          <div className="mx-auto max-w-2xl">
+            <ExpensesView
+              trip={trip}
+              onAdd={() => setExpenseForm({})}
+              onEdit={(e: Expense) => setExpenseForm({ edit: e })}
+            />
+          </div>
+        )}
       </main>
+
+      {/* One-thumb floating expense button — bottom-right but clear of the map
+          attribution strip and far from the round account button up top. */}
+      <button
+        onClick={() => setExpenseForm({})}
+        aria-label="Ghi chi tiêu"
+        style={{ zIndex: Z.fab, display: hasConflicts ? 'none' : undefined }}
+        className="fixed bottom-16 right-3 flex h-14 items-center gap-1.5 rounded-full bg-rose-600 px-5 font-semibold text-white shadow-lg active:bg-rose-700"
+      >
+        <Plus size={20} />
+        Chi tiêu
+      </button>
+
+      {expenseForm && (
+        <ExpenseForm trip={trip} prefill={expenseForm} onClose={() => setExpenseForm(null)} />
+      )}
     </>
   );
 }
 
+/** Prefill the expense category from the activity being paid for (rough but right 90%). */
+function activityToExpenseCategory(activity: Activity): import('../../types/trip').ExpenseCategory {
+  switch (activity.category) {
+    case 'food':
+      return 'food';
+    case 'move':
+      return 'transport';
+    case 'stay':
+      return 'stay';
+    case 'sight':
+      return 'ticket';
+    case 'shopping':
+      return 'shopping';
+    default:
+      return 'other';
+  }
+}
+
 function TripHeader({ trip }: { trip: Trip }) {
   return (
-    <header className="sticky top-0 z-[1000] border-b border-slate-200 bg-white">
+    <header
+      className="sticky top-0 border-b border-slate-200 bg-white"
+      style={{ zIndex: Z.header }}
+    >
       <div className="mx-auto flex h-14 max-w-7xl items-center gap-3 px-4">
         <a
           href="/"

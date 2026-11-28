@@ -248,3 +248,14 @@ Server:   user đầu tiên đăng ký nhận luôn trips cũ user_id = '' (th�
 ## 8. Tóm gọn một câu
 
 > **Code của bạn là một React app (chạy trong trình duyệt) và một hàm Hono (chạy trong workerd). `wrangler.jsonc` nối chúng với nhau và với database D1. Vite + workerd mô phỏng trọn vẹn hệ thống đó trên máy bạn khi dev; `wrangler deploy` chuyển đúng hệ thống đó lên mạng toàn cầu của Cloudflare — không cần cài hay vận hành server nào.**
+
+
+## Service worker (PWA, từ v0.3)
+- `vite-plugin-pwa` generateSW, registerType autoUpdate; precache app shell (~2MB).
+- Runtime cache: tile có phiên bản `/planet/<8 chữ số>…` → CacheFirst (maxEntries 400/30 ngày, statuses [200], purgeOnQuotaError); style/font/sprite/TileJSON không phiên bản → StaleWhileRevalidate; photon search → NetworkOnly (không lưu lịch sử tìm kiếm).
+- `navigateFallbackDenylist: [/^\/api\//]` — API không bao giờ trả về app shell.
+- Deploy bản mới: `vite:preloadError` → reload tự động tránh lỗi chunk cũ.
+- Đồng bộ xung đột/invalid: banner ở SyncBadge; FAB ẩn khi có xung đột.
+
+## Z-index (src/lib/z.ts)
+conflictBanner 40 < invalidBanner 45 < stickyBar 900 < header 1000 < fab 1100 < modal 1300

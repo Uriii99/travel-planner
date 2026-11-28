@@ -1,0 +1,107 @@
+import type { Activity, Expense } from '../types/trip';
+
+/** "07:30" → 450. Times are stored as HH:MM in Vietnam wall-clock. */
+export const minutesOf = (time: string): number =>
+  parseInt(time.slice(0, 2), 10) * 60 + parseInt(time.slice(3, 5), 10);
+
+/** Minutes since Vietnam midnight for `now` — device timezone independent. */
+export function vietnamMinutes(now: Date): number {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(now);
+  return minutesOf(parts);
+}
+
+/**
+ * End of an activity in minutes-since-midnight, handling the cases real trips hit:
+ * - no endTime → assumed one hour long;
+ * - end <= start → the activity crosses midnight (22:00–01:00), so end is next-day.
+ * Both currentIndex/upcomingIndexes/lateMinutes must agree on this or an overnight
+ * activity reads as simultaneously late-by-a-day and never-current (review phase-3 1.4).
+ */
+export function endMinutesOf(activity: Activity): number {
+  const start = minutesOf(activity.startTime!);
+  const raw = activity.endTime ? minutesOf(activity.endTime) : start + 60;
+  return raw <= start ? raw + 1440 : raw;
+}
+
+/**
+ * The activity happening right now: started and not yet ended. An activity without an
+ * endTime counts as in-progress for one hour. Untimed activities never qualify —
+ * they can't be "now" because nobody knows when they are.
+ */
+export function currentIndex(activities: Activity[], nowMin: number): number {
+  return activities.findIndex((a) => {
+    if (!a.startTime || a.status !== 'planned') return false;
+    return nowMin >= minutesOf(a.startTime) && nowMin < endMinutesOf(a);
+  });
+}
+
+/**
+ * The next planned activity still ahead of us: not done/skipped, and either untimed
+ * (still waiting) or not yet finished. In-progress activities come first.
+ */
+export function upcomingIndexes(activities: Activity[], nowMin: number): number[] {
+  return activities
+    .map((a, i) => ({ a, i }))
+    .filter(({ a }) => {
+      if (a.status !== 'planned') return false;
+      if (!a.startTime) return true;
+      return nowMin < endMinutesOf(a);
+    })
+    .map(({ i }) => i);
+}
+
+/**
+ * Minutes a planned activity is overdue — endTime passed with no completion.
+ * Positive means "trễ X phút"; zero means not late (in progress, untimed, or no end).
+ */
+export function lateMinutes(activity: Activity, nowMin: number): number {
+  if (activity.status !== 'planned' || !activity.startTime) return 0;
+  return Math.max(0, nowMin - endMinutesOf(activity));
+}
+
+/** "Trễ 45 phút" / "Trễ 2 giờ 15 phút" — hours spelled out once lateness passes 60. */
+export function formatLate(minutes: number): string {
+  if (minutes < 60) return `Trễ ${minutes} phút`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m ? `Trễ ${h} giờ ${m} phút` : `Trễ ${h} giờ`;
+}
+
+export function expensesOn(expenses: Expense[], date: string): Expense[] {
+  return expenses.filter((e) => e.date === date);
+}
+
+export const sumExpenses = (expenses: Expense[]): number =>
+  expenses.reduce((sum, e) => sum + e.amount, 0);
+
+/** Status counts for the after-trip summary: done / skipped / still planned. */
+export function activitySummary(activities: Activity[]): {
+  done: number;
+  skipped: number;
+  planned: number;
+} {
+  return {
+    done: activities.filter((a) => a.status === 'done').length,
+    skipped: activities.filter((a) => a.status === 'skipped').length,
+    planned: activities.filter((a) => a.status === 'planned').length,
+  };
+}
+
+/**
+ * Insertion index for an activity moved into another day (review: "nối/chèn hợp lý"):
+ * timed activities slot in start-time order; untimed ones go after the timed block.
+ */
+export function insertionIndex(activities: Activity[], moving: Activity): number {
+  if (!moving.startTime) return activities.length;
+  const t = minutesOf(moving.startTime);
+  const idx = activities.findIndex((a) => a.startTime && minutesOf(a.startTime) > t);
+  if (idx >= 0) return idx;
+  // After the last timed activity — before the untimed tail if there is one.
+  const firstUntimed = activities.findIndex((a) => !a.startTime);
+  return firstUntimed >= 0 ? firstUntimed : activities.length;
+}

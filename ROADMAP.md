@@ -190,34 +190,34 @@ Mục tiêu: sửa trên laptop, mở điện thoại thấy ngay.
 Mục tiêu: dùng thực tế trong chuyến đi.
 
 **Màn hình "Hôm nay"** — chạy theo đồng hồ thiết bị, múi giờ `Asia/Ho_Chi_Minh`, không cần mạng
-- [ ] Hàm `getTripPhase(trip, now)` → `before` / `during` (kèm chỉ số ngày) / `after`, có unit test
-- [ ] Tự cập nhật mỗi phút (không cần reload) và khi app được mở lại từ nền (`visibilitychange`)
-- [ ] Nếu hôm nay nằm trong chuyến đi → mặc định mở màn này
-- [ ] **Trước chuyến:** đếm ngược số ngày, đặt chỗ sắp tới, tiến độ checklist hành lý, xem trước lịch trình ngày 1
-- [ ] **Đang đi:** hoạt động tiếp theo theo giờ, danh sách còn lại trong ngày, đặt chỗ + chi tiêu hôm nay
+- [x] Hàm `getTripPhase(trip, now)` → `before` / `during` (kèm chỉ số ngày) / `after`, có unit test
+- [x] Tự cập nhật mỗi phút (không cần reload) và khi app được mở lại từ nền (`visibilitychange`)
+- [x] Nếu hôm nay nằm trong chuyến đi → mặc định mở màn này
+- [x] **Trước chuyến:** đếm ngược số ngày, đặt chỗ sắp tới, tiến độ checklist hành lý, xem trước lịch trình ngày 1 *(khối đặt chỗ/checklist hiển thị khi có dữ liệu — nhập liệu ở GĐ4)*
+- [x] **Đang đi:** hoạt động tiếp theo theo giờ, danh sách còn lại trong ngày, đặt chỗ + chi tiêu hôm nay
   - Nút lớn: Chỉ đường, Đánh dấu đã đi, Bỏ qua
   - Quá giờ mà chưa đánh dấu → vẫn hiện, ghi "trễ X phút" để bấm Đã đi / Bỏ qua
-- [ ] **Sau chuyến:** tóm tắt (số điểm đã đi/bỏ qua, tổng chi so với ngân sách) + link sang báo cáo chi tiêu
+- [x] **Sau chuyến:** tóm tắt (số điểm đã đi/bỏ qua, tổng chi so với ngân sách) + link sang báo cáo chi tiêu
 
 **Trạng thái & điều chỉnh**
-- [ ] Trạng thái `planned` / `done` / `skipped`, hiển thị khác nhau trên thẻ và marker
-- [ ] "Dời sang ngày khác" cho hoạt động bị bỏ qua
-- [ ] Ô nhật ký (`journal`) cho từng hoạt động
+- [x] Trạng thái `planned` / `done` / `skipped`, hiển thị khác nhau trên thẻ và marker *(quy ước: hoạt động skipped ẩn khỏi bản đồ — không còn trong kế hoạch ngày)*
+- [x] "Dời sang ngày khác" cho hoạt động bị bỏ qua
+- [x] Ô nhật ký (`journal`) cho từng hoạt động
 
 **Chi tiêu — nhập nhanh**
-- [ ] Tab **Chi tiêu**: danh sách khoản chi nhóm theo ngày, tổng mỗi ngày, sửa/xóa
-- [ ] Nút nổi "+ Chi tiêu" có mặt ở mọi màn hình — tối ưu thao tác một tay trên điện thoại
-- [ ] Ô nhập tiền hiểu cách gõ kiểu Việt (`parseVnd`), có unit test:
+- [x] Tab **Chi tiêu**: danh sách khoản chi nhóm theo ngày, tổng mỗi ngày, sửa/xóa
+- [x] Nút nổi "+ Chi tiêu" có mặt ở mọi màn hình — tối ưu thao tác một tay trên điện thoại
+- [x] Ô nhập tiền hiểu cách gõ kiểu Việt (`parseVnd`), có unit test:
   - `50k` → 50.000 · `1tr2` → 1.200.000 · `1.5tr` → 1.500.000 · `2m` → 2.000.000 · `150.000` / `150000` → 150.000
   - Hiện số đã hiểu ngay dưới ô nhập (ví dụ "= 1.200.000đ") để tránh nhập nhầm
-- [ ] Chọn danh mục bằng nút bấm: Ăn uống, Di chuyển, Lưu trú, Vé tham quan, Mua sắm, Khác
-- [ ] Hình thức thanh toán: Tiền mặt / Chuyển khoản / Thẻ (nhớ lựa chọn lần trước)
-- [ ] Ngày mặc định là hôm nay, ghi chú tùy chọn, gắn với hoạt động tùy chọn
+- [x] Chọn danh mục bằng nút bấm: Ăn uống, Di chuyển, Lưu trú, Vé tham quan, Mua sắm, Khác
+- [x] Hình thức thanh toán: Tiền mặt / Chuyển khoản / Thẻ (nhớ lựa chọn lần trước)
+- [x] Ngày mặc định là hôm nay, ghi chú tùy chọn, gắn với hoạt động tùy chọn
 - [ ] Từ thẻ hoạt động: nút "Ghi chi phí" điền sẵn danh mục + liên kết hoạt động
 
 **PWA & offline**
-- [ ] `vite-plugin-pwa`: manifest, icon, cài lên màn hình chính
-- [ ] Cache app shell; cache tile bản đồ đã xem (runtime cache, có giới hạn dung lượng)
+- [x] `vite-plugin-pwa`: manifest, icon, cài lên màn hình chính
+- [x] Cache app shell; cache tile bản đồ đã xem (runtime cache, giới hạn **số lượng** entry + purgeOnQuotaError)
 - [ ] Kiểm tra: bật chế độ máy bay → vẫn mở app, xem lịch trình, đánh dấu, ghi chi phí; tắt máy bay → tự đồng bộ
 
 **Nghiệm thu**

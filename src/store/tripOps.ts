@@ -1,5 +1,6 @@
 import { datesInRange } from '../lib/dates';
-import type { Activity, Day, Trip } from '../types/trip';
+import type { Activity, Day, Expense, Trip } from '../types/trip';
+import { insertionIndex } from '../lib/todayLogic';
 
 export const newId = () => crypto.randomUUID();
 const now = () => new Date().toISOString();
@@ -92,13 +93,19 @@ export function updateActivity(
 }
 
 export function deleteActivity(trip: Trip, activityId: string): Trip {
-  return touch({
+  const next = {
     ...trip,
     days: trip.days.map((d) => ({
       ...d,
       activities: d.activities.filter((a) => a.id !== activityId),
     })),
-  });
+    // Expenses keep their data but lose the dangling pointer (review phase-3 1.8).
+    expenses: trip.expenses.map((e) =>
+      e.activityId === activityId ? { ...e, activityId: undefined } : e,
+    ),
+    updatedAt: new Date().toISOString(),
+  };
+  return next;
 }
 
 /** Move an activity to `toIndex` within `toDayId` (same or another day). Index is clamped. */
@@ -135,4 +142,59 @@ export function sortDayByTime(trip: Trip, dayId: string): Trip {
     timed.sort((a, b) => a.startTime!.localeCompare(b.startTime!));
     return { ...d, activities: [...timed, ...untimed] };
   });
+}
+
+export type ExpenseInput = Omit<Expense, 'id' | 'createdAt'>;
+
+export function addExpense(trip: Trip, input: ExpenseInput): Trip {
+  const expense: Expense = { ...input, id: newId(), createdAt: now() };
+  return touch({ ...trip, expenses: [...trip.expenses, expense] });
+}
+
+export function updateExpense(
+  trip: Trip,
+  expenseId: string,
+  patch: Partial<Omit<Expense, 'id' | 'createdAt'>>,
+): Trip {
+  return touch({
+    ...trip,
+    expenses: trip.expenses.map((e) => (e.id === expenseId ? { ...e, ...patch } : e)),
+  });
+}
+
+export function deleteExpense(trip: Trip, expenseId: string): Trip {
+  return touch({ ...trip, expenses: trip.expenses.filter((e) => e.id !== expenseId) });
+}
+
+/**
+ * Move an activity to another day, inserted at a sensible position (time order for
+ * timed activities — the "Dời sang ngày khác" action on the Today screen).
+ */
+export function moveActivityToDay(trip: Trip, activityId: string, toDayId: string): Trip {
+  const target = trip.days.find((d) => d.id === toDayId);
+  const found = findActivity(trip, activityId);
+  if (!target || !found || target.id === found.day.id) return trip;
+  // Moving a skipped activity to a new day means "vẫn muốn đi, chỉ là hôm khác" — keeping
+  // 'skipped' would hide its map marker and done-button in the new day (review phase-3 1.3).
+  const activity = { ...found.day.activities[found.index]!, status: 'planned' as const };
+  const moved = moveActivity(
+    trip,
+    activityId,
+    toDayId,
+    insertionIndex(target.activities, activity),
+  );
+  // moveActivity copies the original object — patch the status on the copy in the target day.
+  return {
+    ...moved,
+    days: moved.days.map((d) =>
+      d.id === toDayId
+        ? {
+            ...d,
+            activities: d.activities.map((a) =>
+              a.id === activityId ? { ...a, status: 'planned' as const } : a,
+            ),
+          }
+        : d,
+    ),
+  };
 }

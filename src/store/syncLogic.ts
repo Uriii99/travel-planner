@@ -18,6 +18,8 @@ export type TripSyncMeta = {
   pendingDelete: boolean;
   /** A 409 happened: the server copy and the local copy disagree. */
   conflict: boolean;
+  /** Server rejected the data itself (400) — retrying unchanged data is pointless. */
+  invalid?: boolean;
 };
 
 export const cleanMeta = (syncedVersion: number): TripSyncMeta => ({
