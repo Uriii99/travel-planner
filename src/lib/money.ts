@@ -5,7 +5,7 @@ export function formatVnd(amount: number): string {
 }
 
 export function formatVndShort(amount: number): string {
-  if (amount >= 1_000_000)
+  if (Math.round(amount / 1000) >= 1000)
     return `${(Math.round(amount / 100_000) / 10).toString().replace('.', ',')}tr`;
   if (amount >= 1000) return `${Math.round(amount / 1000)}k`;
   return formatVnd(amount);

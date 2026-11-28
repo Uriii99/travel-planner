@@ -16,7 +16,7 @@ describe('matchRoute', () => {
     expect(matchRoute(tripPath('a b/c'))).toEqual({ name: 'trip', id: 'a b/c' });
   });
 
-  it.each(['/trip', '/trip/', '/trip/a/b', '/foo'])('rejects %s', (path) => {
+  it.each(['/trip', '/trip/', '/trip/a/b', '/foo', '/trip/%E0%A4'])('rejects %s', (path) => {
     expect(matchRoute(path)).toEqual({ name: 'notFound' });
   });
 });

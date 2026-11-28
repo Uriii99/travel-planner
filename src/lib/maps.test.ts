@@ -4,6 +4,7 @@ import {
   dayRouteUrls,
   directionsUrl,
   googleMapsUrl,
+  isGoogleMapsUrl,
   isShortMapsUrl,
   MAX_WAYPOINTS,
   parseGoogleMapsUrl,
@@ -103,5 +104,32 @@ describe('parseGoogleMapsUrl', () => {
     expect(isShortMapsUrl('https://maps.app.goo.gl/AbC123')).toBe(true);
     expect(isShortMapsUrl('http://maps.app.goo.gl/AbC123')).toBe(false);
     expect(isShortMapsUrl('https://maps.app.goo.gl.evil.example/x')).toBe(false);
+    expect(isShortMapsUrl('https://goo.gl/maps/AbC')).toBe(true);
+    expect(isShortMapsUrl('https://goo.gl/AbC')).toBe(false);
+  });
+
+  it.each([
+    'https://www.google.com/maps/@1,2,3z',
+    'https://www.google.com.vn/maps/@1,2,3z',
+    'https://google.co.uk/maps/@1,2,3z',
+    'https://maps.google.de/?q=1,2',
+  ])('accepts Google host %s', (url) => {
+    expect(isGoogleMapsUrl(url)).toBe(true);
+  });
+
+  it.each([
+    'https://www.google.com.attacker.io/maps/@1,2,3z',
+    'https://www.google.evil.net/maps/@1,2,3z',
+    'https://google.com.evil/maps/@1,2,3z',
+    'http://www.google.com/maps/@1,2,3z',
+    'https://notgoogle.com/maps/@1,2,3z',
+  ])('rejects look-alike %s', (url) => {
+    expect(isGoogleMapsUrl(url)).toBe(false);
+  });
+
+  it('still reads coordinates when the path has a broken escape', () => {
+    expect(
+      parseGoogleMapsUrl('https://www.google.com/maps/place/Caf%E9/@10.7,106.7,15z'),
+    ).toMatchObject({ lat: 10.7, lng: 106.7 });
   });
 });

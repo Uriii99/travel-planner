@@ -20,6 +20,11 @@ describe('formatVndShort', () => {
     expect(formatVndShort(5000000)).toBe('5tr');
     expect(formatVndShort(500)).toBe('500đ');
   });
+
+  it('switches to tr when thousands would round up to 1000k', () => {
+    expect(formatVndShort(999_499)).toBe('999k');
+    expect(formatVndShort(999_600)).toBe('1tr');
+  });
 });
 
 describe('parseVnd', () => {

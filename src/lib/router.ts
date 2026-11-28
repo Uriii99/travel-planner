@@ -6,7 +6,13 @@ export function matchRoute(pathname: string): Route {
   const path = pathname.replace(/\/+$/, '') || '/';
   if (path === '/') return { name: 'trips' };
   const trip = /^\/trip\/([^/]+)$/.exec(path);
-  if (trip) return { name: 'trip', id: decodeURIComponent(trip[1]!) };
+  if (trip) {
+    try {
+      return { name: 'trip', id: decodeURIComponent(trip[1]!) };
+    } catch {
+      return { name: 'notFound' }; // malformed escape in a mistyped link
+    }
+  }
   return { name: 'notFound' };
 }
 

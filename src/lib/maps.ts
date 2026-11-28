@@ -48,8 +48,8 @@ export function dayRouteUrls(places: Place[]): string[] {
   return urls;
 }
 
-const GOOGLE_HOST = /^(www\.)?google\.[a-z.]+$|^maps\.google\.[a-z.]+$/;
-const SHORT_HOSTS = new Set(['maps.app.goo.gl', 'goo.gl']);
+/** google.com, google.com.vn, google.co.uk, google.de… with optional www./maps. — nothing after. */
+const GOOGLE_HOST = /^(www\.|maps\.)?google\.((com|co)\.[a-z]{2}|[a-z]{2,3})$/;
 
 function parseUrl(input: string): URL | null {
   try {
@@ -61,13 +61,19 @@ function parseUrl(input: string): URL | null {
 
 export function isShortMapsUrl(input: string): boolean {
   const url = parseUrl(input);
-  return !!url && url.protocol === 'https:' && SHORT_HOSTS.has(url.hostname);
+  if (!url || url.protocol !== 'https:') return false;
+  // goo.gl is a general shortener; only its /maps links are Google Maps.
+  return (
+    url.hostname === 'maps.app.goo.gl' ||
+    (url.hostname === 'goo.gl' && url.pathname.startsWith('/maps/'))
+  );
 }
 
 export function isGoogleMapsUrl(input: string): boolean {
   const url = parseUrl(input);
   return (
     !!url &&
+    url.protocol === 'https:' &&
     GOOGLE_HOST.test(url.hostname) &&
     (url.pathname.startsWith('/maps') || url.hostname.startsWith('maps.'))
   );
@@ -75,6 +81,14 @@ export function isGoogleMapsUrl(input: string): boolean {
 
 const validLatLng = (lat: number, lng: number) =>
   Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+
+function safeDecode(s: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+}
 
 const LATLNG = /^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/;
 
@@ -84,7 +98,7 @@ export function parseGoogleMapsUrl(
 ): { lat: number; lng: number; name?: string } | null {
   if (!isGoogleMapsUrl(input)) return null;
   const url = new URL(input.trim());
-  const path = decodeURIComponent(url.pathname);
+  const path = safeDecode(url.pathname);
   const name = /\/place\/([^/]+)/.exec(path)?.[1]?.replace(/\+/g, ' ').trim();
   const withName = (lat: number, lng: number) =>
     name && !LATLNG.test(name) ? { lat, lng, name } : { lat, lng };
