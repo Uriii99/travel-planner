@@ -6,17 +6,70 @@ Chia theo giai đoạn, mỗi giai đoạn kết thúc bằng một bản **dùn
 
 ---
 
+## Tổng quan A → Z
+
+- [x] **Lên kế hoạch** — README, ROADMAP, mockup giao diện (local), khởi tạo git
+- [ ] **A. Chuẩn bị** — cài Node.js, tài khoản Cloudflare, repo GitHub *(bạn)*
+- [ ] **GĐ 0. Khởi tạo** — khung dự án, D1, deploy bản trống → tag `v0.0`
+- [ ] **GĐ 1. Lõi lập kế hoạch** — lịch trình, kéo thả, bảng, bản đồ, Google Maps → tag `v0.1`
+- [ ] **GĐ 2. Đồng bộ & bảo mật** — API + D1, offline/online, Cloudflare Access → tag `v0.2`
+- [ ] **GĐ 3. Theo dõi hành trình** — màn Hôm nay, trạng thái, nhập chi tiêu, PWA → tag `v0.3`
+- [ ] **Đi thử thực tế** — dùng app cho một chuyến thật, ghi lại góp ý *(bạn)*
+- [ ] **GĐ 4. Chi tiêu & tiện ích** — tổng kết, báo cáo, đặt chỗ, hành lý → tag `v0.4`
+- [ ] **GĐ 5. AI & Smart Import** → tag `v0.5`
+- [ ] **GĐ 6. Mở rộng** — chia tiền nhóm, chia sẻ, in PDF, R2… (làm khi cần)
+
+---
+
+## A. Chuẩn bị (làm một lần, trước Giai đoạn 0)
+
+- [ ] Cài **Node.js** bản LTS mới nhất từ nodejs.org (kèm `npm`)
+- [ ] Mở terminal mới, kiểm tra `node -v` và `npm -v` chạy được
+- [ ] Tạo tài khoản **Cloudflare** (gói Free) — không bắt buộc mua domain, dùng subdomain `*.workers.dev`
+- [x] *(Khuyến nghị)* Tạo repo **GitHub Private** (để trống) và gắn `origin`
+- [ ] *(Tùy chọn)* VS Code extensions: ESLint, Prettier, Tailwind CSS IntelliSense
+- [ ] Chọn một chuyến đi thật sắp tới làm dữ liệu thử xuyên suốt
+
+---
+
+## Checklist lặp lại cho mỗi giai đoạn
+
+**Bắt đầu**
+- [ ] `main` sạch (không có thay đổi chưa commit), tạo nhánh `phase-<n>`
+- [ ] Đọc lại task của giai đoạn, bỏ/hoãn task không còn cần
+
+**Trong khi làm**
+- [ ] Mỗi task một commit nhỏ, lời nhắn rõ ràng
+- [ ] Hàm thuần có unit test (Vitest): `parseVnd`, `getTripPhase`, `googleMapsUrl`, tổng kết chi tiêu, logic đồng bộ…
+- [ ] `npm run typecheck`, `npm run lint`, `npm test` đều qua trước khi commit
+- [ ] *(Từ GĐ 2)* Trước khi đổi schema/migration D1: xuất JSON sao lưu dữ liệu thật
+
+**Kết thúc**
+- [ ] Đánh dấu xong các task trong file này
+- [ ] Deploy (`npm run deploy`, hoặc Workers Builds khi đã nối GitHub)
+- [ ] Test tay trên **laptop** theo mục "Nghiệm thu"
+- [ ] Test tay trên **điện thoại** theo mục "Nghiệm thu"
+- [ ] Merge `phase-<n>` vào `main`, gắn tag `v0.<n>`, push lên GitHub
+- [ ] Cập nhật bảng "Quyết định đã chốt" nếu có thay đổi kỹ thuật
+
+---
+
 ## Giai đoạn 0 — Khởi tạo dự án
 
-- [ ] Tạo dự án Vite + React + TypeScript
+- [ ] Tạo dự án Vite + React + TypeScript kèm `@cloudflare/vite-plugin` (chạy frontend và Worker chung một lệnh `npm run dev`)
 - [ ] Cài Tailwind CSS, Lucide Icons
 - [ ] Thêm Worker Hono, cấu hình `wrangler.jsonc` dùng Static Assets (SPA fallback về `index.html`)
-- [ ] Tạo D1 database, viết migration đầu tiên (`trips`)
-- [ ] Endpoint `GET /api/health` chạy được cả local (`wrangler dev`) lẫn khi deploy
-- [ ] ESLint + Prettier, script `dev` / `build` / `deploy` / `typecheck`
+- [ ] `wrangler login`, tạo D1 database, viết migration đầu tiên (`trips`), chạy migration local + remote
+- [ ] Endpoint `GET /api/health` (đọc thử D1) chạy được cả local lẫn khi deploy
+- [ ] Thư mục `src/types` dùng chung giữa frontend và Worker
+- [ ] ESLint + Prettier + Vitest, script `dev` / `build` / `deploy` / `typecheck` / `test` / `lint`
 - [ ] Deploy bản trống lên Cloudflare
 
-**Xong khi:** mở URL production thấy trang trống và `/api/health` trả về OK.
+**Nghiệm thu**
+- [ ] `npm run dev` chạy được frontend + API trên máy
+- [ ] Mở URL `*.workers.dev` thấy trang
+- [ ] `/api/health` trả về OK và đọc được D1
+- [ ] `typecheck`, `lint`, `test` đều qua
 
 ---
 
@@ -57,7 +110,12 @@ Mục tiêu: lên được một lịch trình hoàn chỉnh có bản đồ, d�
 **Giao diện**
 - [ ] Desktop: 2 cột (lịch trình | bản đồ). Mobile: tab chuyển giữa lịch trình và bản đồ
 
-**Xong khi:** lên được trọn một chuyến 3 ngày có bản đồ, reload trang không mất dữ liệu.
+**Nghiệm thu**
+- [ ] Nhập trọn plan chuyến đi thật (≥ 3 ngày) chỉ bằng app
+- [ ] Kéo thả đổi thứ tự và chuyển ngày hoạt động được, bản đồ cập nhật theo
+- [ ] Mọi link Google Maps / Chỉ đường / Lộ trình cả ngày mở đúng chỗ (trên điện thoại mở app Google Maps)
+- [ ] Reload trang không mất dữ liệu
+- [ ] Dùng được trên màn hình điện thoại (tab Lịch trình ↔ Bản đồ)
 
 ---
 
@@ -84,7 +142,12 @@ Mục tiêu: sửa trên laptop, mở điện thoại thấy ngay.
 - [ ] Xử lý `409`: tải bản server về, báo cho người dùng
 - [ ] Chỉ báo trạng thái: Đã lưu / Đang lưu / Offline / Lỗi
 
-**Xong khi:** sửa trên 2 thiết bị luân phiên không mất dữ liệu; người lạ mở URL bị chặn ở màn đăng nhập.
+**Nghiệm thu**
+- [ ] Sửa trên laptop → mở điện thoại thấy thay đổi
+- [ ] Sửa luân phiên trên 2 thiết bị không mất dữ liệu; xung đột có thông báo
+- [ ] Tắt mạng sửa → bật mạng tự đồng bộ
+- [ ] Mở URL bằng trình duyệt ẩn danh / email khác → bị chặn ở màn đăng nhập
+- [ ] Gọi thẳng `/api/trips` khi chưa đăng nhập → bị từ chối
 
 ---
 
@@ -123,7 +186,23 @@ Mục tiêu: dùng thực tế trong chuyến đi.
 - [ ] Cache app shell; cache tile bản đồ đã xem (runtime cache, có giới hạn dung lượng)
 - [ ] Kiểm tra: bật chế độ máy bay → vẫn mở app, xem lịch trình, đánh dấu, ghi chi phí; tắt máy bay → tự đồng bộ
 
-**Xong khi:** đi thử một chuyến thật chỉ dùng app này.
+**Nghiệm thu**
+- [ ] Giả lập các mốc trước / đang / sau chuyến → màn Hôm nay hiển thị đúng
+- [ ] Đánh dấu Đã đi / Bỏ qua / Dời ngày hoạt động được, bản đồ đổi màu theo
+- [ ] Nhập chi tiêu `50k`, `1tr2` đúng số tiền, mất < 10 giây mỗi khoản
+- [ ] Cài app ra màn hình chính điện thoại (Android + iPhone nếu có)
+- [ ] Chế độ máy bay: mở app, xem lịch trình, đánh dấu, ghi chi tiêu được; tắt máy bay → tự đồng bộ
+
+---
+
+## Đi thử thực tế
+
+- [ ] Trước khi đi: plan, đặt chỗ, ngân sách đã nằm đủ trong app
+- [ ] Cài app trên điện thoại, đăng nhập sẵn, mở thử khi tắt mạng
+- [ ] Trong chuyến: chỉ dùng app để xem lịch trình và ghi chi tiêu
+- [ ] Ghi lại ngay những chỗ bất tiện / thiếu / lỗi (ghi chú điện thoại hoặc nhật ký trong app)
+- [ ] Sau chuyến: xem lại tổng chi, đối chiếu với thực tế
+- [ ] Gom góp ý thành task, cập nhật Giai đoạn 4 trở đi (thêm, bỏ, đổi thứ tự)
 
 ---
 
@@ -156,6 +235,14 @@ Mục tiêu: dùng thực tế trong chuyến đi.
 - [ ] Nhân bản chuyến đi (dùng lại plan cũ)
 - [ ] Xuất/nhập JSON để sao lưu
 
+**Nghiệm thu**
+- [ ] Số liệu tổng kết khớp với tính tay trên dữ liệu chuyến đi thử
+- [ ] Thanh ngân sách đổi màu đúng ở mốc 80% và 100%
+- [ ] CSV mở bằng Excel hiển thị đúng tiếng Việt; tóm tắt dán vào Zalo gọn, dễ đọc
+- [ ] Booking hiện đúng ngày trên lịch trình và màn Hôm nay; sao chép mã đặt chỗ được
+- [ ] Tạo chuyến mới từ mẫu checklist / nhân bản chuyến cũ được
+- [ ] Xuất JSON rồi nhập lại ra đúng chuyến đi
+
 ---
 
 ## Giai đoạn 5 — AI & Smart Import
@@ -169,6 +256,12 @@ Mục tiêu: dùng thực tế trong chuyến đi.
 - [ ] Màn xem trước: sửa/xóa từng hoạt động, đánh dấu địa điểm chưa tìm được tọa độ, rồi mới lưu
 - [ ] Tên model + API key đặt trong biến môi trường/secret của Worker
 - [ ] Giới hạn kích thước file, nén ảnh trên client trước khi gửi
+
+**Nghiệm thu**
+- [ ] Tạo plan bằng AI cho một điểm đến → xem trước, sửa, lưu được
+- [ ] Import thử 3 nguồn: đoạn text dán, ảnh chụp plan, file Excel → ra đúng ngày và hoạt động
+- [ ] Địa điểm sai/không tìm được tọa độ được đánh dấu rõ ở màn xem trước
+- [ ] API key không xuất hiện trong mã nguồn frontend hay tab Network của trình duyệt
 
 ---
 
