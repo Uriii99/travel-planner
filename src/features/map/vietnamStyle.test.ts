@@ -130,7 +130,8 @@ describe('vietnamizeStyle', () => {
     };
     const names = source.data.features.map((f) => f.properties.name);
     expect(names).toEqual(SOVEREIGNTY_LABELS.map((l) => l.name));
-    expect(names.join(' ')).toMatch(/Hoàng Sa\n\(Việt Nam\).*Trường Sa\n\(Việt Nam\)/s);
+    expect(names[0]).toBe('Quần đảo Hoàng Sa (Việt Nam)\nĐặc khu Hoàng Sa, TP. Đà Nẵng');
+    expect(names[1]).toBe('Quần đảo Trường Sa (Việt Nam)\nĐặc khu Trường Sa, tỉnh Khánh Hòa');
     expect(out.layers.at(-1)!.id).toMatch(/^vn-sovereignty-/);
     expect(out.layers.at(-2)!.id).toMatch(/^vn-sovereignty-/);
   });

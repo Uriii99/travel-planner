@@ -28,10 +28,23 @@ const UNDISPUTED: Expr = [
 
 export const SOVEREIGNTY_LABEL_SOURCE = 'vn-sovereignty-labels';
 
-/** Our own labels for Vietnam's archipelagos and sea, drawn above the basemap labels. */
+/**
+ * Our own labels for Vietnam's archipelagos and sea, drawn above the basemap labels.
+ * Administrative units as of 1/7/2025 (NQ 1659, 1667/NQ-UBTVQH15).
+ */
 export const SOVEREIGNTY_LABELS = [
-  { name: 'Quần đảo Hoàng Sa\n(Việt Nam)', lng: 111.9, lat: 16.5, kind: 'islands' },
-  { name: 'Quần đảo Trường Sa\n(Việt Nam)', lng: 114.3, lat: 9.9, kind: 'islands' },
+  {
+    name: 'Quần đảo Hoàng Sa (Việt Nam)\nĐặc khu Hoàng Sa, TP. Đà Nẵng',
+    lng: 111.9,
+    lat: 16.5,
+    kind: 'islands',
+  },
+  {
+    name: 'Quần đảo Trường Sa (Việt Nam)\nĐặc khu Trường Sa, tỉnh Khánh Hòa',
+    lng: 114.3,
+    lat: 9.9,
+    kind: 'islands',
+  },
   { name: 'Biển Đông', lng: 113.2, lat: 13.2, kind: 'sea' },
 ] as const;
 
