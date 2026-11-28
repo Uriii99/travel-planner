@@ -31,6 +31,7 @@ import {
 import { useTrip, useTrips } from '../../store/trips';
 import type { Activity, Trip } from '../../types/trip';
 import { ActivityDialog } from './ActivityDialog';
+import { ActivityTable } from './ActivityTable';
 import { STATUS_BG, STATUS_LABEL } from './categories';
 import { DayHeader, Segment, type ListView } from './DayHeader';
 import { DayTabs } from './DayTabs';
@@ -146,10 +147,12 @@ function Itinerary({ trip }: { trip: Trip }) {
 
   // Bring the selected card into view (e.g. after clicking its marker).
   useEffect(() => {
-    if (selectedId)
-      document
-        .getElementById(`card-${selectedId}`)
-        ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if (!selectedId) return;
+    // Card and table row both exist on desktop; scroll whichever is visible.
+    [`card-${selectedId}`, `row-${selectedId}`]
+      .map((id) => document.getElementById(id))
+      .find((el) => el?.offsetParent)
+      ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }, [selectedId]);
 
   const sensors = useSensors(
@@ -195,7 +198,13 @@ function Itinerary({ trip }: { trip: Trip }) {
           onSelect={selectDay}
         />
 
-        <div className="lg:grid lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-4">
+        <div
+          className={`lg:grid lg:gap-4 ${
+            view === 'table'
+              ? 'lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]'
+              : 'lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]'
+          }`}
+        >
           <section className={pane === 'map' ? 'hidden lg:block' : ''}>
             <DayHeader
               day={day}
@@ -206,7 +215,7 @@ function Itinerary({ trip }: { trip: Trip }) {
               onSortByTime={() => update((t) => sortDayByTime(t, day.id))}
             />
             <SortableContext items={day.activities} strategy={verticalListSortingStrategy}>
-              <div className="space-y-2">
+              <div className={`space-y-2 ${view === 'table' ? 'lg:hidden' : ''}`}>
                 {day.activities.map((a, i) => (
                   <SortableActivityCard
                     key={a.id}
@@ -224,6 +233,16 @@ function Itinerary({ trip }: { trip: Trip }) {
                 )}
               </div>
             </SortableContext>
+            {view === 'table' && (
+              <div className="hidden lg:block">
+                <ActivityTable
+                  activities={day.activities}
+                  selectedId={selectedId}
+                  onSelect={setSelectedId}
+                  onEdit={(activity) => setEditing({ activity })}
+                />
+              </div>
+            )}
             <button
               type="button"
               onClick={() => setEditing({})}
