@@ -10,6 +10,7 @@ import { useTrips } from '../../store/trips';
 import type { Trip } from '../../types/trip';
 import { TripFormDialog } from './TripFormDialog';
 import { AccountMenu } from '../../components/AccountMenu';
+import { ExpenseFab } from '../expenses/ExpenseFab';
 
 const STATUS: Record<TripStatus, { label: string; cls: string }> = {
   upcoming: { label: 'Sắp tới', cls: 'bg-sky-100 text-sky-700' },
@@ -37,6 +38,9 @@ export function TripsPage() {
   const [deleting, setDeleting] = useState<Trip | null>(null);
   const today = todayInVietnam();
   const sorted = sortTrips(trips, today);
+  // Ongoing trip drives both the "Hôm nay" shortcut and the quick-expense FAB on this
+  // screen — mid-trip is exactly when one-thumb expense logging matters (review 1.7).
+  const ongoing = sorted.find((t) => tripStatus(t, today) === 'ongoing');
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-6">
@@ -53,6 +57,22 @@ export function TripsPage() {
           <AccountMenu />
         </div>
       </div>
+
+      {ongoing && (
+        <a
+          href={tripPath(ongoing.id)}
+          onClick={linkClick(tripPath(ongoing.id))}
+          className="mb-4 flex items-center justify-between rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 px-4 py-3 text-white shadow-sm"
+        >
+          <div>
+            <p className="text-xs opacity-90">Đang trong chuyến</p>
+            <p className="font-semibold">{ongoing.name}</p>
+          </div>
+          <span className="rounded-full bg-white/20 px-3 py-1.5 text-sm font-medium">
+            Mở màn Hôm nay →
+          </span>
+        </a>
+      )}
 
       {sorted.length === 0 ? (
         <div className="rounded-xl border-2 border-dashed border-slate-300 bg-white px-6 py-12 text-center">
@@ -78,6 +98,8 @@ export function TripsPage() {
           ))}
         </div>
       )}
+
+      {ongoing && <ExpenseFab trip={ongoing} />}
 
       {editing && (
         <TripFormDialog

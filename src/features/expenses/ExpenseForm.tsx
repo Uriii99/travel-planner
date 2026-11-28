@@ -1,5 +1,5 @@
-import { X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { Dialog } from '../../components/Dialog';
 import { todayInVietnam } from '../../lib/dates';
 import { formatVnd, parseVnd } from '../../lib/money';
 import { addExpense, updateExpense } from '../../store/tripOps';
@@ -61,15 +61,6 @@ export function ExpenseForm({
   const dateOk = isValidDate(date);
   const canSave = amount !== null && amount > 0 && amount <= 1e12 && dateOk;
 
-  // Close on Escape — bottom sheet is modal enough for that.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
-
   const save = () => {
     if (!canSave) return;
     try {
@@ -92,24 +83,8 @@ export function ExpenseForm({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[1300] flex items-end justify-center bg-black/40 sm:items-center"
-      role="dialog"
-      aria-label="Ghi chi tiêu"
-    >
-      <button aria-label="Đóng" className="absolute inset-0 cursor-default" onClick={onClose} />
-      <div className="relative w-full max-w-md rounded-t-2xl bg-white p-4 pb-6 shadow-xl sm:rounded-2xl">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="font-semibold">{editing ? 'Sửa khoản chi' : 'Ghi chi tiêu'}</h2>
-          <button
-            onClick={onClose}
-            aria-label="Đóng"
-            className="rounded-lg p-1.5 hover:bg-slate-100"
-          >
-            <X size={18} />
-          </button>
-        </div>
-
+    <Dialog open onClose={onClose} title={editing ? 'Sửa khoản chi' : 'Ghi chi tiêu'}>
+      <div className="px-5 pb-5 pt-1">
         <label className="block text-sm font-medium" htmlFor="exp-amount">
           Số tiền
         </label>
@@ -210,6 +185,6 @@ export function ExpenseForm({
           {editing ? 'Lưu thay đổi' : 'Ghi lại'}
         </button>
       </div>
-    </div>
+    </Dialog>
   );
 }

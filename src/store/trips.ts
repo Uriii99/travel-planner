@@ -38,11 +38,16 @@ const idbStorage: StateStorage = {
     try {
       await set(name, value);
       channel?.postMessage('saved');
-      if (useTrips.getState().storageError) useTrips.setState({ storageError: false });
+      if (useTrips.getState().storageError) {
+        // Deferred: calling setState synchronously inside persist's own write path can
+        // recurse (setState → persist → setItem → setState…) into a stack overflow
+        // (review phase-3 misc: RangeError in tests). A microtask breaks the chain.
+        queueMicrotask(() => useTrips.setState({ storageError: false }));
+      }
     } catch {
       // Not saved: forget it so the same state is retried on the next change.
       lastValue = previous;
-      useTrips.setState({ storageError: true });
+      queueMicrotask(() => useTrips.setState({ storageError: true }));
     }
   },
   removeItem: (name) => del(name),
