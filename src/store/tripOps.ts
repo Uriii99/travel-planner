@@ -1,5 +1,5 @@
 import { datesInRange } from '../lib/dates';
-import type { Activity, Day, Expense, Trip } from '../types/trip';
+import type { Activity, Booking, ChecklistItem, Day, Expense, Trip } from '../types/trip';
 import { insertionIndex } from '../lib/todayLogic';
 
 export const newId = () => crypto.randomUUID();
@@ -196,5 +196,114 @@ export function moveActivityToDay(trip: Trip, activityId: string, toDayId: strin
           }
         : d,
     ),
+  };
+}
+
+// ---------- Bookings (GĐ4) ----------
+
+export type BookingInput = Omit<Booking, 'id'>;
+
+export function addBooking(trip: Trip, input: BookingInput): Trip {
+  const booking: Booking = { ...input, id: newId() };
+  return {
+    ...trip,
+    bookings: [...trip.bookings, booking].sort((a, b) => a.start.localeCompare(b.start)),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export function updateBooking(trip: Trip, bookingId: string, input: Partial<BookingInput>): Trip {
+  return {
+    ...trip,
+    bookings: trip.bookings
+      .map((b) => (b.id === bookingId ? { ...b, ...input } : b))
+      .sort((a, b) => a.start.localeCompare(b.start)),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export function deleteBooking(trip: Trip, bookingId: string): Trip {
+  return {
+    ...trip,
+    bookings: trip.bookings.filter((b) => b.id !== bookingId),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+// ---------- Checklist (GĐ4) ----------
+
+export function addChecklistItem(trip: Trip, text: string, group?: string): Trip {
+  return {
+    ...trip,
+    checklist: [...trip.checklist, { id: newId(), text, group, checked: false }],
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export function updateChecklistItem(
+  trip: Trip,
+  itemId: string,
+  input: Partial<Omit<ChecklistItem, 'id'>>,
+): Trip {
+  return {
+    ...trip,
+    checklist: trip.checklist.map((c) => (c.id === itemId ? { ...c, ...input } : c)),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export function deleteChecklistItem(trip: Trip, itemId: string): Trip {
+  return {
+    ...trip,
+    checklist: trip.checklist.filter((c) => c.id !== itemId),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+/** Replace the whole checklist — used when applying a template. */
+export function applyChecklistTemplate(
+  trip: Trip,
+  items: { text: string; group?: string }[],
+): Trip {
+  return {
+    ...trip,
+    checklist: items.map((i) => ({ id: newId(), text: i.text, group: i.group, checked: false })),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+// ---------- Duplicate (GĐ4) ----------
+
+/**
+ * Deep-copy a trip for reuse: new ids everywhere, fresh version, statuses/journals reset
+ * (the copy is a PLAN, not a continuation), expenses dropped — copying spent money to a
+ * new trip would corrupt its budget stats.
+ */
+export function duplicateTrip(trip: Trip, name?: string): Trip {
+  const remapDay = new Map<string, string>();
+  const days = trip.days.map((d) => {
+    const id = newId();
+    remapDay.set(d.id, id);
+    return {
+      ...d,
+      id,
+      activities: d.activities.map((a) => ({
+        ...a,
+        id: newId(),
+        status: 'planned' as const,
+        journal: undefined,
+      })),
+    };
+  });
+  return {
+    ...trip,
+    id: newId(),
+    name: name ?? `${trip.name} (bản sao)`,
+    days,
+    bookings: trip.bookings.map((b) => ({ ...b, id: newId() })),
+    expenses: [],
+    checklist: trip.checklist.map((c) => ({ ...c, id: newId(), checked: false })),
+    version: 1,
+    updatedAt: new Date().toISOString(),
   };
 }

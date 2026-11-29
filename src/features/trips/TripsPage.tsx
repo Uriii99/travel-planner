@@ -1,11 +1,11 @@
-import { CalendarDays, ListChecks, Pencil, Plus, Trash2, Wallet } from 'lucide-react';
+import { CalendarDays, Copy, Download, ListChecks, Pencil, Plus, Trash2, Upload, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { btnPrimary, ConfirmDialog } from '../../components/Dialog';
 import { formatDateRange, todayInVietnam } from '../../lib/dates';
 import { formatVndShort } from '../../lib/money';
 import { linkClick, navigate, tripPath } from '../../lib/router';
 import { sortTrips, tripStatus, type TripStatus } from '../../lib/tripStatus';
-import { shiftTripDates, updateTripInfo } from '../../store/tripOps';
+import { duplicateTrip, shiftTripDates, updateTripInfo } from '../../store/tripOps';
 import { useTrips } from '../../store/trips';
 import type { Trip } from '../../types/trip';
 import { TripFormDialog } from './TripFormDialog';
@@ -32,6 +32,38 @@ const gradientFor = (id: string) =>
 
 type Editing = { mode: 'new' } | { mode: 'edit'; trip: Trip } | null;
 
+
+/** Export one trip as a JSON backup file (GĐ4 utility). */
+export function exportTripJson(trip: Trip) {
+  const blob = new Blob([JSON.stringify(trip, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${trip.name.replace(/[^\w\s-]/g, '').trim() || 'chuyen-di'}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+/** Validate shape enough to import safely — full validation still happens server-side on sync. */
+export function parseImportedTrip(text: string): Trip | null {
+  try {
+    const obj = JSON.parse(text) as Trip;
+    if (
+      typeof obj?.id === 'string' &&
+      typeof obj?.name === 'string' &&
+      typeof obj?.startDate === 'string' &&
+      typeof obj?.endDate === 'string' &&
+      Array.isArray(obj?.days) &&
+      Array.isArray(obj?.expenses)
+    ) {
+      return obj;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export function TripsPage() {
   const { trips, addTrip, updateTrip, deleteTrip } = useTrips();
   const [editing, setEditing] = useState<Editing>(null);
@@ -42,6 +74,31 @@ export function TripsPage() {
   // screen — mid-trip is exactly when one-thumb expense logging matters (review 1.7).
   const ongoing = sorted.find((t) => tripStatus(t, today) === 'ongoing');
 
+  // GĐ4 utilities: duplicate clones with fresh ids (new version-1 trip, syncs as creation);
+  // import re-keys the backup the same way so it can never collide with the original.
+  // addTrip() builds an EMPTY trip from dates — duplication/import needs the object
+  // inserted as-is, so we append directly (same as addTrip does internally).
+  const insertTrip = (trip: Trip) => useTrips.setState((s) => ({ trips: [...s.trips, trip] }));
+  const duplicateOne = (trip: Trip) => insertTrip(duplicateTrip(trip));
+
+  const importJson = () => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'application/json,.json';
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      const parsed = parseImportedTrip(await file.text());
+      if (!parsed) {
+        window.alert('File không hợp lệ — cần file JSON xuất từ app này.');
+        return;
+      }
+      // Fresh id: importing your own backup must not overwrite the original trip.
+      insertTrip(duplicateTrip(parsed, parsed.name));
+    };
+    input.click();
+  };
+
   return (
     <div className="mx-auto max-w-5xl px-4 py-6">
       <div className="mb-5 flex items-center justify-between gap-3">
@@ -50,6 +107,14 @@ export function TripsPage() {
           <p className="text-sm text-slate-500">{trips.length} chuyến</p>
         </div>
         <div className="flex items-center gap-2">
+          <button
+            onClick={importJson}
+            title="Nhập chuyến đi từ file JSON"
+            className="flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-300 px-3 text-sm font-medium text-slate-600 active:bg-slate-100"
+          >
+            <Upload size={16} />
+            Nhập
+          </button>
           <button className={btnPrimary} onClick={() => setEditing({ mode: 'new' })}>
             <Plus size={18} />
             Chuyến mới
@@ -94,6 +159,8 @@ export function TripsPage() {
               status={tripStatus(trip, today)}
               onEdit={() => setEditing({ mode: 'edit', trip })}
               onDelete={() => setDeleting(trip)}
+              onDuplicate={() => duplicateOne(trip)}
+              onExport={() => exportTripJson(trip)}
             />
           ))}
         </div>
@@ -137,9 +204,16 @@ export function TripsPage() {
   );
 }
 
-type CardProps = { trip: Trip; status: TripStatus; onEdit: () => void; onDelete: () => void };
+type CardProps = {
+  trip: Trip;
+  status: TripStatus;
+  onEdit: () => void;
+  onDelete: () => void;
+  onDuplicate: () => void;
+  onExport: () => void;
+};
 
-function TripCard({ trip, status, onEdit, onDelete }: CardProps) {
+function TripCard({ trip, status, onEdit, onDelete, onDuplicate, onExport }: CardProps) {
   const activities = trip.days.flatMap((d) => d.activities);
   const planned = activities.reduce((sum, a) => sum + (a.plannedCost ?? 0), 0);
   const href = tripPath(trip.id);
@@ -175,6 +249,12 @@ function TripCard({ trip, status, onEdit, onDelete }: CardProps) {
       <div className="absolute top-2 right-2 flex gap-1.5">
         <button className={iconBtn} onClick={onEdit} title="Đổi tên / đổi ngày">
           <Pencil size={16} />
+        </button>
+        <button className={iconBtn} onClick={onDuplicate} title="Nhân bản chuyến đi">
+          <Copy size={16} />
+        </button>
+        <button className={iconBtn} onClick={onExport} title="Xuất file JSON">
+          <Download size={16} />
         </button>
         <button className={iconBtn} onClick={onDelete} title="Xóa chuyến đi">
           <Trash2 size={16} />

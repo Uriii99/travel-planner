@@ -81,4 +81,21 @@ export const api = {
     }),
   deleteTrip: (id: string) =>
     req<{ ok: true }>(`/api/trips/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  listTemplates: () =>
+    req<{ templates: import('../types/templateSchema').ChecklistTemplate[] }>(
+      '/api/checklist-templates',
+    ),
+  putTemplate: (tpl: {
+    id: string;
+    name: string;
+    items: { text: string; group?: string }[];
+  }) =>
+    req<{ ok: boolean }>(`/api/checklist-templates/${encodeURIComponent(tpl.id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(tpl),
+    }),
+  deleteTemplate: (id: string) =>
+    req<{ ok: boolean }>(`/api/checklist-templates/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
 };

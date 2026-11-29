@@ -1,4 +1,13 @@
-import { ArrowLeft, CalendarCheck, List, Map as MapIcon, Plus, Wallet } from 'lucide-react';
+import {
+  ArrowLeft,
+  Backpack,
+  CalendarCheck,
+  List,
+  Map as MapIcon,
+  Plus,
+  Ticket,
+  Wallet,
+} from 'lucide-react';
 import {
   closestCenter,
   DndContext,
@@ -43,11 +52,13 @@ import { SortableActivityCard } from './SortableActivityCard';
 import { AccountMenu } from '../../components/AccountMenu';
 import { getTripPhase } from '../../lib/tripPhase';
 import { TodayView } from '../today/TodayView';
+import { BookingsView } from '../bookings/BookingsView';
+import { ChecklistView } from '../checklist/ChecklistView';
 import { ExpenseForm, type ExpensePrefill } from '../expenses/ExpenseForm';
 import { ExpensesView } from '../expenses/ExpensesView';
 import type { Expense } from '../../types/trip';
 
-type Screen = 'today' | 'plan' | 'expenses';
+type Screen = 'today' | 'plan' | 'bookings' | 'expenses' | 'checklist';
 
 export function TripPage({ id }: { id: string }) {
   const trip = useTrip(id);
@@ -84,14 +95,16 @@ export function TripPage({ id }: { id: string }) {
             [
               ['today', 'Hôm nay', CalendarCheck],
               ['plan', 'Lịch trình', List],
+              ['bookings', 'Đặt chỗ', Ticket],
               ['expenses', 'Chi tiêu', Wallet],
+              ['checklist', 'Hành lý', Backpack],
             ] as const
           ).map(([key, label, Icon]) => (
             <button
               key={key}
               onClick={() => setScreen(key)}
               aria-current={screen === key}
-              className={`flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl text-sm font-medium ${
+              className={`flex min-h-10 flex-1 items-center justify-center gap-1 rounded-xl text-xs font-medium sm:text-sm ${
                 screen === key ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100'
               }`}
             >
@@ -112,6 +125,16 @@ export function TripPage({ id }: { id: string }) {
           </div>
         )}
         {screen === 'plan' && <Itinerary trip={trip} />}
+        {screen === 'bookings' && (
+          <div className="mx-auto max-w-2xl">
+            <BookingsView trip={trip} />
+          </div>
+        )}
+        {screen === 'checklist' && (
+          <div className="mx-auto max-w-2xl">
+            <ChecklistView trip={trip} />
+          </div>
+        )}
         {screen === 'expenses' && (
           <div className="mx-auto max-w-2xl">
             <ExpensesView

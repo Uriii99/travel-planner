@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { isGoogleMapsUrl, isShortMapsUrl } from '../src/lib/maps';
 import type { GeoResolveResponse, HealthResponse } from '../src/types/api';
 import { tripSchema } from '../src/types/tripSchema';
+import { templateSchema } from '../src/types/templateSchema';
 import { constantTimeEqual, hashPassword, verifyPassword } from './auth/password';
 import { clearAuthKeys, hitAuthKeys } from './auth/rateLimit';
 import {
@@ -385,6 +386,57 @@ app.put('/trips/:id', async (c) => {
     return c.json({ error: 'Conflict', current: current ? rowToTrip(current) : null }, 409);
   }
   return c.json({ version: anyRow.version + 1, updatedAt: now });
+});
+
+// ---------- Checklist templates (GĐ4) ----------
+
+app.get('/checklist-templates', async (c) => {
+  const userId = c.get('user').userId;
+  const { results } = await c.env.DB.prepare(
+    'SELECT id, name, data FROM checklist_templates WHERE user_id = ? ORDER BY rowid DESC',
+  )
+    .bind(userId)
+    .all<{ id: string; name: string; data: string }>();
+  return c.json({
+    templates: results.map((r) => ({ id: r.id, name: r.name, items: JSON.parse(r.data) })),
+  });
+});
+
+app.put('/checklist-templates/:id', async (c) => {
+  const raw = await readJson(c);
+  if (raw === null) return c.json({ error: 'Invalid body' }, 400);
+  const parsed = templateSchema.safeParse(raw);
+  if (!parsed.success) return c.json({ error: 'Invalid body' }, 400);
+  const tpl = parsed.data;
+  if (tpl.id !== c.req.param('id')) return c.json({ error: 'Invalid body' }, 400);
+  const userId = c.get('user').userId;
+  // Upsert scoped to the owner — never touch another user's row even if the id collides.
+  const existing = await c.env.DB.prepare(
+    'SELECT user_id FROM checklist_templates WHERE id = ?',
+  )
+    .bind(tpl.id)
+    .first<{ user_id: string }>();
+  if (existing && existing.user_id !== userId) return c.json({ error: 'Not found' }, 404);
+  if (existing) {
+    await c.env.DB.prepare('UPDATE checklist_templates SET name = ?, data = ? WHERE id = ?')
+      .bind(tpl.name, JSON.stringify(tpl.items), tpl.id)
+      .run();
+  } else {
+    await c.env.DB.prepare(
+      'INSERT INTO checklist_templates (id, name, data, user_id) VALUES (?, ?, ?, ?)',
+    )
+      .bind(tpl.id, tpl.name, JSON.stringify(tpl.items), userId)
+      .run();
+  }
+  return c.json({ ok: true });
+});
+
+app.delete('/checklist-templates/:id', async (c) => {
+  const userId = c.get('user').userId;
+  await c.env.DB.prepare('DELETE FROM checklist_templates WHERE id = ? AND user_id = ?')
+    .bind(c.req.param('id'), userId)
+    .run();
+  return c.json({ ok: true });
 });
 
 app.delete('/trips/:id', async (c) => {
