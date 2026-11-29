@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { categoryFromName, guessCategory } from './category';
 import { guessMapping, isHeaderRow } from './columns';
-import { excelSerialToDate, parseDay } from './dates';
+import { detectDayOrder, excelSerialToDate, parseDay } from './dates';
 import { linesToRows } from './lines';
 import { buildRows, planTable } from './pipeline';
 import { readCost, tableToRows } from './rows';
@@ -47,6 +47,16 @@ describe('parseTimes — giờ kiểu Việt', () => {
     ['14h~16h', '14:00', '16:00', ''],
     ['12h sáng', '00:00', undefined, ''],
     ['8pm', '20:00', undefined, ''],
+    // review PR #13: trưa / đêm / khuya
+    ['1h trưa', '13:00', undefined, ''],
+    ['11h trưa', '11:00', undefined, ''],
+    ['12h trưa', '12:00', undefined, ''],
+    ['12h đêm', '00:00', undefined, ''],
+    ['11h đêm', '23:00', undefined, ''],
+    ['2h đêm', '02:00', undefined, ''],
+    ['12h khuya', '00:00', undefined, ''],
+    ['11h khuya', '23:00', undefined, ''],
+    ['1h30 trưa - 3h', '13:30', '15:00', ''],
   ])('%s', (raw, start, end, rest) => {
     const t = parseTimes(raw);
     expect([t.start, t.end, t.rest]).toEqual([start, end, rest]);
@@ -219,5 +229,39 @@ Cà phê Túi Mơ To`;
       { year: 2026 },
     );
     expect(rows.map((r) => r.date)).toEqual(['2026-12-30', '2027-01-02']);
+  });
+});
+
+describe('day order of a column (review PR #13)', () => {
+  it('detectDayOrder: m/d only with proof for it and none against', () => {
+    expect(detectDayOrder(['3/25/2026', '3/26/2026'])).toBe('mdy');
+    expect(detectDayOrder(['25/3/2026', '3/26/2026'])).toBe('dmy'); // mixed → local default
+    expect(detectDayOrder(['3/10/2026', '3/11/2026'])).toBe('dmy'); // undecidable → d/m
+    expect(detectDayOrder(['10 tháng 3', '2026-03-25', 'Ngày 2', ''])).toBe('dmy');
+  });
+
+  it('a US-locale CSV date column is read as m/d end to end', () => {
+    const table = [
+      ['Date', 'Time', 'Activity'],
+      ['3/10/2026', '8:00', 'Pho'],
+      ['3/25/2026', '9:00', 'Museum'],
+    ];
+    const plan = planTable(table, 2026);
+    expect(plan.mapping[0]).toBe('date');
+    const rows = tableToRows(table, plan.mapping, { hasHeader: true, year: 2026 });
+    expect(rows.map((r) => [r.date, r.title])).toEqual([
+      ['2026-03-10', 'Pho'],
+      ['2026-03-25', 'Museum'],
+    ]);
+  });
+
+  it('a Vietnamese sheet keeps d/m', () => {
+    const table = [
+      ['Ngày', 'Giờ', 'Hoạt động'],
+      ['3/10/2026', '8h', 'Phở'],
+      ['25/10/2026', '9h', 'Bảo tàng'],
+    ];
+    const rows = tableToRows(table, ['date', 'time', 'title'], { hasHeader: true, year: 2026 });
+    expect(rows.map((r) => r.date)).toEqual(['2026-10-03', '2026-10-25']);
   });
 });

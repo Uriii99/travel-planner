@@ -1,7 +1,7 @@
 import { LIMITS } from '../../types/limits';
 import { parseVnd } from '../money';
 import { categoryFromName, guessCategory } from './category';
-import { parseDay } from './dates';
+import { detectDayOrder, parseDay, type DayOrder } from './dates';
 import { isMapsLink, pickLink, placeFromLink, takeUrls } from './links';
 import { readPaid, readPayment } from './payment';
 import { cap, clean, cleanLines, fold } from './text';
@@ -119,6 +119,7 @@ function readTimeCell(raw: string): { start?: string; end?: string; warning?: Ro
 export function readDateTime(
   raw: string,
   year: number,
+  order: DayOrder = 'dmy',
 ): { date: string; time?: string; yearGuessed: boolean } | null {
   const s = raw.trim();
   const m = /^(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/.-]\d{1,2}(?:[/.-](\d{2,4}))?)(?:[ T]+(.+))?$/.exec(
@@ -130,7 +131,7 @@ export function readDateTime(
   // In a time column "10.12" is far more likely 10:12 than 10 December: only a value
   // with a full year, or followed by a time, counts as a date here.
   if (!hasYear && !rest) return null;
-  const d = parseDay(m[1]!, year);
+  const d = parseDay(m[1]!, year, false, order);
   if (!d || !('date' in d)) return null;
   const time = rest ? parseTimes(rest.replace(/^(\d{1,2}:\d{2}):\d{2}$/, '$1')).start : undefined;
   return { date: d.date, time, yearGuessed: d.yearGuessed };
@@ -174,6 +175,18 @@ export function tableToRows(
       : [],
   );
 
+  // Day order of the whole table (review PR #13): the day column, plus full dates
+  // (with a year) in the start/end cells — a bare "10.30" there is a time, not 10/30.
+  const body = opts.hasHeader ? table.slice(1) : table;
+  const dayOrder = detectDayOrder(
+    body.flatMap((row) => [
+      col(row, 'date'),
+      ...[col(row, 'time'), col(row, 'start'), col(row, 'end')].filter((v) =>
+        /\d[/.-]\d{1,2}[/.-]\d{2,4}/.test(v),
+      ),
+    ]),
+  );
+
   type Day = { date?: string; dayNumber?: number; yearGuessed?: boolean };
   const out: ImportRow[] = [];
   // Only the DAY COLUMN is inherited (it is filled once per block). A date that comes
@@ -183,7 +196,7 @@ export function tableToRows(
   let seenDay = false;
   let blankRun = 0;
 
-  for (const row of opts.hasHeader ? table.slice(1) : table) {
+  for (const row of body) {
     if (out.length >= IMPORT_LIMITS.rows) break;
     if (!contentCols.some((i) => (row[i] ?? '').trim())) {
       blankRun++;
@@ -199,7 +212,7 @@ export function tableToRows(
     if (gap) blockDay = {}; // ≥ 2 empty rows end a day block
     const dayCell = col(row, 'date');
     if (dayCell.trim()) {
-      const d = parseDay(dayCell, opts.year, true);
+      const d = parseDay(dayCell, opts.year, true, dayOrder);
       if (d && 'date' in d) blockDay = { date: d.date, yearGuessed: d.yearGuessed };
       else if (d && 'dayNumber' in d) blockDay = { dayNumber: d.dayNumber };
       else warnings.push('bad-date');
@@ -209,7 +222,7 @@ export function tableToRows(
     let startTime: string | undefined;
     let endTime: string | undefined;
     const startCell = col(row, 'time') || col(row, 'start');
-    const startDt = startCell ? readDateTime(startCell, opts.year) : null;
+    const startDt = startCell ? readDateTime(startCell, opts.year, dayOrder) : null;
     if (startDt) {
       rowDay = { date: startDt.date, yearGuessed: startDt.yearGuessed };
       startTime = startDt.time;
@@ -227,7 +240,7 @@ export function tableToRows(
 
     const endCell = col(row, 'end');
     if (endCell.trim()) {
-      const endDt = readDateTime(endCell, opts.year);
+      const endDt = readDateTime(endCell, opts.year, dayOrder);
       if (endDt) {
         if (endDt.date === rowDay.date) endTime = endDt.time ?? endTime;
         else extraNotes.push(`Đến ${ddmm(endDt.date)}${endDt.time ? ` ${endDt.time}` : ''}`);

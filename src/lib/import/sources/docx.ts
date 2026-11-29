@@ -1,5 +1,5 @@
 import { IMPORT_LIMITS, type SourceResult } from '../types';
-import { walkXml } from './xml';
+import { attr, walkXml } from './xml';
 import { ImportError, readZipEntries, utf8 } from './zip';
 
 /**
@@ -22,9 +22,24 @@ export function readDocx(bytes: Uint8Array): SourceResult {
   let cellParas: string[] = [];
   let para: string[] = [];
   let inT = 0; // only <w:t> holds document text (not w:delText, w:instrText, whitespace)
+  // Merged cells, so every row keeps the table's grid columns (review PR #13):
+  // <w:gridSpan w:val="n"/> covers n columns, <w:gridBefore> skips columns at the row
+  // start, <w:vMerge/> (no val / "continue") repeats the cell above.
+  let span = 1;
+  let vContinue = false;
+  const gridCount = (a: Record<string, string>) =>
+    Math.min(50, Math.max(1, Math.floor(Number(attr(a, 'val')) || 1)));
 
   walkXml(utf8(doc), {
-    open(name) {
+    open(name, attrs) {
+      if (tableDepth === 1) {
+        if (name === 'gridSpan') span = gridCount(attrs());
+        else if (name === 'gridBefore') for (let i = gridCount(attrs()); i > 0; i--) cells.push('');
+        else if (name === 'vMerge') {
+          const v = attr(attrs(), 'val');
+          vContinue = !v || v === 'continue';
+        }
+      }
       switch (name) {
         case 'tbl':
           tableDepth++;
@@ -34,7 +49,11 @@ export function readDocx(bytes: Uint8Array): SourceResult {
           if (tableDepth === 1) cells = [];
           break;
         case 'tc':
-          if (tableDepth === 1) cellParas = [];
+          if (tableDepth === 1) {
+            cellParas = [];
+            span = 1;
+            vContinue = false;
+          }
           break;
         case 'p':
           para = [];
@@ -61,7 +80,15 @@ export function readDocx(bytes: Uint8Array): SourceResult {
           break;
         }
         case 'tc':
-          if (tableDepth === 1) cells.push(cellParas.join('\n').trim());
+          if (tableDepth === 1) {
+            const above = rows.at(-1);
+            for (let i = 0; i < span; i++) {
+              const col = cells.length;
+              // A spanned cell's text sits in its FIRST grid column; the rest stay empty.
+              const own = i === 0 ? cellParas.join('\n').trim() : '';
+              cells.push(vContinue ? (above?.[col] ?? '') : own);
+            }
+          }
           break;
         case 'tr':
           if (tableDepth === 1 && rows.length <= IMPORT_LIMITS.rows) rows.push(cells);

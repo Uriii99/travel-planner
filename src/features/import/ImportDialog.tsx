@@ -8,6 +8,7 @@ import {
   inferRange,
   assignDate,
   isPlaceable,
+  undoImport,
   type ImportTarget,
 } from '../../lib/import/apply';
 import { parseInWorker } from '../../lib/import/client';
@@ -223,8 +224,8 @@ export default function ImportDialog({ trip, onClose }: { trip?: Trip; onClose: 
   };
 
   const undo = (before: Trip) => {
-    // Put the trip back exactly as it was; a fresh updatedAt makes it sync as an edit.
-    updateTrip(before.id, () => ({ ...before, updatedAt: new Date().toISOString() }));
+    // Content back as it was, at the current version (see undoImport) → syncs as an edit.
+    updateTrip(before.id, undoImport(before));
     onClose();
   };
 
@@ -424,6 +425,15 @@ export default function ImportDialog({ trip, onClose }: { trip?: Trip; onClose: 
                   Gán ngày
                 </button>
               </div>
+            )}
+
+            {rows.length >= IMPORT_LIMITS.rows && (
+              // Every reader stops at the cap (review PR #13): say so instead of
+              // silently dropping the rest of a long file.
+              <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                Chỉ đọc {IMPORT_LIMITS.rows} dòng đầu — phần sau của file chưa được nhập. Tách file
+                thành nhiều phần nếu cần nhập hết.
+              </p>
             )}
 
             <PreviewTable rows={annotated} startDate={startForPreview} onChange={patchRow} />

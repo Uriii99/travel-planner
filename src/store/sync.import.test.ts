@@ -10,6 +10,8 @@ import type { Trip } from '../types/trip';
 
 const putCalls: Trip[] = [];
 let failWithNetwork = false;
+/** Server-side version per trip — the mock enforces it like the Worker (UPDATE … WHERE version = ?). */
+const serverVersions = new Map<string, number>();
 
 vi.mock('../lib/api', () => {
   class ApiError extends Error {
@@ -31,8 +33,14 @@ vi.mock('../lib/api', () => {
       deleteTrip: vi.fn(async () => ({ ok: true })),
       putTrip: vi.fn(async (trip: Trip) => {
         if (failWithNetwork) throw new TypeError('fetch failed');
+        const current = serverVersions.get(trip.id);
+        // Creation only at version 1; an update only from the server's current version.
+        if (current === undefined ? trip.version !== 1 : trip.version !== current)
+          throw new ApiError(409, 'Conflict', { current: null });
         putCalls.push(structuredClone(trip));
-        return { version: trip.version + 1, updatedAt: new Date().toISOString() };
+        const version = current === undefined ? 1 : current + 1;
+        serverVersions.set(trip.id, version);
+        return { version, updatedAt: new Date().toISOString() };
       }),
       login: vi.fn(),
       logout: vi.fn(),
@@ -84,6 +92,7 @@ describe('GĐ5 import through the sync queue', () => {
   let reset: (() => void) | null = null;
   beforeEach((context) => {
     putCalls.length = 0;
+    serverVersions.clear();
     idbWrites.length = 0;
     failWithNetwork = false;
     localStorage.clear();
@@ -124,13 +133,15 @@ describe('GĐ5 import through the sync queue', () => {
       ['14:00', 'Lăng Tự Đức', 150_000],
     ]);
 
-    // Undo = put the pre-import trip back (fresh updatedAt) → synced as an edit.
-    trips.getState().updateTrip(original.id, () => ({
-      ...original,
-      updatedAt: new Date().toISOString(),
-    }));
+    // Undo AFTER the import was pushed (server now one version ahead of `original`): the
+    // mock server rejects stale versions like the Worker — the undo must still go through
+    // as a plain edit (putBody sends meta.syncedVersion), with no conflict.
+    expect(trips.getState().trips[0]!.version).toBeGreaterThan(original.version);
+    trips.getState().updateTrip(original.id, apply.undoImport(original));
     await flush();
     expect(putCalls.at(-1)!.days[0]!.activities).toHaveLength(0);
+    expect(sync.useSync.getState().conflicts).toEqual({});
+    expect(sync.useSync.getState().meta[original.id]?.dirty).toBe(false);
   }, 20_000);
 
   it('import as a NEW trip syncs as a creation (version 1)', async () => {

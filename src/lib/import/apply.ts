@@ -225,3 +225,17 @@ export function applyImport(
     return { ok: false, error: 'Dữ liệu nhập chưa hợp lệ — kiểm tra lại các dòng.' };
   return { ok: true, trip: result, added, skipped, expensesAdded };
 }
+
+/**
+ * "Hoàn tác lần nhập": the trip's content as it was before the import, as an update for
+ * `updateTrip`. Sync sends meta.syncedVersion (putBody), so a stale snapshot version
+ * would not 409 — but the store should never hold an older version than it already
+ * knows, so the CURRENT version is kept.
+ */
+export const undoImport =
+  (before: Trip) =>
+  (current: Trip): Trip => ({
+    ...before,
+    version: current.version,
+    updatedAt: new Date().toISOString(),
+  });

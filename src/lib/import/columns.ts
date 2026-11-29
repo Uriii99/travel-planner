@@ -1,6 +1,6 @@
 import { parseVnd } from '../money';
 import { categoryFromName } from './category';
-import { parseDay } from './dates';
+import { detectDayOrder, parseDay } from './dates';
 import { readPaid } from './payment';
 import { fold } from './text';
 import { parseTimes } from './times';
@@ -91,13 +91,22 @@ export function guessMapping(rows: string[][], hasHeader: boolean, year: number)
     const vals = sample.map((r) => (r[i] ?? '').trim()).filter(Boolean);
     return vals.length ? vals.filter(test).length / vals.length : 0;
   };
+  // Each column is read in its own day order: d/m unless its values prove m/d
+  // ("3/25/2026"), so a US-locale CSV date column is still recognised as dates.
+  const dayIn = (i: number) => {
+    const order = detectDayOrder(sample.map((r) => r[i] ?? ''));
+    return (v: string) => {
+      const d = parseDay(v, year, false, order);
+      return !!d && !('error' in d);
+    };
+  };
   const isDay = (v: string) => {
     const d = parseDay(v, year);
     return !!d && !('error' in d);
   };
   const isTime = (v: string) => !!parseTimes(v).start && parseTimes(v).rest.length < 3;
   const isMoney = (v: string) => parseVnd(v) !== null && !isDay(v);
-  for (let i = 0; i < width; i++) if (share(i, isDay) >= 0.6) take(i, 'date');
+  for (let i = 0; i < width; i++) if (share(i, dayIn(i)) >= 0.6) take(i, 'date');
   for (let i = 0; i < width; i++) if (share(i, isTime) >= 0.6) take(i, 'time');
   for (let i = 0; i < width; i++) if (share(i, isMoney) >= 0.6) take(i, 'cost');
   fillByContent(sample, mapping, take);

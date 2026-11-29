@@ -9,7 +9,7 @@ import {
   Upload,
   Wallet,
 } from 'lucide-react';
-import { lazy, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
 import { btnPrimary, ConfirmDialog } from '../../components/Dialog';
 import { formatDateRange, todayInVietnam } from '../../lib/dates';
 import { formatVndShort } from '../../lib/money';
@@ -25,7 +25,7 @@ import { AccountMenu } from '../../components/AccountMenu';
 import { ExpenseFab } from '../expenses/ExpenseFab';
 
 // Lazy: the import feature (and its worker) is not part of the app shell (GĐ5).
-const ImportDialog = lazy(() => import('../import/ImportDialog'));
+import ImportDialog from '../../components/LazyImportDialog';
 
 const STATUS: Record<TripStatus, { label: string; cls: string }> = {
   upcoming: { label: 'Sắp tới', cls: 'bg-sky-100 text-sky-700' },

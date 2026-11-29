@@ -118,6 +118,37 @@ describe('docx reader', () => {
     });
   });
 
+  it('merged cells keep the grid: gridSpan, gridBefore, vMerge (review PR #13)', () => {
+    const cell = (text: string, pr = '') =>
+      `<w:tc>${pr ? `<w:tcPr>${pr}</w:tcPr>` : ''}${p(text)}</w:tc>`;
+    const row = (cells: string, trPr = '') =>
+      `<w:tr>${trPr ? `<w:trPr>${trPr}</w:trPr>` : ''}${cells}</w:tr>`;
+    const r = readDocx(
+      docx(
+        '<w:tbl>' +
+          row(cell('Ngày') + cell('Giờ') + cell('Hoạt động') + cell('Chi phí')) +
+          row(
+            cell('10/3', '<w:vMerge w:val="restart"/>') + cell('8h') + cell('Phở') + cell('50k'),
+          ) +
+          // continues "10/3"; one cell spans Giờ + Hoạt động
+          row(
+            cell('', '<w:vMerge/>') +
+              cell('Cả buổi chiều tự do', '<w:gridSpan w:val="2"/>') +
+              cell('0'),
+          ) +
+          // the row starts one grid column in (no day cell at all)
+          row(cell('9h') + cell('Lăng') + cell('150k'), '<w:gridBefore w:val="1"/>') +
+          '</w:tbl>',
+      ),
+    );
+    expect(r.kind === 'table' && r.sheets[0]!.rows).toEqual([
+      ['Ngày', 'Giờ', 'Hoạt động', 'Chi phí'],
+      ['10/3', '8h', 'Phở', '50k'],
+      ['10/3', 'Cả buổi chiều tự do', '', '0'],
+      ['', '9h', 'Lăng', '150k'],
+    ]);
+  });
+
   it('no table: paragraphs as lines; tabs/breaks kept; deleted text and field codes dropped', () => {
     const r = readDocx(
       docx(

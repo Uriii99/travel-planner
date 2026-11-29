@@ -12,7 +12,7 @@ function takeTime(s: string): { time: string; rest: string } | null {
   const f = foldKeep(s);
   if (f.length !== s.length) return null; // not NFC: positions would not line up
   const m =
-    /^~?\s*(\d{1,2})\s*(?::|h|gio|g)\s*(\d{2})?(?:\s*(?:p|phut))?\s*(sang|trua|chieu|toi|dem|am|pm|sa|ch)?\b/.exec(
+    /^~?\s*(\d{1,2})\s*(?::|h|gio|g)\s*(\d{2})?(?:\s*(?:p|phut))?\s*(sang|trua|chieu|toi|dem|khuya|am|pm|sa|ch)?\b/.exec(
       f,
     ) ?? /^~?\s*(\d{1,2})\s*(am|pm)\b/.exec(f);
   if (!m) return null;
@@ -20,8 +20,11 @@ function takeTime(s: string): { time: string; rest: string } | null {
   const min = m[2] && /^\d{2}$/.test(m[2]) ? +m[2] : 0;
   const part = (m[3] ?? (m[2] && !/^\d/.test(m[2]) ? m[2] : '')) || '';
   if (/^(chieu|toi|pm|ch)$/.test(part) && h < 12) h += 12;
-  if (/^(dem)$/.test(part) && h >= 9 && h < 12) h += 12;
-  if (/^(sang|am|sa)$/.test(part) && h === 12) h = 0;
+  // "1h trưa" = 13:00; "11h trưa" / "12h trưa" stay as written.
+  if (part === 'trua' && h >= 1 && h <= 5) h += 12;
+  // "11h đêm" = 23:00, "12h đêm/khuya" = 00:00, "2h đêm" = 02:00.
+  if (/^(dem|khuya)$/.test(part) && h >= 9 && h < 12) h += 12;
+  if (/^(sang|am|sa|dem|khuya)$/.test(part) && h === 12) h = 0;
   if (h > 23 || min > 59) return null;
   // foldKeep() keeps positions, so the match length maps back onto `s`.
   return { time: `${pad(h)}:${pad(min)}`, rest: s.slice(m[0].length) };

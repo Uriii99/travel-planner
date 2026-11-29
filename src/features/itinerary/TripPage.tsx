@@ -212,7 +212,7 @@ function TripHeader({ trip }: { trip: Trip }) {
 
 const TripMap = lazy(() => import('../map/TripMap'));
 // Lazy: the import feature (and its worker) is not part of the app shell (GĐ5).
-const ImportDialog = lazy(() => import('../import/ImportDialog'));
+import ImportDialog from '../../components/LazyImportDialog';
 
 /** Day tabs win when the pointer is over them; otherwise the nearest card. */
 const collision: CollisionDetection = (args) => {
