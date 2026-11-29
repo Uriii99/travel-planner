@@ -410,7 +410,13 @@ describe('shopping log and summary sheets', () => {
       category: 'shopping',
       placeText: undefined, // "Khác"
     });
-    expect(rows[1]).toMatchObject({ cost: 128_000, payment: 'cash', placeText: 'Shoppe' });
+    // A bare product URL as the name: the URL becomes the link, the shop names the row.
+    expect(rows[1]).toMatchObject({
+      title: 'Shoppe',
+      link: 'https://example.vn/product/1?x=1',
+      cost: 128_000,
+      payment: 'cash',
+    });
     expect(rows.every((r) => r.warnings.includes('no-date'))).toBe(true); // month only → user dates it
   });
 });

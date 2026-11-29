@@ -1,5 +1,5 @@
 import { isWeekdayOnly, parseDay } from './dates';
-import { makeRow, readCost } from './rows';
+import { makeRow, readCost, withLinks } from './rows';
 import { clean, fold, stripBullet } from './text';
 import { parseTimes } from './times';
 import { IMPORT_LIMITS, type ImportRow, type RowWarning } from './types';
@@ -86,10 +86,18 @@ export function linesToRows(lines: string[], year: number): ImportRow[] {
     const prev = out.at(-1);
     const t = parseTimes(line);
     const noteMatch = /^(ghi chu|luu y|note)\s*:\s*/.exec(fold(line));
+    // A line that is only a link ("https://maps.app.goo.gl/…" pasted under an activity)
+    // belongs to the activity above; withLinks() then moves it from the note to the link.
+    const onlyLink = /^(?:(?:bản đồ|ban do|maps?|link|google maps)\s*:\s*)?https?:\/\/\S+$/i.test(
+      line,
+    );
     const continuation =
       !t.start &&
       prev &&
-      (noteMatch || line.startsWith('(') || /^(?:\s{2,}|\t)\S|^\s*(?:\+|→|=>)\s/.test(raw));
+      (noteMatch ||
+        onlyLink ||
+        line.startsWith('(') ||
+        /^(?:\s{2,}|\t)\S|^\s*(?:\+|→|=>)\s/.test(raw));
     if (continuation) {
       const text = noteMatch ? clean(line.slice(noteMatch[0].length)) : line;
       prev.note = prev.note ? `${prev.note}\n${text}` : text;
@@ -134,5 +142,6 @@ export function linesToRows(lines: string[], year: number): ImportRow[] {
       r.warnings = [...r.warnings, 'no-date'];
     }
   }
-  return out;
+  // Links appended to notes above (continuation lines) → the activity's link / place.
+  return out.map(withLinks);
 }

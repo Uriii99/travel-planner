@@ -1,6 +1,7 @@
 import { excelSerialToDate } from '../dates';
 import { excelFractionToTime } from '../times';
 import { IMPORT_LIMITS, type SourceResult } from '../types';
+import { cleanUrl } from '../links';
 import { attr, walkXml } from './xml';
 import { ImportError, readZipEntries, utf8 } from './zip';
 
@@ -73,7 +74,9 @@ export function readXlsx(bytes: Uint8Array): SourceResult {
       n === 'xl/_rels/workbook.xml.rels' ||
       n === 'xl/sharedStrings.xml' ||
       n === 'xl/styles.xml' ||
-      /^xl\/worksheets\/[^/]+\.xml$/.test(n),
+      /^xl\/worksheets\/[^/]+\.xml$/.test(n) ||
+      // Per-sheet relationships: where each <hyperlink r:id> points.
+      /^xl\/worksheets\/_rels\/[^/]+\.xml\.rels$/.test(n),
   );
   const workbook = entries.get('xl/workbook.xml');
   if (!workbook) throw new ImportError('Không đọc được file Excel (thiếu workbook).');
@@ -118,7 +121,9 @@ export function readXlsx(bytes: Uint8Array): SourceResult {
     const path = targets.get(s.rid) ?? `xl/worksheets/sheet${i + 1}.xml`;
     const xml = entries.get(path);
     if (!xml) return;
-    const rows = readSheet(utf8(xml), strings, styleKinds, date1904);
+    const relsPath = path.replace(/^(.*\/)([^/]+)$/, '$1_rels/$2.rels');
+    const links = readExternalTargets(entries.get(relsPath));
+    const rows = readSheet(utf8(xml), strings, styleKinds, date1904, links);
     if (rows.length) out.push({ name: s.name, rows });
   });
   if (!out.length) throw new ImportError('File Excel không có dữ liệu.');
@@ -175,13 +180,41 @@ function readStyleKinds(bytes: Uint8Array | undefined): DateKind[] {
   return kinds;
 }
 
-function readSheet(xml: string, strings: string[], kinds: DateKind[], date1904: boolean) {
+/** Relationship id → external URL (hyperlink targets of one sheet). */
+function readExternalTargets(bytes: Uint8Array | undefined): Map<string, string> {
+  const out = new Map<string, string>();
+  if (!bytes) return out;
+  walkXml(utf8(bytes), {
+    open(name, attrs) {
+      if (name !== 'Relationship') return;
+      const a = attrs();
+      if (a.Id && a.Target && /hyperlink$/i.test(a.Type ?? '')) out.set(a.Id, a.Target);
+    },
+  });
+  return out;
+}
+
+/** =HYPERLINK("https://…"; "label") — the URL argument when it is a string literal. */
+const HYPERLINK_F = /^\s*=?\s*HYPERLINK\(\s*"((?:[^"]|"")*)"/i;
+
+function readSheet(
+  xml: string,
+  strings: string[],
+  kinds: DateKind[],
+  date1904: boolean,
+  relTargets: Map<string, string> = new Map(),
+) {
   const rows: string[][] = [];
   let row: string[] | null = null;
-  let cell: { col: number; t: string; s: number } | null = null;
+  let cell: { col: number; row: number; t: string; s: number } | null = null;
   let value = '';
+  let formula = '';
   let inV = false;
   let inT = false;
+  let inF = false;
+  /** Hidden links: "row,col" → URL, from <hyperlink> and from HYPERLINK() formulas. */
+  const cellLinks = new Map<string, string>();
+  const hyperlinkRefs: { ref: string; url: string }[] = [];
   const maxRows = IMPORT_LIMITS.rows + 1;
 
   const convert = (c: { t: string; s: number }, v: string): string => {
@@ -219,6 +252,14 @@ function readSheet(xml: string, strings: string[], kinds: DateKind[], date1904: 
         if (merges.length < 5000) merges.push(attrs().ref ?? '');
         return;
       }
+      if (name === 'hyperlink') {
+        // External link → its relationship target ("location" is a jump inside the file).
+        const a = attrs();
+        const id = attr(a, 'id');
+        const url = id ? relTargets.get(id) : undefined;
+        if (url && a.ref && hyperlinkRefs.length < 5000) hyperlinkRefs.push({ ref: a.ref, url });
+        return;
+      }
       if (rows.length >= maxRows) return;
       if (name === 'row') {
         const r = Number(attrs().r);
@@ -227,16 +268,27 @@ function readSheet(xml: string, strings: string[], kinds: DateKind[], date1904: 
         row = [];
       } else if (name === 'c' && row) {
         const a = attrs();
-        cell = { col: a.r ? colIndex(a.r) : row.length, t: a.t ?? 'n', s: Number(a.s ?? 0) };
+        cell = {
+          col: a.r ? colIndex(a.r) : row.length,
+          row: rows.length,
+          t: a.t ?? 'n',
+          s: Number(a.s ?? 0),
+        };
         value = '';
+        formula = '';
       } else if (name === 'v') inV = true;
+      else if (name === 'f') inF = true;
       else if (name === 't') inT = true;
     },
     close(name) {
       if (name === 'v') inV = false;
       else if (name === 't') inT = false;
+      else if (name === 'f') inF = false;
       else if (name === 'c' && row && cell) {
         if (cell.col < 200) row[cell.col] = convert(cell, value);
+        const f = HYPERLINK_F.exec(formula);
+        if (f && cell.col < 200)
+          cellLinks.set(`${cell.row},${cell.col}`, f[1]!.replace(/""/g, '"'));
         cell = null;
       } else if (name === 'row' && row) {
         if (rows.length < maxRows) rows.push(Array.from(row, (v) => v ?? ''));
@@ -245,12 +297,45 @@ function readSheet(xml: string, strings: string[], kinds: DateKind[], date1904: 
     },
     text(t) {
       if (cell && (inV || (inT && cell.t === 'inlineStr'))) value += t;
+      else if (cell && inF && formula.length < 4000) formula += t;
     },
   });
+  for (const { ref, url } of hyperlinkRefs) {
+    const m = /^([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?$/i.exec(ref);
+    if (!m) continue;
+    const c1 = colIndex(m[1]!);
+    const r1 = Number(m[2]) - 1;
+    const c2 = m[3] ? colIndex(m[3]) : c1;
+    const r2 = m[4] ? Number(m[4]) - 1 : r1;
+    if (r2 < r1 || c2 < c1 || (r2 - r1 + 1) * (c2 - c1 + 1) > 2000) continue;
+    for (let r = r1; r <= r2; r++)
+      for (let c = c1; c <= c2; c++)
+        if (!cellLinks.has(`${r},${c}`)) cellLinks.set(`${r},${c}`, url);
+  }
+  appendLinks(rows, cellLinks);
   fillMerges(rows, merges);
   // Trim trailing empty rows.
   while (rows.length && rows.at(-1)!.every((v) => !v.trim())) rows.pop();
   return rows;
+}
+
+/**
+ * A hidden link (a place name hyperlinked to Google Maps) is written after the cell text
+ * on its own line, so the same URL rules apply as to a link typed into a cell. Only
+ * http(s) is kept — "javascript:" and other schemes never reach the table. The visible
+ * text stays first, so header detection and column guessing still see "An House".
+ */
+export function appendLinks(rows: string[][], links: Map<string, string>): void {
+  for (const [key, raw] of links) {
+    const [r, c] = key.split(',').map(Number) as [number, number];
+    const row = rows[r];
+    const url = cleanUrl(raw);
+    if (!row || !url || c >= 200) continue;
+    while (row.length < c) row.push('');
+    const text = row[c] ?? '';
+    if (text.includes(url) || text.includes(raw.trim())) continue;
+    row[c] = text ? `${text}\n${url}` : url;
+  }
 }
 
 /**

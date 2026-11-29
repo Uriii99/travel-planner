@@ -2,6 +2,7 @@ import { LIMITS } from '../../types/limits';
 import { parseVnd } from '../money';
 import { categoryFromName, guessCategory } from './category';
 import { parseDay } from './dates';
+import { isMapsLink, pickLink, placeFromLink, takeUrls } from './links';
 import { readPaid, readPayment } from './payment';
 import { cap, clean, cleanLines, fold } from './text';
 import { excelFractionToTime, parseTimes } from './times';
@@ -31,7 +32,7 @@ export function makeRow(
     (r.categoryText && categoryFromName(r.categoryText)) ||
     // Title + place only: notes are noise for this ("checkin bức tường…", "mua cho X").
     guessCategory(title.value, placeText?.value);
-  return {
+  return withLinks({
     key: rowKey(),
     include: r.include ?? true,
     date: r.date,
@@ -42,10 +43,42 @@ export function makeRow(
     placeText: placeText?.value || undefined,
     note: note?.value || undefined,
     cost: r.cost,
-    link: r.link && r.link.length <= TEXT_CAPS.link ? r.link : undefined,
+    link: r.link,
     paid: r.paid,
     payment: r.payment,
     category,
+    warnings: [...warnings],
+  });
+}
+
+/**
+ * Links anywhere in a row — the link column, "Vị trí", the name, the note, a hyperlink
+ * the xlsx reader appended to a cell — become ONE activity link, a Google Maps link
+ * first. When that maps link carries coordinates the row gets a real Place (on the map
+ * straight away); a short maps.app.goo.gl link is kept as the link and can be resolved in
+ * the preview. URLs leave the name/place text; in the note only the maps links and the
+ * chosen link are removed. Only http(s) survives (`cleanUrl`). Idempotent.
+ */
+export function withLinks(r: ImportRow): ImportRow {
+  const linkField = takeUrls(r.link);
+  const place = takeUrls(r.placeText);
+  const title = takeUrls(r.title);
+  const noteUrls = takeUrls(r.note).urls;
+  const link = pickLink([...linkField.urls, ...place.urls, ...title.urls, ...noteUrls]);
+  const note = takeUrls(r.note, (u) => u === link || isMapsLink(u)).rest;
+  const warnings = new Set(r.warnings);
+  // A link column holding something that is not an http(s) URL (javascript:, data:…).
+  if (r.link?.trim() && !linkField.urls.length) warnings.add('bad-link');
+  const placeText = clean(place.rest);
+  const titleText = clean(title.rest);
+  const placeObj = r.place ?? placeFromLink(link, placeText, titleText);
+  return {
+    ...r,
+    title: titleText || placeText || placeObj?.name || r.title,
+    placeText: placeText || undefined,
+    place: placeObj,
+    note: note || undefined,
+    link,
     warnings: [...warnings],
   };
 }
@@ -106,16 +139,6 @@ export function readDateTime(
 /** "Tổng", "Tổng cộng", "Tổng chi phí", "Tổng theo tháng", "Total", "Cộng"… */
 const TOTAL_RE =
   /^(tong( cong| chi| chi phi| tien| so tien| theo .*| ca .*| ket)?|cong( don)?|total|sum|grand total|subtotal)\b/;
-
-const URL_RE = /https?:\/\/[^\s,;]+/i;
-
-/** Pull the first http(s) URL out of a text: { link, rest } (rest without the URL). */
-function splitLink(text: string): { link?: string; rest: string } {
-  const m = URL_RE.exec(text);
-  if (!m) return { rest: text };
-  const rest = clean(text.replace(m[0], '').replace(/^[\s,;–-]+|[\s,;–-]+$/g, ''));
-  return { link: m[0], rest };
-}
 
 const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
@@ -215,9 +238,12 @@ export function tableToRows(
       }
     }
 
-    // --- text fields; a URL in "Vị trí"/link column becomes the activity link ---
-    const placeSplit = splitLink(col(row, 'place'));
-    const link = splitLink(col(row, 'link')).link ?? placeSplit.link;
+    // --- text fields; URLs (typed or hyperlinks) are sorted out by makeRow → withLinks ---
+    const placeSplit = takeUrls(col(row, 'place'));
+    const titleSplit = takeUrls(col(row, 'title'));
+    const link = [col(row, 'link'), ...placeSplit.urls, ...titleSplit.urls]
+      .filter(Boolean)
+      .join(' ');
     // "Khác" / "-" / "Other" in a place column is a placeholder, not a place.
     const placeText = /^(khac|other|-|—|n\/a|none|khong)$/.test(fold(placeSplit.rest))
       ? ''
@@ -225,7 +251,7 @@ export function tableToRows(
     const note = [...noteCols.map((i) => cleanLines(row[i])).filter(Boolean), ...extraNotes].join(
       ' · ',
     );
-    let title = col(row, 'title');
+    let title = titleSplit.rest;
     if (!clean(title)) title = placeText; // a sheet that only lists places
     if (!clean(title) && !clean(note)) continue; // e.g. a dated row holding only a side total
     if (!clean(title)) title = note.split(/[.\n]/)[0] ?? note;

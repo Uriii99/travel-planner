@@ -52,7 +52,8 @@ export type RowWarning =
   | 'duplicate'
   | 'truncated'
   /** "Tổng", "Tổng cộng", "Total"… — a summary line, not an activity (starts unticked). */
-  | 'total-row';
+  | 'total-row'
+  | 'bad-link';
 
 /**
  * One imported activity, still loosely typed: a day is either a real date or a 1-based
@@ -91,4 +92,5 @@ export const WARNING_TEXT: Record<RowWarning, string> = {
   duplicate: 'Trùng hoạt động đã có',
   truncated: 'Nội dung quá dài, đã cắt bớt',
   'total-row': 'Dòng tổng cộng — bỏ qua',
+  'bad-link': 'Link không hợp lệ (chỉ nhận http/https) — bỏ qua',
 };
