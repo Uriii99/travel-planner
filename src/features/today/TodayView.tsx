@@ -335,7 +335,7 @@ function TodayCard({
             href={directionsUrl(a.place)}
             target="_blank"
             rel="noreferrer"
-            className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-blue-600 text-sm font-medium text-white active:bg-blue-700"
+            className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-brand-600 text-sm font-medium text-white active:bg-brand-700"
           >
             <Navigation size={15} /> Chỉ đường
           </a>
@@ -343,7 +343,7 @@ function TodayCard({
       </div>
 
       <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
-        <button onClick={onLogExpense} className="font-medium text-blue-600 active:text-blue-800">
+        <button onClick={onLogExpense} className="font-medium text-brand-600 active:text-brand-800">
           + Ghi chi phí
         </button>
         <button
@@ -433,7 +433,7 @@ function After({ trip, onOpenExpenses }: { trip: Trip; onOpenExpenses: () => voi
 
       <section className="rounded-2xl border bg-white p-4">
         <h2 className="flex items-center gap-2 font-medium">
-          <Wallet size={17} className="text-blue-600" /> Chi tiêu
+          <Wallet size={17} className="text-brand-600" /> Chi tiêu
         </h2>
         <p className="mt-2 text-2xl font-bold">{formatVnd(spent)}</p>
         {trip.budget != null && trip.budget > 0 && (
@@ -446,7 +446,7 @@ function After({ trip, onOpenExpenses }: { trip: Trip; onOpenExpenses: () => voi
         )}
         <button
           onClick={onOpenExpenses}
-          className="mt-3 w-full rounded-xl bg-blue-600 py-2.5 text-sm font-medium text-white active:bg-blue-700"
+          className="mt-3 w-full rounded-xl bg-brand-600 py-2.5 text-sm font-medium text-white active:bg-brand-700"
         >
           Xem báo cáo chi tiêu
         </button>
@@ -500,7 +500,7 @@ function JournalEditor({ initial, onSave }: { initial: string; onSave: (j: strin
       onBlur={flush}
       placeholder="Ghi lại cảm nhận, tips, giá thực trả…"
       rows={3}
-      className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-blue-400"
+      className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-brand-400"
     />
   );
 }

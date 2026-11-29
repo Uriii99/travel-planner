@@ -101,7 +101,7 @@ export function ExpenseForm({
             if (e.key === 'Enter' && canSave) save();
           }}
           placeholder="vd 50k, 1tr2, 150.000"
-          className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-3 text-lg font-semibold outline-none focus:border-blue-500"
+          className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-3 text-lg font-semibold outline-none focus:border-brand-500"
         />
         <p
           className={`mt-1 min-h-5 text-sm ${invalid ? 'font-medium text-red-600' : 'text-emerald-700'}`}
@@ -122,7 +122,7 @@ export function ExpenseForm({
               aria-pressed={category === c}
               className={`min-h-10 rounded-xl border text-sm font-medium ${
                 category === c
-                  ? 'border-blue-600 bg-blue-600 text-white'
+                  ? 'border-brand-600 bg-brand-600 text-white'
                   : 'border-slate-300 bg-white text-slate-600 active:bg-slate-100'
               }`}
             >
@@ -158,7 +158,7 @@ export function ExpenseForm({
               id="exp-date"
               value={date}
               onChange={setDate}
-              className={`mt-1 w-full rounded-xl border px-3 py-2.5 text-sm outline-none focus:border-blue-500 ${dateOk ? 'border-slate-300' : 'border-red-400'}`}
+              className={`mt-1 w-full rounded-xl border px-3 py-2.5 text-sm outline-none focus:border-brand-500 ${dateOk ? 'border-slate-300' : 'border-red-400'}`}
             />
             {!dateOk && (
               <p className="mt-0.5 text-xs font-medium text-red-600">Ngày không hợp lệ</p>
@@ -174,7 +174,7 @@ export function ExpenseForm({
               maxLength={2000}
               onChange={(e) => setNote(e.target.value)}
               placeholder="vd bún chả Obama"
-              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
+              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-brand-500"
             />
           </div>
         </div>
@@ -187,7 +187,7 @@ export function ExpenseForm({
         <button
           onClick={save}
           disabled={!canSave}
-          className="mt-4 min-h-12 w-full rounded-xl bg-blue-600 text-base font-semibold text-white active:bg-blue-700 disabled:opacity-40"
+          className="mt-4 min-h-12 w-full rounded-xl bg-brand-600 text-base font-semibold text-white active:bg-brand-700 disabled:opacity-40"
         >
           {editing ? 'Lưu thay đổi' : 'Ghi lại'}
         </button>

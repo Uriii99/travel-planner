@@ -7,7 +7,7 @@ export function NotFound({ message }: { message: string }) {
       <a
         href="/"
         onClick={linkClick('/')}
-        className="mt-3 inline-block text-blue-600 hover:underline"
+        className="mt-3 inline-block text-brand-600 hover:underline"
       >
         Về danh sách chuyến đi
       </a>

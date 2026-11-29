@@ -43,8 +43,8 @@ export function ActivityTable({ activities, selectedId, onSelect, onEdit }: Prop
                 key={a.id}
                 id={`row-${a.id}`}
                 onClick={() => onSelect(a.id)}
-                className={`cursor-pointer border-b border-slate-100 last:border-0 hover:bg-blue-50/50 ${
-                  a.id === selectedId ? 'bg-blue-50' : ''
+                className={`cursor-pointer border-b border-slate-100 last:border-0 hover:bg-brand-50/50 ${
+                  a.id === selectedId ? 'bg-brand-50' : ''
                 } ${skipped ? 'text-slate-400' : ''}`}
               >
                 <td className="px-2 py-2 xl:px-3">
@@ -80,7 +80,7 @@ export function ActivityTable({ activities, selectedId, onSelect, onEdit }: Prop
                       href={directionsUrl(a.place)}
                       target="_blank"
                       rel="noopener"
-                      className="inline-flex items-center gap-1 text-blue-600 hover:underline"
+                      className="inline-flex items-center gap-1 text-brand-600 hover:underline"
                     >
                       <Navigation size={14} />
                       Chỉ đường

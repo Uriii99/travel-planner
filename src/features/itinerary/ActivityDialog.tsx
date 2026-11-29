@@ -121,7 +121,7 @@ export function ActivityDialog({ days, dayId, activity, onClose, onSave, onDelet
                   onClick={() => set({ category: key })}
                   className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm ${
                     active
-                      ? 'border-blue-600 bg-blue-50 font-medium text-blue-700'
+                      ? 'border-brand-600 bg-brand-50 font-medium text-brand-700'
                       : 'border-slate-200 hover:bg-slate-50'
                   }`}
                 >

@@ -66,7 +66,7 @@ export function BookingForm({
               aria-pressed={v.type === t}
               className={`min-h-10 rounded-xl border text-xs font-medium ${
                 v.type === t
-                  ? 'border-blue-600 bg-blue-600 text-white'
+                  ? 'border-brand-600 bg-brand-600 text-white'
                   : 'border-slate-300 bg-white text-slate-600 active:bg-slate-100'
               }`}
             >

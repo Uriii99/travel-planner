@@ -172,7 +172,7 @@ export function ChecklistView({ trip }: { trip: Trip }) {
                 templateItems.length === 0 ||
                 templateItems.length > MAX_TEMPLATE_ITEMS
               }
-              className="shrink-0 rounded-xl bg-blue-600 px-3 text-sm font-semibold text-white disabled:opacity-40"
+              className="shrink-0 rounded-xl bg-brand-600 px-3 text-sm font-semibold text-white disabled:opacity-40"
             >
               Lưu mẫu
             </button>
@@ -192,7 +192,7 @@ export function ChecklistView({ trip }: { trip: Trip }) {
                     className="flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-xs shadow-sm"
                   >
                     <button
-                      className="min-h-7 font-medium text-blue-700"
+                      className="min-h-7 font-medium text-brand-700"
                       onClick={() => onApply(tpl.items, tpl.name)}
                     >
                       {tpl.name} <span className="text-slate-400">({tpl.items.length})</span>
@@ -251,7 +251,7 @@ export function ChecklistView({ trip }: { trip: Trip }) {
           onClick={add}
           disabled={!text.trim() || full}
           aria-label="Thêm món"
-          className="shrink-0 rounded-xl bg-blue-600 px-3.5 text-white disabled:opacity-40"
+          className="shrink-0 rounded-xl bg-brand-600 px-3.5 text-white disabled:opacity-40"
         >
           <Plus size={18} />
         </button>

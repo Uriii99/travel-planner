@@ -66,7 +66,7 @@ export default function TripMap({ dayId, activities, selectedId, selectTick, onS
         source: ROUTE_SOURCE,
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'line-color': '#2563eb',
+          'line-color': '#155e75',
           'line-width': 3,
           'line-opacity': 0.7,
           'line-dasharray': [2, 2],
@@ -201,7 +201,7 @@ function popupContent(a: Activity & { place: Place }, n: number): HTMLElement {
     link.href = href;
     link.target = '_blank';
     link.rel = 'noopener';
-    link.className = 'text-blue-600 hover:underline';
+    link.className = 'text-brand-600 hover:underline';
     link.textContent = label;
     links.append(link);
   }

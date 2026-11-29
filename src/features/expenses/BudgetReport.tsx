@@ -19,7 +19,7 @@ import type { ExpenseCategory, Trip } from '../../types/trip';
 import { EXPENSE_CATEGORY_LABEL, PAYMENT_METHOD_LABEL } from './categories';
 
 const BAR_COLOR: Record<BudgetLevel, string> = {
-  none: 'bg-blue-500',
+  none: 'bg-brand-500',
   ok: 'bg-emerald-400',
   warn: 'bg-amber-400',
   over: 'bg-red-500',
@@ -65,7 +65,7 @@ export function BudgetReport({ trip }: { trip: Trip }) {
 
   return (
     <div className="space-y-3">
-      <div className="rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-700 p-4 text-white">
+      <div className="rounded-2xl bg-gradient-to-br from-brand-600 to-indigo-700 p-4 text-white">
         <div className="flex items-end justify-between gap-3">
           <div>
             <p className="text-xs opacity-85">Tổng đã chi</p>
@@ -177,7 +177,7 @@ export function BudgetReport({ trip }: { trip: Trip }) {
                   </div>
                   <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-slate-100">
                     <div
-                      className="h-full rounded-full bg-blue-500"
+                      className="h-full rounded-full bg-brand-500"
                       style={{ width: `${Math.round(((cats[c] ?? 0) / maxCat) * 100)}%` }}
                     />
                   </div>
