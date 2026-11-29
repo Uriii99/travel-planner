@@ -5,18 +5,19 @@ import { insertionIndex } from '../lib/todayLogic';
 export const newId = () => crypto.randomUUID();
 const now = () => new Date().toISOString();
 
-export type TripInput = { name: string; startDate: string; endDate: string };
+export type TripInput = { name: string; startDate: string; endDate: string; budget?: number };
 export type ActivityInput = Omit<Activity, 'id' | 'status'> & { status?: Activity['status'] };
 
 const touch = (trip: Trip): Trip => ({ ...trip, updatedAt: now() });
 
-export function createTrip({ name, startDate, endDate }: TripInput): Trip {
+export function createTrip({ name, startDate, endDate, budget }: TripInput): Trip {
   return {
     id: newId(),
     name: name.trim(),
     startDate,
     endDate,
     days: datesInRange(startDate, endDate).map((date) => ({ id: newId(), date, activities: [] })),
+    budget,
     bookings: [],
     expenses: [],
     checklist: [],
@@ -32,24 +33,24 @@ export function daysLostByRange(trip: Trip, startDate: string, endDate: string):
 }
 
 /** Change trip info; days keep their activities when their date stays in range. */
-export function updateTripInfo(trip: Trip, { name, startDate, endDate }: TripInput): Trip {
+export function updateTripInfo(trip: Trip, { name, startDate, endDate, budget }: TripInput): Trip {
   const byDate = new Map(trip.days.map((d) => [d.date, d]));
   const days = datesInRange(startDate, endDate).map(
     (date) => byDate.get(date) ?? { id: newId(), date, activities: [] },
   );
-  return touch({ ...trip, name: name.trim(), startDate, endDate, days });
+  return touch({ ...trip, name: name.trim(), startDate, endDate, budget, days });
 }
 
 /**
  * Move the whole plan to new dates: day N keeps its title and activities and lands on
  * the N-th date of the new range. Extra new dates get empty days.
  */
-export function shiftTripDates(trip: Trip, { name, startDate, endDate }: TripInput): Trip {
+export function shiftTripDates(trip: Trip, { name, startDate, endDate, budget }: TripInput): Trip {
   const days = datesInRange(startDate, endDate).map((date, i) => {
     const old = trip.days[i];
     return old ? { ...old, date } : { id: newId(), date, activities: [] };
   });
-  return touch({ ...trip, name: name.trim(), startDate, endDate, days });
+  return touch({ ...trip, name: name.trim(), startDate, endDate, budget, days });
 }
 
 /** Days dropped (and still holding activities) when shifting to a shorter range. */

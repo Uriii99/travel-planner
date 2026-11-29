@@ -15,7 +15,12 @@ const base = () => createTrip({ name: 'Đà Nẵng', startDate: '2026-06-01', en
 
 describe('booking ops (GĐ4)', () => {
   it('add/update/delete booking round-trips through pure trip mutations', () => {
-    let t = addBooking(base(), { type: 'flight', title: 'VN245', start: '2026-06-01T08:00', code: 'ABC123' });
+    let t = addBooking(base(), {
+      type: 'flight',
+      title: 'VN245',
+      start: '2026-06-01T08:00',
+      code: 'ABC123',
+    });
     expect(t.bookings).toHaveLength(1);
     const b = t.bookings[0]!;
     expect(b.id).toBeTruthy();
@@ -55,10 +60,7 @@ describe('checklist ops (GĐ4)', () => {
   it('applyChecklistTemplate replaces items and unchecks all', () => {
     let t = addChecklistItem(base(), 'Cũ', 'X');
     t = updateChecklistItem(t, t.checklist[0]!.id, { checked: true });
-    t = applyChecklistTemplate(t, [
-      { text: 'Áo mưa', group: 'Quần áo' },
-      { text: 'Thuốc say xe' },
-    ]);
+    t = applyChecklistTemplate(t, [{ text: 'Áo mưa', group: 'Quần áo' }, { text: 'Thuốc say xe' }]);
     expect(t.checklist).toHaveLength(2);
     expect(t.checklist[0]!.text).toBe('Áo mưa');
     expect(t.checklist.every((c) => !c.checked)).toBe(true);

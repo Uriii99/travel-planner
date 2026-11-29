@@ -33,7 +33,8 @@ export function BookingForm({
 
   const canSave = title.trim().length > 0 && start.length >= 10;
   const costNum = cost.trim() ? Math.round(Number(cost.trim().replace(/[.,\s]/g, ''))) : undefined;
-  const costOk = costNum === undefined || (Number.isSafeInteger(costNum) && costNum >= 0 && costNum <= 1e12);
+  const costOk =
+    costNum === undefined || (Number.isSafeInteger(costNum) && costNum >= 0 && costNum <= 1e12);
 
   const save = () => {
     if (!canSave || !costOk) return;
@@ -152,7 +153,11 @@ export function BookingForm({
           />
         </div>
 
-        <button className={`${btnPrimary} min-h-12 w-full`} disabled={!canSave || !costOk} onClick={save}>
+        <button
+          className={`${btnPrimary} min-h-12 w-full`}
+          disabled={!canSave || !costOk}
+          onClick={save}
+        >
           {initial ? 'Lưu thay đổi' : 'Thêm'}
         </button>
       </div>

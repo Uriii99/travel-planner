@@ -243,31 +243,31 @@ Mục tiêu: dùng thực tế trong chuyến đi.
 ## Giai đoạn 4 — Tổng kết chi tiêu, đặt chỗ, hành lý
 
 **Đặt chỗ**
-- [ ] CRUD booking (xe/tàu/máy bay/khách sạn): thời gian, mã đặt chỗ, địa điểm, giá
-- [ ] Hiện booking trong ngày tương ứng và trên màn "Hôm nay"
-- [ ] Nút sao chép mã đặt chỗ
+- [x] CRUD booking (xe/tàu/máy bay/khách sạn): thời gian, mã đặt chỗ, địa điểm, giá
+- [x] Hiện booking trong ngày tương ứng và trên màn "Hôm nay"
+- [x] Nút sao chép mã đặt chỗ
 
 **Ngân sách & tổng kết chi tiêu**
-- [ ] Đặt ngân sách tổng cho chuyến đi (tùy chọn: ngân sách theo danh mục)
-- [ ] Các con số chính: tổng đã chi, còn lại so với ngân sách, trung bình/ngày, khoản chi lớn nhất
-- [ ] Thanh tiến độ ngân sách, đổi màu khi > 80% và khi vượt
-- [ ] So sánh dự kiến (từ hoạt động + booking) vs thực tế (từ expenses), theo ngày và theo danh mục
-- [ ] Biểu đồ (Recharts): tròn theo danh mục, cột theo ngày
-- [ ] Tổng theo hình thức thanh toán (tiền mặt / chuyển khoản / thẻ) — biết cần rút bao nhiêu tiền mặt
-- [ ] Lọc danh sách chi tiêu theo ngày / danh mục / hình thức thanh toán
+- [x] Đặt ngân sách tổng cho chuyến đi (tùy chọn: ngân sách theo danh mục)
+- [x] Các con số chính: tổng đã chi, còn lại so với ngân sách, trung bình/ngày, khoản chi lớn nhất
+- [x] Thanh tiến độ ngân sách, đổi màu khi > 80% và khi vượt
+- [x] So sánh dự kiến (từ hoạt động + booking) vs thực tế (từ expenses), theo ngày và theo danh mục
+- [x] Biểu đồ theo danh mục + cột theo ngày — dùng CSS bars thuần thay Recharts (0 KB thêm, đủ rõ trên mobile; xem ARCHITECTURE.md)
+- [x] Tổng theo hình thức thanh toán (tiền mặt / chuyển khoản / thẻ) — biết cần rút bao nhiêu tiền mặt
+- [x] Lọc danh sách chi tiêu theo ngày / danh mục / hình thức thanh toán
 
 **Báo cáo cuối chuyến**
-- [ ] Trang tổng kết: tổng chi, so với ngân sách, theo danh mục, theo ngày, top khoản chi
-- [ ] Nút "Sao chép tóm tắt" ra text gọn để dán vào Zalo/Messenger
-- [ ] Xuất CSV danh sách khoản chi (UTF-8 có BOM để Excel đọc đúng tiếng Việt)
+- [x] Trang tổng kết (đầu tab Chi tiêu): tổng chi, so với ngân sách, theo danh mục, theo ngày, top khoản chi
+- [x] Nút "Sao chép tóm tắt" ra text gọn để dán vào Zalo/Messenger
+- [x] Xuất CSV danh sách khoản chi (UTF-8 có BOM để Excel đọc đúng tiếng Việt)
 
 **Checklist hành lý**
-- [ ] CRUD item, nhóm theo loại, tick đã chuẩn bị
-- [ ] Lưu thành mẫu (`checklist_templates`) và áp dụng mẫu cho chuyến mới
+- [x] CRUD item, nhóm theo loại, tick đã chuẩn bị
+- [x] Lưu thành mẫu (`checklist_templates`) và áp dụng mẫu cho chuyến mới
 
 **Tiện ích**
-- [ ] Nhân bản chuyến đi (dùng lại plan cũ)
-- [ ] Xuất/nhập JSON để sao lưu
+- [x] Nhân bản chuyến đi (dùng lại plan cũ)
+- [x] Xuất/nhập JSON để sao lưu
 
 **Nghiệm thu**
 - [ ] Số liệu tổng kết khớp với tính tay trên dữ liệu chuyến đi thử

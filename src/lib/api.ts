@@ -85,11 +85,7 @@ export const api = {
     req<{ templates: import('../types/templateSchema').ChecklistTemplate[] }>(
       '/api/checklist-templates',
     ),
-  putTemplate: (tpl: {
-    id: string;
-    name: string;
-    items: { text: string; group?: string }[];
-  }) =>
+  putTemplate: (tpl: { id: string; name: string; items: { text: string; group?: string }[] }) =>
     req<{ ok: boolean }>(`/api/checklist-templates/${encodeURIComponent(tpl.id)}`, {
       method: 'PUT',
       body: JSON.stringify(tpl),

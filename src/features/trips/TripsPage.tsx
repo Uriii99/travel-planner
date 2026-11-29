@@ -1,4 +1,14 @@
-import { CalendarDays, Copy, Download, ListChecks, Pencil, Plus, Trash2, Upload, Wallet } from 'lucide-react';
+import {
+  CalendarDays,
+  Copy,
+  Download,
+  ListChecks,
+  Pencil,
+  Plus,
+  Trash2,
+  Upload,
+  Wallet,
+} from 'lucide-react';
 import { useState } from 'react';
 import { btnPrimary, ConfirmDialog } from '../../components/Dialog';
 import { formatDateRange, todayInVietnam } from '../../lib/dates';
@@ -32,9 +42,8 @@ const gradientFor = (id: string) =>
 
 type Editing = { mode: 'new' } | { mode: 'edit'; trip: Trip } | null;
 
-
 /** Export one trip as a JSON backup file (GĐ4 utility). */
-export function exportTripJson(trip: Trip) {
+function exportTripJson(trip: Trip) {
   const blob = new Blob([JSON.stringify(trip, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -45,7 +54,7 @@ export function exportTripJson(trip: Trip) {
 }
 
 /** Validate shape enough to import safely — full validation still happens server-side on sync. */
-export function parseImportedTrip(text: string): Trip | null {
+function parseImportedTrip(text: string): Trip | null {
   try {
     const obj = JSON.parse(text) as Trip;
     if (

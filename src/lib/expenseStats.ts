@@ -20,7 +20,9 @@ export function byCategory(expenses: Expense[]): Partial<Record<ExpenseCategory,
 export function byDate(expenses: Expense[]): { date: string; total: number }[] {
   const map = new Map<string, number>();
   for (const e of expenses) map.set(e.date, (map.get(e.date) ?? 0) + e.amount);
-  return [...map.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, total]) => ({ date, total }));
+  return [...map.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, total]) => ({ date, total }));
 }
 
 /** Totals per payment method — answers "cần rút bao nhiêu tiền mặt". */
@@ -110,9 +112,14 @@ export function plannedVsActualByCategory(
   for (const d of trip.days)
     for (const a of d.activities) planned[ACT_TO_EXP[a.category] ?? 'other'] += a.plannedCost ?? 0;
   for (const b of trip.bookings) {
-    const cat: ExpenseCategory = b.type === 'hotel' ? 'stay' : b.type === 'other' ? 'other' : 'transport';
+    const cat: ExpenseCategory =
+      b.type === 'hotel' ? 'stay' : b.type === 'other' ? 'other' : 'transport';
     planned[cat] += b.cost ?? 0;
   }
   for (const e of trip.expenses) actual[e.category] += e.amount;
-  return cats.map((category) => ({ category, planned: planned[category], actual: actual[category] }));
+  return cats.map((category) => ({
+    category,
+    planned: planned[category],
+    actual: actual[category],
+  }));
 }

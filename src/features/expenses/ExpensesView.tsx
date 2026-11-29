@@ -60,7 +60,9 @@ export function ExpensesView({
           >
             <option value="">Mọi danh mục</option>
             {Object.entries(EXPENSE_CATEGORY_LABEL).map(([k, v]) => (
-              <option key={k} value={k}>{v}</option>
+              <option key={k} value={k}>
+                {v}
+              </option>
             ))}
           </select>
           <select
@@ -71,7 +73,9 @@ export function ExpensesView({
           >
             <option value="">Mọi hình thức</option>
             {Object.entries(PAYMENT_METHOD_LABEL).map(([k, v]) => (
-              <option key={k} value={k}>{v}</option>
+              <option key={k} value={k}>
+                {v}
+              </option>
             ))}
           </select>
           <input
@@ -83,7 +87,11 @@ export function ExpensesView({
           />
           {(catFilter || payFilter || dateFilter) && (
             <button
-              onClick={() => { setCatFilter(''); setPayFilter(''); setDateFilter(''); }}
+              onClick={() => {
+                setCatFilter('');
+                setPayFilter('');
+                setDateFilter('');
+              }}
               className="min-h-9 rounded-lg px-2 text-xs text-blue-600"
             >
               Xóa lọc
@@ -168,4 +176,3 @@ export function ExpensesView({
     </div>
   );
 }
-

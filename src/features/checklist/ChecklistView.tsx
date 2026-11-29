@@ -59,10 +59,7 @@ export function ChecklistView({ trip }: { trip: Trip }) {
     };
     try {
       await api.putTemplate(tpl);
-      setTemplates((prev) => [
-        tpl,
-        ...prev.filter((p) => p.id !== tpl.id),
-      ]);
+      setTemplates((prev) => [tpl, ...prev.filter((p) => p.id !== tpl.id)]);
       setTplName('');
     } catch {
       /* offline — user can retry when back online */
@@ -114,12 +111,13 @@ export function ChecklistView({ trip }: { trip: Trip }) {
           {templates.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
               {templates.map((tpl) => (
-                <span key={tpl.id} className="flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-xs shadow-sm">
+                <span
+                  key={tpl.id}
+                  className="flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-xs shadow-sm"
+                >
                   <button
                     className="font-medium text-blue-700"
-                    onClick={() =>
-                      updateTrip(trip.id, (t) => applyChecklistTemplate(t, tpl.items))
-                    }
+                    onClick={() => updateTrip(trip.id, (t) => applyChecklistTemplate(t, tpl.items))}
                   >
                     {tpl.name}
                   </button>
@@ -190,7 +188,9 @@ export function ChecklistView({ trip }: { trip: Trip }) {
                 >
                   {item.checked && <Check size={15} />}
                 </button>
-                <span className={`flex-1 text-sm ${item.checked ? 'text-slate-400 line-through' : ''}`}>
+                <span
+                  className={`flex-1 text-sm ${item.checked ? 'text-slate-400 line-through' : ''}`}
+                >
                   {item.text}
                 </span>
                 <button

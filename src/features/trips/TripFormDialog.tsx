@@ -26,7 +26,13 @@ type Props = {
 /** Mount only while open so the form starts from fresh values each time. */
 export function TripFormDialog({ trip, onClose, onSubmit }: Props) {
   const [values, setValues] = useState<TripFormValues>(() => {
-    if (trip) return { name: trip.name, startDate: trip.startDate, endDate: trip.endDate };
+    if (trip)
+      return {
+        name: trip.name,
+        startDate: trip.startDate,
+        endDate: trip.endDate,
+        budget: trip.budget,
+      };
     const start = addDays(todayInVietnam(), 7);
     return { name: '', startDate: start, endDate: addDays(start, 2) };
   });
@@ -111,6 +117,26 @@ export function TripFormDialog({ trip, onClose, onSubmit }: Props) {
               min={values.startDate}
               onChange={(e) => set({ endDate: e.target.value })}
               className={inputCls}
+            />
+          </div>
+          <div>
+            <label htmlFor="trip-budget" className={labelCls}>
+              Ngân sách <span className="font-normal text-slate-400">(tuỳ chọn, vd 5000000)</span>
+            </label>
+            <input
+              id="trip-budget"
+              inputMode="numeric"
+              className={inputCls}
+              defaultValue={trip?.budget ?? ''}
+              onChange={(e) => {
+                const n = Math.round(Number(e.target.value.replace(/[.,\s]/g, '')));
+                set({
+                  budget:
+                    e.target.value.trim() && Number.isSafeInteger(n) && n > 0 && n <= 1e12
+                      ? n
+                      : undefined,
+                });
+              }}
             />
           </div>
         </div>

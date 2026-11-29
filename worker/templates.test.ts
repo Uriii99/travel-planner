@@ -6,7 +6,9 @@ import { testEnv } from './testutil';
 async function authFor(env: ReturnType<typeof testEnv>, userId: string, username: string) {
   const { createSessionToken } = await import('./auth/session');
   // Seed the user row directly; token auth validates against users.token_version.
-  env.DB.prepare("INSERT INTO users (id, username, password_hash, token_version, created_at) VALUES (?, ?, '', 0, '2026-01-01')")
+  env.DB.prepare(
+    "INSERT INTO users (id, username, password_hash, token_version, created_at) VALUES (?, ?, '', 0, '2026-01-01')",
+  )
     .bind(userId, username)
     .run();
   const token = await createSessionToken('test-session-secret-32-bytes-long!', {
@@ -55,7 +57,11 @@ describe('checklist templates endpoints (GĐ4)', () => {
     const updated = (await res.json()) as { templates: { name: string }[] };
     expect(updated.templates[0]!.name).toBe('Đi rừng');
 
-    res = await app.request('/api/checklist-templates/t1', { method: 'DELETE', headers: auth }, env);
+    res = await app.request(
+      '/api/checklist-templates/t1',
+      { method: 'DELETE', headers: auth },
+      env,
+    );
     expect(res.status).toBe(200);
     res = await app.request('/api/checklist-templates', { headers: { cookie: auth.cookie } }, env);
     expect(((await res.json()) as { templates: unknown[] }).templates).toHaveLength(0);
@@ -72,17 +78,29 @@ describe('checklist templates endpoints (GĐ4)', () => {
       env,
     );
 
-    let res = await app.request('/api/checklist-templates', { headers: { cookie: authB.cookie } }, env);
+    let res = await app.request(
+      '/api/checklist-templates',
+      { headers: { cookie: authB.cookie } },
+      env,
+    );
     expect(((await res.json()) as { templates: unknown[] }).templates).toHaveLength(0);
 
     res = await app.request(
       '/api/checklist-templates/secret1',
-      { method: 'PUT', headers: authB, body: JSON.stringify({ ...tpl('secret1'), name: 'Bị chiếm' }) },
+      {
+        method: 'PUT',
+        headers: authB,
+        body: JSON.stringify({ ...tpl('secret1'), name: 'Bị chiếm' }),
+      },
       env,
     );
     expect(res.status).toBe(404);
 
-    await app.request('/api/checklist-templates/secret1', { method: 'DELETE', headers: authB }, env);
+    await app.request(
+      '/api/checklist-templates/secret1',
+      { method: 'DELETE', headers: authB },
+      env,
+    );
     res = await app.request('/api/checklist-templates', { headers: { cookie: authA.cookie } }, env);
     expect(((await res.json()) as { templates: unknown[] }).templates).toHaveLength(1);
   });

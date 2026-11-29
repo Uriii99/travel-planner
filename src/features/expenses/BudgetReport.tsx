@@ -14,7 +14,7 @@ import type { ExpenseCategory, Trip } from '../../types/trip';
 import { EXPENSE_CATEGORY_LABEL, PAYMENT_METHOD_LABEL } from './categories';
 
 /** Progress bar colour thresholds per ROADMAP: neutral < 80%, amber >= 80%, red when over. */
-export function budgetBarColor(percent: number | null): string {
+function budgetBarColor(percent: number | null): string {
   if (percent === null) return 'bg-blue-500';
   if (percent > 100) return 'bg-red-500';
   if (percent >= 80) return 'bg-amber-500';
@@ -22,11 +22,13 @@ export function budgetBarColor(percent: number | null): string {
 }
 
 /** Compact plain-text summary for pasting into Zalo/Messenger (GĐ4). */
-export function summaryText(trip: Trip): string {
+function summaryText(trip: Trip): string {
   const total = trip.expenses.reduce((s, e) => s + e.amount, 0);
   const lines = [`${trip.name} — tổng chi ${formatVnd(total)}`];
   if (trip.budget) {
-    lines.push(`Ngân sách ${formatVnd(trip.budget)} — đã dùng ${Math.round((total / trip.budget) * 100)}%`);
+    lines.push(
+      `Ngân sách ${formatVnd(trip.budget)} — đã dùng ${Math.round((total / trip.budget) * 100)}%`,
+    );
   }
   const cats = byCategory(trip.expenses);
   const catStr = (Object.keys(EXPENSE_CATEGORY_LABEL) as ExpenseCategory[])
@@ -44,7 +46,7 @@ export function summaryText(trip: Trip): string {
 }
 
 /** CSV with BOM so Excel reads Vietnamese correctly (ROADMAP acceptance criterion). */
-export function expensesCsv(trip: Trip): string {
+function expensesCsv(trip: Trip): string {
   const header = 'Ngày,Danh mục,Thanh toán,Số tiền,Ghi chú';
   const rows = [...trip.expenses]
     .sort((a, b) => a.date.localeCompare(b.date))
@@ -69,7 +71,10 @@ export function BudgetReport({ trip }: { trip: Trip }) {
   const [copied, setCopied] = useState(false);
   const stats = useMemo(() => {
     const tripDays = daysBetween(trip.startDate, trip.endDate) + 1;
-    const elapsed = Math.max(1, Math.min(tripDays, daysBetween(trip.startDate, todayInVietnam()) + 1));
+    const elapsed = Math.max(
+      1,
+      Math.min(tripDays, daysBetween(trip.startDate, todayInVietnam()) + 1),
+    );
     return budgetStats(trip.expenses, trip.budget, tripDays, elapsed);
   }, [trip]);
   const cats = useMemo(() => byCategory(trip.expenses), [trip.expenses]);
@@ -138,7 +143,9 @@ export function BudgetReport({ trip }: { trip: Trip }) {
             {copied ? 'Đã sao chép!' : 'Sao chép tóm tắt'}
           </button>
           <button
-            onClick={() => download(`${trip.name}-chi-tieu.csv`, expensesCsv(trip), 'text/csv;charset=utf-8')}
+            onClick={() =>
+              download(`${trip.name}-chi-tieu.csv`, expensesCsv(trip), 'text/csv;charset=utf-8')
+            }
             className="flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-white/15 text-xs font-medium active:bg-white/25"
           >
             <Download size={13} />
@@ -200,7 +207,9 @@ export function BudgetReport({ trip }: { trip: Trip }) {
                   style={{ height: `${Math.max(4, Math.round((d.total / maxDay) * 64))}px` }}
                   title={`${d.date}: ${formatVnd(d.total)}`}
                 />
-                <span className="text-[9px] text-slate-400">{formatDayMonth(d.date).slice(0, 5)}</span>
+                <span className="text-[9px] text-slate-400">
+                  {formatDayMonth(d.date).slice(0, 5)}
+                </span>
               </div>
             ))}
           </div>
@@ -222,10 +231,16 @@ export function BudgetReport({ trip }: { trip: Trip }) {
                     <span className="w-20 shrink-0">{EXPENSE_CATEGORY_LABEL[r.category]}</span>
                     <div className="flex-1">
                       <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
-                        <div className="h-full rounded-full bg-slate-300" style={{ width: `${(r.planned / max) * 100}%` }} />
+                        <div
+                          className="h-full rounded-full bg-slate-300"
+                          style={{ width: `${(r.planned / max) * 100}%` }}
+                        />
                       </div>
                       <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-slate-100">
-                        <div className={`h-full rounded-full ${r.actual > r.planned ? 'bg-red-400' : 'bg-emerald-500'}`} style={{ width: `${(r.actual / max) * 100}%` }} />
+                        <div
+                          className={`h-full rounded-full ${r.actual > r.planned ? 'bg-red-400' : 'bg-emerald-500'}`}
+                          style={{ width: `${(r.actual / max) * 100}%` }}
+                        />
                       </div>
                     </div>
                     <span className="w-24 shrink-0 text-right text-[11px] text-slate-500">
@@ -235,7 +250,9 @@ export function BudgetReport({ trip }: { trip: Trip }) {
                 );
               })}
           </div>
-          <p className="mt-1.5 text-[11px] text-slate-400">Xám: dự kiến · Xanh/đỏ: thực tế (đỏ = vượt dự kiến)</p>
+          <p className="mt-1.5 text-[11px] text-slate-400">
+            Xám: dự kiến · Xanh/đỏ: thực tế (đỏ = vượt dự kiến)
+          </p>
         </div>
       )}
     </div>

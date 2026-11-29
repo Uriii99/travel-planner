@@ -278,6 +278,7 @@ function Itinerary({ trip }: { trip: Trip }) {
 
   const dayIndex = Math.min(dayIndexRaw, trip.days.length - 1);
   const day = trip.days[dayIndex]!;
+  const dayBookings = trip.bookings.filter((b) => b.start.slice(0, 10) === day.date);
 
   const saveActivity = (input: ActivityInput, toDayId: string) => {
     const current = editing?.activity;
@@ -368,6 +369,21 @@ function Itinerary({ trip }: { trip: Trip }) {
               onRename={(title) => update((t) => setDayTitle(t, day.id, title))}
               onSortByTime={() => update((t) => sortDayByTime(t, day.id))}
             />
+            {dayBookings.length > 0 && (
+              <div className="mb-2 flex flex-wrap gap-1.5">
+                {dayBookings.map((b) => (
+                  <span
+                    key={b.id}
+                    title={b.code ? `Mã: ${b.code}` : undefined}
+                    className="flex items-center gap-1 rounded-lg bg-indigo-50 px-2 py-1 text-xs font-medium text-indigo-700"
+                  >
+                    <Ticket size={12} />
+                    {b.start.length > 10 ? `${b.start.slice(11, 16)} ` : ''}
+                    {b.title}
+                  </span>
+                ))}
+              </div>
+            )}
             <SortableContext items={day.activities} strategy={verticalListSortingStrategy}>
               <div className={`space-y-2 ${view === 'table' ? 'lg:hidden' : ''}`}>
                 {day.activities.map((a, i) => (

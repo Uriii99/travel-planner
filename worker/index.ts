@@ -411,9 +411,7 @@ app.put('/checklist-templates/:id', async (c) => {
   if (tpl.id !== c.req.param('id')) return c.json({ error: 'Invalid body' }, 400);
   const userId = c.get('user').userId;
   // Upsert scoped to the owner — never touch another user's row even if the id collides.
-  const existing = await c.env.DB.prepare(
-    'SELECT user_id FROM checklist_templates WHERE id = ?',
-  )
+  const existing = await c.env.DB.prepare('SELECT user_id FROM checklist_templates WHERE id = ?')
     .bind(tpl.id)
     .first<{ user_id: string }>();
   if (existing && existing.user_id !== userId) return c.json({ error: 'Not found' }, 404);

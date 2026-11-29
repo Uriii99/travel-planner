@@ -75,7 +75,8 @@ export function BookingsView({ trip }: { trip: Trip }) {
 
       {trip.bookings.length === 0 && (
         <p className="rounded-xl border-2 border-dashed border-slate-300 px-4 py-8 text-center text-sm text-slate-500">
-          Chưa có đặt chỗ nào — lưu vé xe/tàu/máy bay/khách sạn ở đây để xem đúng ngày trên lịch trình.
+          Chưa có đặt chỗ nào — lưu vé xe/tàu/máy bay/khách sạn ở đây để xem đúng ngày trên lịch
+          trình.
         </p>
       )}
 
@@ -91,7 +92,8 @@ export function BookingsView({ trip }: { trip: Trip }) {
                 <div>
                   <p className="font-medium leading-tight">{b.title}</p>
                   <p className="mt-0.5 text-xs text-slate-500">
-                    {TYPE_LABEL[b.type]} · {weekdayVi(b.start.slice(0, 10))} {formatDayMonth(b.start.slice(0, 10))}
+                    {TYPE_LABEL[b.type]} · {weekdayVi(b.start.slice(0, 10))}{' '}
+                    {formatDayMonth(b.start.slice(0, 10))}
                     {b.start.length > 10 && ` · ${b.start.slice(11, 16)}`}
                     {b.cost ? ` · ${formatVnd(b.cost)}` : ''}
                   </p>
