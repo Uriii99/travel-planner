@@ -1,6 +1,6 @@
 import { parseVnd } from '../../lib/money';
 import type { Booking, BookingType, Place } from '../../types/trip';
-import { isValidBookingTime } from '../../types/tripSchema';
+import { bookingEndOk, isValidBookingTime } from '../../types/tripSchema';
 
 export const BOOKING_TYPES: BookingType[] = ['flight', 'train', 'bus', 'hotel', 'other'];
 
@@ -34,7 +34,7 @@ export function validateBooking(v: BookingFormValues): string | null {
   if (!v.title.trim()) return 'Nhập tên đặt chỗ.';
   if (!isValidBookingTime(v.start)) return 'Chọn thời gian bắt đầu.';
   if (v.end && !isValidBookingTime(v.end)) return 'Thời gian kết thúc không hợp lệ.';
-  if (v.end && v.end < v.start) return 'Kết thúc phải sau bắt đầu.';
+  if (!bookingEndOk(v.start, v.end || undefined)) return 'Kết thúc phải sau bắt đầu.';
   if (v.cost.trim()) {
     const n = parseVnd(v.cost);
     if (n === null || n > MAX_VND) return 'Giá chưa hợp lệ — thử kiểu 1tr5, 850k, 1.500.000.';

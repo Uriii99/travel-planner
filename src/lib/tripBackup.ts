@@ -1,4 +1,6 @@
 import { rekeyTrip } from '../store/tripOps';
+import { datesInRange } from './dates';
+import { validateTripInput } from './tripValidation';
 import type { Trip } from '../types/trip';
 import { tripSchema } from '../types/tripSchema';
 
@@ -30,7 +32,13 @@ export function importTripJson(text: string): ImportResult {
   if (!parsed.success)
     return { ok: false, error: 'File không đúng định dạng chuyến đi xuất từ app này.' };
   const trip = parsed.data as Trip;
-  if (trip.endDate < trip.startDate)
-    return { ok: false, error: 'Ngày kết thúc trước ngày bắt đầu.' };
+  // The schema is the Worker's floor; the app's own trip rules are stricter (name ≤ 100,
+  // ≤ 60 days). A backup must satisfy both, or the restored trip can't be edited.
+  const invalid = validateTripInput(trip);
+  if (invalid) return { ok: false, error: `File không hợp lệ: ${invalid.toLowerCase()}.` };
+  // One day per date of the range, in order — the itinerary indexes days by position.
+  const expected = datesInRange(trip.startDate, trip.endDate);
+  if (trip.days.length !== expected.length || trip.days.some((d, i) => d.date !== expected[i]))
+    return { ok: false, error: 'File không hợp lệ: danh sách ngày không khớp ngày đi/về.' };
   return { ok: true, trip: rekeyTrip(trip) };
 }

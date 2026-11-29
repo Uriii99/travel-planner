@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { LIMITS } from './limits';
 
 /**
  * Zod mirror of the Trip types — the server validates PUT bodies against this so malformed
@@ -23,6 +24,20 @@ export const isValidBookingTime = (v: string): boolean => {
   return !!m && isValidDate(m[1]!);
 };
 const bookingTime = z.string().refine(isValidBookingTime, { message: 'invalid booking time' });
+
+/**
+ * Booking end is not before its start. Both values may be date-only or carry a time:
+ * when either side has no time, only the DATES are compared (a check-out "2026-03-10"
+ * after a "2026-03-10T14:00" check-in is the same day, not "before"). Raw string
+ * comparison got that wrong.
+ */
+export const bookingEndOk = (start: string, end?: string): boolean => {
+  if (!end) return true;
+  if (start.length <= 10 || end.length <= 10) return end.slice(0, 10) >= start.slice(0, 10);
+  return end >= start;
+};
+
+export { LIMITS };
 /** Money is integer VND — floats round-trip with rounding drift (README principle). */
 const vnd = z.number().int().nonnegative().max(1e12);
 
@@ -52,7 +67,7 @@ const day = z.object({
   id,
   date,
   title: z.string().max(500).optional(),
-  activities: z.array(activity).max(200),
+  activities: z.array(activity).max(LIMITS.activitiesPerDay),
 });
 
 const booking = z
@@ -68,7 +83,7 @@ const booking = z
     note: z.string().max(5000).optional(),
   })
   // Same-format strings compare chronologically; a check-out before check-in is a typo.
-  .refine((b) => !b.end || b.end >= b.start, { message: 'booking ends before it starts' });
+  .refine((b) => bookingEndOk(b.start, b.end), { message: 'booking ends before it starts' });
 
 const expense = z.object({
   id,
@@ -94,10 +109,10 @@ export const tripSchema = z.object({
   startDate: date,
   endDate: date,
   budget: vnd.optional(),
-  days: z.array(day).max(400),
-  bookings: z.array(booking).max(500),
-  expenses: z.array(expense).max(5000),
-  checklist: z.array(checklistItem).max(1000),
+  days: z.array(day).max(LIMITS.days),
+  bookings: z.array(booking).max(LIMITS.bookings),
+  expenses: z.array(expense).max(LIMITS.expenses),
+  checklist: z.array(checklistItem).max(LIMITS.checklist),
   version: z.number().int().min(1),
   updatedAt: z.string().max(50),
 });

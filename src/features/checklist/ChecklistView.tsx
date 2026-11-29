@@ -6,6 +6,8 @@ import {
   applyChecklistTemplate,
   checklistToTemplateItems,
   deleteChecklistItem,
+  missingTemplateItems,
+  roomFor,
   updateChecklistItem,
 } from '../../store/tripOps';
 import {
@@ -17,6 +19,7 @@ import {
 } from '../../store/templates';
 import { useTrips } from '../../store/trips';
 import type { ChecklistItem, Trip } from '../../types/trip';
+import { LIMITS } from '../../types/tripSchema';
 
 const NO_GROUP = 'Khác';
 /** Server cap per template (templateSchema) — the save button says so instead of a 400. */
@@ -58,9 +61,11 @@ export function ChecklistView({ trip }: { trip: Trip }) {
   const checked = checklist.filter((c) => c.checked).length;
   const templateItems = checklistToTemplateItems(trip);
 
+  const full = roomFor.checklist(trip) === 0;
+
   const add = () => {
     const t = text.trim();
-    if (!t) return;
+    if (!t || full) return;
     updateTrip(trip.id, (tr) => addChecklistItem(tr, t, group.trim() || undefined));
     setText('');
   };
@@ -89,18 +94,27 @@ export function ChecklistView({ trip }: { trip: Trip }) {
   };
 
   const onApply = (items: { text: string; group?: string }[], name: string) => {
-    const before = checklist.length;
     let added = 0;
+    let missing = 0;
     updateTrip(trip.id, (t) => {
+      missing = missingTemplateItems(t, items);
       const next = applyChecklistTemplate(t, items);
-      added = next.checklist.length - before;
+      added = next.checklist.length - t.checklist.length;
       return next;
     });
-    setTplMsg({
-      ok: true,
-      text:
-        added > 0 ? `Đã thêm ${added} món từ mẫu “${name}”.` : 'Danh sách đã có đủ món trong mẫu.',
-    });
+    if (added < missing)
+      setTplMsg({
+        ok: false,
+        text: `Chỉ thêm được ${added}/${missing} món — danh sách đã chạm giới hạn ${LIMITS.checklist} món.`,
+      });
+    else
+      setTplMsg({
+        ok: true,
+        text:
+          added > 0
+            ? `Đã thêm ${added} món từ mẫu “${name}”.`
+            : 'Danh sách đã có đủ món trong mẫu.',
+      });
   };
 
   return (
@@ -235,13 +249,19 @@ export function ChecklistView({ trip }: { trip: Trip }) {
         </datalist>
         <button
           onClick={add}
-          disabled={!text.trim()}
+          disabled={!text.trim() || full}
           aria-label="Thêm món"
           className="shrink-0 rounded-xl bg-blue-600 px-3.5 text-white disabled:opacity-40"
         >
           <Plus size={18} />
         </button>
       </div>
+
+      {full && (
+        <p role="alert" className="text-xs font-medium text-amber-700">
+          Đã đủ {LIMITS.checklist} món — xóa bớt món cũ để thêm mới.
+        </p>
+      )}
 
       {checklist.length === 0 && (
         <p className="rounded-xl border-2 border-dashed border-slate-300 px-4 py-8 text-center text-sm text-slate-500">

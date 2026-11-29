@@ -1,6 +1,19 @@
 import { datesInRange } from '../lib/dates';
 import type { Activity, Booking, ChecklistItem, Day, Expense, Trip } from '../types/trip';
 import { insertionIndex } from '../lib/todayLogic';
+import { MAX_NAME_LENGTH } from '../lib/tripValidation';
+import { LIMITS } from '../types/limits';
+
+/**
+ * Room left before a schema cap. Ops refuse to grow a list past the Worker's Zod limit:
+ * one item too many would 400 the next PUT and park the whole trip as invalid. UIs read
+ * these to explain why nothing was added.
+ */
+export const roomFor = {
+  bookings: (t: Trip) => Math.max(0, LIMITS.bookings - t.bookings.length),
+  checklist: (t: Trip) => Math.max(0, LIMITS.checklist - t.checklist.length),
+  expenses: (t: Trip) => Math.max(0, LIMITS.expenses - t.expenses.length),
+};
 
 export const newId = () => crypto.randomUUID();
 const now = () => new Date().toISOString();
@@ -148,6 +161,7 @@ export function sortDayByTime(trip: Trip, dayId: string): Trip {
 export type ExpenseInput = Omit<Expense, 'id' | 'createdAt'>;
 
 export function addExpense(trip: Trip, input: ExpenseInput): Trip {
+  if (roomFor.expenses(trip) === 0) return trip;
   const expense: Expense = { ...input, id: newId(), createdAt: now() };
   return touch({ ...trip, expenses: [...trip.expenses, expense] });
 }
@@ -208,6 +222,7 @@ export type BookingInput = Omit<Booking, 'id'>;
 const byStart = (a: Booking, b: Booking) => a.start.localeCompare(b.start);
 
 export function addBooking(trip: Trip, input: BookingInput): Trip {
+  if (roomFor.bookings(trip) === 0) return trip;
   const booking: Booking = { ...input, id: newId() };
   return touch({ ...trip, bookings: [...trip.bookings, booking].sort(byStart) });
 }
@@ -226,6 +241,7 @@ export function deleteBooking(trip: Trip, bookingId: string): Trip {
 // ---------- Checklist (GĐ4) ----------
 
 export function addChecklistItem(trip: Trip, text: string, group?: string): Trip {
+  if (roomFor.checklist(trip) === 0) return trip;
   return touch({
     ...trip,
     checklist: [...trip.checklist, { id: newId(), text, group, checked: false }],
@@ -261,7 +277,9 @@ export function applyChecklistTemplate(
 ): Trip {
   const have = new Set(trip.checklist.map((c) => itemKey(c.text, c.group)));
   const added: ChecklistItem[] = [];
+  const room = roomFor.checklist(trip);
   for (const i of items) {
+    if (added.length >= room) break; // never past the schema cap — see roomFor
     const key = itemKey(i.text, i.group);
     if (have.has(key)) continue;
     have.add(key);
@@ -269,6 +287,15 @@ export function applyChecklistTemplate(
   }
   if (added.length === 0) return trip;
   return touch({ ...trip, checklist: [...trip.checklist, ...added] });
+}
+
+/** How many template items are not on the list yet (what a cap-free merge would add). */
+export function missingTemplateItems(
+  trip: Trip,
+  items: { text: string; group?: string }[],
+): number {
+  const have = new Set(trip.checklist.map((c) => itemKey(c.text, c.group)));
+  return new Set(items.map((i) => itemKey(i.text, i.group)).filter((k) => !have.has(k))).size;
 }
 
 /** Template payload from the current checklist: text/group only, duplicates removed. */
@@ -325,11 +352,21 @@ export function rekeyTrip(trip: Trip): Trip {
  * journals cleared, checklist unticked, expenses dropped — copying money already spent
  * into a new trip would corrupt its budget stats.
  */
+/** "<name> (bản sao)" within the trip form's MAX_NAME_LENGTH — the base name is cut,
+ * never the suffix, so the copy can still be edited and saved. */
+export function copyName(name: string): string {
+  const suffix = ' (bản sao)';
+  return `${name
+    .trim()
+    .slice(0, MAX_NAME_LENGTH - suffix.length)
+    .trimEnd()}${suffix}`;
+}
+
 export function duplicateTrip(trip: Trip, name?: string): Trip {
   const copy = rekeyTrip(trip);
   return {
     ...copy,
-    name: name ?? `${trip.name} (bản sao)`.slice(0, 300),
+    name: name ?? copyName(trip.name),
     days: copy.days.map((d) => ({
       ...d,
       activities: d.activities.map((a) => {

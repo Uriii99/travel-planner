@@ -15,7 +15,7 @@ import { ConfirmDialog } from '../../components/Dialog';
 import { formatDayMonth, weekdayVi } from '../../lib/dates';
 import { googleMapsUrl } from '../../lib/maps';
 import { formatVnd } from '../../lib/money';
-import { addBooking, deleteBooking, updateBooking } from '../../store/tripOps';
+import { addBooking, deleteBooking, roomFor, updateBooking } from '../../store/tripOps';
 import { useTrips } from '../../store/trips';
 import type { Booking, BookingType, Trip } from '../../types/trip';
 import { BookingForm } from './BookingForm';
@@ -74,6 +74,7 @@ export function BookingsView({ trip }: { trip: Trip }) {
   };
 
   const totalCost = trip.bookings.reduce((s, b) => s + (b.cost ?? 0), 0);
+  const full = roomFor.bookings(trip) === 0;
 
   return (
     <div className="space-y-2">
@@ -84,7 +85,9 @@ export function BookingsView({ trip }: { trip: Trip }) {
         </p>
         <button
           onClick={() => setForm({})}
-          className="flex min-h-10 items-center gap-1.5 rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white active:bg-blue-700"
+          disabled={full}
+          title={full ? 'Đã đủ số đặt chỗ tối đa — xóa bớt để thêm mới' : undefined}
+          className="flex min-h-10 items-center gap-1.5 rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white active:bg-blue-700 disabled:opacity-40"
         >
           <Plus size={16} />
           Thêm đặt chỗ
