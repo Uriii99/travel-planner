@@ -21,16 +21,20 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 #   squash / rebase      → the commit subject ("phase-4: … (#9)")
 #   "Create merge commit" → subject is "Merge pull request #9 from user/phase-4" and the
 #                          PR title is the first non-empty line of the body
+#   squash with the repo → SAME "Merge pull request #9 …" subject (the PR title again in
+#   title set to "Default    the body) but only ONE parent — so the subject pattern must be
+#   commit message"          checked BEFORE the parent count, or the release is silently
+#                          skipped (happened for real: v0.6 missed, 2026-11-29)
 #   local "git merge"    → "Merge phase-2: …" → strip the "Merge " prefix
 release_subject() {
   local c="$1" subject parents
   subject="$(git log -1 --format=%s "$c")"
+  if [[ "$subject" =~ ^Merge\ pull\ request\ \#[0-9]+\ from\  ]]; then
+    git log -1 --format=%b "$c" | sed -n '/[^[:space:]]/{p;q;}'
+    return
+  fi
   parents="$(git rev-list --parents -n 1 "$c" | wc -w)"
   if ((parents > 2)); then
-    if [[ "$subject" =~ ^Merge\ pull\ request\ \#[0-9]+\ from\  ]]; then
-      git log -1 --format=%b "$c" | sed -n '/[^[:space:]]/{p;q;}'
-      return
-    fi
     if [[ "$subject" =~ ^Merge\ (.+)$ ]]; then
       echo "${BASH_REMATCH[1]}"
       return
