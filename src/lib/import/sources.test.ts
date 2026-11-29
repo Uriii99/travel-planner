@@ -248,8 +248,10 @@ describe('parseSource guards', () => {
     ['plan.xls', /\.xlsx/],
     ['plan.doc', /\.docx/],
     ['plan.pdf', /PDF/],
-    ['anh.heic', /HEIC/],
-    ['anh.jpg', /OCR/],
+    ['anh.heic', /Google Lens/],
+    ['anh.jpg', /Google Lens/],
+    ['anh.PNG', /Google Lens/],
+    ['anh.webp', /Google Lens/],
     ['plan.exe', /chưa hỗ trợ/],
   ])('%s → helpful message', (name, msg) => {
     expect(() => parseSource({ kind: 'file', name, bytes: new Uint8Array(4) })).toThrow(msg);

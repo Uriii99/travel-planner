@@ -13,11 +13,7 @@ import { parseInWorker } from '../../lib/import/client';
 import { headerSignature } from '../../lib/import/columns';
 import { recallMapping, rememberMapping } from '../../lib/import/memory';
 import { buildRows, planTable, type TablePlan } from '../../lib/import/pipeline';
-import {
-  ACCEPTED_EXTENSIONS,
-  extensionOf,
-  IMAGE_EXTENSIONS,
-} from '../../lib/import/sources/formats';
+import { ACCEPTED_EXTENSIONS } from '../../lib/import/sources/formats';
 import {
   IMPORT_LIMITS,
   type ColumnField,
@@ -145,12 +141,9 @@ export default function ImportDialog({ trip, onClose }: { trip?: Trip; onClose: 
   };
 
   const onFile = async (file: File) => {
-    const ext = extensionOf(file.name);
-    const limit = IMAGE_EXTENSIONS.includes(ext)
-      ? IMPORT_LIMITS.imageBytes
-      : IMPORT_LIMITS.fileBytes;
-    if (file.size > limit) {
-      setError(`File quá lớn (tối đa ${Math.round(limit / 1024 / 1024)} MB).`);
+    // Images are refused by the reader with guidance (OCR is GĐ 7), so one cap for all.
+    if (file.size > IMPORT_LIMITS.fileBytes) {
+      setError('File quá lớn (tối đa 5 MB).');
       return;
     }
     const bytes = new Uint8Array(await file.arrayBuffer());
@@ -251,8 +244,8 @@ export default function ImportDialog({ trip, onClose }: { trip?: Trip; onClose: 
               </label>
               <p className="mt-2 text-xs text-slate-500">
                 .xlsx (Excel, Google Sheet → Tải xuống), .csv, .docx, .txt, .md, .json (cả file sao
-                lưu của app). Tối đa 5 MB. File được đọc ngay trên máy này, không gửi đi đâu. Đọc
-                chữ từ ảnh sẽ có ở bản sau.
+                lưu của app). Tối đa 5 MB. File được đọc ngay trên máy này, không gửi đi đâu. Lịch
+                trình là ảnh? Copy chữ trong ảnh (Google Lens / Live Text) rồi dán vào ô trên.
               </p>
             </div>
           </>

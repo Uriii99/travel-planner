@@ -11,16 +11,20 @@ export { ACCEPTED_EXTENSIONS, extensionOf } from './formats';
 export type ImportJob =
   { kind: 'text'; text: string } | { kind: 'file'; name: string; bytes: Uint8Array };
 
+/** Images are not read (OCR is planned for GĐ 7): say how to get the text in anyway. */
+const IMAGE_HINT =
+  'Chưa đọc được chữ trong ảnh — dùng Google Lens / Live Text trên điện thoại để copy chữ trong ảnh, rồi dán vào ô "Dán nội dung".';
+
 /** Formats we deliberately do not read, with what to do instead. */
 const UNSUPPORTED: Record<string, string> = {
   xls: 'File .xls đời cũ — mở bằng Excel và lưu lại thành .xlsx hoặc .csv.',
   doc: 'File .doc đời cũ — mở bằng Word và lưu lại thành .docx.',
   pdf: 'Chưa hỗ trợ PDF — copy nội dung rồi dán vào ô "Dán nội dung".',
-  heic: 'Ảnh HEIC chưa đọc được — chụp màn hình hoặc đổi sang JPG/PNG.',
-  jpg: 'Đọc chữ từ ảnh (OCR) sẽ có ở bước tiếp theo.',
-  jpeg: 'Đọc chữ từ ảnh (OCR) sẽ có ở bước tiếp theo.',
-  png: 'Đọc chữ từ ảnh (OCR) sẽ có ở bước tiếp theo.',
-  webp: 'Đọc chữ từ ảnh (OCR) sẽ có ở bước tiếp theo.',
+  heic: IMAGE_HINT,
+  jpg: IMAGE_HINT,
+  jpeg: IMAGE_HINT,
+  png: IMAGE_HINT,
+  webp: IMAGE_HINT,
 };
 
 /** One import job → raw content. Throws ImportError with a Vietnamese message. */
