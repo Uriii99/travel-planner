@@ -274,7 +274,7 @@ export function LoginPage() {
 
 const FEATURES = [
   { icon: MapIcon, label: 'Lịch trình & Bản đồ' },
-  { icon: Banknote, label: 'Chi tiêu nhanh VND' },
+  { icon: Banknote, label: 'Quản lý chi tiêu' },
   { icon: WifiOff, label: 'Hoạt động Offline' },
 ] as const;
 
