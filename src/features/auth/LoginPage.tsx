@@ -1,9 +1,18 @@
-import { Eye, EyeOff, Loader2 } from 'lucide-react';
+import {
+  Banknote,
+  Compass,
+  Eye,
+  EyeOff,
+  Loader2,
+  Map as MapIcon,
+  ShieldCheck,
+  WifiOff,
+} from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useAuth } from '../../store/auth';
 
 const inputCls =
-  'w-full rounded-xl border border-slate-300 px-3 py-2.5 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-200';
+  'w-full rounded-xl border border-slate-300 bg-white px-3.5 py-3 text-base outline-none placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-200';
 
 function PasswordInput({
   id,
@@ -33,6 +42,7 @@ function PasswordInput({
           autoComplete={autoComplete}
           value={value}
           onChange={(e) => onChange(e.target.value)}
+          placeholder="Nhập mật khẩu"
           className={`${inputCls} pr-11`}
         />
         <button
@@ -107,7 +117,7 @@ export function LoginPage() {
         <button
           type="button"
           onClick={() => switchMode('login')}
-          className="w-full rounded-xl bg-blue-600 py-2.5 font-medium text-white hover:bg-blue-700"
+          className="w-full rounded-xl bg-brand-600 py-2.5 font-medium text-white hover:bg-brand-700"
         >
           Quay lại đăng nhập
         </button>
@@ -121,7 +131,7 @@ export function LoginPage() {
         <div
           role="tablist"
           aria-label="Đăng nhập hoặc tạo tài khoản"
-          className="mb-5 grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1"
+          className="mb-6 flex gap-6 border-b border-slate-200"
         >
           {(
             [
@@ -134,10 +144,10 @@ export function LoginPage() {
               role="tab"
               aria-selected={mode === t}
               onClick={() => switchMode(t)}
-              className={`rounded-lg py-2 text-sm font-medium transition ${
+              className={`-mb-px border-b-[3px] pb-2.5 text-lg font-semibold transition ${
                 mode === t
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-500 hover:text-slate-700'
+                  ? 'border-brand-600 text-brand-700'
+                  : 'border-transparent text-slate-400 hover:text-slate-600'
               }`}
             >
               {label}
@@ -150,7 +160,7 @@ export function LoginPage() {
           <button
             type="button"
             onClick={() => switchMode('login')}
-            className="text-sm text-blue-600 hover:underline"
+            className="text-sm text-brand-600 hover:underline"
           >
             ← Đăng nhập
           </button>
@@ -173,6 +183,7 @@ export function LoginPage() {
             autoCorrect="off"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
+            placeholder="Nhập tên đăng nhập"
             className={inputCls}
           />
           {mode !== 'login' && (
@@ -210,6 +221,21 @@ export function LoginPage() {
           </div>
         )}
 
+        {mode === 'login' && (
+          <button
+            type="button"
+            onClick={() => switchMode('reset')}
+            className="text-sm font-medium text-brand-600 hover:underline"
+          >
+            Quên mật khẩu?
+          </button>
+        )}
+        {mode === 'reset' && (
+          <p className="text-xs text-slate-500">
+            Mã khôi phục do người quản lý app giữ — nếu bạn không có, nhờ họ đặt lại mật khẩu giúp.
+          </p>
+        )}
+
         {error && (
           <p role="alert" className="rounded-lg bg-red-50 px-3 py-2.5 text-sm text-red-600">
             {error}
@@ -219,7 +245,7 @@ export function LoginPage() {
         <button
           type="submit"
           disabled={!canSubmit}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 py-2.5 font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+          className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-600 py-3 font-semibold text-white shadow-sm hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {busy && <Loader2 size={16} className="animate-spin" />}
           {mode === 'login'
@@ -229,30 +255,87 @@ export function LoginPage() {
               : 'Đặt lại mật khẩu'}
         </button>
 
-        {mode === 'login' && (
-          <button
-            type="button"
-            onClick={() => switchMode('reset')}
-            className="w-full text-center text-sm text-blue-600 hover:underline"
-          >
-            Quên mật khẩu?
-          </button>
+        {mode !== 'reset' && (
+          <p className="text-center text-sm text-slate-600">
+            {mode === 'login' ? 'Chưa có tài khoản? ' : 'Đã có tài khoản? '}
+            <button
+              type="button"
+              onClick={() => switchMode(mode === 'login' ? 'register' : 'login')}
+              className="font-medium text-brand-600 hover:underline"
+            >
+              {mode === 'login' ? 'Đăng ký ngay' : 'Đăng nhập'}
+            </button>
+          </p>
         )}
       </form>
     </Shell>
   );
 }
 
+const FEATURES = [
+  { icon: MapIcon, label: 'Lịch trình & Bản đồ' },
+  { icon: Banknote, label: 'Chi tiêu nhanh VND' },
+  { icon: WifiOff, label: 'Hoạt động Offline' },
+] as const;
+
+/**
+ * "Sổ Tay Hành Trình" entrance (GĐ 6 UI-1, owner's mockup): a landscape panel on the left
+ * (top banner on phones) and the form card on warm paper. The photo is self-hosted
+ * (public/img, Pexels licence, credited below), decorative (alt=""), not precached —
+ * when it cannot load, the teal gradient behind it is the fallback.
+ */
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
-      <div className="w-full max-w-sm rounded-2xl border bg-white p-6 shadow-sm">
-        <h1 className="mb-1 text-center text-xl font-bold">Lên kế hoạch du lịch</h1>
-        <p className="mb-6 text-center text-sm text-slate-500">
-          Chuyến đi của gia đình, đồng bộ mọi thiết bị
+    <div className="min-h-dvh bg-paper lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+      <section className="relative isolate flex h-64 flex-col justify-end overflow-hidden bg-gradient-to-br from-brand-700 to-brand-900 px-6 pb-12 text-white sm:h-72 lg:h-auto lg:min-h-dvh lg:items-center lg:justify-center lg:px-12 lg:pb-0">
+        <img
+          src="/img/login-ha-giang.webp"
+          alt=""
+          decoding="async"
+          className="absolute inset-0 -z-10 h-full w-full object-cover object-[50%_65%] lg:object-[50%_30%]"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 -z-10 bg-gradient-to-b from-black/10 via-black/25 to-black/65 lg:from-black/25 lg:via-black/30 lg:to-black/55"
+        />
+        <div className="flex items-center gap-3 lg:flex-col lg:gap-4 lg:text-center">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-white/90 bg-white/10 backdrop-blur-sm lg:h-20 lg:w-20">
+            <Compass className="h-7 w-7 lg:h-11 lg:w-11" strokeWidth={1.6} />
+          </span>
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight drop-shadow lg:text-5xl">
+              Sổ Tay Hành Trình
+            </h1>
+            <p className="mt-1 max-w-md text-sm text-white/90 drop-shadow lg:mt-4 lg:text-lg">
+              Khám phá, sắp xếp và quản lý mọi hành trình của bạn một cách dễ dàng.
+            </p>
+          </div>
+        </div>
+        <ul className="mt-8 hidden flex-wrap justify-center gap-3 lg:flex">
+          {FEATURES.map(({ icon: Icon, label }) => (
+            <li
+              key={label}
+              className="flex items-center gap-2 rounded-full border border-white/40 bg-white/15 px-4 py-2 text-sm backdrop-blur-sm"
+            >
+              <Icon size={18} aria-hidden="true" />
+              {label}
+            </li>
+          ))}
+        </ul>
+        <p className="absolute top-2 right-3 text-[10px] text-white/70 lg:top-auto lg:bottom-2">
+          Ảnh: maxed. RAW · Pexels — Hà Giang
         </p>
-        {children}
-      </div>
+      </section>
+
+      <main className="relative -mt-8 flex justify-center px-4 pb-10 lg:mt-0 lg:items-center lg:px-10 lg:pb-0">
+        <div className="relative w-full max-w-md rounded-2xl bg-white p-6 pb-10 shadow-xl shadow-slate-900/5 sm:p-8 sm:pb-12">
+          {children}
+          <span className="absolute -bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-slate-200 bg-paper px-3 py-1.5 text-xs whitespace-nowrap text-slate-600 shadow-sm">
+            <ShieldCheck size={14} aria-hidden="true" />
+            Bảo mật & Offline
+          </span>
+        </div>
+      </main>
     </div>
   );
 }

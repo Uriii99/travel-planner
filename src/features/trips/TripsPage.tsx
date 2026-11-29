@@ -1,22 +1,31 @@
 import {
   CalendarDays,
+  ChevronDown,
   Copy,
   Download,
   ListChecks,
+  MoreVertical,
+  NotebookPen,
   Pencil,
   Plus,
   Trash2,
   Upload,
   Wallet,
 } from 'lucide-react';
-import { Suspense, useState } from 'react';
-import { btnPrimary, ConfirmDialog } from '../../components/Dialog';
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { btnPrimary, btnSecondary, ConfirmDialog } from '../../components/Dialog';
+import { EmptyState } from '../../components/EmptyState';
+import { InstallHint } from '../../components/InstallHint';
+import { OfflineBar, SyncStatus } from '../../components/SyncStatus';
 import { formatDateRange, todayInVietnam } from '../../lib/dates';
 import { formatVndShort } from '../../lib/money';
 import { linkClick, navigate, tripPath } from '../../lib/router';
+import { getTripPhase } from '../../lib/tripPhase';
 import { sortTrips, tripStatus, type TripStatus } from '../../lib/tripStatus';
 import { downloadText, safeFilename } from '../../lib/download';
 import { exportTripJson } from '../../lib/tripBackup';
+import { Z } from '../../lib/z';
+import { showToast } from '../../store/toast';
 import { duplicateTrip, shiftTripDates, updateTripInfo } from '../../store/tripOps';
 import { useTrips } from '../../store/trips';
 import type { Trip } from '../../types/trip';
@@ -26,12 +35,6 @@ import { ExpenseFab } from '../expenses/ExpenseFab';
 
 // Lazy: the import feature (and its worker) is not part of the app shell (GĐ5).
 import ImportDialog from '../../components/LazyImportDialog';
-
-const STATUS: Record<TripStatus, { label: string; cls: string }> = {
-  upcoming: { label: 'Sắp tới', cls: 'bg-sky-100 text-sky-700' },
-  ongoing: { label: 'Đang đi', cls: 'bg-emerald-100 text-emerald-700' },
-  past: { label: 'Đã đi', cls: 'bg-slate-200 text-slate-600' },
-};
 
 const GRADIENTS = [
   'from-emerald-400 to-sky-500',
@@ -45,110 +48,150 @@ const GRADIENTS = [
 const gradientFor = (id: string) =>
   GRADIENTS[[...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 0) % GRADIENTS.length]!;
 
+const spent = (t: Trip) => t.expenses.reduce((s, e) => s + e.amount, 0);
+
 type Editing = { mode: 'new' } | { mode: 'edit'; trip: Trip } | null;
 
+/**
+ * "Chuyến đi của tôi" (GĐ 6 UI-1, spec §4): trips grouped by phase — the ongoing trip as a
+ * big card with a shortcut to "Hôm nay", upcoming with a countdown, past ones collapsed.
+ * Secondary actions live in a ⋯ menu per card.
+ */
 export function TripsPage() {
   const { trips, addTrip, insertTrip, updateTrip, deleteTrip } = useTrips();
-  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [importing, setImporting] = useState(false);
   const [editing, setEditing] = useState<Editing>(null);
   const [deleting, setDeleting] = useState<Trip | null>(null);
+  const [showPast, setShowPast] = useState(false);
   const today = todayInVietnam();
   const sorted = sortTrips(trips, today);
-  // Ongoing trip drives both the "Hôm nay" shortcut and the quick-expense FAB on this
-  // screen — mid-trip is exactly when one-thumb expense logging matters (review 1.7).
-  const ongoing = sorted.find((t) => tripStatus(t, today) === 'ongoing');
+  const groups: Record<TripStatus, Trip[]> = { ongoing: [], upcoming: [], past: [] };
+  for (const t of sorted) groups[tripStatus(t, today)].push(t);
+  const ongoing = groups.ongoing[0];
 
   // GĐ4 utilities. Both insert a trip with brand-new ids (version 1), so it syncs as a
   // creation and can never overwrite or collide with the original.
   const duplicateOne = (trip: Trip) => {
-    insertTrip(duplicateTrip(trip));
-    setNotice({ ok: true, text: `Đã nhân bản “${trip.name}”.` });
+    const copy = duplicateTrip(trip);
+    insertTrip(copy);
+    showToast(`Đã nhân bản “${trip.name}”.`, () => deleteTrip(copy.id));
   };
-
   const exportOne = (trip: Trip) =>
     downloadText(`${safeFilename(trip.name)}.json`, exportTripJson(trip), 'application/json');
 
+  const cardProps = (trip: Trip) => ({
+    trip,
+    onEdit: () => setEditing({ mode: 'edit', trip }),
+    onDelete: () => setDeleting(trip),
+    onDuplicate: () => duplicateOne(trip),
+    onExport: () => exportOne(trip),
+  });
+
   return (
-    <div className="mx-auto max-w-5xl px-4 py-6">
-      <div className="mb-5 flex items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">Chuyến đi của tôi</h1>
-          <p className="text-sm text-slate-500">{trips.length} chuyến</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setImporting(true)}
-            title="Nhập lịch trình từ Google Sheet, Excel, Word, văn bản hoặc file sao lưu JSON"
-            className="flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-300 px-3 text-sm font-medium text-slate-600 active:bg-slate-100"
-          >
-            <Upload size={16} />
-            Nhập
-          </button>
-          <button className={btnPrimary} onClick={() => setEditing({ mode: 'new' })}>
-            <Plus size={18} />
-            Chuyến mới
-          </button>
+    <>
+      <header
+        className="sticky top-0 border-b border-slate-200 bg-white/95 backdrop-blur"
+        style={{ zIndex: Z.header }}
+      >
+        <div className="mx-auto flex h-14 max-w-5xl items-center gap-2 px-4">
+          <NotebookPen size={22} className="shrink-0 text-brand-600" aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate font-semibold text-brand-800">
+            Sổ Tay Hành Trình
+          </span>
+          <SyncStatus />
           <AccountMenu />
         </div>
-      </div>
+        <OfflineBar />
+      </header>
 
-      {notice && (
-        <div
-          role="status"
-          className={`mb-4 flex items-start justify-between gap-3 rounded-xl px-4 py-2.5 text-sm ${
-            notice.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'
-          }`}
-        >
-          <span>{notice.text}</span>
-          <button onClick={() => setNotice(null)} className="shrink-0 text-xs font-medium">
-            Đóng
-          </button>
-        </div>
-      )}
-
-      {ongoing && (
-        <a
-          href={tripPath(ongoing.id)}
-          onClick={linkClick(tripPath(ongoing.id))}
-          className="mb-4 flex items-center justify-between rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 px-4 py-3 text-white shadow-sm"
-        >
+      <div className="mx-auto max-w-5xl px-4 py-5 pb-28">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-xs opacity-90">Đang trong chuyến</p>
-            <p className="font-semibold">{ongoing.name}</p>
+            <h1 className="text-2xl font-bold">Chuyến đi của tôi</h1>
+            <p className="text-sm text-slate-500">{trips.length} chuyến</p>
           </div>
-          <span className="rounded-full bg-white/20 px-3 py-1.5 text-sm font-medium">
-            Mở màn Hôm nay →
-          </span>
-        </a>
-      )}
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setImporting(true)}
+              title="Nhập lịch trình từ Google Sheet, Excel, Word, văn bản hoặc file sao lưu JSON"
+              className={btnSecondary}
+            >
+              <Upload size={16} />
+              Nhập
+            </button>
+            <button className={btnPrimary} onClick={() => setEditing({ mode: 'new' })}>
+              <Plus size={18} />
+              Chuyến mới
+            </button>
+          </div>
+        </div>
 
-      {sorted.length === 0 ? (
-        <div className="rounded-xl border-2 border-dashed border-slate-300 bg-white px-6 py-12 text-center">
-          <p className="font-medium">Chưa có chuyến đi nào</p>
-          <p className="mt-1 text-sm text-slate-500">
-            Tạo chuyến đầu tiên, chọn ngày đi và ngày về để bắt đầu lên lịch trình.
-          </p>
-          <button className={`${btnPrimary} mt-4`} onClick={() => setEditing({ mode: 'new' })}>
-            <Plus size={18} />
-            Tạo chuyến đi
-          </button>
-        </div>
-      ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {sorted.map((trip) => (
-            <TripCard
-              key={trip.id}
-              trip={trip}
-              status={tripStatus(trip, today)}
-              onEdit={() => setEditing({ mode: 'edit', trip })}
-              onDelete={() => setDeleting(trip)}
-              onDuplicate={() => duplicateOne(trip)}
-              onExport={() => exportOne(trip)}
-            />
-          ))}
-        </div>
-      )}
+        <InstallHint />
+
+        {sorted.length === 0 ? (
+          <EmptyState
+            icon={NotebookPen}
+            title="Chưa có chuyến đi nào"
+            hint="Tạo chuyến mới, hoặc nhập lịch trình bạn đã có trong Google Sheet / Excel / Word."
+            actions={
+              <>
+                <button className={btnPrimary} onClick={() => setEditing({ mode: 'new' })}>
+                  <Plus size={18} />
+                  Tạo chuyến đi
+                </button>
+                <button className={btnSecondary} onClick={() => setImporting(true)}>
+                  <Upload size={16} />
+                  Nhập từ Google Sheet / Excel
+                </button>
+              </>
+            }
+          />
+        ) : (
+          <div className="space-y-7">
+            {groups.ongoing.length > 0 && (
+              <section aria-labelledby="g-ongoing">
+                <SectionTitle id="g-ongoing">Đang đi</SectionTitle>
+                <div className="space-y-3">
+                  {groups.ongoing.map((t) => (
+                    <OngoingCard key={t.id} {...cardProps(t)} />
+                  ))}
+                </div>
+              </section>
+            )}
+            {groups.upcoming.length > 0 && (
+              <section aria-labelledby="g-upcoming">
+                <SectionTitle id="g-upcoming">Sắp tới</SectionTitle>
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {groups.upcoming.map((t) => (
+                    <TripCard key={t.id} {...cardProps(t)} status="upcoming" />
+                  ))}
+                </div>
+              </section>
+            )}
+            {groups.past.length > 0 && (
+              <section aria-labelledby="g-past">
+                <button
+                  type="button"
+                  onClick={() => setShowPast((v) => !v)}
+                  aria-expanded={showPast}
+                  className="mb-3 flex items-center gap-1 text-xs font-semibold tracking-wide text-slate-500 uppercase hover:text-slate-700"
+                  id="g-past"
+                >
+                  Đã qua ({groups.past.length})
+                  <ChevronDown size={14} className={showPast ? 'rotate-180' : ''} />
+                </button>
+                {showPast && (
+                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    {groups.past.map((t) => (
+                      <TripCard key={t.id} {...cardProps(t)} status="past" />
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
+          </div>
+        )}
+      </div>
 
       {ongoing && <ExpenseFab trip={ongoing} />}
 
@@ -168,8 +211,8 @@ export function TripsPage() {
                 dateMode === 'shift' ? shiftTripDates(t, values) : updateTripInfo(t, values),
               );
             else {
-              // Until sync (phase 2) the browser holds the only copy: ask it not to evict it
-              // under storage pressure. Done on a user action, where browsers allow it.
+              // Ask the browser not to evict local data under storage pressure. Done on a
+              // user action, where browsers allow it.
               void navigator.storage?.persist?.().catch(() => {});
               navigate(tripPath(addTrip(values).id));
             }
@@ -182,74 +225,197 @@ export function TripsPage() {
         title="Xóa chuyến đi?"
         message={
           <>
-            Chuyến <b className="text-slate-800">{deleting?.name}</b> cùng toàn bộ lịch trình sẽ bị
-            xóa vĩnh viễn khỏi máy này.
+            Chuyến <b className="text-slate-800">{deleting?.name}</b> cùng toàn bộ lịch trình, đặt
+            chỗ và chi tiêu sẽ bị xóa trên mọi thiết bị.
           </>
         }
         confirmLabel="Xóa chuyến đi"
         onConfirm={() => deleting && deleteTrip(deleting.id)}
         onClose={() => setDeleting(null)}
       />
-    </div>
+    </>
+  );
+}
+
+function SectionTitle({ id, children }: { id: string; children: string }) {
+  return (
+    <h2 id={id} className="mb-3 text-xs font-semibold tracking-wide text-slate-500 uppercase">
+      {children}
+    </h2>
   );
 }
 
 type CardProps = {
   trip: Trip;
-  status: TripStatus;
   onEdit: () => void;
   onDelete: () => void;
   onDuplicate: () => void;
   onExport: () => void;
 };
 
-function TripCard({ trip, status, onEdit, onDelete, onDuplicate, onExport }: CardProps) {
+/** The trip happening now: day N/M, next timed activity today, spent so far, big CTA. */
+function OngoingCard(props: CardProps) {
+  const { trip } = props;
+  const phase = getTripPhase(trip);
+  const dayIndex = phase.phase === 'during' ? phase.dayIndex : 0;
+  const day = trip.days.find((d) => phase.phase === 'during' && d.date === phase.date);
+  const nowHm = new Intl.DateTimeFormat('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone: 'Asia/Ho_Chi_Minh',
+  }).format(new Date());
+  const next = day?.activities.find(
+    (a) => a.status === 'planned' && (!a.startTime || a.startTime >= nowHm),
+  );
+  const href = tripPath(trip.id);
+  return (
+    <div className="relative rounded-2xl border border-brand-200 bg-white p-4 shadow-sm">
+      <div className="flex items-start justify-between gap-2 pr-9">
+        <div className="min-w-0">
+          <p className="truncate text-lg font-semibold">{trip.name}</p>
+          <p className="text-sm text-slate-500">
+            Ngày {dayIndex + 1}/{trip.days.length} · {formatDateRange(trip.startDate, trip.endDate)}
+          </p>
+        </div>
+      </div>
+      <p className="mt-3 text-sm text-slate-700">
+        {next ? (
+          <>
+            Tiếp theo <b className="tabular-nums">{next.startTime ?? 'trong ngày'}</b> ·{' '}
+            {next.title}
+          </>
+        ) : (
+          'Không còn hoạt động nào hôm nay'
+        )}
+      </p>
+      <div className="mt-4 flex items-center justify-between gap-3">
+        <a
+          href={href}
+          onClick={linkClick(href)}
+          className="flex min-h-11 items-center rounded-xl bg-brand-600 px-4 font-semibold text-white hover:bg-brand-700"
+        >
+          Mở Hôm nay →
+        </a>
+        <span className="text-sm text-slate-500">
+          Đã chi <b className="text-slate-800 tabular-nums">{formatVndShort(spent(trip))}</b>
+        </span>
+      </div>
+      <CardMenu {...props} />
+    </div>
+  );
+}
+
+function TripCard(props: CardProps & { status: 'upcoming' | 'past' }) {
+  const { trip, status } = props;
   const activities = trip.days.flatMap((d) => d.activities);
   const planned = activities.reduce((sum, a) => sum + (a.plannedCost ?? 0), 0);
   const href = tripPath(trip.id);
-  const iconBtn =
-    'rounded-lg bg-white/85 p-1.5 text-slate-700 shadow-sm backdrop-blur hover:bg-white';
+  const phase = getTripPhase(trip);
+  const packed = trip.checklist.filter((c) => c.checked).length;
 
   return (
-    <div className="relative overflow-hidden rounded-xl bg-white shadow-sm transition hover:shadow-md">
+    <div
+      className={`relative overflow-hidden rounded-xl bg-white shadow-sm transition hover:shadow-md ${status === 'past' ? 'opacity-90' : ''}`}
+    >
       <a href={href} onClick={linkClick(href)} className="block">
-        <div className={`flex h-24 items-end bg-gradient-to-br p-3 ${gradientFor(trip.id)}`}>
-          <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS[status].cls}`}>
-            {STATUS[status].label}
-          </span>
-        </div>
-        <div className="p-4">
+        <div className={`h-3 bg-gradient-to-r ${gradientFor(trip.id)}`} />
+        <div className="p-4 pr-12">
           <div className="truncate font-semibold">{trip.name}</div>
           <div className="mt-1 flex items-center gap-1 text-sm text-slate-500">
             <CalendarDays size={14} />
             {formatDateRange(trip.startDate, trip.endDate)} · {trip.days.length} ngày
           </div>
-          <div className="mt-0.5 flex items-center gap-1 text-sm text-slate-500">
-            <ListChecks size={14} />
-            {activities.length} hoạt động
-            {planned > 0 && (
-              <>
-                <Wallet size={14} className="ml-2" />
-                Dự kiến {formatVndShort(planned)}
-              </>
-            )}
-          </div>
+          {status === 'upcoming' ? (
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+              {phase.phase === 'before' && (
+                <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-700">
+                  còn {phase.daysUntil} ngày
+                </span>
+              )}
+              <span className="flex items-center gap-1 text-slate-500">
+                <ListChecks size={14} />
+                {activities.length} hoạt động
+              </span>
+              {trip.checklist.length > 0 && (
+                <span className="text-slate-500">
+                  hành lý {packed}/{trip.checklist.length}
+                </span>
+              )}
+              {planned > 0 && (
+                <span className="flex items-center gap-1 text-slate-500">
+                  <Wallet size={14} />
+                  {formatVndShort(planned)}
+                </span>
+              )}
+            </div>
+          ) : (
+            <div className="mt-2 flex items-center gap-1 text-sm text-slate-500">
+              <Wallet size={14} />
+              Đã chi {formatVndShort(spent(trip))}
+            </div>
+          )}
         </div>
       </a>
-      <div className="absolute top-2 right-2 flex gap-1.5">
-        <button className={iconBtn} onClick={onEdit} title="Đổi tên / đổi ngày">
-          <Pencil size={16} />
-        </button>
-        <button className={iconBtn} onClick={onDuplicate} title="Nhân bản chuyến đi">
-          <Copy size={16} />
-        </button>
-        <button className={iconBtn} onClick={onExport} title="Xuất file JSON">
-          <Download size={16} />
-        </button>
-        <button className={iconBtn} onClick={onDelete} title="Xóa chuyến đi">
-          <Trash2 size={16} />
-        </button>
-      </div>
+      <CardMenu {...props} />
+    </div>
+  );
+}
+
+/** ⋯ menu instead of four icons on every card (spec §4). */
+function CardMenu({ trip, onEdit, onDelete, onDuplicate, onExport }: CardProps) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+  const item =
+    'flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm hover:bg-slate-50';
+  const run = (fn: () => void) => () => {
+    setOpen(false);
+    fn();
+  };
+  return (
+    <div ref={rootRef} className="absolute top-2 right-2">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-haspopup="menu"
+        aria-label={`Thao tác với “${trip.name}”`}
+        className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
+      >
+        <MoreVertical size={18} />
+      </button>
+      {open && (
+        <div
+          role="menu"
+          className="absolute right-0 z-10 mt-1 w-52 rounded-xl border border-slate-200 bg-white p-1 shadow-lg"
+        >
+          <button role="menuitem" className={item} onClick={run(onEdit)}>
+            <Pencil size={16} /> Đổi tên / đổi ngày
+          </button>
+          <button role="menuitem" className={item} onClick={run(onDuplicate)}>
+            <Copy size={16} /> Nhân bản
+          </button>
+          <button role="menuitem" className={item} onClick={run(onExport)}>
+            <Download size={16} /> Xuất file JSON
+          </button>
+          <button role="menuitem" className={`${item} text-red-600`} onClick={run(onDelete)}>
+            <Trash2 size={16} /> Xóa chuyến đi
+          </button>
+        </div>
+      )}
     </div>
   );
 }
