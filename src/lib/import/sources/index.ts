@@ -11,7 +11,7 @@ export { ACCEPTED_EXTENSIONS, extensionOf } from './formats';
 export type ImportJob =
   { kind: 'text'; text: string } | { kind: 'file'; name: string; bytes: Uint8Array };
 
-/** Images are not read (OCR is planned for GĐ 7): say how to get the text in anyway. */
+/** Images are not read (OCR is planned for GĐ 8): say how to get the text in anyway. */
 const IMAGE_HINT =
   'Chưa đọc được chữ trong ảnh — dùng Google Lens / Live Text trên điện thoại để copy chữ trong ảnh, rồi dán vào ô "Dán nội dung".';
 

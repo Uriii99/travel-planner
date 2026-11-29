@@ -2,7 +2,7 @@ import type { ActivityCategory, PaymentMethod, Place } from '../../types/trip';
 
 /** Hard input limits (ROADMAP GĐ5). Checked before reading and again after parsing. */
 export const IMPORT_LIMITS = {
-  /** Spreadsheets, documents, text (images are not read: OCR is GĐ 7). */
+  /** Spreadsheets, documents, text (images are not read: OCR is GĐ 8). */
   fileBytes: 5 * 1024 * 1024,
   /** Total decompressed bytes read out of a .xlsx/.docx (zip-bomb guard). */
   unzippedBytes: 50 * 1024 * 1024,

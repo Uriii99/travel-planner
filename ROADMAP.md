@@ -16,9 +16,10 @@ Chia theo giai đoạn, mỗi giai đoạn kết thúc bằng một bản **dùn
 - [x] **GĐ 3. Theo dõi hành trình** — màn Hôm nay, trạng thái, nhập chi tiêu, PWA → tag `v0.3`
 - [ ] **Đi thử thực tế** — dùng app cho một chuyến thật, ghi lại góp ý *(bạn)*
 - [ ] **GĐ 4. Chi tiêu & tiện ích** — tổng kết, báo cáo, đặt chỗ, hành lý → tag `v0.4`
-- [ ] **GĐ 5. Nhập lịch trình** — Google Sheet / CSV / Excel, Word / txt / md / json — xử lý hoàn toàn trên trình duyệt → tag `v0.5` *(đọc ảnh/OCR: GĐ 7)*
-- [ ] **GĐ 6. AI & Smart Import** — AI tạo lịch trình, AI hỗ trợ nhập văn bản không cấu trúc (dùng lại pipeline xem trước của GĐ 5) → tag `v0.6`
-- [ ] **GĐ 7. Mở rộng** — chia tiền nhóm, chia sẻ, in PDF, R2, đọc chữ từ ảnh (OCR)… (làm khi cần)
+- [ ] **GĐ 5. Nhập lịch trình** — Google Sheet / CSV / Excel, Word / txt / md / json — xử lý hoàn toàn trên trình duyệt → tag `v0.5` *(đọc ảnh/OCR: GĐ 8)*
+- [ ] **GĐ 6. Nâng cấp giao diện (enhance)** — bản sắc "Sổ Tay Hành Trình", thao tác một tay trên mobile, Hôm nay, trạng thái đồng bộ rõ; 4 đợt UI-1…UI-4 theo [docs/UI_UX_SPEC.md](./docs/UI_UX_SPEC.md) → tag `v0.6` … `v0.6.3`
+- [ ] **GĐ 7. AI & Smart Import** — AI tạo lịch trình, AI hỗ trợ nhập văn bản không cấu trúc (dùng lại pipeline xem trước của GĐ 5) → tag `v0.7`
+- [ ] **GĐ 8. Mở rộng** — chia tiền nhóm, chia sẻ, in PDF, R2, đọc chữ từ ảnh (OCR)… (làm khi cần)
 
 ---
 
@@ -294,7 +295,7 @@ Mục tiêu: dùng thực tế trong chuyến đi.
 
 Mục tiêu: đã có plan ở Google Sheet / Excel / Word / văn bản → đưa vào app **dưới 2 phút, không gõ lại**. Toàn bộ đọc file chạy **trên trình duyệt** (không gửi file lên server, không API trả phí — vẫn 0đ/tháng), kết quả đi qua màn **Xem trước** rồi mới thành dữ liệu thật.
 
-**Ngoài phạm vi** (ghi rõ để khỏi làm lan man): dán *link* Google Sheet (bắt sheet phải công khai + cần mở CSP/CORS tới Google → dùng "Tải xuống CSV/xlsx" hoặc copy-dán thay thế); `.xls`/`.doc` đời cũ (lưu lại thành `.xlsx`/`.docx`); PDF (`pdfjs-dist` ~36 MB — để sau); ảnh HEIC (trình duyệt không đọc được — chụp màn hình/đổi sang JPG); AI hiểu văn bản tự do (GĐ 6); **đọc chữ từ ảnh (OCR) — đã chuyển sang GĐ 7** (cần thêm `'wasm-unsafe-eval'` vào CSP và ~4–5 MB dữ liệu; nay có thể copy chữ trong ảnh bằng Google Lens / Live Text của điện thoại rồi dán vào ô "Dán nội dung").
+**Ngoài phạm vi** (ghi rõ để khỏi làm lan man): dán *link* Google Sheet (bắt sheet phải công khai + cần mở CSP/CORS tới Google → dùng "Tải xuống CSV/xlsx" hoặc copy-dán thay thế); `.xls`/`.doc` đời cũ (lưu lại thành `.xlsx`/`.docx`); PDF (`pdfjs-dist` ~36 MB — để sau); ảnh HEIC (trình duyệt không đọc được — chụp màn hình/đổi sang JPG); AI hiểu văn bản tự do (GĐ 7); **đọc chữ từ ảnh (OCR) — đã chuyển sang GĐ 8** (cần thêm `'wasm-unsafe-eval'` vào CSP và ~4–5 MB dữ liệu; nay có thể copy chữ trong ảnh bằng Google Lens / Live Text của điện thoại rồi dán vào ô "Dán nội dung").
 
 **Thư viện đã chốt** (tra npm registry ngày 2026-11-29; cài với `--before=2026-11-22`; mọi gói chỉ tải khi mở tính năng Nhập). Kích thước **đo thật** sau build:
 
@@ -315,7 +316,7 @@ Mục tiêu: đã có plan ở Google Sheet / Excel / Word / văn bản → đư
 **Hạ tầng & an toàn**
 - [x] Mọi parser chạy trong **một Web Worker module riêng** (`src/lib/import/worker.ts`, Vite build thành file cùng origin — `worker-src 'self'` đủ; worker không tạo worker nào khác) → không treo giao diện; có nút Hủy (terminate worker) và timeout 30 s
 - [x] Code nhập chỉ nạp bằng `import()`/`lazy()` khi mở hộp thoại; chunk mang tiền tố `assets/import-*`, **loại khỏi precache** PWA (`globIgnores`) và cache runtime CacheFirst sau lần dùng đầu. Đo thật so với tag `v0.4`: precache **14 entry, 2198,75 → 2200,70 KiB (+1,95 KiB = nút, `lazy()` và class CSS mới — không có thư viện nào)**; worker bản đồ MapLibre vẫn trong precache
-- [x] CSP **không đổi** ở GĐ 5 (`'wasm-unsafe-eval'` chỉ cần khi làm OCR — GĐ 7)
+- [x] CSP **không đổi** ở GĐ 5 (`'wasm-unsafe-eval'` chỉ cần khi làm OCR — GĐ 8)
 - [x] Giới hạn đầu vào: bảng/tài liệu ≤ **5 MB** (kiểm trước khi đọc); `.docx`/`.xlsx` là file zip → chặn **zip bomb**: đếm byte giải nén **thật** (không tin header), tổng ≤ 50 MB, chỉ giải nén đúng các entry cần
 - [x] Giới hạn nội dung: ≤ 2 000 dòng mỗi lần nhập, ≤ 20 sheet; mỗi ô cắt về giới hạn của `tripSchema` (tên 500, ghi chú 5 000…) kèm cảnh báo; số ngày ≤ 60, ≤ 200 hoạt động/ngày (`LIMITS`)
 - [x] Mọi nội dung nhập coi là **không tin cậy**: chỉ render qua React text, không `dangerouslySetInnerHTML`; XML đọc bằng `saxen` chỉ lấy chữ trong `<w:t>`/`<v>`/`<t>` (bỏ chữ đã xóa, mã field); entity ngoài (`<!ENTITY … SYSTEM>`) không bao giờ được đọc — có test
@@ -382,7 +383,42 @@ Mục tiêu: đã có plan ở Google Sheet / Excel / Word / văn bản → đư
 
 ---
 
-## Giai đoạn 6 — AI & Smart Import
+## Giai đoạn 6 — Nâng cấp giao diện (UI/UX enhance)
+
+Mục tiêu: không thêm tính năng dữ liệu — làm app **dễ dùng một tay khi đang đi**, nhất quán và đúng bản sắc "sổ tay hành trình + trạm điều phối thực địa". Thiết kế chi tiết, quy tắc màu/chữ/z-index và lý do từng điểm: [docs/UI_UX_SPEC.md](./docs/UI_UX_SPEC.md) (tài liệu gốc — sửa spec trước khi đổi hướng).
+
+**Ràng buộc:** không thêm gói, không font web, không ảnh nền; CSP giữ nguyên (không `unsafe-inline`); không đổi Worker/D1/schema; offline-first theo userId và luồng sync giữ nguyên; bản đồ giữ chuẩn chủ quyền Việt Nam (kiểm ảnh chụp vùng Biển Đông mỗi khi đụng bản đồ).
+
+**Quy trình:** bắt đầu **sau khi PR `phase-5` đã merge** (có tag `v0.5`). Mỗi đợt một nhánh tạo từ `main` mới nhất (`phase-6-ui1` … `phase-6-ui4`), commit `phase-6: …`, **tiêu đề PR `phase-6: UI-N <tóm tắt>`** → `release.yml` tự gắn `v0.6`, rồi `v0.6.1`, `v0.6.2`, `v0.6.3` và deploy (đã chạy thử `scripts/release-tag.sh`; tránh tiêu đề `ui:` / `phase-6.1:` — merge xong không ra bản). Mô tả PR có ảnh chụp trước/sau (mobile 360×800 + desktop).
+
+**UI-1 · Nền + Shell + Cửa ngõ & Danh sách** → `v0.6`
+- [ ] Token màu/chữ bằng `@theme` trong `src/index.css`; primitives `Button`, `Chip`, `EmptyState`, `Toast`, `MoneyInput` (dùng cùng `DateInput` sẵn có)
+- [ ] `Z.bottomNav`, `Z.toast` trong `src/lib/z.ts`; bỏ `z-[45]` viết tay ở `SyncBadge`
+- [ ] Mobile: thanh tab chuyến đi xuống đáy (safe-area), FAB "+ Chi tiêu" ngay trên thanh, ẩn ở tab Chi tiêu / khi mở dialog; desktop giữ tab trên
+- [ ] Header gọn (← · tên chuyến · SyncBadge · menu ⋯); SyncBadge bấm được → lần đồng bộ cuối + số thay đổi chờ + "Đồng bộ ngay"; dải "Đang offline"
+- [ ] Tên "Sổ Tay Hành Trình" (title, manifest); đăng nhập: autocomplete đúng, 429 nói rõ thời gian chờ; lời nhắc cài PWA (đóng vĩnh viễn được)
+- [ ] Danh sách chuyến nhóm Đang đi / Sắp tới / Đã qua, thẻ Đang đi có "Mở Hôm nay"; rỗng có 2 lối Tạo / Nhập; hành động phụ vào menu ⋯
+- [ ] **Nghiệm thu:** một tay trên 360 px không gì bị che; chế độ máy bay hiện đúng trạng thái + số thay đổi chờ; người mới tạo/nhập chuyến đầu không cần hướng dẫn; tên PWA đúng trên máy cài mới (máy đã cài đổi chậm — Android vài giờ–vài ngày, iOS phải cài lại)
+
+**UI-2 · Hôm nay + Lịch trình & Bản đồ** → `v0.6.1`
+- [ ] Hôm nay: thẻ "Tiếp theo" (giờ lớn, còn X phút), nút Chỉ đường / Đã đi / Bỏ qua ở nửa dưới thẻ, Hoàn tác bằng toast, ghi chi phí từ hoạt động (điền sẵn loại + liên kết — mục còn mở của GĐ 3), trạng thái "xong ngày"
+- [ ] Lịch trình: thanh ngày có chấm hôm nay + tự cuộn + "Trống"; tay kéo ⋮⋮ ≥ 44 px (chỉ kéo từ tay kéo); ngày trống có Thêm / Nhập; dòng "N điểm trên bản đồ"; danh sách điểm chưa có tọa độ
+- [ ] **Giữ công tắc Lịch trình ↔ Bản đồ trên mobile** (không nhúng bản đồ thu gọn — nuốt cuộn, tốn pin)
+- [ ] **Nghiệm thu:** kịch bản trước/đang/sau chuyến; kéo thả không nhầm khi cuộn; ảnh chụp Biển Đông không đổi
+
+**UI-3 · Chi tiêu + Đặt chỗ + Hành lý** → `v0.6.2`
+- [ ] Chi tiêu: 3 con số (Đã chi · Còn lại · Hôm nay) + thanh ngân sách, báo cáo chi tiết thu gọn; form ghi chi tự focus số tiền + toast Hoàn tác; nhãn "từ file" cho khoản nhập
+- [ ] Đặt chỗ dạng cuống vé (giờ đi → đến lớn, mã to + Chép), nhóm Sắp tới / Đã qua
+- [ ] Hành lý: tiến độ dính đầu, món đã tick xuống cuối nhóm, ô thêm dính đáy, áp mẫu báo "Thêm N món, M món đã có"
+- [ ] **Nghiệm thu:** ghi 1 khoản < 10 giây; số liệu khớp GĐ 4; chép mã đặt chỗ được trên điện thoại
+
+**UI-4 · Nhập lịch trình trên mobile** → `v0.6.3`
+- [ ] Thanh 3 bước (Nguồn · Cột · Xem trước); xem trước dạng thẻ trên mobile (desktop giữ bảng); lọc Tất cả / Có cảnh báo / Bỏ chọn; tóm tắt trước khi lưu
+- [ ] **Nghiệm thu:** nhập file EXAMPLE trên điện thoại không cuộn ngang; kết quả giống bản desktop
+
+---
+
+## Giai đoạn 7 — AI & Smart Import
 
 Dùng lại toàn bộ pipeline của GĐ 5 (đọc nguồn → `ImportRow` → Xem trước → `applyImport`); AI chỉ thay bước *chuẩn hóa* cho văn bản/ảnh không có cấu trúc mà parser thường không hiểu.
 
@@ -404,7 +440,7 @@ Dùng lại toàn bộ pipeline của GĐ 5 (đọc nguồn → `ImportRow` → 
 
 ---
 
-## Giai đoạn 7 — Mở rộng (khi cần)
+## Giai đoạn 8 — Mở rộng (khi cần)
 
 - [ ] **Chia tiền nhóm:**
   - Danh sách thành viên của chuyến đi
@@ -448,15 +484,16 @@ Dùng lại nguyên pipeline của GĐ 5: ảnh → dòng văn bản → `linesT
 | Lưu trữ | Mỗi trip một JSON | Một người dùng, đơn giản, đổi schema dễ |
 | Xung đột | Kiểm tra `version`, trả 409 | Đủ cho 1 người, tránh ghi đè ngầm |
 | Phạm vi | Trong nước, VND, `Asia/Ho_Chi_Minh` | Đúng nhu cầu hiện tại, giảm độ phức tạp |
-| AI | Giai đoạn 6 | Lõi + theo dõi hành trình quan trọng hơn; nhập file có cấu trúc làm trước ở GĐ 5 không cần AI |
+| AI | Giai đoạn 7 | Lõi + theo dõi hành trình quan trọng hơn; nhập file có cấu trúc làm trước ở GĐ 5 không cần AI |
 | Nhập lịch trình (GĐ 5) | Đọc file hoàn toàn ở client, trong Web Worker, thư viện lazy-load ngoài precache | 0đ, file không rời máy người dùng, app shell PWA không phình |
 | Đọc Excel | Tự đọc bằng `fflate` (stream đồng bộ) + `saxen`; không SheetJS, không `read-excel-file` | SheetJS trên npm (0.18.5) dính lỗ hổng high; `read-excel-file` tạo worker `blob:` mà CSP chặn và không cho đặt trần giải nén |
 | Đọc Word | `fflate` + `saxen` thay `mammoth` | Chỉ cần chữ + bảng; chạy được trong Web Worker (không có `DOMParser` ở đó); không kéo thêm 7 dependency, không sinh HTML |
-| OCR ảnh | **Hoãn sang GĐ 7** (khi làm: `tesseract.js` tự host, chỉ tải khi dùng, CSP thêm `'wasm-unsafe-eval'`) | GĐ 5 chốt được mà không nới CSP, không thêm ~4–5 MB; tiếng Việt hay sai dấu, và Google Lens / Live Text trên điện thoại đã copy được chữ trong ảnh để dán vào app |
+| Nâng cấp giao diện | **GĐ 6** riêng (enhance), 4 đợt UI-1…UI-4, tag `v0.6`…`v0.6.3`; AI lùi sang GĐ 7, Mở rộng sang GĐ 8 | Dùng thật cần một tay + Hôm nay rõ trước khi thêm AI; tách khỏi GĐ 5 để PR GĐ 5 gọn và mỗi đợt UI có bản deploy riêng |
+| OCR ảnh | **Hoãn sang GĐ 8** (khi làm: `tesseract.js` tự host, chỉ tải khi dùng, CSP thêm `'wasm-unsafe-eval'`) | GĐ 5 chốt được mà không nới CSP, không thêm ~4–5 MB; tiếng Việt hay sai dấu, và Google Lens / Live Text trên điện thoại đã copy được chữ trong ảnh để dán vào app |
 | Link Google Sheet | Không hỗ trợ — dùng copy-dán hoặc tải CSV/xlsx | Phải công khai sheet + mở CSP/CORS tới Google; dán đã đủ nhanh |
 | Chi tiêu | Nhập nhanh ở GĐ3, tổng kết + báo cáo ở GĐ4 | Có dữ liệu thật từ chuyến đầu tiên rồi mới làm báo cáo |
 | Lưu tiền | Số nguyên VND | Tránh lỗi làm tròn số thực |
-| Chia tiền nhóm | Giai đoạn 7 | Chưa cần ngay; schema `Expense` mở rộng thêm trường được |
+| Chia tiền nhóm | Giai đoạn 8 | Chưa cần ngay; schema `Expense` mở rộng thêm trường được |
 | Bản đồ trong app | MapLibre GL + bản đồ vector OpenFreeMap (style `positron`), chỉnh style cho Việt Nam; bỏ Leaflet | Tile ảnh OSM vẽ đường tranh chấp và nhãn tiếng Trung ở Biển Đông, không sửa được. Vector cho phép bỏ mọi ranh giới tranh chấp/trên biển, nhãn tiếng Việt, ghi rõ Hoàng Sa/Trường Sa thuộc Việt Nam. Miễn phí, không key. Chỉ đường giao cho Google Maps |
 | Nguồn bản đồ chuẩn (Vietmap) | Để sau | Có key + chưa rõ phí sau 2 tháng miễn phí; khi tích hợp sẽ có dự phòng quay về OpenFreeMap |
 | Tìm địa điểm | Photon `lang=default` + `bbox` Việt Nam; địa chỉ ghi theo 2 cấp (phường/xã, tỉnh/thành) từ 1/7/2025 | Photon không hỗ trợ `lang=vi` (trả 400); `default` cho tên tiếng Việt ở VN |

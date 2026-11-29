@@ -181,7 +181,7 @@ export default function ImportDialog({ trip, onClose }: { trip?: Trip; onClose: 
   };
 
   const onFile = async (file: File) => {
-    // Images are refused by the reader with guidance (OCR is GĐ 7), so one cap for all.
+    // Images are refused by the reader with guidance (OCR is GĐ 8), so one cap for all.
     if (file.size > IMPORT_LIMITS.fileBytes) {
       setError('File quá lớn (tối đa 5 MB).');
       return;
