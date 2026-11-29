@@ -1,0 +1,67 @@
+name: Release
+
+# Merge to main → tag → deploy, with no manual step:
+#   1. compute the tag from the squash-merge subject (scripts/release-tag.sh):
+#      "phase-N: …" → v0.N (or v0.N.K+1), "fix:/hotfix: …" → next patch, else nothing
+#   2. push an annotated tag on the merged commit
+#   3. call deploy.yml for that tag
+# A tag pushed with GITHUB_TOKEN does NOT trigger other workflows (GitHub's loop guard),
+# so deploy is invoked directly as a reusable workflow instead of via the tag event.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  # One release at a time; never cancel — the second merge waits and gets the next tag.
+  group: release-main
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # push the tag
+    outputs:
+      tag: ${{ steps.next.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # all tags, to compute the next version
+          fetch-tags: true
+
+      - id: next
+        name: Compute release tag
+        # The subject is read with git inside the script — never interpolated into the
+        # shell from ${{ }} (commit messages are attacker-controllable text).
+        run: |
+          if git tag --points-at HEAD | grep -qE '^v[0-9]'; then
+            echo "HEAD is already released: $(git tag --points-at HEAD | tr '\n' ' ')"
+            exit 0
+          fi
+          subject="$(git log -1 --format=%s HEAD)"
+          tag="$(bash scripts/release-tag.sh "$subject")"
+          echo "subject: $subject"
+          echo "tag: ${tag:-<none — not a release commit>}"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Push tag
+        if: steps.next.outputs.tag != ''
+        env:
+          TAG: ${{ steps.next.outputs.tag }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git tag -a "$TAG" -m "$(git log -1 --format=%s HEAD)" HEAD
+          git push origin "refs/tags/$TAG"
+
+  deploy:
+    needs: tag
+    if: needs.tag.outputs.tag != ''
+    uses: ./.github/workflows/deploy.yml
+    with:
+      ref: ${{ needs.tag.outputs.tag }}
+    secrets: inherit

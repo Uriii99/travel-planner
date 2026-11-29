@@ -1,0 +1,2 @@
+# Shell scripts run on Linux CI runners: always LF, whatever the local autocrlf.
+*.sh text eol=lf
