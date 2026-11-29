@@ -307,7 +307,7 @@ npm run deploy                         # CHỈ khẩn cấp/khôi phục — dep
 | 3 | Theo dõi hành trình: màn Hôm nay, chi tiêu nhanh, PWA — `v0.3` | Xong |
 | — | Đi thử một chuyến thật, gom góp ý | |
 | 4 | Tổng kết chi tiêu, đặt chỗ, hành lý (R2 tách nhánh riêng) — `v0.4` | Code xong, chờ nghiệm thu |
-| 5 | Nhập lịch trình: Google Sheet/CSV/Excel, Word/txt/md/json, ảnh (OCR) — xử lý ở client — `v0.5` | Đã lên kế hoạch, chờ duyệt thư viện |
+| 5 | Nhập lịch trình: Google Sheet/CSV/Excel, Word/txt/md/json, ảnh (OCR) — xử lý ở client — `v0.5` | Đang làm: bảng/văn bản/Word xong, còn OCR ảnh |
 | 6 | AI & Smart Import — `v0.6` | |
 | 7 | Mở rộng: chia tiền nhóm, chia sẻ, in PDF… | |
 

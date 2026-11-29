@@ -53,10 +53,10 @@ Phạm vi: **dùng cá nhân, du lịch trong nước** (tiền tệ VND, múi g
 | Báo cáo cuối chuyến | Ở đầu tab Chi tiêu: sao chép tóm tắt dạng text để gửi Zalo/Messenger, xuất CSV (UTF-8 có BOM) mở bằng Excel. |
 | *(Sau)* Chia tiền nhóm | Ai trả, chia cho ai, cuối chuyến tính ai cần chuyển cho ai bao nhiêu. |
 
-### Nhập lịch trình *(Giai đoạn 5 — đang lên kế hoạch)*
+### Nhập lịch trình *(Giai đoạn 5 — bảng, văn bản, Word đã có; đọc ảnh đang làm)*
 | Tính năng | Chi tiết |
 | :--- | :--- |
-| Nguồn hỗ trợ | **Dán** vùng copy từ Google Sheet/Excel hoặc văn bản; file `.csv`, `.xlsx` (Excel, Google Sheet tải về), `.docx`, `.txt`, `.md`, `.json` (file sao lưu của app hoặc danh sách dòng); **ảnh** `.jpg/.png/.webp` (đọc chữ OCR). |
+| Nguồn hỗ trợ | **Dán** vùng copy từ Google Sheet/Excel hoặc văn bản; file `.csv`/`.tsv`, `.xlsx` (Excel, Google Sheet tải về), `.docx`, `.txt`, `.md`, `.json` (file sao lưu của app hoặc danh sách dòng). *Sắp có:* **ảnh** `.jpg/.png/.webp` (đọc chữ OCR). Mở bằng nút **Nhập** ở danh sách chuyến đi, hoặc nút nhập trên đầu trang một chuyến đi để gộp vào chuyến đó. |
 | Tự nhận diện | Cột Ngày / Giờ / Hoạt động / Địa điểm / Ghi chú / Chi phí theo tiêu đề tiếng Việt hoặc Anh; ngày kiểu `10/3`, `Thứ 2`, `Ngày 1`; giờ kiểu `8h30`, `08:00–09:30`; tiền kiểu `150k`, `1tr2`. |
 | Xem trước | Luôn có bước xem trước: sửa từng ô, bỏ dòng lỗi, xem cảnh báo, chọn **tạo chuyến mới** hoặc **gộp vào chuyến có sẵn**; tìm tọa độ địa điểm từng dòng; hoàn tác lần nhập. |
 | Riêng tư & chi phí | File được đọc **ngay trên trình duyệt**, không gửi lên server hay dịch vụ ngoài — 0đ. Kết quả lưu như mọi lần sửa khác (offline được, tự đồng bộ). |
@@ -203,7 +203,7 @@ CREATE TABLE checklist_templates (
 | Biểu đồ chi tiêu | CSS thuần (Tailwind) — không dùng thư viện biểu đồ |
 | Test | Vitest (ưu tiên các hàm thuần: `parseVnd`, tính tổng kết) |
 | Tìm địa điểm | Photon (autocomplete), parse link Google Maps; Nominatim chỉ là phương án dự phòng (≤ 1 req/s, chưa dùng) |
-| *(GĐ 5)* Nhập lịch trình | Chạy trên trình duyệt, trong Web Worker, chỉ tải khi dùng: `papaparse` (CSV/TSV/dán), `read-excel-file` (`.xlsx`), `fflate` + `DOMParser` (`.docx`), `tesseract.js` tự host (OCR ảnh). Không dùng SheetJS (bản trên npm có lỗ hổng high) |
+| *(GĐ 5)* Nhập lịch trình | Chạy trên trình duyệt, trong Web Worker, chỉ tải khi dùng: `papaparse` (CSV/TSV/dán), `fflate` (giải nén `.xlsx`/`.docx`, đồng bộ, có trần) + `saxen` (đọc XML trong worker) — bộ đọc `.xlsx`/`.docx` là code của dự án; *(sắp có)* `tesseract.js` tự host (OCR ảnh). Không dùng SheetJS (bản trên npm có lỗ hổng high) hay `read-excel-file` (tạo worker `blob:` mà CSP chặn) |
 | *(GĐ 6)* AI | Gemini API — tên model đặt trong biến môi trường, không hard-code |
 
 ---
@@ -241,7 +241,7 @@ Dựa trên OWASP ASVS / OWASP Top 10, áp dụng ở mức phù hợp cho app c
 | Mẫu hành lý | Mọi truy vấn lọc theo `user_id` của phiên; upsert một câu lệnh nguyên tử chỉ ghi khi bản ghi thuộc chính user (trùng id của người khác → `404`); tối đa 50 mẫu/tài khoản (`409`). |
 | Xuất file | CSV chặn chèn công thức Excel (ô bắt đầu bằng `=`, `+`, `-`, `@` được thêm `'`); tên file chỉ gồm `[a-z0-9-]`. |
 | Trình duyệt | CSP chặt (`default-src 'self'`, chỉ mở đúng domain cần như tile bản đồ), HSTS, `nosniff`, chặn nhúng iframe, `Referrer-Policy`, `Permissions-Policy`; render text người dùng nhập qua React (không dùng `dangerouslySetInnerHTML`). *(GĐ 5)* thêm `'wasm-unsafe-eval'` vào `script-src` cho OCR — chỉ cho biên dịch WebAssembly, không mở `eval` JS, không thêm domain. |
-| Nhập file *(GĐ 5)* | Đọc hoàn toàn ở client, file không rời máy; giới hạn cỡ (5 MB / ảnh 10 MB), chặn zip bomb cho `.docx`/`.xlsx` (giải nén ≤ 50 MB), ≤ 2 000 dòng; nội dung coi là không tin cậy (XML đọc bằng `DOMParser` chỉ lấy text, link chỉ nhận `http(s)`); kết quả phải qua `tripSchema` + giới hạn mảng trước khi lưu. |
+| Nhập file *(GĐ 5)* | Đọc hoàn toàn ở client, file không rời máy; giới hạn cỡ (5 MB / ảnh 10 MB), chặn zip bomb cho `.docx`/`.xlsx` (đếm byte giải nén thật, ≤ 50 MB), ≤ 2 000 dòng; nội dung coi là không tin cậy (XML đọc bằng `saxen` chỉ lấy chữ, không đọc entity ngoài → không XXE; hiển thị chỉ qua React text); kết quả phải qua `tripSchema` + giới hạn mảng trước khi lưu. Không cần đổi CSP — đã kiểm trong Chrome với đúng CSP production. |
 | Bí mật | API key chỉ nằm trong Worker secrets (`wrangler secret put`) và `.dev.vars` local (đã gitignore); không bao giờ gửi xuống trình duyệt hay ghi log. |
 | Lỗi & log | Trả thông báo lỗi chung chung, chi tiết chỉ ghi log phía server; không log dữ liệu chuyến đi hay token. |
 | Chia sẻ *(sau)* | Token ngẫu nhiên ≥ 128 bit, chỉ-xem, thu hồi được, `noindex`. |
