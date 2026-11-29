@@ -35,6 +35,7 @@ import { MAX_NAME_LENGTH } from '../../lib/tripValidation';
 import { useTrips } from '../../store/trips';
 import type { Trip } from '../../types/trip';
 import { DateInput } from '../../components/DateInput';
+import { htmlTableToTsv } from '../../lib/import/paste';
 import { PreviewTable } from './PreviewTable';
 
 type TableSource = Extract<SourceResult, { kind: 'table' }>;
@@ -258,6 +259,16 @@ export default function ImportDialog({ trip, onClose }: { trip?: Trip; onClose: 
                 rows={6}
                 value={pasted}
                 onChange={(e) => setPasted(e.target.value)}
+                onPaste={(e) => {
+                  // Cells hyperlinked in Google Sheets/Excel: the links exist only in the
+                  // HTML flavour of the clipboard — keep them (read as data, never rendered).
+                  const tsv = htmlTableToTsv(e.clipboardData.getData('text/html'));
+                  if (!tsv) return;
+                  e.preventDefault();
+                  const el = e.currentTarget;
+                  const { selectionStart: a, selectionEnd: b, value } = el;
+                  setPasted(value.slice(0, a) + tsv + value.slice(b));
+                }}
                 placeholder={'Ngày 1 – 10/3\n8h Ăn sáng (50k)\n9h30 – 11h Hồ Xuân Hương'}
                 className={`${inputCls} font-mono text-xs`}
               />

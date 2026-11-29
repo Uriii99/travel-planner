@@ -1,7 +1,8 @@
 import { Link2, LoaderCircle, MapPin, Search, TriangleAlert, X } from 'lucide-react';
 import { useState } from 'react';
 import { DateInput } from '../../components/DateInput';
-import { searchPlaces } from '../../lib/geo';
+import { placeFromMapsLink, searchPlaces } from '../../lib/geo';
+import { cleanUrl, isMapsLink, isShortMapsLink, placeFromLink } from '../../lib/import/links';
 import { rowDate } from '../../lib/import/apply';
 import { readCost } from '../../lib/import/rows';
 import { WARNING_TEXT, type ImportRow } from '../../lib/import/types';
@@ -63,13 +64,13 @@ export function PreviewTable({
       {/* Fixed column widths: with auto layout the one width-less column ("Hoạt động") got
           whatever was left — two letters. The name now comes first and is the widest; the
           table scrolls sideways instead of squeezing. */}
-      <table className="w-full min-w-[77rem] table-fixed text-left text-sm">
+      <table className="w-full min-w-[80rem] table-fixed text-left text-sm">
         <colgroup>
           <col className="w-10" />
           <col className="w-[17rem]" />
           <col className="w-40" />
           <col className="w-32" />
-          <col className="w-48" />
+          <col className="w-60" />
           <col className="w-32" />
           <col className="w-32" />
           <col className="w-48" />
@@ -117,18 +118,6 @@ export function PreviewTable({
                     }
                     className={`${cell} resize-none ${r.title.trim() ? '' : 'border-red-300'}`}
                   />
-                  {r.link && /^https?:\/\//i.test(r.link) && (
-                    <a
-                      href={r.link}
-                      target="_blank"
-                      rel="noreferrer noopener"
-                      className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-blue-600"
-                      title={r.link}
-                    >
-                      <Link2 size={11} className="shrink-0" />
-                      <span className="truncate">{r.link.replace(/^https?:\/\//, '')}</span>
-                    </a>
-                  )}
                 </td>
                 <td className="px-1 py-1.5">
                   <DateInput
@@ -185,7 +174,10 @@ export function PreviewTable({
                 </td>
                 <td className="px-1 py-1.5">
                   {r.place ? (
-                    <span className="flex items-center gap-1 rounded-md bg-emerald-50 px-1.5 py-1 text-xs text-emerald-800">
+                    <span
+                      title={`${r.place.lat.toFixed(5)}, ${r.place.lng.toFixed(5)}`}
+                      className="flex items-center gap-1 rounded-md bg-emerald-50 px-1.5 py-1 text-xs text-emerald-800"
+                    >
                       <MapPin size={12} className="shrink-0" />
                       <span className="min-w-0 flex-1 truncate">{r.place.name}</span>
                       <button
@@ -257,6 +249,7 @@ export function PreviewTable({
                       </button>
                     </div>
                   )}
+                  <LinkCell row={r} onChange={onChange} />
                 </td>
                 <td className="px-1 py-1.5">
                   <input
@@ -322,6 +315,124 @@ export function PreviewTable({
         >
           Hiện thêm {Math.min(PAGE, rows.length - shown)} dòng ({rows.length - shown} còn lại)
         </button>
+      )}
+    </div>
+  );
+}
+
+const keepWarnings = (r: ImportRow) => r.warnings.filter((w) => w !== 'bad-link');
+
+/**
+ * The row's link: shows whether it is a Google Maps link and whether coordinates were
+ * found, lets the user paste/fix it (http/https only — `cleanUrl`), and resolves a short
+ * maps.app.goo.gl link on request through the app's own /api/geo/resolve (same as the
+ * activity form). A place that came from the old link follows the new one.
+ */
+function LinkCell({
+  row: r,
+  onChange,
+}: {
+  row: ImportRow;
+  onChange: (key: string, patch: Partial<ImportRow>) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const [bad, setBad] = useState(false);
+  const [resolving, setResolving] = useState<'idle' | 'loading' | 'error'>('idle');
+  const placeFromOldLink = !!r.place && r.place.mapsUrl === r.link;
+
+  const commit = () => {
+    if (draft === null) return;
+    const text = draft.trim();
+    if (!text) {
+      setDraft(null);
+      setBad(false);
+      onChange(r.key, {
+        link: undefined,
+        place: placeFromOldLink ? undefined : r.place,
+        warnings: keepWarnings(r),
+      });
+      return;
+    }
+    const url = cleanUrl(text);
+    if (!url) {
+      setBad(true);
+      return;
+    }
+    setDraft(null);
+    setBad(false);
+    const fromLink = placeFromLink(url, r.placeText ?? '', r.title);
+    onChange(r.key, {
+      link: url,
+      place: fromLink ?? (placeFromOldLink ? undefined : r.place),
+      warnings: keepWarnings(r),
+    });
+  };
+
+  const resolve = async () => {
+    if (!r.link) return;
+    setResolving('loading');
+    try {
+      const p = await placeFromMapsLink(r.link, r.title, AbortSignal.timeout(10_000));
+      onChange(r.key, { place: { ...p, name: r.placeText || p.name } });
+      setResolving('idle');
+    } catch {
+      setResolving('error');
+    }
+  };
+
+  const link = r.link;
+  const maps = !!link && isMapsLink(link);
+  return (
+    <div className="mt-1">
+      <div className="flex items-center gap-1">
+        <Link2 size={12} className="shrink-0 text-slate-400" />
+        <input
+          aria-label="Link Google Maps"
+          aria-invalid={bad || undefined}
+          placeholder="Dán link Google Maps"
+          value={draft ?? link ?? ''}
+          maxLength={2000}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              commit();
+            }
+          }}
+          className={`w-full min-w-0 rounded border px-1 py-0.5 text-[11px] ${bad ? 'border-red-300 text-red-600' : 'border-slate-200'}`}
+        />
+        {link && /^https?:\/\//i.test(link) && (
+          <a
+            href={link}
+            target="_blank"
+            rel="noreferrer noopener"
+            className="shrink-0 text-[11px] font-medium text-blue-600"
+          >
+            Mở
+          </a>
+        )}
+      </div>
+      {bad && <p className="text-[11px] text-red-600">Chỉ nhận link http:// hoặc https://</p>}
+      {!bad && maps && r.place && (
+        <p className="text-[11px] text-emerald-700">Google Maps · có tọa độ — hiện trên bản đồ</p>
+      )}
+      {!bad && maps && !r.place && isShortMapsLink(link) && (
+        <p className="flex flex-wrap items-center gap-1 text-[11px] text-amber-700">
+          Link rút gọn — chưa có tọa độ
+          <button
+            type="button"
+            onClick={() => void resolve()}
+            disabled={resolving === 'loading'}
+            className="font-medium text-blue-600 disabled:opacity-50"
+          >
+            {resolving === 'loading' ? 'Đang lấy…' : 'Lấy tọa độ'}
+          </button>
+          {resolving === 'error' && <span className="text-red-600">· không lấy được</span>}
+        </p>
+      )}
+      {!bad && maps && !r.place && !isShortMapsLink(link) && (
+        <p className="text-[11px] text-amber-700">Google Maps · link không chứa tọa độ</p>
       )}
     </div>
   );

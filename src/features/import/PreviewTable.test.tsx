@@ -72,6 +72,51 @@ describe('<PreviewTable>', () => {
     });
   });
 
+  it('shows the maps link and whether it has coordinates', () => {
+    const PIN = 'https://www.google.com/maps/@13.7765,109.2236,15z';
+    const SHORT = 'https://maps.app.goo.gl/AbC';
+    const linked: ImportRow[] = [
+      {
+        ...rows[1]!,
+        key: 'p',
+        link: PIN,
+        place: { name: 'Quán Bà Tư', lat: 13.7765, lng: 109.2236, mapsUrl: PIN },
+      },
+      { ...rows[1]!, key: 's', title: 'Cafe', link: SHORT },
+    ];
+    render(<PreviewTable rows={linked} startDate="2026-04-11" onChange={() => {}} />);
+    const [p, s] = screen
+      .getAllByRole('row')
+      .slice(1)
+      .map((r) => within(r));
+    expect(p!.getByLabelText<HTMLInputElement>('Link Google Maps').value).toBe(PIN);
+    expect(p!.getByText(/có tọa độ/)).toBeDefined();
+    expect(p!.getByRole('link', { name: 'Mở' }).getAttribute('href')).toBe(PIN);
+    expect(s!.getByText(/Link rút gọn — chưa có tọa độ/)).toBeDefined();
+    expect(s!.getByRole('button', { name: 'Lấy tọa độ' })).toBeDefined();
+  });
+
+  it('pasting a maps link with coordinates sets the place; javascript: is refused', () => {
+    const onChange = vi.fn();
+    render(<PreviewTable rows={rows} startDate="2026-04-11" onChange={onChange} />);
+    const b = within(screen.getAllByRole('row')[2]!);
+    const input = b.getByLabelText('Link Google Maps');
+    fireEvent.change(input, { target: { value: 'javascript:alert(1)' } });
+    fireEvent.blur(input);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(b.getByText(/Chỉ nhận link http/)).toBeDefined();
+
+    const url = 'https://maps.google.com/?q=13.7765,109.2236';
+    fireEvent.change(input, { target: { value: url } });
+    fireEvent.blur(input);
+    expect(onChange).toHaveBeenCalledWith('b', {
+      link: url,
+      place: { name: 'Quán Bà Tư', lat: 13.7765, lng: 109.2236, mapsUrl: url },
+      warnings: [],
+    });
+  });
+
   it('a pasted line break in the name stays on one line', () => {
     const onChange = vi.fn();
     render(<PreviewTable rows={rows} startDate="2026-04-11" onChange={onChange} />);
