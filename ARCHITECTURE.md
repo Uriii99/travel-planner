@@ -400,4 +400,4 @@ headless với đúng chính sách production: 0 vi phạm). Chỉ khi làm OCR 
 - Đồng bộ xung đột/invalid: banner ở SyncBadge; FAB ẩn khi có xung đột.
 
 ## Z-index (src/lib/z.ts)
-conflictBanner 40 < invalidBanner 45 < stickyBar 900 < header 1000 < fab 1100 < modal 1300
+conflictBanner 40 < invalidBanner 45 < stickyBar 900 = bottomNav 900 < header 1000 < fab 1100 < toast 1200 < modal 1300
