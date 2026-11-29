@@ -6,6 +6,20 @@ const KEY_DISMISSED = 'travel-planner:install-hint-dismissed';
 
 type InstallPromptEvent = Event & { prompt: () => Promise<void> };
 
+// Capture the event at module scope, before React mounts: it fires only once per page
+// load, and from the 2nd visit on (exactly when the hint starts showing) the service
+// worker already controls the page, so browsers fire it very early — a listener added
+// in useEffect can miss it forever, and with it the Android/desktop install button.
+let capturedPrompt: InstallPromptEvent | null = null;
+const promptListeners = new Set<() => void>();
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault(); // keep it for our own button instead of the mini-infobar
+    capturedPrompt = e as InstallPromptEvent;
+    for (const fn of promptListeners) fn();
+  });
+}
+
 const isStandalone = () =>
   window.matchMedia?.('(display-mode: standalone)').matches ||
   (navigator as Navigator & { standalone?: boolean }).standalone === true;
@@ -37,15 +51,14 @@ export function InstallHint() {
     return n;
   });
   const [dismissed, setDismissed] = useState(() => readNumber(KEY_DISMISSED) === 1);
-  const [prompt, setPrompt] = useState<InstallPromptEvent | null>(null);
+  const [prompt, setPrompt] = useState<InstallPromptEvent | null>(() => capturedPrompt);
 
   useEffect(() => {
-    const onPrompt = (e: Event) => {
-      e.preventDefault(); // keep it for our own button instead of the mini-infobar
-      setPrompt(e as InstallPromptEvent);
+    const onCapture = () => setPrompt(capturedPrompt);
+    promptListeners.add(onCapture);
+    return () => {
+      promptListeners.delete(onCapture);
     };
-    window.addEventListener('beforeinstallprompt', onPrompt);
-    return () => window.removeEventListener('beforeinstallprompt', onPrompt);
   }, []);
 
   const dismiss = () => {
@@ -73,7 +86,12 @@ export function InstallHint() {
           <button
             type="button"
             onClick={() => {
-              void prompt.prompt().finally(() => setPrompt(null));
+              // The event is single-use — clear the module capture too, or a remount
+              // would resurrect a dead prompt button.
+              void prompt.prompt().finally(() => {
+                capturedPrompt = null;
+                setPrompt(null);
+              });
             }}
             className="mt-2 rounded-lg bg-brand-600 px-3 py-1.5 font-medium text-white hover:bg-brand-700"
           >

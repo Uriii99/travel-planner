@@ -155,6 +155,25 @@ describe('login — Sổ Tay Hành Trình', () => {
 });
 
 describe('install hint', () => {
+  it('install button appears even when beforeinstallprompt fired before mount', async () => {
+    // Regression (review UI-1): the event fires once per load, often before React mounts.
+    // It must be captured at module scope, not in an effect.
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android Chrome');
+    const evt = new Event('beforeinstallprompt');
+    Object.assign(evt, { prompt: () => Promise.resolve() });
+    window.dispatchEvent(evt); // BEFORE any render — the old effect-listener would miss this
+    render(<InstallHint />); // first visit — still hidden
+    cleanup();
+    render(<InstallHint />); // second visit
+    const install = screen.getByRole('button', { name: 'Cài đặt' });
+    expect(install).toBeDefined();
+    // Consume the prompt so the module-level capture does not leak into other tests.
+    fireEvent.click(install);
+    await act(() => Promise.resolve());
+    expect(screen.queryByRole('button', { name: 'Cài đặt' })).toBeNull();
+    vi.restoreAllMocks();
+  });
+
   it('hidden on the first visit, shown on the second on iOS, closable for good', () => {
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('iPhone Safari');
     const first = render(<InstallHint />);

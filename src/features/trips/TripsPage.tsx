@@ -253,21 +253,16 @@ type CardProps = {
   onExport: () => void;
 };
 
-/** The trip happening now: day N/M, next timed activity today, spent so far, big CTA. */
+/** The trip happening now: day N/M, next planned activity today, spent so far, big CTA. */
 function OngoingCard(props: CardProps) {
   const { trip } = props;
   const phase = getTripPhase(trip);
   const dayIndex = phase.phase === 'during' ? phase.dayIndex : 0;
   const day = trip.days.find((d) => phase.phase === 'during' && d.date === phase.date);
-  const nowHm = new Intl.DateTimeFormat('en-GB', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-    timeZone: 'Asia/Ho_Chi_Minh',
-  }).format(new Date());
-  const next = day?.activities.find(
-    (a) => a.status === 'planned' && (!a.startTime || a.startTime >= nowHm),
-  );
+  // "Tiếp theo" = the first still-planned entry in the traveller's own ordering of the day
+  // (no mixing with wall-clock time — an untimed entry can never be "past", and a timed
+  // one the user hasn't checked off is still genuinely next on their list).
+  const next = day?.activities.find((a) => a.status === 'planned');
   const href = tripPath(trip.id);
   return (
     <div className="relative rounded-2xl border border-brand-200 bg-white p-4 shadow-sm">
@@ -316,10 +311,12 @@ function TripCard(props: CardProps & { status: 'upcoming' | 'past' }) {
 
   return (
     <div
-      className={`relative overflow-hidden rounded-xl bg-white shadow-sm transition hover:shadow-md ${status === 'past' ? 'opacity-90' : ''}`}
+      className={`relative rounded-xl bg-white shadow-sm transition hover:shadow-md ${status === 'past' ? 'opacity-90' : ''}`}
     >
       <a href={href} onClick={linkClick(href)} className="block">
-        <div className={`h-3 bg-gradient-to-r ${gradientFor(trip.id)}`} />
+        {/* No overflow-hidden on the card — it clipped the ⋯ menu (review UI-1 #1);
+            the strip carries the rounding instead. */}
+        <div className={`h-3 rounded-t-xl bg-gradient-to-r ${gradientFor(trip.id)}`} />
         <div className="p-4 pr-12">
           <div className="truncate font-semibold">{trip.name}</div>
           <div className="mt-1 flex items-center gap-1 text-sm text-slate-500">
@@ -400,7 +397,8 @@ function CardMenu({ trip, onEdit, onDelete, onDuplicate, onExport }: CardProps) 
       {open && (
         <div
           role="menu"
-          className="absolute right-0 z-10 mt-1 w-52 rounded-xl border border-slate-200 bg-white p-1 shadow-lg"
+          style={{ zIndex: Z.cardMenu }}
+          className="absolute right-0 mt-1 w-52 rounded-xl border border-slate-200 bg-white p-1 shadow-lg"
         >
           <button role="menuitem" className={item} onClick={run(onEdit)}>
             <Pencil size={16} /> Đổi tên / đổi ngày

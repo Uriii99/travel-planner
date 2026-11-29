@@ -304,39 +304,48 @@ async function drainQueue() {
 
 // ---------- Pull ----------
 
+let pulling = false;
 async function initialSync() {
   if (!isLeader) return;
   if (useAuth.getState().status !== 'authed') return;
+  // Re-entrancy guard (review UI-1): "Đồng bộ ngay" tapped twice must not run two pulls
+  // in parallel — harmless to data (drainQueue has its own guard) but doubles traffic.
+  if (pulling) return;
+  pulling = true;
   try {
-    const { trips: serverList } = await api.listTrips();
-    const local = useTrips.getState().trips.map((t) => ({ id: t.id, version: t.version }));
-    const actions = reconcilePull(local, useSync.getState().meta, serverList);
-    for (const action of actions) {
-      if (action.type === 'remove-local') {
-        removeTripFromStore(action.id);
-        dropMeta(action.id);
-        continue;
+    try {
+      const { trips: serverList } = await api.listTrips();
+      const local = useTrips.getState().trips.map((t) => ({ id: t.id, version: t.version }));
+      const actions = reconcilePull(local, useSync.getState().meta, serverList);
+      for (const action of actions) {
+        if (action.type === 'remove-local') {
+          removeTripFromStore(action.id);
+          dropMeta(action.id);
+          continue;
+        }
+        try {
+          const { trip } = await api.getTrip(action.id);
+          const m = useSync.getState().meta[action.id];
+          // Never overwrite unpushed work — re-checked right before applying.
+          if (m && (m.dirty || m.pendingDelete)) continue;
+          replaceTripInStore(trip);
+          setMeta(action.id, onServerCopy(m ?? cleanMeta(trip.version), trip.version));
+        } catch {
+          // A single fetch failing shouldn't stop the rest.
+        }
       }
-      try {
-        const { trip } = await api.getTrip(action.id);
-        const m = useSync.getState().meta[action.id];
-        // Never overwrite unpushed work — re-checked right before applying.
-        if (m && (m.dirty || m.pendingDelete)) continue;
-        replaceTripInStore(trip);
-        setMeta(action.id, onServerCopy(m ?? cleanMeta(trip.version), trip.version));
-      } catch {
-        // A single fetch failing shouldn't stop the rest.
-      }
+      useSync.setState({ lastError: false });
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) useAuth.getState().expire();
+      else useSync.setState({ lastError: true });
+      return;
     }
-    useSync.setState({ lastError: false });
-  } catch (err) {
-    if (err instanceof ApiError && err.status === 401) useAuth.getState().expire();
-    else useSync.setState({ lastError: true });
-    return;
+    persistMeta();
+    recompute();
+    await drainQueue();
+  } finally {
+    pulling = false;
   }
-  persistMeta();
-  recompute();
-  await drainQueue();
 }
 
 /**

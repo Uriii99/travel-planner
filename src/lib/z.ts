@@ -1,7 +1,9 @@
 /** Central z-index scale — one ordered list instead of scattered magic numbers, so the
  * next "X che mất Y" bug is visible in one file (review phase-3 1.2).
- * Order: banners < sticky bars / bottom nav < header < FAB < toast < modal. */
+ * Order: card menu < banners < sticky bars / bottom nav < header < FAB < toast < modal. */
 export const Z = {
+  /** ⋯ menu on a trip card — only needs to beat the sibling cards below it. */
+  cardMenu: 20,
   conflictBanner: 40,
   invalidBanner: 45,
   stickyBar: 900,
