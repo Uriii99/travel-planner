@@ -271,6 +271,94 @@ Ngoài phạm vi GĐ4: R2 (đính kèm file vé) — làm trên nhánh riêng, G
 
 ---
 
+## 6.7. Luồng nhập lịch trình (Giai đoạn 5 — bảng/văn bản/Word; đọc ảnh/OCR hoãn sang GĐ 7)
+
+File **không bao giờ rời trình duyệt**: không endpoint mới, không API ngoài, Worker và D1
+không thay đổi. Kết quả nhập chỉ là một lần sửa trip bình thường.
+
+```
+Nút "Nhập"  (danh sách chuyến → chuyến mới · nút trên header chuyến → gộp vào chuyến này)
+   │  lazy(): lần đầu nạp chunk assets/import-ImportDialog-*.js (KHÔNG có trong precache)
+   ▼
+Bước 1 — Nguồn            kiểm cỡ trước khi đọc: bảng/tài liệu ≤ 5 MB, ảnh ≤ 10 MB
+   │  dán (TSV từ Google Sheet / văn bản) · .csv/.tsv · .xlsx · .docx · .txt · .md · .json
+   ▼
+Web Worker nhập (lib/import/worker.ts → assets/import-worker-*.js, module worker cùng origin;
+   │             client.ts: timeout 30 s, Hủy = terminate; không có Worker → chạy inline)
+   │  sources/index.ts  chọn bộ đọc theo đuôi file; .xls/.doc/PDF/HEIC/ảnh → hướng dẫn tiếng Việt
+   │  sources/text.ts   papaparse (CSV/TSV/dán); decode UTF-8/BOM/UTF-16, fallback windows-1258,
+   │                    luôn NFC; bảng Markdown; JSON (sao lưu → tripJson · mảng → bảng)
+   │  sources/zip.ts    fflate Unzip + UnzipInflate ĐỒNG BỘ, đếm byte giải nén thật, trần 50 MB,
+   │                    chỉ inflate entry cần (async API của fflate tạo worker blob: — CSP chặn)
+   │  sources/xml.ts    saxen (SAX, chạy được trong worker — không có DOMParser ở đó), bỏ prefix
+   │                    namespace, entity ngoài không bao giờ được đọc
+   │  sources/xlsx.ts   workbook/rels/sharedStrings/styles/worksheets → bảng mỗi sheet hiện;
+   │                    ô ngày/giờ theo numFmt (built-in + tùy chỉnh), hệ 1900/1904; số nguyên
+   │                    viết gọn ("3460000.0" → "3460000"); trải ô gộp <mergeCell>; ảnh/biểu
+   │                    đồ không bao giờ được giải nén; hyperlink ẩn (<hyperlink r:id> + rels
+   │                    của sheet, =HYPERLINK("…")) → URL ghi thêm sau chữ của ô (chỉ http/https)
+   │  sources/docx.ts   bảng w:tbl (nếu có bảng thật) hoặc đoạn w:p; chỉ chữ trong <w:t>
+   │  (OCR ảnh — GĐ 7: tesseract.js worker riêng, /ocr/*, workerBlobURL: false → ra dòng văn bản)
+   │  → SourceResult: bảng string[][] theo sheet | dòng string[] | tripJson
+   ▼
+Bước 2 — Ánh xạ cột (chỉ với bảng; lib/import/pipeline.ts + columns.ts)
+   │  bỏ dòng trống/tựa đề phía trên tiêu đề · đoán cột theo tiêu đề VN/EN có/không dấu
+   │  (không tiêu đề → theo nội dung) · người dùng sửa, chọn sheet · memory.ts nhớ theo bộ tiêu đề
+   │  (chỉ các cột NGƯỜI DÙNG đã sửa, đè lên đoán mới — không ghim "Bỏ qua" của lần đoán cũ)
+   │  pipeline.describeSheets: điểm từng sheet → mở sẵn sheet giống lịch trình nhất;
+   │  columns.isSummaryTable: bảng "Tháng 1…12" → chặn; fillByContent: cột tên mơ hồ
+   │  đoán theo nội dung (Loại, Đã thanh toán)
+   ▼
+Chuẩn hóa (hàm thuần): rows.ts (bảng → ImportRow[]: chỉ cột Ngày được thừa hưởng xuống,
+   │  ô ngày-giờ cho ngày của chính dòng, ≥ 2 dòng trống kết thúc khối, dòng "Tổng…"
+   │  bỏ chọn, link Maps tách khỏi Vị trí, payment.ts đọc Đã thanh toán / Thanh toán bằng) ·
+   │  lines.ts (văn bản → ImportRow[] theo khối ngày, dòng nối → ghi chú) · dates.ts · times.ts ·
+   │  category.ts · tiền = parseVnd · cắt chữ về trần tripSchema · fixYearRollover (31/12 → 1/1)
+   │  · links.ts + rows.withLinks (mọi nguồn): URL ở cột link/Vị trí/tên/ghi chú → 1 link
+   │    (Google Maps ưu tiên); có tọa độ → Place (maps.ts); cleanUrl chỉ nhận http(s)
+   │  (dán: paste.ts đọc text/html của clipboard bằng DOMParser trên main thread → TSV có link)
+   ▼
+Bước 3 — Xem trước (features/import/PreviewTable.tsx)  sửa ô, bỏ dòng, xem cảnh báo, chọn đích;
+   │  annotateForTarget: trùng hoạt động đã có (bỏ chọn sẵn), ngoài ngày chuyến;
+   │  "Tìm tọa độ" từng dòng bằng Photon có sẵn (người dùng chọn — không gửi hàng loạt)
+   ▼
+Bước 4 — applyImport (lib/import/apply.ts, hàm thuần)
+   │  ImportRow[] + đích → Trip mới (createTrip) hoặc Trip cũ đã gộp (theo ngày, chèn theo giờ,
+   │  có thể nới ngày bằng updateTripInfo) — hoạt động có sẵn giữ nguyên object
+   │  · tùy chọn paidAsExpenses: dòng "đã trả" có chi phí → thêm Expense (cùng ngày,
+   │    activityId, không trùng ngày+số tiền+mô tả, ≤ LIMITS.expenses)
+   │  → validateTripInput + tripSchema.safeParse + LIMITS — sai thì KHÔNG ghi, báo lý do
+   ▼
+insertTrip / updateTrip → IndexedDB (travel-planner:trips:<userId>) → hàng đợi sync
+   → PUT /api/trips/:id (cùng version/409/offline như mọi lần sửa khác)
+   → "Hoàn tác lần nhập": đặt lại trip trước khi gộp (updatedAt mới → cũng được sync)
+```
+
+**Lazy-load & PWA** — `vite-plugin-pwa` mặc định precache *mọi* `**/*.{js,css,html}`, kể cả
+chunk lazy (đó là lý do bản đồ dùng được offline). Code nhập ít dùng nên KHÔNG vào precache.
+`vite.config.ts` đặt tiền tố `import-` cho mọi chunk chứa `src/features/import/` hoặc
+`src/lib/import/` (xét cả `facadeModuleId` — chunk facade của `import()` không có module riêng)
+và **chỉ** cho worker nhập — worker của MapLibre đi qua cùng cấu hình worker nên phải giữ tên
+cũ, nếu không bản đồ mất precache.
+
+| Phần | Cách nạp | Precache | Cache sau lần dùng đầu |
+| :--- | :--- | :--- | :--- |
+| Hộp thoại + chuẩn hóa (`import-ImportDialog-*`, ~12 KB gzip) | `lazy()` khi bấm "Nhập" | `globIgnores: ['**/assets/import-*']` | runtime CacheFirst `import-code` |
+| Worker nhập: papaparse + fflate + saxen + bộ đọc (`import-worker-*`, 45,7 KB) | `new Worker` khi đọc | như trên | như trên |
+| Bộ đọc chạy inline khi không có Worker (`import-sources-*`) | `import()` dự phòng | như trên | như trên |
+| OCR *(GĐ 7, chưa làm)*: `worker.min.js`, core WASM, `vie.traineddata.gz` | tải khi bấm "Đọc ảnh"; script build copy vào `dist/client/ocr/` | `globIgnores: ['ocr/**']` | runtime CacheFirst `/ocr/` + IndexedDB của tesseract (chỉ dữ liệu ngôn ngữ) |
+
+Đo thật so với tag `v0.4`: precache 14 entry, **2198,75 → 2200,70 KiB** (+1,95 KiB: nút, `lazy()`
+và class CSS mới; không có thư viện nào).
+
+**CSP (`public/_headers`)** — phần bảng/văn bản/Word **không đổi CSP** (đã kiểm trong Chrome
+headless với đúng chính sách production: 0 vi phạm). Chỉ khi làm OCR (GĐ 7) mới đổi, trong commit riêng:
+`script-src 'self' 'wasm-unsafe-eval'` — chỉ cho biên dịch WebAssembly, **không** mở
+`eval()`/`new Function()` của JS; không thêm domain (mọi file tự host), không cần `blob:`
+(`workerBlobURL: false`).
+
+---
+
 ## 7. File nào làm gì
 
 | File / thư mục | Vai trò trong luồng chạy |
@@ -288,6 +376,9 @@ Ngoài phạm vi GĐ4: R2 (đính kèm file vé) — làm trên nhánh riêng, G
 | `src/lib/expenseStats.ts`, `expenseReport.ts` | Số liệu báo cáo chi tiêu, tóm tắt Zalo, CSV |
 | `src/lib/tripBackup.ts`, `download.ts` | Xuất/nhập JSON (validate bằng `tripSchema`), tải file, tên file an toàn |
 | `src/types/tripSchema.ts`, `templateSchema.ts` | Zod dùng chung client + Worker — một nguồn quy tắc validate |
+| `src/lib/import/` *(GĐ 5)* | `sources/` đọc từng định dạng (zip/xml/xlsx/docx/text), các file chuẩn hóa (`columns`, `dates`, `times`, `rows`, `lines`, `category`), `pipeline.ts`, `apply.ts` (`applyImport`), `worker.ts` + `client.ts` (parser ngoài main thread) |
+| `src/features/import/` *(GĐ 5)* | `ImportDialog.tsx` (nguồn → ánh xạ cột → xem trước → lưu → hoàn tác), `PreviewTable.tsx` |
+| `src/types/limits.ts` | Giới hạn mảng của trip dùng chung client + Worker (`LIMITS`) |
 | `dist/` | Kết quả build — thứ thực sự được upload (không commit) |
 | `.wrangler/state/` | D1 local — dữ liệu test trên máy (không commit) |
 | `package.json` | Định nghĩa mọi lệnh `npm run …` và danh sách thư viện |
@@ -304,6 +395,7 @@ Ngoài phạm vi GĐ4: R2 (đính kèm file vé) — làm trên nhánh riêng, G
 - `vite-plugin-pwa` generateSW, registerType autoUpdate; precache app shell (~2MB).
 - Runtime cache: tile có phiên bản `/planet/<8 chữ số>…` → CacheFirst (maxEntries 400/30 ngày, statuses [200], purgeOnQuotaError); style/font/sprite/TileJSON không phiên bản → StaleWhileRevalidate; photon search → NetworkOnly (không lưu lịch sử tìm kiếm).
 - `navigateFallbackDenylist: [/^\/api\//]` — API không bao giờ trả về app shell.
+- *(GĐ 5)* Chunk nhập (`assets/import-*`, gồm worker nhập) bị loại khỏi precache, chỉ cache runtime (`import-code`) sau lần dùng đầu; file OCR (`/ocr/*`, GĐ 7) sẽ làm giống vậy — xem mục 6.7.
 - Deploy bản mới: `vite:preloadError` → reload tự động tránh lỗi chunk cũ.
 - Đồng bộ xung đột/invalid: banner ở SyncBadge; FAB ẩn khi có xung đột.
 

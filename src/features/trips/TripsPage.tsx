@@ -9,20 +9,23 @@ import {
   Upload,
   Wallet,
 } from 'lucide-react';
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import { btnPrimary, ConfirmDialog } from '../../components/Dialog';
 import { formatDateRange, todayInVietnam } from '../../lib/dates';
 import { formatVndShort } from '../../lib/money';
 import { linkClick, navigate, tripPath } from '../../lib/router';
 import { sortTrips, tripStatus, type TripStatus } from '../../lib/tripStatus';
 import { downloadText, safeFilename } from '../../lib/download';
-import { exportTripJson, importTripJson, MAX_BACKUP_BYTES } from '../../lib/tripBackup';
+import { exportTripJson } from '../../lib/tripBackup';
 import { duplicateTrip, shiftTripDates, updateTripInfo } from '../../store/tripOps';
 import { useTrips } from '../../store/trips';
 import type { Trip } from '../../types/trip';
 import { TripFormDialog } from './TripFormDialog';
 import { AccountMenu } from '../../components/AccountMenu';
 import { ExpenseFab } from '../expenses/ExpenseFab';
+
+// Lazy: the import feature (and its worker) is not part of the app shell (GĐ5).
+import ImportDialog from '../../components/LazyImportDialog';
 
 const STATUS: Record<TripStatus, { label: string; cls: string }> = {
   upcoming: { label: 'Sắp tới', cls: 'bg-sky-100 text-sky-700' },
@@ -47,6 +50,7 @@ type Editing = { mode: 'new' } | { mode: 'edit'; trip: Trip } | null;
 export function TripsPage() {
   const { trips, addTrip, insertTrip, updateTrip, deleteTrip } = useTrips();
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [importing, setImporting] = useState(false);
   const [editing, setEditing] = useState<Editing>(null);
   const [deleting, setDeleting] = useState<Trip | null>(null);
   const today = todayInVietnam();
@@ -65,28 +69,6 @@ export function TripsPage() {
   const exportOne = (trip: Trip) =>
     downloadText(`${safeFilename(trip.name)}.json`, exportTripJson(trip), 'application/json');
 
-  const importJson = () => {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = 'application/json,.json';
-    input.onchange = async () => {
-      const file = input.files?.[0];
-      if (!file) return;
-      if (file.size > MAX_BACKUP_BYTES) {
-        setNotice({ ok: false, text: 'File quá lớn (tối đa 1 MB).' });
-        return;
-      }
-      const result = importTripJson(await file.text());
-      if (!result.ok) {
-        setNotice({ ok: false, text: result.error });
-        return;
-      }
-      insertTrip(result.trip);
-      setNotice({ ok: true, text: `Đã nhập “${result.trip.name}”.` });
-    };
-    input.click();
-  };
-
   return (
     <div className="mx-auto max-w-5xl px-4 py-6">
       <div className="mb-5 flex items-center justify-between gap-3">
@@ -96,8 +78,8 @@ export function TripsPage() {
         </div>
         <div className="flex items-center gap-2">
           <button
-            onClick={importJson}
-            title="Nhập chuyến đi từ file JSON"
+            onClick={() => setImporting(true)}
+            title="Nhập lịch trình từ Google Sheet, Excel, Word, văn bản hoặc file sao lưu JSON"
             className="flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-300 px-3 text-sm font-medium text-slate-600 active:bg-slate-100"
           >
             <Upload size={16} />
@@ -169,6 +151,12 @@ export function TripsPage() {
       )}
 
       {ongoing && <ExpenseFab trip={ongoing} />}
+
+      {importing && (
+        <Suspense fallback={null}>
+          <ImportDialog onClose={() => setImporting(false)} />
+        </Suspense>
+      )}
 
       {editing && (
         <TripFormDialog

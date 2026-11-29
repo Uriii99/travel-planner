@@ -41,9 +41,23 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // GĐ5: the import feature (dialog chunks + parser worker, see build/worker below)
+        // is rarely used — keep it OUT of the precache so the app shell does not grow;
+        // it is cached at runtime the first time it is used (CacheFirst: hashed names).
+        globIgnores: ['**/assets/import-*'],
         // App shell is precached automatically. Tiles: cache what the traveller actually
         // looked at, hard-capped so the cache can't balloon without bound (review spec).
         runtimeCaching: [
+          {
+            urlPattern: ({ url, sameOrigin }) =>
+              sameOrigin && url.pathname.startsWith('/assets/import-'),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'import-code',
+              expiration: { maxEntries: 40, maxAgeSeconds: 90 * 24 * 60 * 60 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
           {
             // Style/TileJSON/fonts/sprites have NO version in their URL — a 30-day hard cache
             // would pin the app to a tileset version OpenFreeMap later deletes (review 2.3).
@@ -81,4 +95,38 @@ export default defineConfig({
       },
     }),
   ],
+  build: {
+    rolldownOptions: {
+      output: {
+        // Chunks that hold the import feature get an "import-" prefix: the PWA ignores
+        // them for precaching (globIgnores above) and caches them on first use instead.
+        chunkFileNames: (chunk) =>
+          // Vite module ids use "/" on every OS.
+          // facadeModuleId too: a dynamic-import facade chunk may own no modules.
+          [chunk.facadeModuleId ?? '', ...chunk.moduleIds].some((id) =>
+            /\/src\/(features|lib)\/import\//.test(id),
+          )
+            ? 'assets/import-[name]-[hash].js'
+            : 'assets/[name]-[hash].js',
+      },
+    },
+  },
+  worker: {
+    // Module worker (same origin → CSP worker-src 'self'); its files share the prefix.
+    format: 'es',
+    rolldownOptions: {
+      output: {
+        // ONLY the import worker gets the prefix: MapLibre's worker goes through this same
+        // config and must stay precached, or the map breaks offline.
+        entryFileNames: (chunk) =>
+          chunk.facadeModuleId && /\/src\/lib\/import\//.test(chunk.facadeModuleId)
+            ? 'assets/import-worker-[hash].js'
+            : 'assets/[name]-[hash].js',
+        chunkFileNames: (chunk) =>
+          chunk.moduleIds.some((id) => /\/src\/lib\/import\//.test(id))
+            ? 'assets/import-worker-[name]-[hash].js'
+            : 'assets/[name]-[hash].js',
+      },
+    },
+  },
 });
