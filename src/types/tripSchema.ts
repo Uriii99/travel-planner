@@ -15,6 +15,14 @@ export const isValidDate = (v: string): boolean => {
 };
 const date = z.string().refine(isValidDate, { message: 'invalid calendar date' });
 const time = z.string().regex(/^\d{2}:\d{2}$/);
+/** Booking time: Vietnam wall-clock "YYYY-MM-DD" or "YYYY-MM-DDTHH:MM" (datetime-local,
+ * no offset). The date part must be a real calendar date — the UI slices it to place the
+ * booking on a day, and a malformed value would otherwise land nowhere (GĐ4). */
+export const isValidBookingTime = (v: string): boolean => {
+  const m = /^(\d{4}-\d{2}-\d{2})(?:T([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?)?$/.exec(v);
+  return !!m && isValidDate(m[1]!);
+};
+const bookingTime = z.string().refine(isValidBookingTime, { message: 'invalid booking time' });
 /** Money is integer VND — floats round-trip with rounding drift (README principle). */
 const vnd = z.number().int().nonnegative().max(1e12);
 
@@ -47,17 +55,20 @@ const day = z.object({
   activities: z.array(activity).max(200),
 });
 
-const booking = z.object({
-  id,
-  type: z.enum(['flight', 'train', 'bus', 'hotel', 'other']),
-  title: z.string().min(1).max(500),
-  start: z.string().max(50),
-  end: z.string().max(50).optional(),
-  code: z.string().max(100).optional(),
-  place: place.optional(),
-  cost: vnd.optional(),
-  note: z.string().max(5000).optional(),
-});
+const booking = z
+  .object({
+    id,
+    type: z.enum(['flight', 'train', 'bus', 'hotel', 'other']),
+    title: z.string().min(1).max(500),
+    start: bookingTime,
+    end: bookingTime.optional(),
+    code: z.string().max(100).optional(),
+    place: place.optional(),
+    cost: vnd.optional(),
+    note: z.string().max(5000).optional(),
+  })
+  // Same-format strings compare chronologically; a check-out before check-in is a typo.
+  .refine((b) => !b.end || b.end >= b.start, { message: 'booking ends before it starts' });
 
 const expense = z.object({
   id,

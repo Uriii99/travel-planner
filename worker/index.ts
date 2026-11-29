@@ -389,17 +389,33 @@ app.put('/trips/:id', async (c) => {
 });
 
 // ---------- Checklist templates (GĐ4) ----------
+// Per-user rows; every statement is scoped by the session's user_id (IDOR-safe). The
+// table has no FK/size guard of its own, so the count cap bounds what one account can
+// store (otherwise unlimited 200-item rows per user).
+
+const MAX_TEMPLATES_PER_USER = 50;
+const templateItems = templateSchema.shape.items;
 
 app.get('/checklist-templates', async (c) => {
   const userId = c.get('user').userId;
   const { results } = await c.env.DB.prepare(
-    'SELECT id, name, data FROM checklist_templates WHERE user_id = ? ORDER BY rowid DESC',
+    'SELECT id, name, data FROM checklist_templates WHERE user_id = ? ORDER BY rowid DESC LIMIT ?',
   )
-    .bind(userId)
+    .bind(userId, MAX_TEMPLATES_PER_USER)
     .all<{ id: string; name: string; data: string }>();
-  return c.json({
-    templates: results.map((r) => ({ id: r.id, name: r.name, items: JSON.parse(r.data) })),
-  });
+  const templates = [];
+  for (const r of results) {
+    // A corrupt/legacy row must not 500 the whole list — skip it.
+    let items: unknown;
+    try {
+      items = JSON.parse(r.data);
+    } catch {
+      continue;
+    }
+    const ok = templateItems.safeParse(items);
+    if (ok.success) templates.push({ id: r.id, name: r.name, items: ok.data });
+  }
+  return c.json({ templates });
 });
 
 app.put('/checklist-templates/:id', async (c) => {
@@ -410,23 +426,26 @@ app.put('/checklist-templates/:id', async (c) => {
   const tpl = parsed.data;
   if (tpl.id !== c.req.param('id')) return c.json({ error: 'Invalid body' }, 400);
   const userId = c.get('user').userId;
-  // Upsert scoped to the owner — never touch another user's row even if the id collides.
-  const existing = await c.env.DB.prepare('SELECT user_id FROM checklist_templates WHERE id = ?')
+  // One atomic statement (no check-then-act race): insert only while under the cap, or
+  // update in place — but ONLY when the existing row is the caller's. A colliding id
+  // owned by someone else changes nothing.
+  const result = await c.env.DB.prepare(
+    `INSERT INTO checklist_templates (id, name, data, user_id)
+     SELECT ?1, ?2, ?3, ?4
+     WHERE (SELECT COUNT(*) FROM checklist_templates WHERE user_id = ?4) < ?5
+        OR EXISTS (SELECT 1 FROM checklist_templates WHERE id = ?1 AND user_id = ?4)
+     ON CONFLICT(id) DO UPDATE SET name = excluded.name, data = excluded.data
+     WHERE checklist_templates.user_id = excluded.user_id`,
+  )
+    .bind(tpl.id, tpl.name, JSON.stringify(tpl.items), userId, MAX_TEMPLATES_PER_USER)
+    .run();
+  if (result.meta.changes > 0) return c.json({ ok: true });
+  const owner = await c.env.DB.prepare('SELECT user_id FROM checklist_templates WHERE id = ?')
     .bind(tpl.id)
     .first<{ user_id: string }>();
-  if (existing && existing.user_id !== userId) return c.json({ error: 'Not found' }, 404);
-  if (existing) {
-    await c.env.DB.prepare('UPDATE checklist_templates SET name = ?, data = ? WHERE id = ?')
-      .bind(tpl.name, JSON.stringify(tpl.items), tpl.id)
-      .run();
-  } else {
-    await c.env.DB.prepare(
-      'INSERT INTO checklist_templates (id, name, data, user_id) VALUES (?, ?, ?, ?)',
-    )
-      .bind(tpl.id, tpl.name, JSON.stringify(tpl.items), userId)
-      .run();
-  }
-  return c.json({ ok: true });
+  // Foreign id → 404 (never reveal that it exists); otherwise the cap was hit.
+  if (owner && owner.user_id !== userId) return c.json({ error: 'Not found' }, 404);
+  return c.json({ error: 'Too many templates' }, 409);
 });
 
 app.delete('/checklist-templates/:id', async (c) => {
@@ -434,6 +453,7 @@ app.delete('/checklist-templates/:id', async (c) => {
   await c.env.DB.prepare('DELETE FROM checklist_templates WHERE id = ? AND user_id = ?')
     .bind(c.req.param('id'), userId)
     .run();
+  // Idempotent: deleting something already gone (or not yours) is the same "ok".
   return c.json({ ok: true });
 });
 
