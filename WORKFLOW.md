@@ -103,7 +103,15 @@ chỉ chạy code của một tag `v*`. Từ GĐ 4 tag được **gắn tự đ�
 | `fix: …` / `hotfix: …` | gắn bản vá của tag mới nhất (`v0.4` → `v0.4.1`) rồi deploy |
 | `docs:`, `ci:`, `chore:`… hoặc có `[skip release]` | không gắn tag, không deploy |
 
-Quy tắc nằm trong `scripts/release-tag.sh` (chạy thử: `bash scripts/release-tag.sh "phase-4: x"`).
+Quy tắc nằm trong `scripts/release-tag.sh` (chạy thử: `bash scripts/release-tag.sh "phase-4: x"`),
+test ở `scripts/release-plan.test.sh` (CI chạy mỗi lần push).
+
+- **Cách merge nào cũng được:** Squash (khuyến nghị) lấy tiêu đề commit; "Create a merge commit"
+  lấy tiêu đề PR trong thân merge commit. Nên bật *chỉ cho Squash* ở Settings → General →
+  Pull Requests cho lịch sử main gọn.
+- **Không sót bản release:** mỗi lần chạy, `release-plan.sh` gắn tag cho **mọi** commit release
+  chưa có tag kể từ tag gần nhất (theo thứ tự), rồi deploy tag mới nhất. GitHub chỉ giữ 1
+  lần chạy đang chờ — nếu một lần bị bỏ, lần sau tự bù; hoặc Actions → Release → Run workflow.
 Tag message = tiêu đề PR, nên **tiêu đề PR phải ghi rõ nội dung chính của mốc**.
 `release.yml` gọi thẳng `deploy.yml` (tag do bot tạo không tự kích hoạt workflow khác),
 `deploy.yml` chạy check + audit + build + migrate D1 + `wrangler deploy --message <tag>`.
