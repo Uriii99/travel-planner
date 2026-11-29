@@ -2,6 +2,7 @@ import {
   ArrowLeft,
   Backpack,
   CalendarCheck,
+  FileUp,
   List,
   Map as MapIcon,
   Plus,
@@ -167,6 +168,7 @@ export function TripPage({ id }: { id: string }) {
 }
 
 function TripHeader({ trip }: { trip: Trip }) {
+  const [importing, setImporting] = useState(false);
   return (
     <header
       className="sticky top-0 border-b border-slate-200 bg-white"
@@ -188,13 +190,29 @@ function TripHeader({ trip }: { trip: Trip }) {
             {formatDateRange(trip.startDate, trip.endDate)} · {trip.days.length} ngày
           </div>
         </div>
+        <button
+          type="button"
+          onClick={() => setImporting(true)}
+          className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"
+          title="Nhập lịch trình vào chuyến này (Google Sheet, Excel, Word, văn bản)"
+          aria-label="Nhập lịch trình"
+        >
+          <FileUp size={18} />
+        </button>
         <AccountMenu />
       </div>
+      {importing && (
+        <Suspense fallback={null}>
+          <ImportDialog trip={trip} onClose={() => setImporting(false)} />
+        </Suspense>
+      )}
     </header>
   );
 }
 
 const TripMap = lazy(() => import('../map/TripMap'));
+// Lazy: the import feature (and its worker) is not part of the app shell (GĐ5).
+const ImportDialog = lazy(() => import('../import/ImportDialog'));
 
 /** Day tabs win when the pointer is over them; otherwise the nearest card. */
 const collision: CollisionDetection = (args) => {
