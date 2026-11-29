@@ -6,13 +6,21 @@ import {
   annotateForTarget,
   applyImport,
   inferRange,
+  assignDate,
   isPlaceable,
   type ImportTarget,
 } from '../../lib/import/apply';
 import { parseInWorker } from '../../lib/import/client';
 import { headerSignature } from '../../lib/import/columns';
 import { recallMapping, rememberMapping } from '../../lib/import/memory';
-import { buildRows, planTable, type TablePlan } from '../../lib/import/pipeline';
+import {
+  bestSheet,
+  buildRows,
+  describeSheets,
+  planTable,
+  type SheetInfo,
+  type TablePlan,
+} from '../../lib/import/pipeline';
 import { ACCEPTED_EXTENSIONS } from '../../lib/import/sources/formats';
 import {
   IMPORT_LIMITS,
@@ -31,9 +39,16 @@ type TableSource = Extract<SourceResult, { kind: 'table' }>;
 type Step =
   | { name: 'source' }
   | { name: 'reading' }
-  | { name: 'map'; source: TableSource; sheet: number; plan: TablePlan }
+  | { name: 'map'; source: TableSource; sheet: number; plan: TablePlan; infos: SheetInfo[] }
   | { name: 'preview' }
-  | { name: 'done'; tripId: string; added: number; skipped: number; undo?: Trip };
+  | {
+      name: 'done';
+      tripId: string;
+      added: number;
+      skipped: number;
+      expensesAdded: number;
+      undo?: Trip;
+    };
 
 const FIELD_LABEL: Record<ColumnField, string> = {
   date: 'Ngày',
@@ -45,6 +60,9 @@ const FIELD_LABEL: Record<ColumnField, string> = {
   note: 'Ghi chú',
   cost: 'Chi phí',
   category: 'Loại',
+  paid: 'Đã thanh toán',
+  payment: 'Thanh toán bằng',
+  link: 'Link',
   ignore: '— Bỏ qua —',
 };
 const FIELDS = Object.keys(FIELD_LABEL) as ColumnField[];
@@ -72,6 +90,9 @@ export default function ImportDialog({ trip, onClose }: { trip?: Trip; onClose: 
   const [extend, setExtend] = useState(false);
   const [newName, setNewName] = useState('');
   const [newStart, setNewStart] = useState('');
+  // "Đã thanh toán" rows → also real expenses; on by default when the sheet has them.
+  const [paidAsExpenses, setPaidAsExpenses] = useState(false);
+  const [bulkDate, setBulkDate] = useState('');
 
   const defaultStart = useMemo(
     () => inferRange(rows, addDays(todayInVietnam(), 7)).startDate,
@@ -88,6 +109,8 @@ export default function ImportDialog({ trip, onClose }: { trip?: Trip; onClose: 
   // Cheap (≤ 2000 rows): recomputed every render so it always matches the current target.
   const annotated = annotateForTarget(rows, target);
   const placeable = annotated.filter(isPlaceable).length;
+  const undated = annotated.filter((r) => !r.date && !r.dayNumber).length;
+  const paidRows = annotated.filter((r) => isPlaceable(r) && r.paid && r.cost).length;
   const startForPreview = target.kind === 'existing' ? target.trip.startDate : target.startDate;
 
   const run = async (job: Parameters<typeof parseInWorker>[0], name: string) => {
@@ -111,23 +134,25 @@ export default function ImportDialog({ trip, onClose }: { trip?: Trip; onClose: 
         return;
       }
       insertTrip(restored.trip);
-      setStep({ name: 'done', tripId: restored.trip.id, added: -1, skipped: 0 });
+      setStep({ name: 'done', tripId: restored.trip.id, added: -1, skipped: 0, expensesAdded: 0 });
       return;
     }
     if (src.kind === 'lines') {
       showPreview(buildRows(src, { year }));
       return;
     }
-    openMap(src, 0);
+    // Open the most plan-like sheet, not blindly the first one.
+    const infos = describeSheets(src.sheets, year);
+    openMap(src, bestSheet(infos), infos);
   };
 
-  const openMap = (source: TableSource, sheet: number) => {
+  const openMap = (source: TableSource, sheet: number, infos: SheetInfo[]) => {
     const plan = planTable(source.sheets[sheet]!.rows, year);
     if (plan.hasHeader) {
       const remembered = recallMapping(headerSignature(plan.rows[0]!), plan.mapping.length);
       if (remembered) plan.mapping = remembered;
     }
-    setStep({ name: 'map', source, sheet, plan });
+    setStep({ name: 'map', source, sheet, plan, infos });
   };
 
   const showPreview = (built: ImportRow[]) => {
@@ -137,6 +162,7 @@ export default function ImportDialog({ trip, onClose }: { trip?: Trip; onClose: 
       return;
     }
     setRows(built);
+    setPaidAsExpenses(built.some((r) => r.paid === true && r.cost));
     setStep({ name: 'preview' });
   };
 
@@ -154,7 +180,7 @@ export default function ImportDialog({ trip, onClose }: { trip?: Trip; onClose: 
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
 
   const commit = () => {
-    const result = applyImport(annotated, target);
+    const result = applyImport(annotated, target, { paidAsExpenses });
     if (!result.ok) {
       setError(result.error);
       return;
@@ -168,6 +194,7 @@ export default function ImportDialog({ trip, onClose }: { trip?: Trip; onClose: 
         tripId: before.id,
         added: result.added,
         skipped: result.skipped,
+        expensesAdded: result.expensesAdded,
         undo: before,
       });
     } else {
@@ -177,6 +204,7 @@ export default function ImportDialog({ trip, onClose }: { trip?: Trip; onClose: 
         tripId: result.trip.id,
         added: result.added,
         skipped: result.skipped,
+        expensesAdded: result.expensesAdded,
       });
     }
   };
@@ -265,12 +293,14 @@ export default function ImportDialog({ trip, onClose }: { trip?: Trip; onClose: 
         {step.name === 'map' && (
           <MapStep
             step={step}
-            onSheet={(i) => openMap(step.source, i)}
+            onSheet={(i) => openMap(step.source, i, step.infos)}
             onChange={(plan) => setStep({ ...step, plan })}
             onBack={() => setStep({ name: 'source' })}
             onNext={() => {
               if (step.plan.hasHeader)
                 rememberMapping(headerSignature(step.plan.rows[0]!), step.plan.mapping);
+              // A workbook of several trips: the sheet name ("Đà Lạt 012026") names the trip.
+              if (step.source.sheets.length > 1) setLabel(step.source.sheets[step.sheet]!.name);
               showPreview(buildRows(step.source, { year, sheet: step.sheet, plan: step.plan }));
             }}
           />
@@ -326,7 +356,41 @@ export default function ImportDialog({ trip, onClose }: { trip?: Trip; onClose: 
                   </label>
                 </div>
               )}
+              {annotated.some((r) => r.paid !== undefined) && (
+                <label className="flex items-center gap-2 border-t border-slate-200 pt-2">
+                  <input
+                    type="checkbox"
+                    checked={paidAsExpenses}
+                    onChange={(e) => setPaidAsExpenses(e.target.checked)}
+                  />
+                  Ghi các khoản <strong>đã thanh toán</strong> vào Chi tiêu ({paidRows} khoản) —
+                  khoản chưa trả chỉ là chi phí dự kiến
+                </label>
+              )}
             </fieldset>
+
+            {undated > 0 && (
+              <div className="flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                <span>
+                  {undated} dòng chưa có ngày (đặt chỗ trước chuyến, danh sách quán muốn thử…). Gán
+                  ngày cho tất cả:
+                </span>
+                <input
+                  type="date"
+                  aria-label="Ngày cho các dòng chưa có ngày"
+                  value={bulkDate || startForPreview}
+                  onChange={(e) => setBulkDate(e.target.value)}
+                  className="rounded-md border border-amber-300 bg-white px-1.5 py-1"
+                />
+                <button
+                  type="button"
+                  className={btnSecondary}
+                  onClick={() => setRows((rs) => assignDate(rs, bulkDate || startForPreview))}
+                >
+                  Gán ngày
+                </button>
+              </div>
+            )}
 
             <PreviewTable rows={annotated} startDate={startForPreview} onChange={patchRow} />
 
@@ -361,7 +425,7 @@ export default function ImportDialog({ trip, onClose }: { trip?: Trip; onClose: 
             <p className="text-sm text-slate-700">
               {step.added < 0
                 ? 'Đã khôi phục chuyến đi từ file sao lưu.'
-                : `Đã nhập ${step.added} hoạt động${step.skipped ? ` (bỏ qua ${step.skipped} dòng trùng/đầy ngày)` : ''}.`}{' '}
+                : `Đã nhập ${step.added} hoạt động${step.expensesAdded ? ` và ${step.expensesAdded} khoản chi đã thanh toán` : ''}${step.skipped ? ` (bỏ qua ${step.skipped} dòng trùng/đầy ngày)` : ''}.`}{' '}
               Dữ liệu đã lưu trên máy và sẽ tự đồng bộ.
             </p>
             <div className="flex flex-wrap gap-2">
@@ -401,10 +465,14 @@ function MapStep({
   onBack: () => void;
   onNext: () => void;
 }) {
-  const { plan, source, sheet } = step;
+  const { plan, source, sheet, infos } = step;
   const header = plan.hasHeader ? plan.rows[0]! : undefined;
-  const samples = plan.rows.slice(plan.hasHeader ? 1 : 0, (plan.hasHeader ? 1 : 0) + 3);
+  const samples = plan.rows
+    .slice(plan.hasHeader ? 1 : 0)
+    .filter((r) => r.some((c) => c.trim() && !/^(true|false)$/i.test(c.trim())))
+    .slice(0, 4);
   const hasTitle = plan.mapping.includes('title') || plan.mapping.includes('place');
+  const summary = infos[sheet]?.summary ?? false;
 
   return (
     <div className="space-y-3">
@@ -418,11 +486,18 @@ function MapStep({
           >
             {source.sheets.map((s, i) => (
               <option key={i} value={i}>
-                {s.name} ({s.rows.length} dòng)
+                {s.name} — {infos[i]?.contentRows ?? s.rows.length} dòng
+                {infos[i]?.summary ? ' (bảng thống kê)' : ''}
               </option>
             ))}
           </select>
         </label>
+      )}
+      {summary && (
+        <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          Sheet này là <strong>bảng thống kê theo tháng</strong> (chỉ có số tổng), không có từng
+          hoạt động hay khoản chi để nhập — chọn sheet khác.
+        </p>
       )}
       <label className="flex items-center gap-2 text-sm">
         <input
@@ -489,7 +564,12 @@ function MapStep({
         <button type="button" className={btnSecondary} onClick={onBack}>
           Quay lại
         </button>
-        <button type="button" className={btnPrimary} disabled={!hasTitle} onClick={onNext}>
+        <button
+          type="button"
+          className={btnPrimary}
+          disabled={!hasTitle || summary}
+          onClick={onNext}
+        >
           Xem trước
         </button>
       </div>

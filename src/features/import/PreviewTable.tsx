@@ -1,4 +1,4 @@
-import { LoaderCircle, MapPin, Search, TriangleAlert, X } from 'lucide-react';
+import { Link2, LoaderCircle, MapPin, Search, TriangleAlert, X } from 'lucide-react';
 import { useState } from 'react';
 import { searchPlaces } from '../../lib/geo';
 import { rowDate } from '../../lib/import/apply';
@@ -153,6 +153,18 @@ export function PreviewTable({
                     onChange={(e) => onChange(r.key, { title: e.target.value })}
                     className={`${cell} ${r.title.trim() ? '' : 'border-red-300'}`}
                   />
+                  {r.link && /^https?:\/\//i.test(r.link) && (
+                    <a
+                      href={r.link}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-blue-600"
+                      title={r.link}
+                    >
+                      <Link2 size={11} className="shrink-0" />
+                      <span className="truncate">{r.link.replace(/^https?:\/\//, '')}</span>
+                    </a>
+                  )}
                 </td>
                 <td className="px-1 py-1.5">
                   {r.place ? (
@@ -238,6 +250,17 @@ export function PreviewTable({
                   />
                   {r.cost !== undefined && (
                     <span className="text-[11px] text-emerald-700">{formatVnd(r.cost)}</span>
+                  )}
+                  {r.cost !== undefined && (
+                    <label className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-500">
+                      <input
+                        type="checkbox"
+                        checked={r.paid === true}
+                        onChange={(e) => onChange(r.key, { paid: e.target.checked })}
+                        className="h-3 w-3"
+                      />
+                      đã trả
+                    </label>
                   )}
                 </td>
                 <td className="px-1 py-1.5">
