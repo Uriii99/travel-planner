@@ -25,6 +25,7 @@ import { ACCEPTED_EXTENSIONS } from '../../lib/import/sources/formats';
 import {
   IMPORT_LIMITS,
   type ColumnField,
+  type ColumnMapping,
   type ImportRow,
   type SourceResult,
 } from '../../lib/import/types';
@@ -33,13 +34,22 @@ import { importTripJson } from '../../lib/tripBackup';
 import { MAX_NAME_LENGTH } from '../../lib/tripValidation';
 import { useTrips } from '../../store/trips';
 import type { Trip } from '../../types/trip';
+import { DateInput } from '../../components/DateInput';
 import { PreviewTable } from './PreviewTable';
 
 type TableSource = Extract<SourceResult, { kind: 'table' }>;
 type Step =
   | { name: 'source' }
   | { name: 'reading' }
-  | { name: 'map'; source: TableSource; sheet: number; plan: TablePlan; infos: SheetInfo[] }
+  | {
+      name: 'map';
+      source: TableSource;
+      sheet: number;
+      plan: TablePlan;
+      infos: SheetInfo[];
+      /** The automatic guess, so only the user's own corrections are remembered. */
+      guessed: ColumnMapping;
+    }
   | { name: 'preview' }
   | {
       name: 'done';
@@ -109,7 +119,11 @@ export default function ImportDialog({ trip, onClose }: { trip?: Trip; onClose: 
   // Cheap (≤ 2000 rows): recomputed every render so it always matches the current target.
   const annotated = annotateForTarget(rows, target);
   const placeable = annotated.filter(isPlaceable).length;
-  const undated = annotated.filter((r) => !r.date && !r.dayNumber).length;
+  // Only ticked rows: an unticked "to try" list stays undated (and out of the trip).
+  const undatedKeys = new Set(
+    annotated.filter((r) => r.include && !r.date && !r.dayNumber).map((r) => r.key),
+  );
+  const undated = undatedKeys.size;
   const paidRows = annotated.filter((r) => isPlaceable(r) && r.paid && r.cost).length;
   const startForPreview = target.kind === 'existing' ? target.trip.startDate : target.startDate;
 
@@ -148,11 +162,9 @@ export default function ImportDialog({ trip, onClose }: { trip?: Trip; onClose: 
 
   const openMap = (source: TableSource, sheet: number, infos: SheetInfo[]) => {
     const plan = planTable(source.sheets[sheet]!.rows, year);
-    if (plan.hasHeader) {
-      const remembered = recallMapping(headerSignature(plan.rows[0]!), plan.mapping.length);
-      if (remembered) plan.mapping = remembered;
-    }
-    setStep({ name: 'map', source, sheet, plan, infos });
+    const guessed = plan.mapping;
+    if (plan.hasHeader) plan.mapping = recallMapping(headerSignature(plan.rows[0]!), guessed);
+    setStep({ name: 'map', source, sheet, plan, infos, guessed });
   };
 
   const showPreview = (built: ImportRow[]) => {
@@ -236,8 +248,11 @@ export default function ImportDialog({ trip, onClose }: { trip?: Trip; onClose: 
           <>
             <div>
               <label className={labelCls} htmlFor="import-paste">
-                Dán nội dung — copy một vùng trong Google Sheet/Excel, hoặc văn bản lịch trình
+                Dán nội dung
               </label>
+              <p className="mb-1.5 text-xs text-pretty text-slate-500">
+                Copy một vùng trong Google Sheet/Excel, hoặc văn bản lịch trình.
+              </p>
               <textarea
                 id="import-paste"
                 rows={6}
@@ -298,7 +313,11 @@ export default function ImportDialog({ trip, onClose }: { trip?: Trip; onClose: 
             onBack={() => setStep({ name: 'source' })}
             onNext={() => {
               if (step.plan.hasHeader)
-                rememberMapping(headerSignature(step.plan.rows[0]!), step.plan.mapping);
+                rememberMapping(
+                  headerSignature(step.plan.rows[0]!),
+                  step.plan.mapping,
+                  step.guessed,
+                );
               // A workbook of several trips: the sheet name ("Đà Lạt 012026") names the trip.
               if (step.source.sheets.length > 1) setLabel(step.source.sheets[step.sheet]!.name);
               showPreview(buildRows(step.source, { year, sheet: step.sheet, plan: step.plan }));
@@ -345,13 +364,13 @@ export default function ImportDialog({ trip, onClose }: { trip?: Trip; onClose: 
                     onChange={(e) => setNewName(e.target.value)}
                   />
                   <label className="flex items-center gap-2 text-slate-600">
-                    Ngày 1 là
-                    <input
-                      type="date"
+                    <span className="whitespace-nowrap">Ngày 1 là</span>
+                    <DateInput
                       aria-label="Ngày bắt đầu"
                       className={inputCls}
                       value={newStart || defaultStart}
-                      onChange={(e) => setNewStart(e.target.value)}
+                      onChange={setNewStart}
+                      showWeekday
                     />
                   </label>
                 </div>
@@ -372,20 +391,24 @@ export default function ImportDialog({ trip, onClose }: { trip?: Trip; onClose: 
             {undated > 0 && (
               <div className="flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
                 <span>
-                  {undated} dòng chưa có ngày (đặt chỗ trước chuyến, danh sách quán muốn thử…). Gán
-                  ngày cho tất cả:
+                  {undated} dòng đang chọn chưa có ngày (vd đặt chỗ mua trước chuyến). Gán ngày cho
+                  các dòng này:
                 </span>
-                <input
-                  type="date"
-                  aria-label="Ngày cho các dòng chưa có ngày"
-                  value={bulkDate || startForPreview}
-                  onChange={(e) => setBulkDate(e.target.value)}
-                  className="rounded-md border border-amber-300 bg-white px-1.5 py-1"
-                />
+                <span className="w-44">
+                  <DateInput
+                    aria-label="Ngày cho các dòng chưa có ngày"
+                    value={bulkDate || startForPreview}
+                    onChange={setBulkDate}
+                    className="rounded-md border border-amber-300 bg-white px-1.5 py-1"
+                    showWeekday
+                  />
+                </span>
                 <button
                   type="button"
                   className={btnSecondary}
-                  onClick={() => setRows((rs) => assignDate(rs, bulkDate || startForPreview))}
+                  onClick={() =>
+                    setRows((rs) => assignDate(rs, bulkDate || startForPreview, undatedKeys))
+                  }
                 >
                   Gán ngày
                 </button>
