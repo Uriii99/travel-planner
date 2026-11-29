@@ -58,7 +58,9 @@ Phạm vi: **dùng cá nhân, du lịch trong nước** (tiền tệ VND, múi g
 | :--- | :--- |
 | Nguồn hỗ trợ | **Dán** vùng copy từ Google Sheet/Excel hoặc văn bản; file `.csv`/`.tsv`, `.xlsx` (Excel, Google Sheet tải về), `.docx`, `.txt`, `.md`, `.json` (file sao lưu của app hoặc danh sách dòng). Mở bằng nút **Nhập** ở danh sách chuyến đi, hoặc nút nhập trên đầu trang một chuyến đi để gộp vào chuyến đó. |
 | Tự nhận diện | Cột Ngày / Giờ / Hoạt động / Địa điểm / Ghi chú / Chi phí theo tiêu đề tiếng Việt hoặc Anh; ngày kiểu `10/3`, `Thứ 2`, `Ngày 1`; giờ kiểu `8h30`, `08:00–09:30`; tiền kiểu `150k`, `1tr2`. |
-| Xem trước | Luôn có bước xem trước: sửa từng ô, bỏ dòng lỗi, xem cảnh báo, chọn **tạo chuyến mới** hoặc **gộp vào chuyến có sẵn**; tìm tọa độ địa điểm từng dòng; hoàn tác lần nhập. |
+| Bảng tính thực tế | Workbook nhiều sheet: tự mở sheet giống lịch trình nhất, nhận ra và chặn sheet thống kê theo tháng; bỏ qua dòng trống, dòng "Tổng…", ô tổng bên lề; ô ngày chỉ ghi ở dòng đầu mỗi khối (hoặc ô gộp) được trải xuống; đặt chỗ trước chuyến chưa có ngày → **gán ngày** một lần cho cả loạt; danh sách "quán muốn thử" dưới lịch trình bỏ chọn sẵn; đọc cột Loại hoạt động, Vị trí (kể cả link Google Maps), Đã thanh toán, Thanh toán bằng. |
+| Chi tiêu từ file | Dòng có chi phí và **Đã thanh toán** → tùy chọn ghi luôn vào Chi tiêu (cùng ngày, gắn với hoạt động, không ghi trùng khi nhập lại); khoản chưa trả giữ là chi phí dự kiến. |
+| Xem trước | Luôn có bước xem trước: sửa từng ô (cả "đã trả"), bỏ dòng lỗi, xem cảnh báo, chọn **tạo chuyến mới** hoặc **gộp vào chuyến có sẵn**; tìm tọa độ địa điểm từng dòng; hoàn tác lần nhập. |
 | Riêng tư & chi phí | File được đọc **ngay trên trình duyệt**, không gửi lên server hay dịch vụ ngoài — 0đ. Kết quả lưu như mọi lần sửa khác (offline được, tự đồng bộ). |
 | Giới hạn | File ≤ 5 MB, ≤ 2 000 dòng mỗi lần. Không hỗ trợ link Google Sheet (dùng copy-dán hoặc tải CSV/xlsx), `.xls`/`.doc` đời cũ, PDF. **Chưa đọc chữ từ ảnh** — copy chữ trong ảnh bằng Google Lens / Live Text trên điện thoại rồi dán vào ô "Dán nội dung" (OCR trong app để Giai đoạn 7). |
 

@@ -339,6 +339,18 @@ Mục tiêu: đã có plan ở Google Sheet / Excel / Word / văn bản → đư
 - [x] Loại hoạt động đoán theo từ khóa (có/không dấu); cột "Loại" nếu có được ưu tiên; sai thì sửa ở Xem trước
 - [x] Parser văn bản tự do theo dòng: tiêu đề ngày (`Ngày 1 – 10/3: Đà Lạt`, `Day 2`, `Thứ 7`, `10/3 – Hội An`) mở khối ngày; dòng `giờ + nội dung (+ chi phí)` thành hoạt động; dòng `+ …`, thụt lề, `(…)`, `Ghi chú: …` gộp vào ghi chú hoạt động trước; gạch đầu dòng chữ thường vẫn là hoạt động; chữ phía trên tiêu đề ngày đầu (tựa tài liệu) hiện nhưng bỏ chọn sẵn
 
+**Bảng tính thực tế** (kiểm bằng 2 file mẫu thật của chủ dự án — 1 sheet Excel và 1 workbook Google Sheets 7 sheet; file mẫu **không commit**, test dựng lại cùng cấu trúc với dữ liệu giả trong `realSheets.test.ts`)
+- [x] Nhiều sheet: mở sẵn sheet **giống lịch trình nhất** (có cột hoạt động + ngày/giờ), không mặc định sheet đầu; danh sách sheet ghi số dòng có nội dung thật (dòng chỉ có ô tick FALSE không tính)
+- [x] Sheet thống kê theo tháng (`Cột 1 | Tháng 1…12 | Năm`) được nhận ra và chặn nhập kèm giải thích; dòng `Tổng…/Total/Cộng` bị đánh dấu "Dòng tổng cộng" và bỏ chọn sẵn; ô "Tổng" bên lề ngoài các cột đã ánh xạ không bao giờ bị đọc
+- [x] Tiêu đề cột thực tế: `Thời gian bắt đầu/kết thúc`, `Hoạt động 2`/`Loại hoạt động`/`Danh mục` (→ Loại), `Vị trí`/`Mua ở` (→ Địa điểm), `Giá tiền`/`Thành tiền`/`Số tiền`, `Hạng mục`, `Đã thanh toán`/`Đã chốt`, `Thanh toán bằng`, `Link`; cột tên mơ hồ được đoán theo **nội dung** (cột toàn Ở / Di chuyển / Ăn uống → Loại; cột toàn TRUE/FALSE cạnh chi phí → Đã thanh toán)
+- [x] Số kiểu Google Sheets (`3460000.0`, `2024.0`) đọc đúng; ô ngày-giờ (`2026-01-16 07:30`) cho cả ngày lẫn giờ của dòng; kết thúc khác ngày (ở 3 ngày 2 đêm) ghi chú "Đến 09/06"
+- [x] Ngày: **chỉ cột Ngày** được thừa hưởng xuống các dòng dưới (ô ghi một lần mỗi khối / ô gộp); ngày lấy từ ô ngày-giờ chỉ áp cho chính dòng đó; ≥ 2 dòng trống kết thúc một khối ngày
+- [x] Dòng chưa có ngày **trước** ngày đầu (đặt phòng, vé máy bay mua trước) giữ chọn và có nút **"Gán ngày"** cho cả loạt; dòng chưa có ngày **sau** lịch trình (danh sách quán muốn thử, đồ cần mang) bỏ chọn sẵn
+- [x] Ô gộp (`<mergeCell>`) được trải giá trị xuống mọi ô của vùng gộp (bỏ qua vùng > 20 000 ô)
+- [x] Link Google Maps trong cột Vị trí → link của hoạt động; "Khác"/"-" ở cột địa điểm không phải là địa điểm; ghi chú nhiều dòng giữ xuống dòng
+- [x] Đoán loại hoạt động trên chữ **có dấu** (không bỏ dấu thì "Bảy" = "bay", "khoai lang" = "lăng", "An House" = "ăn"); URL bị bỏ qua khi đoán; văn bản gõ không dấu chỉ dùng cụm nhiều chữ chắc chắn
+- [x] **Ghi khoản đã thanh toán vào Chi tiêu** (mặc định bật khi sheet có cột Đã thanh toán): dòng có chi phí + "đã trả" → thêm Expense cùng ngày, liên kết hoạt động, hình thức thanh toán lấy từ cột "Thanh toán bằng" hoặc ghi chú ("chuyển khoản"); không ghi trùng khi nhập lại; khoản chưa trả chỉ là chi phí dự kiến. Kiểm trên file thật: tổng chi tiêu tạo ra **khớp đúng ô "Tổng"** của sheet
+
 **Xem trước & ghi dữ liệu** (`src/features/import/*`)
 - [x] Điểm vào: nút **Nhập** ở danh sách chuyến đi (thay nút nhập JSON cũ — file sao lưu vẫn nhận) và nút nhập trên header chuyến đi (gộp vào chuyến này)
 - [x] Bước 1 chọn nguồn → Bước 2 ánh xạ cột (dropdown sửa được, chọn sheet, bật/tắt dòng tiêu đề, **nhớ lựa chọn theo bộ tiêu đề**) → Bước 3 Xem trước → Bước 4 Lưu
@@ -348,7 +360,7 @@ Mục tiêu: đã có plan ở Google Sheet / Excel / Word / văn bản → đư
 - [x] Ghi dữ liệu bằng hàm thuần `applyImport` (`src/lib/import/apply.ts`) → kiểm `tripSchema` + `LIMITS` + `validateTripInput` trước khi `insertTrip`/`updateTrip` → IndexedDB theo userId → hàng đợi sync D1 (không có đường ghi thứ hai)
 - [x] **Hoàn tác lần nhập** ngay sau khi gộp (giữ bản trip trước đó trong bộ nhớ, một bước; khôi phục cũng được sync)
 
-**Test** — `src/lib/import/normalize.test.ts`, `sources.test.ts`, `apply.test.ts`, `src/store/sync.import.test.ts`
+**Test** — `src/lib/import/normalize.test.ts`, `sources.test.ts`, `apply.test.ts`, `realSheets.test.ts` (workbook 7 sheet mô phỏng file thật), `src/store/sync.import.test.ts`
 - [x] Unit test từng parser/chuẩn hóa với mẫu dựng trong bộ nhớ (xlsx/docx tạo bằng `fflate.zipSync` từ XML — không commit file nhị phân): TSV dán, CSV `;`, xlsx (rich text, ô ngày/giờ, 1904, sheet ẩn, công thức), docx có bảng / chỉ đoạn văn / chữ đã xóa / field code, Markdown, JSON
 - [x] Edge: CSV `windows-1258` + UTF-16, chữ NFD, ô có xuống dòng/dấu phẩy, ngày serial Excel, năm vắt qua 31/12, zip bomb, XXE, file vượt cỡ, file giả đuôi, tiêu đề không dấu, dòng tựa đề, ô gộp
 - [x] `applyImport` + `tripSchema`: kết quả luôn hợp lệ hoặc bị từ chối kèm lý do; gộp không đụng hoạt động có sẵn (cùng object); trùng bị bỏ; ≤ 60 ngày, ≤ 200/ngày; trip gốc không bị đổi (hoàn tác)
@@ -358,6 +370,7 @@ Mục tiêu: đã có plan ở Google Sheet / Excel / Word / văn bản → đư
 **Nghiệm thu**
 - [ ] Copy một vùng trong Google Sheet → dán → ra đúng ngày, giờ, hoạt động, chi phí
 - [ ] Nhập `.xlsx` (Excel + Google Sheet tải về) và `.csv` tiếng Việt có dấu (UTF-8 và file Excel cũ) không lỗi font
+- [ ] Nhập 2 file mẫu thật qua giao diện: đúng sheet mở sẵn, sheet thống kê bị chặn, đặt chỗ trước chuyến gán được ngày, danh sách quán muốn thử bỏ chọn sẵn, tổng Chi tiêu = ô "Tổng" của sheet
 - [ ] Nhập `.docx` có bảng và `.docx` chỉ có đoạn văn; `.md`/`.txt` dạng "Ngày 1 … 08:00 …"
 - [ ] Gộp vào chuyến có sẵn không làm mất/trùng hoạt động cũ; hoàn tác được
 - [ ] Dữ liệu nhập lên được thiết bị khác qua sync; tài khoản khác không thấy

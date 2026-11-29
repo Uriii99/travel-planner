@@ -293,7 +293,9 @@ Web Worker nhập (lib/import/worker.ts → assets/import-worker-*.js, module wo
    │  sources/xml.ts    saxen (SAX, chạy được trong worker — không có DOMParser ở đó), bỏ prefix
    │                    namespace, entity ngoài không bao giờ được đọc
    │  sources/xlsx.ts   workbook/rels/sharedStrings/styles/worksheets → bảng mỗi sheet hiện;
-   │                    ô ngày/giờ theo numFmt (built-in + tùy chỉnh), hệ 1900/1904
+   │                    ô ngày/giờ theo numFmt (built-in + tùy chỉnh), hệ 1900/1904; số nguyên
+   │                    viết gọn ("3460000.0" → "3460000"); trải ô gộp <mergeCell>; ảnh/biểu
+   │                    đồ không bao giờ được giải nén
    │  sources/docx.ts   bảng w:tbl (nếu có bảng thật) hoặc đoạn w:p; chỉ chữ trong <w:t>
    │  (OCR ảnh — GĐ 7: tesseract.js worker riêng, /ocr/*, workerBlobURL: false → ra dòng văn bản)
    │  → SourceResult: bảng string[][] theo sheet | dòng string[] | tripJson
@@ -301,8 +303,13 @@ Web Worker nhập (lib/import/worker.ts → assets/import-worker-*.js, module wo
 Bước 2 — Ánh xạ cột (chỉ với bảng; lib/import/pipeline.ts + columns.ts)
    │  bỏ dòng trống/tựa đề phía trên tiêu đề · đoán cột theo tiêu đề VN/EN có/không dấu
    │  (không tiêu đề → theo nội dung) · người dùng sửa, chọn sheet · memory.ts nhớ theo bộ tiêu đề
+   │  pipeline.describeSheets: điểm từng sheet → mở sẵn sheet giống lịch trình nhất;
+   │  columns.isSummaryTable: bảng "Tháng 1…12" → chặn; fillByContent: cột tên mơ hồ
+   │  đoán theo nội dung (Loại, Đã thanh toán)
    ▼
-Chuẩn hóa (hàm thuần): rows.ts (bảng → ImportRow[], ô ngày trống thừa hưởng dòng trên) ·
+Chuẩn hóa (hàm thuần): rows.ts (bảng → ImportRow[]: chỉ cột Ngày được thừa hưởng xuống,
+   │  ô ngày-giờ cho ngày của chính dòng, ≥ 2 dòng trống kết thúc khối, dòng "Tổng…"
+   │  bỏ chọn, link Maps tách khỏi Vị trí, payment.ts đọc Đã thanh toán / Thanh toán bằng) ·
    │  lines.ts (văn bản → ImportRow[] theo khối ngày, dòng nối → ghi chú) · dates.ts · times.ts ·
    │  category.ts · tiền = parseVnd · cắt chữ về trần tripSchema · fixYearRollover (31/12 → 1/1)
    ▼
@@ -313,6 +320,8 @@ Bước 3 — Xem trước (features/import/PreviewTable.tsx)  sửa ô, bỏ d�
 Bước 4 — applyImport (lib/import/apply.ts, hàm thuần)
    │  ImportRow[] + đích → Trip mới (createTrip) hoặc Trip cũ đã gộp (theo ngày, chèn theo giờ,
    │  có thể nới ngày bằng updateTripInfo) — hoạt động có sẵn giữ nguyên object
+   │  · tùy chọn paidAsExpenses: dòng "đã trả" có chi phí → thêm Expense (cùng ngày,
+   │    activityId, không trùng ngày+số tiền+mô tả, ≤ LIMITS.expenses)
    │  → validateTripInput + tripSchema.safeParse + LIMITS — sai thì KHÔNG ghi, báo lý do
    ▼
 insertTrip / updateTrip → IndexedDB (travel-planner:trips:<userId>) → hàng đợi sync
