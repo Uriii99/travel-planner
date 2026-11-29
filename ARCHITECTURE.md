@@ -271,7 +271,7 @@ Ngoài phạm vi GĐ4: R2 (đính kèm file vé) — làm trên nhánh riêng, G
 
 ---
 
-## 6.7. Luồng nhập lịch trình (Giai đoạn 5 — bảng/văn bản/Word; đọc ảnh/OCR hoãn sang GĐ 7)
+## 6.7. Luồng nhập lịch trình (Giai đoạn 5 — bảng/văn bản/Word; đọc ảnh/OCR hoãn sang GĐ 8)
 
 File **không bao giờ rời trình duyệt**: không endpoint mới, không API ngoài, Worker và D1
 không thay đổi. Kết quả nhập chỉ là một lần sửa trip bình thường.
@@ -298,7 +298,7 @@ Web Worker nhập (lib/import/worker.ts → assets/import-worker-*.js, module wo
    │                    đồ không bao giờ được giải nén; hyperlink ẩn (<hyperlink r:id> + rels
    │                    của sheet, =HYPERLINK("…")) → URL ghi thêm sau chữ của ô (chỉ http/https)
    │  sources/docx.ts   bảng w:tbl (nếu có bảng thật) hoặc đoạn w:p; chỉ chữ trong <w:t>
-   │  (OCR ảnh — GĐ 7: tesseract.js worker riêng, /ocr/*, workerBlobURL: false → ra dòng văn bản)
+   │  (OCR ảnh — GĐ 8: tesseract.js worker riêng, /ocr/*, workerBlobURL: false → ra dòng văn bản)
    │  → SourceResult: bảng string[][] theo sheet | dòng string[] | tripJson
    ▼
 Bước 2 — Ánh xạ cột (chỉ với bảng; lib/import/pipeline.ts + columns.ts)
@@ -346,13 +346,13 @@ cũ, nếu không bản đồ mất precache.
 | Hộp thoại + chuẩn hóa (`import-ImportDialog-*`, ~12 KB gzip) | `lazy()` khi bấm "Nhập" | `globIgnores: ['**/assets/import-*']` | runtime CacheFirst `import-code` |
 | Worker nhập: papaparse + fflate + saxen + bộ đọc (`import-worker-*`, 45,7 KB) | `new Worker` khi đọc | như trên | như trên |
 | Bộ đọc chạy inline khi không có Worker (`import-sources-*`) | `import()` dự phòng | như trên | như trên |
-| OCR *(GĐ 7, chưa làm)*: `worker.min.js`, core WASM, `vie.traineddata.gz` | tải khi bấm "Đọc ảnh"; script build copy vào `dist/client/ocr/` | `globIgnores: ['ocr/**']` | runtime CacheFirst `/ocr/` + IndexedDB của tesseract (chỉ dữ liệu ngôn ngữ) |
+| OCR *(GĐ 8, chưa làm)*: `worker.min.js`, core WASM, `vie.traineddata.gz` | tải khi bấm "Đọc ảnh"; script build copy vào `dist/client/ocr/` | `globIgnores: ['ocr/**']` | runtime CacheFirst `/ocr/` + IndexedDB của tesseract (chỉ dữ liệu ngôn ngữ) |
 
 Đo thật so với tag `v0.4`: precache 14 entry, **2198,75 → 2200,70 KiB** (+1,95 KiB: nút, `lazy()`
 và class CSS mới; không có thư viện nào).
 
 **CSP (`public/_headers`)** — phần bảng/văn bản/Word **không đổi CSP** (đã kiểm trong Chrome
-headless với đúng chính sách production: 0 vi phạm). Chỉ khi làm OCR (GĐ 7) mới đổi, trong commit riêng:
+headless với đúng chính sách production: 0 vi phạm). Chỉ khi làm OCR (GĐ 8) mới đổi, trong commit riêng:
 `script-src 'self' 'wasm-unsafe-eval'` — chỉ cho biên dịch WebAssembly, **không** mở
 `eval()`/`new Function()` của JS; không thêm domain (mọi file tự host), không cần `blob:`
 (`workerBlobURL: false`).
@@ -395,9 +395,9 @@ headless với đúng chính sách production: 0 vi phạm). Chỉ khi làm OCR 
 - `vite-plugin-pwa` generateSW, registerType autoUpdate; precache app shell (~2MB).
 - Runtime cache: tile có phiên bản `/planet/<8 chữ số>…` → CacheFirst (maxEntries 400/30 ngày, statuses [200], purgeOnQuotaError); style/font/sprite/TileJSON không phiên bản → StaleWhileRevalidate; photon search → NetworkOnly (không lưu lịch sử tìm kiếm).
 - `navigateFallbackDenylist: [/^\/api\//]` — API không bao giờ trả về app shell.
-- *(GĐ 5)* Chunk nhập (`assets/import-*`, gồm worker nhập) bị loại khỏi precache, chỉ cache runtime (`import-code`) sau lần dùng đầu; file OCR (`/ocr/*`, GĐ 7) sẽ làm giống vậy — xem mục 6.7.
+- *(GĐ 5)* Chunk nhập (`assets/import-*`, gồm worker nhập) bị loại khỏi precache, chỉ cache runtime (`import-code`) sau lần dùng đầu; file OCR (`/ocr/*`, GĐ 8) sẽ làm giống vậy — xem mục 6.7.
 - Deploy bản mới: `vite:preloadError` → reload tự động tránh lỗi chunk cũ.
 - Đồng bộ xung đột/invalid: banner ở SyncBadge; FAB ẩn khi có xung đột.
 
 ## Z-index (src/lib/z.ts)
-conflictBanner 40 < invalidBanner 45 < stickyBar 900 < header 1000 < fab 1100 < modal 1300
+conflictBanner 40 < invalidBanner 45 < stickyBar 900 = bottomNav 900 < header 1000 < fab 1100 < toast 1200 < modal 1300

@@ -102,7 +102,9 @@ export function ActivityCard({
       id={`card-${a.id}`}
       onClick={onSelect}
       className={`group flex cursor-pointer gap-3 rounded-xl border bg-white p-3 transition ${
-        selected ? 'border-blue-500 ring-2 ring-blue-100' : 'border-slate-200 hover:border-blue-300'
+        selected
+          ? 'border-brand-500 ring-2 ring-brand-100'
+          : 'border-slate-200 hover:border-brand-300'
       } ${dragging ? 'relative z-10 opacity-80 shadow-lg' : ''}`}
     >
       <div className="flex flex-col items-center gap-2 pt-0.5">

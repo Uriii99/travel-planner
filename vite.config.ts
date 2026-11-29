@@ -13,16 +13,16 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icons/*.png'],
       manifest: {
-        name: 'Lên Kế Hoạch Đi',
-        short_name: 'Kế Hoạch Đi',
+        name: 'Sổ Tay Hành Trình',
+        short_name: 'Sổ Tay',
         description:
           'Lập lịch trình, theo dõi hành trình và chi tiêu chuyến đi — hoạt động offline.',
         lang: 'vi',
         start_url: '/',
         scope: '/',
         display: 'standalone',
-        background_color: '#f8fafc',
-        theme_color: '#2563eb',
+        background_color: '#f6f3ee',
+        theme_color: '#155e75',
         icons: [
           { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },

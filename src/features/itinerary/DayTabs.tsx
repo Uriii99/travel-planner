@@ -63,13 +63,13 @@ function DayTab({ day, index, active, isToday, onSelect }: TabProps) {
       onClick={onSelect}
       className={`shrink-0 rounded-lg border px-3 py-2 text-left transition ${
         active
-          ? 'border-blue-600 bg-blue-600 text-white'
+          ? 'border-brand-600 bg-brand-600 text-white'
           : target
-            ? 'scale-105 border-blue-500 bg-blue-50 ring-2 ring-blue-200'
-            : `border-slate-200 bg-white hover:border-blue-300 ${dragging ? 'border-dashed' : ''}`
+            ? 'scale-105 border-brand-500 bg-brand-50 ring-2 ring-brand-200'
+            : `border-slate-200 bg-white hover:border-brand-300 ${dragging ? 'border-dashed' : ''}`
       }`}
     >
-      <div className={`text-xs ${active ? 'text-blue-100' : 'text-slate-500'}`}>
+      <div className={`text-xs ${active ? 'text-brand-100' : 'text-slate-500'}`}>
         {weekdayVi(day.date)}
         {isToday ? ' · Hôm nay' : ''}
         {day.activities.length > 0 && ` · ${day.activities.length} HĐ`}

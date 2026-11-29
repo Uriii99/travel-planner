@@ -51,6 +51,8 @@ import { DayTabs } from './DayTabs';
 import { isDayDropId, resolveDrop } from './dnd';
 import { SortableActivityCard } from './SortableActivityCard';
 import { AccountMenu } from '../../components/AccountMenu';
+import { OfflineBar, SyncStatus } from '../../components/SyncStatus';
+import { FAB_CLS } from '../../components/ui';
 import { getTripPhase } from '../../lib/tripPhase';
 import { TodayView } from '../today/TodayView';
 import { BookingsView } from '../bookings/BookingsView';
@@ -87,12 +89,14 @@ export function TripPage({ id }: { id: string }) {
   return (
     <>
       <TripHeader trip={trip} />
+      {/* Phones: tabs docked at the bottom, in thumb reach (spec §2.2). Desktop: sticky
+          under the header as before. */}
       <nav
         aria-label="Chế độ xem chuyến đi"
-        className="sticky top-14 border-b border-slate-200 bg-white"
-        style={{ zIndex: Z.stickyBar }}
+        className="fixed inset-x-0 bottom-0 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] lg:sticky lg:top-14 lg:bottom-auto lg:border-t-0 lg:border-b lg:pb-0"
+        style={{ zIndex: Z.bottomNav }}
       >
-        <div className="mx-auto flex max-w-7xl gap-1 px-4 py-2">
+        <div className="mx-auto flex max-w-7xl gap-1 px-2 py-1.5 lg:px-4 lg:py-2">
           {(
             [
               ['today', 'Hôm nay', CalendarCheck],
@@ -106,17 +110,19 @@ export function TripPage({ id }: { id: string }) {
               key={key}
               onClick={() => setScreen(key)}
               aria-current={screen === key}
-              className={`flex min-h-10 flex-1 items-center justify-center gap-1 rounded-xl text-xs font-medium sm:text-sm ${
-                screen === key ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100'
+              className={`flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-medium lg:min-h-10 lg:flex-row lg:gap-1 lg:text-sm ${
+                screen === key
+                  ? 'bg-brand-50 text-brand-700 lg:bg-brand-600 lg:text-white'
+                  : 'text-slate-500 hover:bg-slate-100 lg:text-slate-600'
               }`}
             >
-              <Icon size={16} />
+              <Icon size={20} className="lg:size-4" strokeWidth={screen === key ? 2.4 : 2} />
               {label}
             </button>
           ))}
         </div>
       </nav>
-      <main className="mx-auto max-w-7xl px-4 py-4 pb-32 lg:pb-8">
+      <main className="mx-auto max-w-7xl px-4 py-4 pb-[calc(9rem+env(safe-area-inset-bottom))] lg:pb-8">
         {screen === 'today' && (
           <div className="mx-auto max-w-2xl">
             <TodayView
@@ -148,17 +154,19 @@ export function TripPage({ id }: { id: string }) {
         )}
       </main>
 
-      {/* One-thumb floating expense button — bottom-right but clear of the map
-          attribution strip and far from the round account button up top. */}
-      <button
-        onClick={() => setExpenseForm({})}
-        aria-label="Ghi chi tiêu"
-        style={{ zIndex: Z.fab, display: hasConflicts ? 'none' : undefined }}
-        className="fixed bottom-16 right-3 flex h-14 items-center gap-1.5 rounded-full bg-rose-600 px-5 font-semibold text-white shadow-lg active:bg-rose-700"
-      >
-        <Plus size={20} />
-        Chi tiêu
-      </button>
+      {/* One-thumb floating expense button, just above the bottom tab bar on phones.
+          Hidden on the Chi tiêu tab (it has its own add button) and during a conflict. */}
+      {screen !== 'expenses' && (
+        <button
+          onClick={() => setExpenseForm({})}
+          aria-label="Ghi chi tiêu"
+          style={{ zIndex: Z.fab, display: hasConflicts ? 'none' : undefined }}
+          className={FAB_CLS}
+        >
+          <Plus size={20} />
+          Chi tiêu
+        </button>
+      )}
 
       {expenseForm && (
         <ExpenseForm trip={trip} prefill={expenseForm} onClose={() => setExpenseForm(null)} />
@@ -186,7 +194,7 @@ function TripHeader({ trip }: { trip: Trip }) {
         </a>
         <div className="min-w-0 flex-1">
           <h1 className="truncate font-semibold">{trip.name}</h1>
-          <div className="text-xs text-slate-500">
+          <div className="truncate text-xs text-slate-500">
             {formatDateRange(trip.startDate, trip.endDate)} · {trip.days.length} ngày
           </div>
         </div>
@@ -199,8 +207,10 @@ function TripHeader({ trip }: { trip: Trip }) {
         >
           <FileUp size={18} />
         </button>
+        <SyncStatus />
         <AccountMenu />
       </div>
+      <OfflineBar />
       {importing && (
         <Suspense fallback={null}>
           <ImportDialog trip={trip} onClose={() => setImporting(false)} />
@@ -417,7 +427,7 @@ function Itinerary({ trip }: { trip: Trip }) {
             <button
               type="button"
               onClick={() => setEditing({})}
-              className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-slate-300 py-3 text-sm font-medium text-slate-500 hover:border-blue-400 hover:text-blue-600"
+              className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-slate-300 py-3 text-sm font-medium text-slate-500 hover:border-brand-400 hover:text-brand-600"
             >
               <Plus size={16} />
               Thêm hoạt động

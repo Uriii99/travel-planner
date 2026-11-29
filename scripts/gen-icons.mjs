@@ -1,6 +1,6 @@
 /**
  * Generates the PWA icons (public/icons/icon-192.png, icon-512.png, maskable variants)
- * as a solid-blue rounded square with a white map pin — no native deps, PNG encoded
+ * as a teal (brand) rounded square with a white map pin — no native deps, PNG encoded
  * by hand (truecolor, no alpha in IDAT filter-0 scanlines). Run: node scripts/gen-icons.mjs
  */
 import { deflateSync } from 'node:zlib';
@@ -46,8 +46,11 @@ function png(size, maskable) {
     for (let x = 0; x < size; x++) {
       const i = (y * size + x) * 3;
       const inside = inRounded(x, y);
-      // brand blue gradient-ish: lighter at top
-      const base = inside ? [37 + Math.round((y / size) * 20), 99, 235] : [0, 0, 0];
+
+      const t = y / size; // brand teal #155e75, slightly lighter towards the bottom
+      const base = inside
+        ? [21 + Math.round(t * 14), 94 + Math.round(t * 18), 117 + Math.round(t * 18)]
+        : [0, 0, 0];
       // white pin
       const dHead = Math.hypot(x - cx, y - cy);
       const inHead = dHead <= headR;

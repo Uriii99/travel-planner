@@ -2,6 +2,7 @@ import { LoaderCircle } from 'lucide-react';
 import { useEffect } from 'react';
 import { NotFound } from './components/NotFound';
 import { SyncBadge } from './components/SyncBadge';
+import { Toaster } from './components/Toaster';
 import { LoginPage } from './features/auth/LoginPage';
 import { TripPage } from './features/itinerary/TripPage';
 import { TripsPage } from './features/trips/TripsPage';
@@ -38,7 +39,7 @@ export default function App() {
   // happened and offer a retry instead of silently dumping the user onto the login form.
   if (serverError) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-slate-50 px-4 text-center">
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-paper px-4 text-center">
         <p className="font-medium text-slate-700">Máy chủ đang gặp sự cố</p>
         <p className="text-sm text-slate-500">
           Dữ liệu trên máy này vẫn an toàn. Thử lại sau ít phút.
@@ -48,7 +49,7 @@ export default function App() {
             useAuth.setState({ serverError: false, status: 'unknown' });
             void check();
           }}
-          className="rounded-xl bg-blue-600 px-5 py-2.5 font-medium text-white hover:bg-blue-700"
+          className="rounded-xl bg-brand-600 px-5 py-2.5 font-medium text-white hover:bg-brand-700"
         >
           Thử lại
         </button>
@@ -72,6 +73,7 @@ export default function App() {
         <NotFound message="Không tìm thấy trang này." />
       )}
       <SyncBadge />
+      <Toaster />
     </>
   );
 }

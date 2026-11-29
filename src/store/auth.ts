@@ -51,7 +51,7 @@ function errorMessage(err: unknown, kind: 'login' | 'register'): string {
     if (err.status === 401) return 'Sai tên đăng nhập hoặc mật khẩu';
     if (err.status === 403 && kind === 'register') return 'Mã mời không đúng';
     if (err.status === 409) return 'Tên đăng nhập đã có người dùng';
-    if (err.status === 429) return 'Thử quá nhiều lần — đợi một lúc rồi thử lại';
+    if (err.status === 429) return 'Thử quá nhiều lần — tạm khóa khoảng 15 phút, thử lại sau.';
     if (err.status === 400) return 'Thông tin nhập chưa hợp lệ';
     return 'Lỗi máy chủ, thử lại sau';
   }
@@ -126,7 +126,7 @@ export const useAuth = create<AuthState>()((set, get) => ({
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.status === 403) return 'Mã khôi phục hoặc tên đăng nhập không đúng';
-        if (err.status === 429) return 'Thử quá nhiều lần — đợi một lúc rồi thử lại';
+        if (err.status === 429) return 'Thử quá nhiều lần — tạm khóa khoảng 15 phút, thử lại sau.';
         if (err.status === 400) return 'Thông tin nhập chưa hợp lệ';
         return 'Lỗi máy chủ, thử lại sau';
       }

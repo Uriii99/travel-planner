@@ -72,7 +72,7 @@ export function AccountMenu() {
         aria-haspopup="menu"
         aria-label={`Tài khoản ${username}`}
         title={`Tài khoản ${username}`}
-        className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-600 font-semibold text-white shadow-sm hover:bg-blue-700"
+        className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-600 font-semibold text-white shadow-sm hover:bg-brand-700"
       >
         {username.slice(0, 1).toUpperCase()}
       </button>

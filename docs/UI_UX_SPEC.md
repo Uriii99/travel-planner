@@ -1,0 +1,381 @@
+# UI/UX Spec — Sổ Tay Hành Trình
+
+Tài liệu thiết kế giao diện cho toàn app, viết **từ ngoài vào trong**: bản sắc → quy tắc chung → từng lớp màn hình → đề xuất nâng cấp → thứ tự làm. Mỗi màn ghi **Hiện tại** (code đang chạy — cập nhật sau mỗi đợt GĐ 6) và **Đề xuất**; trạng thái từng điểm: ✅ đã làm (ghi đợt) · ⏳ chưa làm / dời đợt sau · ✖ quyết định không làm. **Cập nhật lần cuối: sau UI-1** (nhánh `phase-6-ui1`).
+
+- Là gì / tính năng: [README.md](../README.md) · Tiến độ: [ROADMAP.md](../ROADMAP.md) · Luồng chạy, z-index: [ARCHITECTURE.md](../ARCHITECTURE.md) · Quy trình: [WORKFLOW.md](../WORKFLOW.md)
+- Ràng buộc không đổi: 0đ/tháng, không font web / thư viện UI mới, CSP không `unsafe-inline` (không `style=` tùy ý, màu marker qua class), offline-first theo userId, `Asia/Ho_Chi_Minh`, bản đồ chuẩn chủ quyền Việt Nam (không “đường lưỡi bò”, ghi rõ Hoàng Sa / Trường Sa).
+
+---
+
+## 1. Bản sắc & ngôn ngữ thiết kế
+
+### 1.1. Chất riêng: "sổ tay hành trình + trạm điều phối thực địa"
+
+| Khi nào | Vai trò của app | Cảm giác cần có |
+| :--- | :--- | :--- |
+| Trước chuyến (laptop, ngồi yên) | **Sổ tay**: ghi chép, sắp xếp, nhập từ Sheet | Gọn, nhiều thông tin, bảng + bản đồ cạnh nhau |
+| Trong chuyến (điện thoại, đang đi, nắng, 4G chập chờn) | **Trạm điều phối**: việc tiếp theo, chỉ đường, ghi tiền | Một tay, chữ to, nút to, biết ngay mình đang offline hay đã lưu |
+| Sau chuyến | **Sổ tổng kết**: chi bao nhiêu, đi được gì | Con số rõ, sao chép gửi Zalo |
+
+Không phải: app đặt tour, mạng xã hội du lịch, feed gợi ý. **Không** banner quảng cáo, không gamification (ngoại lệ duy nhất có ảnh: dải phong cảnh ở màn đăng nhập — §3.1), không "khám phá". Mọi pixel phục vụ chuyến đi *của mình*.
+
+### 1.2. Sáu nguyên tắc (dùng để phân xử khi phân vân)
+
+1. **Ngón cái trước** — trên điện thoại, hành động chính nằm ở 1/3 dưới màn hình; vùng chạm ≥ 44×44 px; không có thao tác chỉ làm được bằng cử chỉ ẩn (vuốt, giữ lâu) — luôn có nút tương đương.
+2. **Hôm nay trước tiên** — đang trong chuyến thì mở app là thấy *việc tiếp theo*, không phải danh sách.
+3. **Trạng thái thật, luôn thấy** — Đã lưu / Đang lưu / Offline / Xung đột / Lỗi không bao giờ bị giấu; dữ liệu chưa đồng bộ không bao giờ mất âm thầm.
+4. **Việt Nam đúng chuẩn** — `dd/mm/yyyy`, "Thứ 7", `1.500.000đ`, giờ 24h `14:30`, bản đồ chủ quyền; văn phong tiếng Việt ngắn, không dịch máy.
+5. **Hoàn tác hơn hỏi lại** — thao tác đảo ngược được (đánh dấu, xóa hoạt động, nhập) thì làm ngay + "Hoàn tác"; chỉ hỏi xác nhận với việc không đảo ngược được (xóa chuyến, xóa dữ liệu máy).
+6. **Nhẹ là tính năng** — font hệ thống, icon Lucide sẵn có, biểu đồ CSS; mỗi đề xuất phải ghi chi phí bundle/precache nếu có.
+
+### 1.3. Màu sắc
+
+Giữ bảng màu đã duyệt từ mockup (đang dùng trong code), chỉ **đặt tên ngữ nghĩa** để dùng nhất quán. ✅ UI-1: đã khai báo trong `src/index.css` bằng `@theme` của Tailwind v4 (không thêm gói) — dùng class `brand-*`, `bg-paper`; không viết hex trong component.
+
+| Token (đề xuất) | Giá trị | Dùng cho | Nguồn hiện tại |
+| :--- | :--- | :--- | :--- |
+| `brand-50…900` | **teal**, `brand-600` = `#155e75` (chốt GĐ 6 theo mẫu đăng nhập của chủ dự án; thay `#2563eb` cũ) | Nút chính, tab đang chọn, link, `theme-color` PWA, icon PWA, marker "chưa đi", đường lộ trình | `@theme` trong `src/index.css` |
+| `ink` / `ink-muted` | slate-800 / slate-500 | Chữ chính / phụ | khắp nơi |
+| `paper` | `#f6f3ee` (giấy ấm) nền trang, trắng cho thẻ | Nền trang / thẻ | `@theme`, `body` |
+| `line` | slate-200 | Viền, phân cách | khắp nơi |
+| `done` | `#16a34a` | Đã đi, đã lưu | `STATUS_BG`, `.mk-done` |
+| `skipped` | `#94a3b8` | Bỏ qua (mờ, không đỏ — bỏ qua không phải lỗi) | `STATUS_BG` |
+| `warn` | amber-50/700 | Offline, cảnh báo nhập, ngân sách ≥ 80% | SyncStatus, OfflineBar, Import |
+| `danger` | red-50/600/700 | Xung đột, lỗi, vượt ngân sách, xóa | SyncStatus, banner trong SyncBadge |
+| `spend` | rose-600 | **Chỉ** hành động ghi chi tiêu (FAB) | `ExpenseFab` |
+| `pick` | `#dc2626` | Điểm đang chọn trên bản đồ | `.mk-pick` |
+
+Màu loại hoạt động (giữ nguyên, nền 10% + chữ đậm): Tham quan `#0ea5e9` · Ăn uống `#f97316` · Di chuyển `#8b5cf6` · Lưu trú `#10b981` · Mua sắm `#ec4899` · Khác `#64748b` (`src/features/itinerary/categories.ts`).
+
+Quy tắc:
+- **Màu không bao giờ là tín hiệu duy nhất** — luôn kèm icon hoặc chữ (Đã đi ✓, Offline ☁̸, Xung đột ⚠).
+- Một màn chỉ có **một** nút `brand` đặc (hành động chính); còn lại viền hoặc chữ.
+- Đỏ chỉ dành cho lỗi / phá hủy / vượt ngân sách — không dùng trang trí.
+- Tương phản chữ ≥ 4.5:1 (đọc dưới nắng): chữ phụ tối thiểu slate-500 trên trắng, không dùng slate-400 cho thông tin cần đọc.
+- **Dark mode: hoãn.** Dùng ngoài trời ban ngày là chính; ưu tiên tương phản cao. Khi làm thì dùng token ở trên (`dark:` chưa có chỗ nào trong code — làm một lần qua token, không rải class).
+
+### 1.4. Chữ (typography)
+
+- Font: **font hệ thống** (`system-ui`) — 0 KB, có dấu tiếng Việt đầy đủ trên mọi máy, không request mạng (hợp CSP + offline). Không dùng font web.
+- Số tiền, giờ, ngày, mã đặt chỗ: `tabular-nums` (cột số thẳng hàng); mã đặt chỗ `font-mono`.
+
+| Vai trò | Cỡ / độ đậm (Tailwind) | Ví dụ |
+| :--- | :--- | :--- |
+| Tiêu đề trang | `text-2xl font-bold` | "Chuyến đi của tôi" |
+| Tiêu đề khối | `text-lg font-semibold` | "Ngày 1 · Thứ 7 08/08" |
+| Thân | `text-base` (mobile) / `text-sm` (bảng desktop) | tên hoạt động |
+| Phụ | `text-sm text-slate-500` | địa điểm, ghi chú |
+| Nhãn nhỏ | `text-xs` | chip loại, trạng thái |
+| **Số lớn "Hôm nay"** | `text-3xl font-bold tabular-nums` | giờ hoạt động tiếp theo, tổng đã chi |
+
+Tối thiểu `text-xs` (12 px) cho chữ cần đọc; ô nhập trên mobile ≥ 16 px (iOS không tự phóng to).
+
+### 1.5. Khoảng cách, bo góc, chiều sâu, chuyển động
+
+- Lưới 4 px (thang Tailwind). Lề trang `px-4`; khoảng giữa thẻ `space-y-2`; trong thẻ `p-3`.
+- Bo góc: thẻ / dialog `rounded-2xl`; nút / ô nhập `rounded-xl`; chip / badge `rounded-full`.
+- Bóng: chỉ cho thứ nổi (FAB, dialog, banner, marker) — thẻ dùng viền `line`, không bóng.
+- Chuyển động ≤ 150 ms, chỉ để báo thay đổi (marker phóng to, dialog mở); tôn trọng `prefers-reduced-motion`.
+- Cố định `safe-area-inset-bottom` cho mọi thứ dính đáy (thanh tab, FAB) — iPhone có thanh home.
+
+### 1.6. Trạng thái tương tác
+
+| Trạng thái | Cách thể hiện |
+| :--- | :--- |
+| Hover (desktop) | nền `slate-100` / đậm hơn một bậc |
+| Nhấn (mobile) | `active:` đậm hơn một bậc — không có hover trên cảm ứng |
+| Focus bàn phím | `focus-visible:ring-2 ring-brand/40` — bắt buộc với mọi nút |
+| Tắt | `opacity-50` + `cursor-not-allowed` + lý do gần đó nếu không hiển nhiên ("Chọn ít nhất 1 dòng") |
+| Đang chạy | spinner `LoaderCircle` trong nút + giữ nguyên độ rộng nút, không cho bấm lần 2 |
+| Lỗi ô nhập | viền đỏ + câu ngắn ngay dưới ô (không chỉ `alert`) + `aria-invalid` |
+
+### 1.7. Thang z-index (khớp `src/lib/z.ts`)
+
+```
+conflictBanner 40 < invalidBanner 45 < stickyBar 900 = bottomNav 900 < header 1000 < fab 1100 < toast 1200 < modal 1300
+```
+
+- Mọi lớp nổi mới **phải** thêm hằng số vào `src/lib/z.ts`, không viết số tay (AGENTS.md).
+- ✅ UI-1: đã thêm `bottomNav` (= `stickyBar`, thanh tab đáy) và `toast` (1200 — trên FAB, dưới modal); banner xung đột / dữ liệu lỗi trong `SyncBadge` đã dùng `Z.conflictBanner` / `Z.invalidBanner` thay `z-40` / `z-[45]` viết tay.
+
+### 1.8. Giọng văn
+
+- Ngắn, chủ động, nói việc người dùng làm được: "Chưa có ngày — Gán ngày", không "Lỗi: thiếu trường date".
+- Lỗi không đổ lỗi, luôn có lối ra: "Không lưu được lên máy chủ. Thay đổi vẫn nằm trên máy này — sẽ thử lại khi có mạng."
+- Số: `1.500.000đ`, gõ được `1tr5`; ngày `08/08`, có năm khi khác năm hiện tại; thứ: "Thứ 7", "Chủ nhật".
+
+---
+
+## 2. Khung tổng thể (shell) & điều hướng
+
+```
+Lớp 1  Cửa ngõ        Đăng nhập · Tạo tài khoản · Quên mật khẩu · Offline có phiên cache · Lỗi máy chủ
+          │
+Lớp 2  Danh sách      Chuyến đi của tôi  (Đang đi ▸ Sắp tới ▸ Đã qua) · Tạo · Nhập
+          │
+Lớp 3  Chuyến đi      Hôm nay · Lịch trình (Thẻ/Bảng/Bản đồ) · Đặt chỗ · Chi tiêu · Hành lý
+                      + Nhập vào chuyến · + Chi tiêu (mọi nơi) · Sửa chuyến · Xuất/Nhân bản
+```
+
+### 2.1. Header (mọi màn sau đăng nhập)
+
+**Hiện tại (sau UI-1):** cao 56 px (`top-14`), `Z.header`.
+- Trong chuyến: ← · tên chuyến + khoảng ngày (1 dòng, cắt gọn) · nút Nhập · **`SyncStatus`** · avatar (AccountMenu: thoát, xóa dữ liệu máy).
+- Danh sách chuyến: icon sổ tay + "Sổ Tay Hành Trình" · `SyncStatus` · avatar.
+- Dưới header: **`OfflineBar`** khi mất mạng.
+- (Trước UI-1 trạng thái đồng bộ là viên cố định ở góc dưới trái — đã bỏ.)
+
+**Đề xuất → trạng thái:**
+- ✅ `SyncStatus` **bấm được** → panel: trạng thái đầy đủ, "Đồng bộ xong lúc HH:MM" (`lastSyncedAt`, không lưu qua lần mở), số chuyến có thay đổi chờ gửi, nút "Đồng bộ ngay" (`syncNow`; offline thì tắt và ghi "Cần mạng để đồng bộ"). Nhãn ngắn trên viên: Đã lưu / Đang lưu / Chờ gửi / Offline / Xung đột / Lỗi.
+- ✅ Dải `warn` "Đang offline — mọi thay đổi vẫn được lưu trên máy này và tự gửi khi có mạng", đóng được, hiện lại ở lần mất mạng sau.
+- ✖ Menu ⋯ ở header chuyến: **không làm** — header chỉ còn 5 phần tử, vừa 360 px; Xuất / Nhân bản nằm ở menu ⋯ của thẻ chuyến (§4).
+
+### 2.2. Điều hướng trong chuyến — ✅ **đã làm ở UI-1**
+
+**Hiện tại (sau UI-1):** mobile (< `lg`): 5 tab là **thanh dính đáy** (`fixed bottom-0`, `Z.bottomNav`, `pb-[env(safe-area-inset-bottom)]`, `viewport-fit=cover` trong `index.html`), icon 20 px + nhãn 11 px, tab đang chọn chữ `brand-700` nền `brand-50`; FAB "+ Chi tiêu" (`FAB_CLS` trong `src/components/ui.ts`) ngay trên thanh, **ẩn ở tab Chi tiêu** và khi có xung đột; `main` chừa `pb-[calc(9rem+safe-area)]`. Desktop (`lg+`): thanh tab dính dưới header như cũ, tab đang chọn nền `brand-600`. Trang danh sách dùng `FAB_FREE_CLS` (không có thanh tab).
+
+*Trước UI-1:* 5 tab là thanh dính **dưới header, trên đầu màn**; FAB ở `bottom-16 right-3`.
+
+**Vấn đề (lý do đổi):** cầm máy một tay, tab ở trên cùng ngoài tầm ngón cái; FAB và nội dung đáy (nút trong thẻ cuối) chồng nhau; 5 tab chữ nhỏ `text-xs` trên 360 px.
+
+**Thiết kế (mobile < `lg`):**
+
+```
+┌───────────────────────────────┐
+│ ←  Quy Nhơn 3N2Đ     ● Đã lưu ⋯│  header 56px
+├───────────────────────────────┤
+│                               │
+│          nội dung tab         │
+│                               │
+│                     ( + Chi ) │  FAB spend — ngay trên thanh tab
+├───────────────────────────────┤
+│ Hôm nay  Lịch  Đặt chỗ Chi Hành│  bottom nav 56px + safe-area
+│   ●       ▢      ▢      ▢   ▢ │  icon 22px + nhãn 11px
+└───────────────────────────────┘
+```
+
+- Thanh tab chuyển xuống đáy (`Z.bottomNav`), icon + nhãn, tab đang chọn tô `brand`. Desktop (`lg+`) giữ thanh tab trên như hiện tại (chuột, màn rộng).
+- FAB "+ Chi tiêu" giữ (đúng nguyên tắc ghi tiền < 10 giây), đặt ngay trên thanh tab, ẩn ở tab Chi tiêu (tab đó có nút thêm riêng) — tránh 2 nút cùng việc. (Dialog mở thì nằm trên FAB theo `Z.modal`, không cần ẩn riêng.)
+- Nội dung có `pb` đủ cho thanh tab + FAB — đã kiểm ảnh chụp 390 px: thẻ cuối không bị che.
+- Banner xung đột / dữ liệu lỗi và toast cũng nằm trên thanh tab (`bottom-[calc(…+safe-area)]`), desktop `bottom-6`.
+
+### 2.3. Mẫu dùng chung (primitives) — để mọi màn nhất quán
+
+Chỉ là component React + class Tailwind, không thư viện:
+
+| Mẫu | Dùng khi | Ghi chú |
+| :--- | :--- | :--- |
+| `Button` (primary / secondary / ghost / danger) | mọi nút | hiện là chuỗi class `btnPrimary`… trong `Dialog.tsx` — gom lại, thêm trạng thái loading |
+| `Chip` | loại, trạng thái, ngày | màu theo token |
+| `EmptyState` | danh sách rỗng | icon + 1 câu + 1–2 nút; xem §6 |
+| `Toast` + Hoàn tác | sau thao tác đảo ngược được | `Z.toast`, tự ẩn 5 s, có `role="status"` |
+| `Sheet` (bottom sheet) | chọn nhanh trên mobile (ngày, loại, menu ⋯) | là `Dialog` neo đáy trên mobile — `Dialog` hiện đã neo đáy (`mt-auto`), chỉ cần thêm tay cầm + vuốt xuống đóng (có nút ✕ song song) |
+| `DateInput` | mọi ô ngày | **đã có** — luôn `dd/mm/yyyy` + thứ |
+| `MoneyInput` | mọi ô tiền | gõ `1tr5` → "= 1.500.000đ" (đã có logic `parseVnd`, gom thành 1 component) |
+
+**Trạng thái:** ✅ `Toast` (`src/store/toast.ts` — `showToast(message, undo?)`, một toast một lúc, tự ẩn 5 s; `src/components/Toaster.tsx` gắn trong `App`), ✅ `EmptyState`, ✅ `DateInput`, ✅ class FAB dùng chung (`src/components/ui.ts`). ⏳ `Button`, `Chip`, `MoneyInput` → UI-3 (làm cùng lúc làm lại các form; UI-1 chưa có chỗ dùng mới). ⏳ `Sheet` khi có màn cần.
+
+---
+
+## 3. Lớp 1 — Cửa ngõ
+
+### 3.1. Đăng nhập / Tạo tài khoản / Quên mật khẩu
+
+**Hiện tại (sau UI-1, `src/features/auth/LoginPage.tsx`):** đúng mẫu của chủ dự án — ảnh Hà Giang + la bàn + "Sổ Tay Hành Trình" + câu "Khám phá, sắp xếp và quản lý mọi hành trình của bạn một cách dễ dàng." + 3 chip (desktop); thẻ form với tab gạch chân, placeholder "Nhập tên đăng nhập" / "Nhập mật khẩu", nút mắt, "Quên mật khẩu?" trên nút chính, "Chưa có tài khoản? Đăng ký ngay" / "Đã có tài khoản? Đăng nhập", nhãn "Bảo mật & Offline"; lỗi chung một câu (đúng OWASP).
+
+*Trước UI-1:* một thẻ giữa màn, tiêu đề "Lên kế hoạch du lịch", tab dạng nút.
+
+**Đề xuất → trạng thái:**
+- ✅ Tên app **"Sổ Tay Hành Trình"** (`<title>`, manifest `name`, `short_name` "Sổ Tay"); câu mô tả theo mẫu.
+- ✅ **Chốt (chủ dự án duyệt mẫu, GĐ 6):** bố cục 2 cột — trái là **ảnh phong cảnh** (Hà Giang Loop, Pexels, tác giả maxed. RAW, giấy phép Pexels: dùng trong app được, không bắt buộc ghi nguồn — vẫn ghi ở góc ảnh) phủ lớp tối để chữ trắng đọc rõ, icon la bàn, tên "Sổ Tay Hành Trình", câu mô tả, 3 chip "Lịch trình & Bản đồ · Chi tiêu nhanh VND · Hoạt động Offline"; phải là thẻ form trên nền `paper`, tab gạch chân `brand`, nhãn "Bảo mật & Offline" ở mép dưới thẻ. Mobile: ảnh thành dải trên cao ~256 px, thẻ đè lên mép ảnh. Ảnh tự host `public/img/login-ha-giang.webp` (720×960, ~149 KB), `alt=""` (trang trí), **không** vào precache, nền gradient `brand` là dự phòng khi không tải được. Chỉ màn đăng nhập có ảnh — các màn khác giữ tối giản. Trường đăng nhập chỉ là **tên đăng nhập** (không email — app không lưu email).
+- **Lưu ý khi đổi tên PWA** (`name` "Sổ Tay Hành Trình", `short_name` "Sổ Tay", `theme_color` `#155e75`, icon teal): máy đã cài app **không** đổi tên/icon ngay — Android cập nhật manifest sau khi service worker mới chạy và trình duyệt kiểm lại (có thể vài giờ đến vài ngày), iOS chỉ đổi khi gỡ và **cài lại** từ Safari. Ghi vào nghiệm thu: kiểm trên một máy cài mới; máy cũ chấp nhận tên cũ tới khi cập nhật/cài lại.
+- ✅ Bàn phím đúng: username `autocapitalize="none" autocomplete="username"`, mật khẩu `autocomplete="current-password"` / `new-password` (đã có từ trước, giữ nguyên); ô nhập `text-base` (iOS không tự phóng to).
+- ✅ Bị khóa tạm (429): "Thử quá nhiều lần — tạm khóa khoảng 15 phút, thử lại sau." (`src/store/auth.ts`).
+- ⏳ Tạo tài khoản: đếm ký tự mật khẩu "12/12 ✓" thay cho câu lỗi — chưa làm (hiện vẫn là gợi ý "Tối thiểu 12 ký tự" dưới ô).
+- ✅ Quên mật khẩu: "Mã khôi phục do người quản lý app giữ — nếu bạn không có, nhờ họ đặt lại mật khẩu giúp."
+
+### 3.2. Trạng thái trước khi vào app
+
+| Tình huống | Hiện tại | Đề xuất |
+| :--- | :--- | :--- |
+| Mở app khi mất mạng, có phiên cache | vào chế độ offline với dữ liệu local + ✅ dải offline (UI-1) | giữ |
+| Máy chủ lỗi | màn riêng + Thử lại | thêm "Mở dữ liệu trên máy" nếu có phiên cache — đi chơi vẫn phải xem được lịch trình |
+| Đang tải lần đầu | spinner | skeleton danh sách chuyến (3 thẻ xám) — đỡ cảm giác treo trên 3G |
+| Phiên hết hạn (401) khi đang dùng | về màn đăng nhập, giữ dữ liệu chờ đồng bộ | thêm câu "Phiên đăng nhập hết hạn — thay đổi chưa đồng bộ vẫn còn, đăng nhập lại để gửi lên" |
+| Cài PWA | ✅ UI-1: `src/components/InstallHint.tsx` ở đầu trang danh sách — đúng đề xuất bên phải, ẩn khi đã cài (`display-mode: standalone`) | sau lần mở thứ 2 trên mobile: thẻ nhỏ "Thêm vào màn hình chính để mở nhanh và dùng offline" (Android: `beforeinstallprompt`; iOS: hướng dẫn Chia sẻ → Thêm vào MH chính), đóng vĩnh viễn được |
+
+---
+
+## 4. Lớp 2 — Danh sách chuyến & khởi tạo
+
+**Hiện tại (sau UI-1, `src/features/trips/TripsPage.tsx`) — ✅ đề xuất dưới đã làm:** header dính "Sổ Tay Hành Trình" + `SyncStatus` + avatar; nhóm **Đang đi** (thẻ viền `brand`: Ngày N/M, "Tiếp theo HH:MM · tên" — hoạt động `planned` đầu tiên chưa qua giờ, "Đã chi", nút "Mở Hôm nay →"), **Sắp tới** (dải màu mảnh, "còn N ngày", số hoạt động, hành lý x/y, dự kiến), **Đã qua** (thu gọn, bấm mở; "Đã chi"); menu ⋯ mỗi thẻ (Đổi tên/đổi ngày · Nhân bản — có Hoàn tác · Xuất JSON · Xóa); rỗng dùng `EmptyState` với 2 nút Tạo / Nhập từ Google Sheet / Excel; FAB "+ Chi tiêu" khi có chuyến đang đi. Hộp xóa ghi rõ "bị xóa trên mọi thiết bị".
+
+*Trước UI-1:* lưới thẻ có ảnh gradient, chip Sắp tới / Đang đi, 4 icon trên mỗi thẻ, banner "Đang trong chuyến".
+
+**Thiết kế:**
+
+```
+Chuyến đi của tôi                    [Nhập] [+ Tạo]
+┌─ ĐANG ĐI ─────────────────────────────────────┐
+│ Quy Nhơn 3N2Đ · Ngày 2/3 · Chủ nhật 09/08      │
+│ Tiếp theo 14:00 Eo Gió                         │
+│ [ Mở Hôm nay → ]                 Đã chi 3,2tr  │   thẻ nổi bật, nút to
+└────────────────────────────────────────────────┘
+SẮP TỚI
+  Đà Lạt · 16/01 – 18/01/2027 · còn 47 ngày · hành lý 8/20
+ĐÃ QUA (thu gọn)
+  Phú Yên · 04/2026 · 5,4tr
+```
+
+- **Nhóm theo pha** (dùng `getTripPhase` sẵn có): Đang đi (thẻ nổi bật + lối tắt "Mở Hôm nay"), Sắp tới (đếm ngược, tiến độ hành lý), Đã qua (thu gọn, tổng chi).
+- Mỗi thẻ: tên · khoảng ngày `dd/mm` · một con số hữu ích nhất theo pha (còn N ngày / ngày N của M / tổng chi). Hành động phụ (sửa, nhân bản, xuất, xóa) vào menu ⋯ của thẻ — không 4 icon trên mỗi thẻ.
+- **Trạng thái rỗng** có 2 lối như nhau: "Tạo chuyến đi" và "Nhập từ Google Sheet / Excel" (người mới thường đã có plan ở Sheet — đúng mục tiêu GĐ 5 "dưới 2 phút").
+- Xóa chuyến: giữ hỏi xác nhận (không đảo ngược được qua sync) và ghi rõ tên chuyến trong hộp thoại.
+
+---
+
+## 5. Lớp 3 — Không gian chuyến đi
+
+### 5.1. Hôm nay (màn quan trọng nhất)
+
+**Hiện tại:** theo pha — *trước*: đếm ngược, đặt chỗ sắp tới, tiến độ hành lý, xem trước ngày 1; *đang đi*: hoạt động tiếp theo, còn lại trong ngày, đặt chỗ + chi tiêu hôm nay, nút Chỉ đường / Đã đi / Bỏ qua, "trễ X phút"; *sau*: tóm tắt + link báo cáo. Tự cập nhật mỗi phút.
+
+**Đề xuất (pha đang đi):**
+
+```
+Chủ nhật 09/08 · Ngày 2/3                   ☁ Offline
+┌ TIẾP THEO ────────────────────────────────────┐
+│ 14:00  (còn 25 phút)                 Tham quan │
+│ Eo Gió                                         │
+│ 📍 Eo Gió, Nhơn Lý · 🔗 Google Maps            │
+│ [  Chỉ đường  ]   [ Đã đi ✓ ]   [ Bỏ qua ]     │  nút cao 48px, ở nửa dưới thẻ
+└────────────────────────────────────────────────┘
+Đặt chỗ hôm nay: ✈ 18:30 QN → SG · mã ABC123 [Chép]
+Còn lại hôm nay (3)  — danh sách gọn, bấm để làm "tiếp theo"
+Đã chi hôm nay 450.000đ · [+ Ghi chi phí cho Eo Gió]
+```
+
+- Thẻ "Tiếp theo" là trung tâm, nút hành động nằm **trong nửa dưới thẻ** (gần ngón cái), "Đã đi" → toast "Đã đánh dấu · Hoàn tác" thay vì đổi trang im lặng.
+- Hoạt động không có giờ: xếp sau các mốc có giờ, ghi "Trong ngày".
+- Ghi chi phí từ hoạt động: điền sẵn loại + liên kết (ROADMAP GĐ 3 còn mở mục này từ thẻ hoạt động — làm chung ở đây).
+- Link rút gọn chưa có tọa độ (từ nhập GĐ 5): nút Chỉ đường mở link đó — vẫn 1 chạm.
+- Chuyến hết hoạt động trong ngày: "Xong ngày 2 🎉 — Ngày mai bắt đầu 07:30 Ăn sáng" + tổng chi hôm nay. (Không confetti, chỉ một dòng.)
+
+### 5.2. Lịch trình — Thẻ / Bảng / Bản đồ / Kéo thả
+
+**Hiện tại:** thanh ngày (DayTabs: thứ + số HĐ + `Ngày N · dd/mm`), tiêu đề ngày (sửa tên, chi phí dự kiến), chuyển Thẻ ↔ Bảng, Sắp xếp theo giờ, Lộ trình cả ngày; mobile có công tắc Lịch trình ↔ Bản đồ, desktop 2 cột; kéo thả trong ngày và thả lên tab ngày khác; bản đồ chỉ tải khi mở (≈300 KB).
+
+**Đề xuất:**
+- Thanh ngày: ngày hôm nay có chấm `brand`; tự cuộn tới ngày đang chọn; ngày rỗng ghi "Trống" mờ.
+- Mobile: **giữ công tắc Lịch trình ↔ Bản đồ hiện tại làm mặc định** (bản đồ chỉ tải khi mở, không chiếm màn danh sách). Bản đồ thu gọn đặt phía trên danh sách **không** làm trong các đợt UI: canvas MapLibre nuốt thao tác vuốt dọc khi ngón tay chạm trúng, và tốn pin/GPU khi cuộn liên tục. Chỉ là thử nghiệm riêng (ngoài kế hoạch), cần test máy thật trước khi xét lại.
+- Thay vào đó, ở chế độ Lịch trình trên mobile: một dòng tóm tắt "5 điểm trên bản đồ · [Xem bản đồ]" — vào bản đồ một chạm mà không nhúng canvas.
+- Thẻ hoạt động: tay kéo `⋮⋮` ≥ 44 px bên trái, chỉ kéo được từ tay kéo (tránh kéo nhầm khi cuộn); trên thẻ chỉ hiện giờ · tên · loại · địa điểm 1 dòng · chi phí; ghi chú/nhật ký mở rộng khi bấm.
+- Ngày trống: "Chưa có hoạt động · [+ Thêm] · [Nhập vào ngày này]".
+- Bảng (desktop): cố định cột như bảng Xem trước của GĐ 5 (tên rộng nhất, `table-fixed`).
+- Bản đồ: giữ nguyên style Việt Nam (bỏ ranh giới tranh chấp, nhãn tiếng Việt, Hoàng Sa / Trường Sa (Việt Nam)) — **mọi thay đổi style bản đồ phải kiểm lại vùng Biển Đông bằng ảnh chụp** trước khi merge. Hoạt động không tọa độ: liệt kê dưới bản đồ "3 điểm chưa có trên bản đồ — [Tìm tọa độ]".
+
+### 5.3. Đặt chỗ
+
+**Hiện tại:** danh sách theo thời gian, loại (bay/tàu/xe/khách sạn), giờ đi–đến, mã (bấm chép), địa điểm mở Google Maps, giá `1tr5`.
+
+**Đề xuất:** nhóm "Sắp tới" / "Đã qua"; thẻ vé dạng **cuống vé**: giờ đi lớn → giờ đến, mã đặt chỗ to `font-mono` + Chép (đưa nhân viên xem); khách sạn ghi "Nhận phòng 14:00 · Trả 12:00". Đặt chỗ trong 24 giờ tới cũng hiện ở Hôm nay (đã có) với đếm ngược.
+
+### 5.4. Chi tiêu & Báo cáo
+
+**Hiện tại:** báo cáo ở đầu tab (tổng, còn lại, TB/ngày, top 5, theo loại / ngày / hình thức, dự kiến vs thực tế, thanh ngân sách vàng 80% / đỏ vượt), sao chép tóm tắt Zalo, CSV; danh sách theo ngày có lọc; form nhanh `50k`, nhớ hình thức trả.
+
+**Đề xuất:**
+- Đầu tab chỉ **3 con số** (Đã chi · Còn lại · Hôm nay) + thanh ngân sách; biểu đồ chi tiết thu vào "Xem báo cáo" (mở rộng) — trong chuyến chỉ cần biết còn bao nhiêu.
+- Form ghi chi: số tiền là ô đầu tiên, tự focus, bàn phím số; loại là hàng nút icon; nút Lưu ở đáy sheet; sau khi lưu → toast "Đã ghi 50.000đ · Hoàn tác". Mục tiêu đo được: < 10 giây/khoản (ROADMAP GĐ 3).
+- Khoản nhập từ file (GĐ 5, "đã thanh toán") có nhãn nhỏ "từ file" để phân biệt với khoản ghi tay.
+
+### 5.5. Hành lý
+
+**Hiện tại:** món theo nhóm, tick, mẫu theo tài khoản (áp = gộp), mẫu cache offline.
+
+**Đề xuất:** tiến độ "8/20" dính đầu tab; món đã tick xuống cuối nhóm và mờ; ô thêm món dính đáy (gõ liên tục, Enter thêm tiếp); "Áp mẫu" báo kết quả "Thêm 6 món, 14 món đã có".
+
+### 5.6. Nhập lịch trình & Xem trước
+
+**Hiện tại:** dialog 4 bước (Nguồn → Ánh xạ cột → Xem trước → Xong + Hoàn tác); bảng xem trước `table-fixed` rộng 80rem, cột Hoạt động đầu tiên, ô ngày `dd/mm/yyyy`, ô link Google Maps + trạng thái tọa độ, Gán ngày hàng loạt, ghi khoản đã trả vào Chi tiêu.
+
+**Đề xuất:**
+- **Thanh bước** trên đầu dialog: `① Nguồn ② Cột ③ Xem trước` (biết mình ở đâu, quay lại bước nào).
+- **Mobile: xem trước dạng thẻ**, không phải bảng 80rem cuộn ngang. Mỗi dòng một thẻ: ☑ · tên (đậm) · ngày/giờ · địa điểm + trạng thái bản đồ · chi phí + đã trả · cảnh báo; bấm thẻ → sheet sửa đủ trường. Desktop giữ bảng.
+- Bộ lọc nhanh trên đầu: "Tất cả 39 · Có cảnh báo 12 · Bỏ chọn 7" — sửa dòng lỗi trước, không phải cuộn tìm.
+- Tóm tắt trước khi lưu: "Nhập 30 hoạt động vào 3 ngày · 27 khoản chi 10.713.362đ · 5 điểm có tọa độ".
+
+---
+
+## 6. Trạng thái trống / lỗi / offline — một mẫu cho cả app
+
+| Loại | Mẫu | Ví dụ câu chữ |
+| :--- | :--- | :--- |
+| Trống lần đầu | icon nhạt + 1 câu + nút chính | "Chưa có đặt chỗ nào · [+ Thêm vé hoặc khách sạn]" |
+| Trống do lọc | 1 câu + "Xóa lọc" | "Không có khoản chi nào khớp bộ lọc · [Xóa lọc]" (đã có) |
+| Lỗi mạng khi cần mạng | thông báo tại chỗ + Thử lại; không chặn phần còn lại | "Không tìm được địa điểm (mất mạng?) · [Thử lại]" |
+| Offline | dải `warn` + badge; tính năng cần mạng bị tắt kèm lý do | nút "Lưu mẫu hành lý" tắt: "Cần mạng để lưu mẫu" |
+| Xung đột | banner `danger` có 2 lựa chọn rõ (đã có) | "Giữ bản của tôi" / "Dùng bản trên máy chủ" |
+| Lỗi validate | dưới ô, tiếng Việt, cách sửa | "Giờ kết thúc phải sau giờ bắt đầu" |
+
+---
+
+## 7. Khả năng tiếp cận (tối thiểu bắt buộc)
+
+- Mọi nút chỉ có icon phải có `aria-label` tiếng Việt (đã làm phần lớn — giữ khi thêm mới).
+- Thứ tự tab hợp lý; dialog bẫy focus và trả focus khi đóng (`<dialog>` gốc đã hỗ trợ).
+- Không chặn phóng to (`user-scalable` giữ mặc định).
+- Toast/badge thay đổi dùng `role="status"` (đọc được bằng TalkBack/VoiceOver).
+
+---
+
+## 8. Danh sách đề xuất theo mức ưu tiên
+
+| # | Đề xuất | Lớp | Vì sao (thực dụng khi đi) | Rủi ro / chi phí |
+| :--- | :--- | :--- | :--- | :--- |
+| ✅ P1 (UI-1) | Thanh tab đáy + FAB đặt lại (mobile) | Shell | Một tay; tab hiện ở ngoài tầm ngón cái | Đổi bố cục mọi tab — cần kiểm từng tab trên máy thật |
+| P1 | Thẻ "Tiếp theo" + Hoàn tác ở Hôm nay | 3 | Màn dùng nhiều nhất khi đi | Thấp |
+| ✅ P1 (UI-1) | Trạng thái đồng bộ bấm được (SyncStatus) + dải offline | Shell | Tin dữ liệu ghi lúc mất sóng | Thấp — dữ liệu hàng đợi đã có |
+| ✅ P1 (UI-1, một phần) | Token màu + primitives (EmptyState/Toast xong; Button/Chip/MoneyInput → UI-3) | Nền | Mọi đề xuất sau dựa vào đây; nhất quán | Đụng nhiều file nhưng không đổi hành vi |
+| ✅ P2 (UI-1) | Danh sách chuyến nhóm theo pha + lối tắt Đang đi | 2 | Mở app ra là vào việc | Thấp |
+| P2 | Xem trước nhập dạng thẻ trên mobile + lọc cảnh báo | 3 | Bảng 80rem không dùng được trên điện thoại | Trung bình |
+| P2 | Chi tiêu: 3 con số + form nhanh hơn + ghi chi từ thẻ hoạt động | 3 | Mục tiêu < 10 giây/khoản | Thấp |
+| ✅ P2 (UI-1) | Tên "Sổ Tay Hành Trình" + đăng nhập theo mẫu + lời nhắc cài PWA | 1 | Bản sắc; cài PWA = mở nhanh, offline chắc | Thấp; máy đã cài PWA đổi tên chậm (Android) hoặc phải cài lại (iOS) — §3.1 |
+| — | ~~Bản đồ thu gọn phía trên danh sách (mobile)~~ — **không làm**, giữ công tắc Lịch trình ↔ Bản đồ | 3 | | Nuốt cuộn dọc, tốn pin/GPU; chỉ thử nghiệm riêng nếu có thời gian test máy thật |
+| P3 | Đặt chỗ dạng cuống vé, hành lý dính đáy | 3 | Đưa mã cho nhân viên nhanh | Thấp |
+| P3 | Dark mode | Nền | Ít cần khi đi ban ngày | Làm sau khi có token |
+
+---
+
+## 9. Chia đợt plan / code — Giai đoạn 6 (4 đợt)
+
+Gộp còn **4 đợt** để đỡ mở lại ngữ cảnh và chạy `npm run check` cho từng thay đổi nhỏ; trong mỗi đợt vẫn commit nhỏ theo từng việc (WORKFLOW 3.2).
+
+**Điều kiện chung mỗi đợt:** một nhánh + một PR; `npm run check` và `npm audit --audit-level=high` xanh; ảnh chụp trước/sau (mobile 360×800 + desktop) trong mô tả PR; không thêm gói; đo lại precache; mô tả PR đủ 3 phần (chứng cứ · quyết định · tồn đọng).
+
+### 9.1. Quy ước nhánh, tiêu đề PR, tag (theo `scripts/release-tag.sh`)
+
+Các đợt UI là **Giai đoạn 6 — Nâng cấp giao diện (enhance)** trong ROADMAP (AI lùi sang GĐ 7, Mở rộng/OCR sang GĐ 8):
+
+| Việc | Quy ước |
+| :--- | :--- |
+| Thứ tự | Bắt đầu **sau khi PR `phase-5` đã merge** (code UI dựng trên code GĐ 5) |
+| Nhánh | tạo từ `main` mới nhất: `phase-6-ui1` … `phase-6-ui4` |
+| Commit trong nhánh | `phase-6: …` cho code, `docs: …` cho tài liệu (không `Co-Authored-By` / `Generated with`) |
+| **Tiêu đề PR** (= commit squash trên main) | `phase-6: UI-1 <tóm tắt>` → tag `v0.6`; UI-2, UI-3, UI-4 → `v0.6.1`, `v0.6.2`, `v0.6.3` — `release.yml` tự gắn và deploy |
+| Muốn merge mà chưa deploy | thêm `[skip release]` vào tiêu đề PR, sau gắn tag tay (WORKFLOW 3.3) |
+
+Đã chạy thử script — **tránh** các tiêu đề sau vì merge xong **không** ra bản, không deploy, không báo gì:
+- `ui: …`, `phase-6.1: …` (regex chỉ nhận `phase-<số>:`), `chore: …`.
+- `fix: …` thì có ra bản (vá của tag mới nhất), nhưng dành cho sửa lỗi — không dùng cho tính năng UI.
+
+### 9.2. Bốn đợt
+
+| Đợt | Nội dung | Nghiệm thu |
+| :--- | :--- | :--- |
+| ✅ **UI-1 · Nền + Shell + Cửa ngõ & Danh sách** (`v0.6`) — xong trên `phase-6-ui1`; chi tiết đã làm / dời: ROADMAP GĐ 6 | `@theme` token màu/chữ trong `index.css`; primitives `Button`, `Chip`, `EmptyState`, `Toast`, `MoneyInput` (+ `DateInput` sẵn có); `Z.bottomNav`, `Z.toast`, sửa `z-[45]` → `Z`; thanh tab đáy + FAB đặt lại + safe-area (mobile); header gọn với menu ⋯; SyncBadge bấm được + dải offline; tên "Sổ Tay Hành Trình" (title, manifest), đăng nhập (autocomplete, 429 rõ), danh sách chuyến nhóm theo pha, rỗng có 2 lối, lời nhắc cài PWA | Dùng một tay trên 360 px, không gì bị thanh tab/FAB che; chế độ máy bay hiện đúng trạng thái + số thay đổi chờ; người mới tạo hoặc nhập chuyến đầu không cần hướng dẫn; **tên PWA đúng trên một máy cài mới** (máy đã cài: chấp nhận tên cũ tới khi cập nhật/cài lại — §3.1); không còn z-index viết tay |
+| **UI-2 · Hôm nay + Lịch trình & Bản đồ** (`v0.6.1`) | Thẻ "Tiếp theo", nút trong vùng ngón cái, Hoàn tác, ghi chi phí từ hoạt động, hết ngày; thanh ngày (chấm hôm nay, tự cuộn, "Trống"), tay kéo ⋮⋮ ≥ 44 px, ngày trống, dòng "N điểm trên bản đồ", danh sách điểm chưa có tọa độ. **Giữ công tắc Lịch trình ↔ Bản đồ** (không bản đồ thu gọn) | Kịch bản trước/đang/sau chuyến (ROADMAP GĐ 3); kéo thả không nhầm khi cuộn; ảnh chụp vùng Biển Đông không đổi (Hoàng Sa / Trường Sa, không ranh giới tranh chấp) |
+| **UI-3 · Chi tiêu + Đặt chỗ + Hành lý** (`v0.6.2`) | 3 con số đầu tab + báo cáo thu gọn; form ghi chi nhanh + Hoàn tác + nhãn "từ file"; đặt chỗ dạng cuống vé (Sắp tới / Đã qua); hành lý: tiến độ dính đầu, ô thêm dính đáy, áp mẫu báo "Thêm N món, M món đã có" | Ghi 1 khoản < 10 giây; số liệu khớp GĐ 4; chép mã đặt chỗ được trên điện thoại |
+| **UI-4 · Nhập lịch trình trên mobile** (`v0.6.3`) | Thanh 3 bước; xem trước dạng thẻ trên mobile (desktop giữ bảng); lọc nhanh Tất cả / Có cảnh báo / Bỏ chọn; tóm tắt trước khi lưu | Nhập file EXAMPLE trên điện thoại không cần cuộn ngang; số liệu nhập giống bản desktop |
+
+Thứ tự: UI-1 là nền và đổi bố cục khung — làm trước; UI-2 là phần dùng nhiều nhất khi đi; UI-3, UI-4 đánh bóng theo tần suất dùng. UI-1 lớn nhất → trong PR tách commit theo 3 phần (nền · shell · cửa ngõ & danh sách) để review dễ.

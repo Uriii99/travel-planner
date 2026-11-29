@@ -87,7 +87,7 @@ export function BookingsView({ trip }: { trip: Trip }) {
           onClick={() => setForm({})}
           disabled={full}
           title={full ? 'Đã đủ số đặt chỗ tối đa — xóa bớt để thêm mới' : undefined}
-          className="flex min-h-10 items-center gap-1.5 rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white active:bg-blue-700 disabled:opacity-40"
+          className="flex min-h-10 items-center gap-1.5 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white active:bg-brand-700 disabled:opacity-40"
         >
           <Plus size={16} />
           Thêm đặt chỗ
@@ -135,7 +135,7 @@ export function BookingsView({ trip }: { trip: Trip }) {
                         href={googleMapsUrl(b.place)}
                         target="_blank"
                         rel="noreferrer"
-                        className="flex min-h-9 items-center gap-1 rounded-lg bg-blue-50 px-2.5 text-xs font-medium text-blue-700"
+                        className="flex min-h-9 items-center gap-1 rounded-lg bg-brand-50 px-2.5 text-xs font-medium text-brand-700"
                       >
                         <MapPin size={13} />
                         <span className="max-w-48 truncate">{b.place.name}</span>

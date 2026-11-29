@@ -4,7 +4,7 @@
 
 Chạy hoàn toàn trên **Cloudflare (Workers + Static Assets + D1)**, chi phí 0đ với quy mô dùng cá nhân.
 
-> Lộ trình phát triển chi tiết: xem [ROADMAP.md](./ROADMAP.md) · Cách làm việc, lệnh, deploy, sự cố: xem [WORKFLOW.md](./WORKFLOW.md) · Cách hệ thống chạy (các luồng dev/build/deploy/request): xem [ARCHITECTURE.md](./ARCHITECTURE.md)
+> Lộ trình phát triển chi tiết: xem [ROADMAP.md](./ROADMAP.md) · Cách làm việc, lệnh, deploy, sự cố: xem [WORKFLOW.md](./WORKFLOW.md) · Cách hệ thống chạy (các luồng dev/build/deploy/request): xem [ARCHITECTURE.md](./ARCHITECTURE.md) · Thiết kế giao diện: xem [docs/UI_UX_SPEC.md](./docs/UI_UX_SPEC.md)
 
 ---
 
@@ -63,10 +63,11 @@ Phạm vi: **dùng cá nhân, du lịch trong nước** (tiền tệ VND, múi g
 | Chi tiêu từ file | Dòng có chi phí và **Đã thanh toán** → tùy chọn ghi luôn vào Chi tiêu (cùng ngày, gắn với hoạt động, không ghi trùng khi nhập lại); khoản chưa trả giữ là chi phí dự kiến. |
 | Xem trước | Luôn có bước xem trước: sửa từng ô (cả "đã trả"), bỏ dòng lỗi, xem cảnh báo, chọn **tạo chuyến mới** hoặc **gộp vào chuyến có sẵn**; tìm tọa độ địa điểm từng dòng; hoàn tác lần nhập. |
 | Riêng tư & chi phí | File được đọc **ngay trên trình duyệt**, không gửi lên server hay dịch vụ ngoài — 0đ. Kết quả lưu như mọi lần sửa khác (offline được, tự đồng bộ). |
-| Giới hạn | File ≤ 5 MB, ≤ 2 000 dòng mỗi lần. Không hỗ trợ link Google Sheet (dùng copy-dán hoặc tải CSV/xlsx), `.xls`/`.doc` đời cũ, PDF. **Chưa đọc chữ từ ảnh** — copy chữ trong ảnh bằng Google Lens / Live Text trên điện thoại rồi dán vào ô "Dán nội dung" (OCR trong app để Giai đoạn 7). |
+| Giới hạn | File ≤ 5 MB, ≤ 2 000 dòng mỗi lần. Không hỗ trợ link Google Sheet (dùng copy-dán hoặc tải CSV/xlsx), `.xls`/`.doc` đời cũ, PDF. **Chưa đọc chữ từ ảnh** — copy chữ trong ảnh bằng Google Lens / Live Text trên điện thoại rồi dán vào ô "Dán nội dung" (OCR trong app để Giai đoạn 8). |
 
 ### Giai đoạn sau
-- AI gợi ý lịch trình và **Smart Import** bằng AI cho văn bản/ảnh không có cấu trúc (dùng chung màn xem trước của Giai đoạn 5).
+- **GĐ 6 — Nâng cấp giao diện:** bản sắc "Sổ Tay Hành Trình", thanh tab đáy dùng một tay, màn Hôm nay và trạng thái đồng bộ rõ hơn — thiết kế ở [docs/UI_UX_SPEC.md](./docs/UI_UX_SPEC.md).
+- *(GĐ 7)* AI gợi ý lịch trình và **Smart Import** bằng AI cho văn bản/ảnh không có cấu trúc (dùng chung màn xem trước của Giai đoạn 5).
 - Link chia sẻ chỉ-xem, in/xuất PDF, đường đi thực tế + thời gian di chuyển.
 - Đính kèm file vé/voucher (Cloudflare R2): **làm trên nhánh riêng**, không thuộc Giai đoạn 4 — GĐ4 không dùng R2 và không thêm binding nào ngoài D1.
 
@@ -206,8 +207,8 @@ CREATE TABLE checklist_templates (
 | Biểu đồ chi tiêu | CSS thuần (Tailwind) — không dùng thư viện biểu đồ |
 | Test | Vitest (ưu tiên các hàm thuần: `parseVnd`, tính tổng kết) |
 | Tìm địa điểm | Photon (autocomplete), parse link Google Maps; Nominatim chỉ là phương án dự phòng (≤ 1 req/s, chưa dùng) |
-| *(GĐ 5)* Nhập lịch trình | Chạy trên trình duyệt, trong Web Worker, chỉ tải khi dùng: `papaparse` (CSV/TSV/dán), `fflate` (giải nén `.xlsx`/`.docx`, đồng bộ, có trần) + `saxen` (đọc XML trong worker) — bộ đọc `.xlsx`/`.docx` là code của dự án. *(GĐ 7)* `tesseract.js` tự host cho OCR ảnh. Không dùng SheetJS (bản trên npm có lỗ hổng high) hay `read-excel-file` (tạo worker `blob:` mà CSP chặn) |
-| *(GĐ 6)* AI | Gemini API — tên model đặt trong biến môi trường, không hard-code |
+| *(GĐ 5)* Nhập lịch trình | Chạy trên trình duyệt, trong Web Worker, chỉ tải khi dùng: `papaparse` (CSV/TSV/dán), `fflate` (giải nén `.xlsx`/`.docx`, đồng bộ, có trần) + `saxen` (đọc XML trong worker) — bộ đọc `.xlsx`/`.docx` là code của dự án. *(GĐ 8)* `tesseract.js` tự host cho OCR ảnh. Không dùng SheetJS (bản trên npm có lỗ hổng high) hay `read-excel-file` (tạo worker `blob:` mà CSP chặn) |
+| *(GĐ 7)* AI | Gemini API — tên model đặt trong biến môi trường, không hard-code |
 
 ---
 
@@ -243,12 +244,12 @@ Dựa trên OWASP ASVS / OWASP Top 10, áp dụng ở mức phù hợp cho app c
 | Dữ liệu vào | Mọi body/params của API validate bằng Zod; giới hạn kích thước request (1 MB); chỉ dùng prepared statement (`.bind()`) với D1, không nối chuỗi SQL. Tiền là số nguyên VND ≤ 10¹², ngày phải là ngày lịch thật, giờ đặt chỗ đúng dạng `YYYY-MM-DDTHH:MM` và giờ kết thúc không trước giờ bắt đầu, chuỗi/mảng đều có giới hạn độ dài. Client kiểm tra **cùng một schema** trước khi lưu và khi nhập file JSON, nên dữ liệu không hợp lệ không bao giờ vào hàng đợi đồng bộ. |
 | Mẫu hành lý | Mọi truy vấn lọc theo `user_id` của phiên; upsert một câu lệnh nguyên tử chỉ ghi khi bản ghi thuộc chính user (trùng id của người khác → `404`); tối đa 50 mẫu/tài khoản (`409`). |
 | Xuất file | CSV chặn chèn công thức Excel (ô bắt đầu bằng `=`, `+`, `-`, `@` được thêm `'`); tên file chỉ gồm `[a-z0-9-]`. |
-| Trình duyệt | CSP chặt (`default-src 'self'`, chỉ mở đúng domain cần như tile bản đồ), HSTS, `nosniff`, chặn nhúng iframe, `Referrer-Policy`, `Permissions-Policy`; render text người dùng nhập qua React (không dùng `dangerouslySetInnerHTML`). *(GĐ 7, nếu làm OCR)* thêm `'wasm-unsafe-eval'` vào `script-src` — chỉ cho biên dịch WebAssembly, không mở `eval` JS, không thêm domain. |
+| Trình duyệt | CSP chặt (`default-src 'self'`, chỉ mở đúng domain cần như tile bản đồ), HSTS, `nosniff`, chặn nhúng iframe, `Referrer-Policy`, `Permissions-Policy`; render text người dùng nhập qua React (không dùng `dangerouslySetInnerHTML`). *(GĐ 8, nếu làm OCR)* thêm `'wasm-unsafe-eval'` vào `script-src` — chỉ cho biên dịch WebAssembly, không mở `eval` JS, không thêm domain. |
 | Nhập file *(GĐ 5)* | Đọc hoàn toàn ở client, file không rời máy; giới hạn cỡ (5 MB), chặn zip bomb cho `.docx`/`.xlsx` (đếm byte giải nén thật, ≤ 50 MB), ≤ 2 000 dòng; nội dung coi là không tin cậy (XML đọc bằng `saxen` chỉ lấy chữ, không đọc entity ngoài → không XXE; hiển thị chỉ qua React text); kết quả phải qua `tripSchema` + giới hạn mảng trước khi lưu. Không cần đổi CSP — đã kiểm trong Chrome với đúng CSP production. |
 | Bí mật | API key chỉ nằm trong Worker secrets (`wrangler secret put`) và `.dev.vars` local (đã gitignore); không bao giờ gửi xuống trình duyệt hay ghi log. |
 | Lỗi & log | Trả thông báo lỗi chung chung, chi tiết chỉ ghi log phía server; không log dữ liệu chuyến đi hay token. |
 | Chia sẻ *(sau)* | Token ngẫu nhiên ≥ 128 bit, chỉ-xem, thu hồi được, `noindex`. |
-| AI *(GĐ 6)* | Nội dung gửi AI coi là dữ liệu không tin cậy; output AI validate bằng Zod trước khi dùng; giới hạn kích thước file và số lần gọi. |
+| AI *(GĐ 7)* | Nội dung gửi AI coi là dữ liệu không tin cậy; output AI validate bằng Zod trước khi dùng; giới hạn kích thước file và số lần gọi. |
 | Phụ thuộc | Chỉ cài bản phát hành ≥ 7 ngày; `npm audit` trước mỗi lần deploy; Dependabot (cooldown 7 ngày); chỉ cho phép install script của gói đã duyệt (`allowScripts`). |
 | Mã nguồn | Repo GitHub Private; bật secret scanning + push protection; không commit `.env`, `.dev.vars`, token. |
 | Sao lưu | Xuất JSON trước mỗi migration; D1 Time Travel cho phép khôi phục về thời điểm trước. |

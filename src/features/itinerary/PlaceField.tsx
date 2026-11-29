@@ -106,15 +106,15 @@ export function PlaceField({ value, onChange, fallbackName, near }: Props) {
       <div className={labelCls}>Địa điểm</div>
 
       {value && (
-        <div className="mb-2 flex items-start gap-2 rounded-lg border border-blue-200 bg-blue-50/60 p-2.5">
-          <MapPin size={16} className="mt-2 shrink-0 text-blue-600" />
+        <div className="mb-2 flex items-start gap-2 rounded-lg border border-brand-200 bg-brand-50/60 p-2.5">
+          <MapPin size={16} className="mt-2 shrink-0 text-brand-600" />
           <div className="min-w-0 flex-1">
             <input
               value={value.name}
               maxLength={200}
               onChange={(e) => onChange({ ...value, name: e.target.value })}
               aria-label="Tên địa điểm"
-              className="w-full rounded-md border border-transparent bg-transparent px-1.5 py-1 text-sm font-medium outline-none hover:border-blue-200 focus:border-blue-400 focus:bg-white"
+              className="w-full rounded-md border border-transparent bg-transparent px-1.5 py-1 text-sm font-medium outline-none hover:border-brand-200 focus:border-brand-400 focus:bg-white"
             />
             <div className="truncate px-1.5 text-xs text-slate-500">
               {value.address ? `${value.address} · ` : ''}
@@ -187,7 +187,7 @@ export function PlaceField({ value, onChange, fallbackName, near }: Props) {
                   key={`${p.name}|${p.lat}|${p.lng}`}
                   type="button"
                   onClick={() => choose(p)}
-                  className="block w-full border-b border-slate-100 px-3 py-2 text-left last:border-0 hover:bg-blue-50"
+                  className="block w-full border-b border-slate-100 px-3 py-2 text-left last:border-0 hover:bg-brand-50"
                 >
                   <div className="text-sm font-medium">{p.name}</div>
                   {p.address && <div className="truncate text-xs text-slate-500">{p.address}</div>}
@@ -201,7 +201,7 @@ export function PlaceField({ value, onChange, fallbackName, near }: Props) {
         type="button"
         onClick={() => setPicking((v) => !v)}
         aria-expanded={picking}
-        className="mt-2 inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-sm text-blue-600 hover:bg-blue-50"
+        className="mt-2 inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-sm text-brand-600 hover:bg-brand-50"
       >
         <LocateFixed size={14} />
         {picking ? 'Ẩn bản đồ' : 'Chọn trên bản đồ'}

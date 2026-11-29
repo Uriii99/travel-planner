@@ -74,7 +74,7 @@ export function DateInput({
   return (
     <span className="inline-flex w-full min-w-0 items-center gap-1">
       <span
-        className={`relative flex min-w-0 flex-1 items-center focus-within:border-blue-500 ${className}`}
+        className={`relative flex min-w-0 flex-1 items-center focus-within:border-brand-500 ${className}`}
       >
         <input
           id={id}
