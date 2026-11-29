@@ -25,10 +25,13 @@ Tài liệu này mô tả **cách làm việc hằng ngày** với dự án, t�
       │                                   ▼
       │                         GitHub Actions CI tự chạy check + audit + build
       ▼
- Hết giai đoạn: merge squash vào main, gắn tag v0.<n>, push tag
+ Hết giai đoạn: PR "phase-N: …" → Squash and merge vào main
       │
       ▼
- GitHub Actions deploy.yml TỰ deploy production (check + audit + migrate D1 + wrangler)
+ release.yml TỰ gắn tag v0.N lên commit vừa merge
+      │
+      ▼
+ → gọi deploy.yml TỰ deploy production (check + audit + migrate D1 + wrangler)
       │                                   │
       ▼                                   ▼
  Nghiệm thu trên laptop + điện thoại   https://travel-planner.nhut-tran-hoang0308.workers.dev
@@ -92,16 +95,34 @@ git switch -c phase-1       # thay 1 bằng số giai đoạn
 ### 3.3 Kết thúc giai đoạn
 
 **Nhánh phase không bao giờ deploy production** — chỉ test local + CI check. Production
-chỉ thay đổi khi một tag `v*` được push: workflow `deploy.yml` tự chạy check + audit +
-build + migrate D1 + `wrangler deploy`. Vì vậy thứ tự kết thúc giai đoạn là:
+chỉ chạy code của một tag `v*`. Từ GĐ 4 tag được **gắn tự động khi merge vào main**:
+
+| Tiêu đề commit squash trên main (= tiêu đề PR) | `release.yml` làm gì |
+| :--- | :--- |
+| `phase-N: …` | gắn tag `v0.N` (nếu `v0.N` đã có → `v0.N.1`, `v0.N.2`…) rồi deploy |
+| `fix: …` / `hotfix: …` | gắn bản vá của tag mới nhất (`v0.4` → `v0.4.1`) rồi deploy |
+| `docs:`, `ci:`, `chore:`… hoặc có `[skip release]` | không gắn tag, không deploy |
+
+Quy tắc nằm trong `scripts/release-tag.sh` (chạy thử: `bash scripts/release-tag.sh "phase-4: x"`),
+test ở `scripts/release-plan.test.sh` (CI chạy mỗi lần push).
+
+- **Cách merge nào cũng được:** Squash (khuyến nghị) lấy tiêu đề commit; "Create a merge commit"
+  lấy tiêu đề PR trong thân merge commit. Nên bật *chỉ cho Squash* ở Settings → General →
+  Pull Requests cho lịch sử main gọn.
+- **Không sót bản release:** mỗi lần chạy, `release-plan.sh` gắn tag cho **mọi** commit release
+  chưa có tag kể từ tag gần nhất (theo thứ tự), rồi deploy tag mới nhất. GitHub chỉ giữ 1
+  lần chạy đang chờ — nếu một lần bị bỏ, lần sau tự bù; hoặc Actions → Release → Run workflow.
+Tag message = tiêu đề PR, nên **tiêu đề PR phải ghi rõ nội dung chính của mốc**.
+`release.yml` gọi thẳng `deploy.yml` (tag do bot tạo không tự kích hoạt workflow khác),
+`deploy.yml` chạy check + audit + build + migrate D1 + `wrangler deploy --message <tag>`.
+
+Thứ tự kết thúc giai đoạn:
 
 1. `npm audit --audit-level=high` và `npm run check` sạch trên nhánh phase.
 2. Rà soát bảo mật (checklist trong ROADMAP).
-3. Merge qua PR (squash) + tag + push tag (như dưới) — CI tự deploy ngay khi tag lên GitHub.
+3. Merge qua PR (squash, như dưới) — tag + deploy tự chạy; xem tiến trình ở tab **Actions → Release**.
 4. Nghiệm thu trên **laptop** và **điện thoại** trên production theo mục "Nghiệm thu".
    Nếu fail: rollback (mục 8) rồi sửa — xem như giai đoạn chưa xong.
-
-   Tag message cũng ghi nội dung chính của mốc, không để trống.
    **Quy trình Pull Request (bắt buộc từ GĐ 3)** — không push/merge trực tiếp lên main:
    1. Đảm bảo nhánh phase đã push hết (`git push`), CI trên nhánh xanh.
    2. Tạo PR `phase-N` → `main` trên GitHub. **Tiêu đề PR** theo format
@@ -113,18 +134,20 @@ build + migrate D1 + `wrangler deploy`. Vì vậy thứ tự kết thúc giai đ
    4. Bấm **Squash and merge** — toàn bộ commit nhiễu của quá trình phát triển gộp
       thành đúng 1 commit sạch trên main. Không dùng "Create a merge commit"
       (lôi cả commit nhiễu vào main) hay "Rebase" (mất cấu trúc).
-   5. Tag và deploy:
+   5. Không cần gắn tag tay: Actions → **Release** tự gắn `v0.N` và deploy. Kiểm tra:
       ```powershell
-      git switch main && git pull
-      git tag -a v0.N -m "Phase N: <nội dung chính>"
-      git push origin v0.N            # tag pushed → deploy.yml TỰ deploy production
+      git switch main && git pull --tags
+      git tag --points-at HEAD        # phải thấy v0.N
       ```
+      Muốn merge mà **chưa** deploy: thêm `[skip release]` vào tiêu đề PR, sau này gắn tag
+      tay (`git tag -a v0.N -m "..."; git push origin v0.N` — tag push tay vẫn kích hoạt deploy).
 
    **Về cấm cứng push trực tiếp lên main**: GitHub chỉ enforce ruleset trên private repo
    khi trả phí (Pro/Team) — tài khoản free chỉ enforce trên repo public. Hiện tại dự án
    chạy bằng **kỷ luật quy trình**: không ai (kể cả AI) push trực tiếp lên main, mọi thay
-   đổi đi qua PR có CI xanh. Rủi ro còn lại chấp nhận được vì production đã được khóa
-   riêng bởi cơ chế deploy-on-tag — push nhầm lên main không ảnh hưởng production.
+   đổi đi qua PR có CI xanh. **Lưu ý từ khi có auto-release:** push thẳng lên main một
+   commit `phase-N:`/`fix:` SẼ deploy production (deploy vẫn chạy lại check + audit, lỗi
+   thì dừng trước khi đụng D1). Commit `docs:`/`ci:`/`chore:` thì không deploy.
    Ruleset (require PR + check `check`) đã cấu hình sẵn trong repo settings và sẽ TỰ có
    hiệu lực nếu sau này repo chuyển public hoặc nâng Pro — không cần làm lại.
    **Nếu `main` đã chạy trước** (vd hotfix/PR khác merge vào main khi nhánh giai đoạn chưa xong): dùng **merge-forward** — `git merge origin/main` vào nhánh giai đoạn, resolve conflict trên nhánh đó rồi `npm run check` trước khi merge ngược về main. **Không rebase** nhánh đã push + đã deploy production, vì rebase viết lại commit mà production đang chạy → mất truy vết "bản production build từ commit nào".
@@ -232,9 +255,15 @@ Không bao giờ dùng `--force` / `--legacy-peer-deps` để "chữa" lỗi ph�
 
 ## 8. Deploy & quay lại bản cũ
 
-Production deploy **tự động** khi push tag `v*` (workflow `deploy.yml`) — đó là đường
-duy nhất thay đổi production trong điều kiện bình thường. Cần 2 GitHub secrets (tạo một
-lần, xem mục 6): `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
+Production chỉ chạy code của tag `v*`, deploy bằng `deploy.yml`, theo 3 đường:
+
+- **Merge vào main** (bình thường): `release.yml` tự gắn tag rồi gọi `deploy.yml` (mục 3.3).
+- **Push tag tay** `git push origin v0.N` (dự phòng khi auto-release bị bỏ qua).
+- **Actions → Deploy → Run workflow**, nhập một tag đã có (vd `v0.3`) → deploy lại / quay về bản đó.
+  Chỉ nhận đúng dạng `vX.Y` hoặc `vX.Y.Z`.
+
+Cần 2 GitHub secrets (tạo một lần, xem mục 6): `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
+Mỗi bản deploy trên Cloudflare mang message là tên tag (`wrangler deployments list` thấy ngay).
 
 ```powershell
 npx wrangler deployments list          # xem 10 lần deploy gần nhất
@@ -243,7 +272,7 @@ npx wrangler tail                      # xem log production trực tiếp
 npm run deploy                         # CHỈ khẩn cấp/khôi phục — deploy tay từ máy
 ```
 
-- Rollback của CI: vào GitHub Actions → workflow Deploy của **tag cũ** → Re-run jobs —
+- Rollback qua CI: Actions → **Deploy** → **Run workflow** → nhập tag cũ (vd `v0.3`) —
   production quay về đúng nội dung tag đó. Hoặc `npx wrangler rollback` cho nhanh.
 - Rollback chỉ quay lại **code**, không quay lại **database** — đổi DB thì dùng Time Travel (mục 5).
 - Sau deploy, kiểm tra nhanh: mở app, `/api/health` trả `{"ok":true}`.
@@ -275,9 +304,9 @@ npm run deploy                         # CHỈ khẩn cấp/khôi phục — dep
 | 0 | Khởi tạo, bảo mật nền tảng, deploy đầu tiên — `v0.0` | Xong |
 | 1 | Lõi lập kế hoạch: lịch trình, kéo thả, bảng, bản đồ, Google Maps | Tiếp theo |
 | 2 | Đăng nhập mật khẩu, API + đồng bộ D1, offline/online — `v0.2` | Xong |
-| 3 | Theo dõi hành trình: màn Hôm nay, chi tiêu nhanh, PWA | |
+| 3 | Theo dõi hành trình: màn Hôm nay, chi tiêu nhanh, PWA — `v0.3` | Xong |
 | — | Đi thử một chuyến thật, gom góp ý | |
-| 4 | Tổng kết chi tiêu, đặt chỗ, hành lý | |
+| 4 | Tổng kết chi tiêu, đặt chỗ, hành lý (R2 tách nhánh riêng) — `v0.4` | Code xong, chờ nghiệm thu |
 | 5 | AI & Smart Import | |
 | 6 | Mở rộng: chia tiền nhóm, chia sẻ, in PDF… | |
 

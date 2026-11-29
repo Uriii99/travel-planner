@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Dialog } from '../../components/Dialog';
 import { todayInVietnam } from '../../lib/dates';
 import { formatVnd, parseVnd } from '../../lib/money';
-import { addExpense, updateExpense } from '../../store/tripOps';
+import { addExpense, roomFor, updateExpense } from '../../store/tripOps';
 import { isValidDate } from '../../types/tripSchema';
 import {
   EXPENSE_CATEGORIES,
@@ -59,7 +59,9 @@ export function ExpenseForm({
   // Mirror the server schema exactly — a bad value here bricks sync for the whole trip
   // because the server 400s it forever (review phase-3 1.1).
   const dateOk = isValidDate(date);
-  const canSave = amount !== null && amount > 0 && amount <= 1e12 && dateOk;
+  // A new entry needs room under the schema cap (see roomFor); edits never grow the list.
+  const full = !editing && roomFor.expenses(trip) === 0;
+  const canSave = amount !== null && amount > 0 && amount <= 1e12 && dateOk && !full;
 
   const save = () => {
     if (!canSave) return;
@@ -177,6 +179,11 @@ export function ExpenseForm({
           </div>
         </div>
 
+        {full && (
+          <p role="alert" className="mt-3 text-sm font-medium text-red-600">
+            Chuyến đi đã có tối đa số khoản chi — xóa bớt khoản cũ để ghi thêm.
+          </p>
+        )}
         <button
           onClick={save}
           disabled={!canSave}

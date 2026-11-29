@@ -9,6 +9,7 @@ import {
   labelCls,
 } from '../../components/Dialog';
 import { addDays, formatDayMonth, todayInVietnam, weekdayVi } from '../../lib/dates';
+import { formatVnd, parseVnd } from '../../lib/money';
 import { MAX_NAME_LENGTH, validateTripInput, type TripFormValues } from '../../lib/tripValidation';
 import { daysLostByRange, daysLostByShift } from '../../store/tripOps';
 import type { Trip } from '../../types/trip';
@@ -26,7 +27,12 @@ type Props = {
 /** Mount only while open so the form starts from fresh values each time. */
 export function TripFormDialog({ trip, onClose, onSubmit }: Props) {
   const [values, setValues] = useState<TripFormValues>(() => {
-    if (trip) return { name: trip.name, startDate: trip.startDate, endDate: trip.endDate };
+    if (trip)
+      return {
+        name: trip.name,
+        startDate: trip.startDate,
+        endDate: trip.endDate,
+      };
     const start = addDays(todayInVietnam(), 7);
     return { name: '', startDate: start, endDate: addDays(start, 2) };
   });
@@ -34,7 +40,15 @@ export function TripFormDialog({ trip, onClose, onSubmit }: Props) {
   const [confirmLoss, setConfirmLoss] = useState(false);
   const [mode, setMode] = useState<DateChangeMode>('shift');
 
-  const error = validateTripInput(values);
+  // Budget is typed as free text (parseVnd: "5tr", "12.000.000"). An unparseable value
+  // blocks saving instead of silently clearing the budget.
+  const [budgetRaw, setBudgetRaw] = useState(trip?.budget != null ? String(trip.budget) : '');
+  const parsedBudget = budgetRaw.trim() ? parseVnd(budgetRaw) : null;
+  const budgetInvalid =
+    budgetRaw.trim() !== '' && (parsedBudget === null || parsedBudget <= 0 || parsedBudget > 1e12);
+  const budget = budgetInvalid ? undefined : (parsedBudget ?? undefined);
+
+  const error = validateTripInput(values) ?? (budgetInvalid ? 'Ngân sách chưa hợp lệ.' : null);
   // Moving the start date: offer to move the whole plan (the usual intent) instead of
   // keeping activities pinned to calendar dates that are no longer in the trip.
   const hasActivities = !!trip?.days.some((d) => d.activities.length > 0);
@@ -66,7 +80,7 @@ export function TripFormDialog({ trip, onClose, onSubmit }: Props) {
       setConfirmLoss(true);
       return;
     }
-    onSubmit({ ...values, name: values.name.trim() }, effectiveMode);
+    onSubmit({ ...values, name: values.name.trim(), budget }, effectiveMode);
     onClose();
   };
 
@@ -112,6 +126,31 @@ export function TripFormDialog({ trip, onClose, onSubmit }: Props) {
               onChange={(e) => set({ endDate: e.target.value })}
               className={inputCls}
             />
+          </div>
+          <div className="col-span-2">
+            <label htmlFor="trip-budget" className={labelCls}>
+              Ngân sách{' '}
+              <span className="font-normal text-slate-400">(tuỳ chọn, vd 5tr, 12.000.000)</span>
+            </label>
+            <input
+              id="trip-budget"
+              inputMode="decimal"
+              className={inputCls}
+              value={budgetRaw}
+              onChange={(e) => {
+                setBudgetRaw(e.target.value);
+                setConfirmLoss(false);
+              }}
+            />
+            <p
+              className={`mt-0.5 min-h-4 text-xs ${budgetInvalid ? 'text-red-600' : 'text-emerald-700'}`}
+            >
+              {budgetInvalid
+                ? 'Chưa hiểu số tiền — thử kiểu 5tr, 12.000.000'
+                : budget
+                  ? `= ${formatVnd(budget)}`
+                  : ''}
+            </p>
           </div>
         </div>
 

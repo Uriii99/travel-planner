@@ -1,0 +1,66 @@
+name: Release
+
+# Merge to main → tag → deploy, with no manual step:
+#   1. scripts/release-plan.sh tags every release commit on main not tagged yet:
+#      "phase-N: …" → v0.N (or the next patch), "fix:/hotfix: …" → next patch,
+#      anything else → nothing. The PR title is read from the squash subject or, for a
+#      "Create a merge commit" merge, from the merge commit body.
+#   2. push the new tags
+#   3. call deploy.yml for the NEWEST one (it contains every earlier change)
+# A tag pushed with GITHUB_TOKEN does NOT trigger other workflows (GitHub's loop guard),
+# so deploy is invoked directly as a reusable workflow instead of via the tag event.
+on:
+  push:
+    branches: [main]
+  # Catch-up by hand ("Run workflow"): tags whatever release commits are still untagged.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # One release at a time, never cancelled mid-run. GitHub keeps only ONE pending run per
+  # group, so a burst of merges can drop a queued run — harmless: the next run scans every
+  # untagged release commit since the last tag and catches up (release-plan.sh).
+  group: release-main
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # push tags
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main # workflow_dispatch from another branch must still release main
+          fetch-depth: 0 # full history + all tags, to compute versions
+          fetch-tags: true
+
+      - id: plan
+        name: Tag untagged release commits
+        # Subjects are read with git inside the scripts — never interpolated into the
+        # shell from ${{ }} (commit messages are attacker-controllable text).
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          tags="$(bash scripts/release-plan.sh)"
+          if [[ -z "$tags" ]]; then
+            echo "No release commit to tag (docs:/ci:/chore:, [skip release], or already tagged)."
+            exit 0
+          fi
+          echo "New tags:"; echo "$tags"
+          refs=(); while IFS= read -r t; do refs+=("refs/tags/$t"); done <<< "$tags"
+          git push origin "${refs[@]}"
+          echo "tag=$(tail -n 1 <<< "$tags")" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: tag
+    if: needs.tag.outputs.tag != ''
+    uses: ./.github/workflows/deploy.yml
+    with:
+      ref: ${{ needs.tag.outputs.tag }}
+    secrets: inherit

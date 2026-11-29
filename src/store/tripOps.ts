@@ -1,22 +1,36 @@
 import { datesInRange } from '../lib/dates';
-import type { Activity, Day, Expense, Trip } from '../types/trip';
+import type { Activity, Booking, ChecklistItem, Day, Expense, Trip } from '../types/trip';
 import { insertionIndex } from '../lib/todayLogic';
+import { MAX_NAME_LENGTH } from '../lib/tripValidation';
+import { LIMITS } from '../types/limits';
+
+/**
+ * Room left before a schema cap. Ops refuse to grow a list past the Worker's Zod limit:
+ * one item too many would 400 the next PUT and park the whole trip as invalid. UIs read
+ * these to explain why nothing was added.
+ */
+export const roomFor = {
+  bookings: (t: Trip) => Math.max(0, LIMITS.bookings - t.bookings.length),
+  checklist: (t: Trip) => Math.max(0, LIMITS.checklist - t.checklist.length),
+  expenses: (t: Trip) => Math.max(0, LIMITS.expenses - t.expenses.length),
+};
 
 export const newId = () => crypto.randomUUID();
 const now = () => new Date().toISOString();
 
-export type TripInput = { name: string; startDate: string; endDate: string };
+export type TripInput = { name: string; startDate: string; endDate: string; budget?: number };
 export type ActivityInput = Omit<Activity, 'id' | 'status'> & { status?: Activity['status'] };
 
 const touch = (trip: Trip): Trip => ({ ...trip, updatedAt: now() });
 
-export function createTrip({ name, startDate, endDate }: TripInput): Trip {
+export function createTrip({ name, startDate, endDate, budget }: TripInput): Trip {
   return {
     id: newId(),
     name: name.trim(),
     startDate,
     endDate,
     days: datesInRange(startDate, endDate).map((date) => ({ id: newId(), date, activities: [] })),
+    budget,
     bookings: [],
     expenses: [],
     checklist: [],
@@ -32,24 +46,24 @@ export function daysLostByRange(trip: Trip, startDate: string, endDate: string):
 }
 
 /** Change trip info; days keep their activities when their date stays in range. */
-export function updateTripInfo(trip: Trip, { name, startDate, endDate }: TripInput): Trip {
+export function updateTripInfo(trip: Trip, { name, startDate, endDate, budget }: TripInput): Trip {
   const byDate = new Map(trip.days.map((d) => [d.date, d]));
   const days = datesInRange(startDate, endDate).map(
     (date) => byDate.get(date) ?? { id: newId(), date, activities: [] },
   );
-  return touch({ ...trip, name: name.trim(), startDate, endDate, days });
+  return touch({ ...trip, name: name.trim(), startDate, endDate, budget, days });
 }
 
 /**
  * Move the whole plan to new dates: day N keeps its title and activities and lands on
  * the N-th date of the new range. Extra new dates get empty days.
  */
-export function shiftTripDates(trip: Trip, { name, startDate, endDate }: TripInput): Trip {
+export function shiftTripDates(trip: Trip, { name, startDate, endDate, budget }: TripInput): Trip {
   const days = datesInRange(startDate, endDate).map((date, i) => {
     const old = trip.days[i];
     return old ? { ...old, date } : { id: newId(), date, activities: [] };
   });
-  return touch({ ...trip, name: name.trim(), startDate, endDate, days });
+  return touch({ ...trip, name: name.trim(), startDate, endDate, budget, days });
 }
 
 /** Days dropped (and still holding activities) when shifting to a shorter range. */
@@ -147,6 +161,7 @@ export function sortDayByTime(trip: Trip, dayId: string): Trip {
 export type ExpenseInput = Omit<Expense, 'id' | 'createdAt'>;
 
 export function addExpense(trip: Trip, input: ExpenseInput): Trip {
+  if (roomFor.expenses(trip) === 0) return trip;
   const expense: Expense = { ...input, id: newId(), createdAt: now() };
   return touch({ ...trip, expenses: [...trip.expenses, expense] });
 }
@@ -196,5 +211,171 @@ export function moveActivityToDay(trip: Trip, activityId: string, toDayId: strin
           }
         : d,
     ),
+  };
+}
+
+// ---------- Bookings (GĐ4) ----------
+
+export type BookingInput = Omit<Booking, 'id'>;
+
+/** Bookings stay sorted by start ("YYYY-MM-DDTHH:MM" sorts lexicographically = in time). */
+const byStart = (a: Booking, b: Booking) => a.start.localeCompare(b.start);
+
+export function addBooking(trip: Trip, input: BookingInput): Trip {
+  if (roomFor.bookings(trip) === 0) return trip;
+  const booking: Booking = { ...input, id: newId() };
+  return touch({ ...trip, bookings: [...trip.bookings, booking].sort(byStart) });
+}
+
+export function updateBooking(trip: Trip, bookingId: string, input: Partial<BookingInput>): Trip {
+  return touch({
+    ...trip,
+    bookings: trip.bookings.map((b) => (b.id === bookingId ? { ...b, ...input } : b)).sort(byStart),
+  });
+}
+
+export function deleteBooking(trip: Trip, bookingId: string): Trip {
+  return touch({ ...trip, bookings: trip.bookings.filter((b) => b.id !== bookingId) });
+}
+
+// ---------- Checklist (GĐ4) ----------
+
+export function addChecklistItem(trip: Trip, text: string, group?: string): Trip {
+  if (roomFor.checklist(trip) === 0) return trip;
+  return touch({
+    ...trip,
+    checklist: [...trip.checklist, { id: newId(), text, group, checked: false }],
+  });
+}
+
+export function updateChecklistItem(
+  trip: Trip,
+  itemId: string,
+  input: Partial<Omit<ChecklistItem, 'id'>>,
+): Trip {
+  return touch({
+    ...trip,
+    checklist: trip.checklist.map((c) => (c.id === itemId ? { ...c, ...input } : c)),
+  });
+}
+
+export function deleteChecklistItem(trip: Trip, itemId: string): Trip {
+  return touch({ ...trip, checklist: trip.checklist.filter((c) => c.id !== itemId) });
+}
+
+const itemKey = (text: string, group?: string) =>
+  `${(group ?? '').trim().toLowerCase()}\u0000${text.trim().toLowerCase()}`;
+
+/**
+ * Apply a template by MERGING: items already on the list (same text + group, case-
+ * insensitive) are kept with their tick; only missing items are appended, unchecked.
+ * Replacing the list wholesale silently destroyed what the user had already packed.
+ */
+export function applyChecklistTemplate(
+  trip: Trip,
+  items: { text: string; group?: string }[],
+): Trip {
+  const have = new Set(trip.checklist.map((c) => itemKey(c.text, c.group)));
+  const added: ChecklistItem[] = [];
+  const room = roomFor.checklist(trip);
+  for (const i of items) {
+    if (added.length >= room) break; // never past the schema cap — see roomFor
+    const key = itemKey(i.text, i.group);
+    if (have.has(key)) continue;
+    have.add(key);
+    added.push({ id: newId(), text: i.text, group: i.group, checked: false });
+  }
+  if (added.length === 0) return trip;
+  return touch({ ...trip, checklist: [...trip.checklist, ...added] });
+}
+
+/** How many template items are not on the list yet (what a cap-free merge would add). */
+export function missingTemplateItems(
+  trip: Trip,
+  items: { text: string; group?: string }[],
+): number {
+  const have = new Set(trip.checklist.map((c) => itemKey(c.text, c.group)));
+  return new Set(items.map((i) => itemKey(i.text, i.group)).filter((k) => !have.has(k))).size;
+}
+
+/** Template payload from the current checklist: text/group only, duplicates removed. */
+export function checklistToTemplateItems(trip: Trip): { text: string; group?: string }[] {
+  const seen = new Set<string>();
+  const out: { text: string; group?: string }[] = [];
+  for (const c of trip.checklist) {
+    const key = itemKey(c.text, c.group);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(c.group ? { text: c.text, group: c.group } : { text: c.text });
+  }
+  return out;
+}
+
+// ---------- Copy / duplicate / import (GĐ4) ----------
+
+/**
+ * Same trip content under brand-new ids (trip, days, activities, bookings, expenses,
+ * checklist) and version 1 — so it syncs as a NEW trip and can never overwrite or
+ * collide with the original. Expense → activity links are remapped to the new ids.
+ * Used by JSON import: a restored backup must come back complete (statuses, journals,
+ * expenses included).
+ */
+export function rekeyTrip(trip: Trip): Trip {
+  const actIds = new Map<string, string>();
+  const days = trip.days.map((d) => ({
+    ...d,
+    id: newId(),
+    activities: d.activities.map((a) => {
+      const id = newId();
+      actIds.set(a.id, id);
+      return { ...a, id };
+    }),
+  }));
+  return {
+    ...trip,
+    id: newId(),
+    days,
+    bookings: trip.bookings.map((b) => ({ ...b, id: newId() })),
+    expenses: trip.expenses.map((e) => ({
+      ...e,
+      id: newId(),
+      activityId: e.activityId ? actIds.get(e.activityId) : undefined,
+    })),
+    checklist: trip.checklist.map((c) => ({ ...c, id: newId() })),
+    version: 1,
+    updatedAt: now(),
+  };
+}
+
+/**
+ * Reuse a trip as a new PLAN: fresh ids (via rekeyTrip), statuses back to planned,
+ * journals cleared, checklist unticked, expenses dropped — copying money already spent
+ * into a new trip would corrupt its budget stats.
+ */
+/** "<name> (bản sao)" within the trip form's MAX_NAME_LENGTH — the base name is cut,
+ * never the suffix, so the copy can still be edited and saved. */
+export function copyName(name: string): string {
+  const suffix = ' (bản sao)';
+  return `${name
+    .trim()
+    .slice(0, MAX_NAME_LENGTH - suffix.length)
+    .trimEnd()}${suffix}`;
+}
+
+export function duplicateTrip(trip: Trip, name?: string): Trip {
+  const copy = rekeyTrip(trip);
+  return {
+    ...copy,
+    name: name ?? copyName(trip.name),
+    days: copy.days.map((d) => ({
+      ...d,
+      activities: d.activities.map((a) => {
+        const plan: Activity = { ...a, status: 'planned' };
+        delete plan.journal;
+        return plan;
+      }),
+    })),
+    expenses: [],
+    checklist: copy.checklist.map((c) => ({ ...c, checked: false })),
   };
 }

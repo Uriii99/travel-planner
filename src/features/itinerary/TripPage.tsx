@@ -1,4 +1,13 @@
-import { ArrowLeft, CalendarCheck, List, Map as MapIcon, Plus, Wallet } from 'lucide-react';
+import {
+  ArrowLeft,
+  Backpack,
+  CalendarCheck,
+  List,
+  Map as MapIcon,
+  Plus,
+  Ticket,
+  Wallet,
+} from 'lucide-react';
 import {
   closestCenter,
   DndContext,
@@ -43,11 +52,14 @@ import { SortableActivityCard } from './SortableActivityCard';
 import { AccountMenu } from '../../components/AccountMenu';
 import { getTripPhase } from '../../lib/tripPhase';
 import { TodayView } from '../today/TodayView';
+import { BookingsView } from '../bookings/BookingsView';
+import { ChecklistView } from '../checklist/ChecklistView';
 import { ExpenseForm, type ExpensePrefill } from '../expenses/ExpenseForm';
 import { ExpensesView } from '../expenses/ExpensesView';
 import type { Expense } from '../../types/trip';
+import { activityToExpenseCategory } from '../../lib/expenseStats';
 
-type Screen = 'today' | 'plan' | 'expenses';
+type Screen = 'today' | 'plan' | 'bookings' | 'expenses' | 'checklist';
 
 export function TripPage({ id }: { id: string }) {
   const trip = useTrip(id);
@@ -84,14 +96,16 @@ export function TripPage({ id }: { id: string }) {
             [
               ['today', 'Hôm nay', CalendarCheck],
               ['plan', 'Lịch trình', List],
+              ['bookings', 'Đặt chỗ', Ticket],
               ['expenses', 'Chi tiêu', Wallet],
+              ['checklist', 'Hành lý', Backpack],
             ] as const
           ).map(([key, label, Icon]) => (
             <button
               key={key}
               onClick={() => setScreen(key)}
               aria-current={screen === key}
-              className={`flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl text-sm font-medium ${
+              className={`flex min-h-10 flex-1 items-center justify-center gap-1 rounded-xl text-xs font-medium sm:text-sm ${
                 screen === key ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100'
               }`}
             >
@@ -112,6 +126,16 @@ export function TripPage({ id }: { id: string }) {
           </div>
         )}
         {screen === 'plan' && <Itinerary trip={trip} />}
+        {screen === 'bookings' && (
+          <div className="mx-auto max-w-2xl">
+            <BookingsView trip={trip} />
+          </div>
+        )}
+        {screen === 'checklist' && (
+          <div className="mx-auto max-w-2xl">
+            <ChecklistView trip={trip} />
+          </div>
+        )}
         {screen === 'expenses' && (
           <div className="mx-auto max-w-2xl">
             <ExpensesView
@@ -140,24 +164,6 @@ export function TripPage({ id }: { id: string }) {
       )}
     </>
   );
-}
-
-/** Prefill the expense category from the activity being paid for (rough but right 90%). */
-function activityToExpenseCategory(activity: Activity): import('../../types/trip').ExpenseCategory {
-  switch (activity.category) {
-    case 'food':
-      return 'food';
-    case 'move':
-      return 'transport';
-    case 'stay':
-      return 'stay';
-    case 'sight':
-      return 'ticket';
-    case 'shopping':
-      return 'shopping';
-    default:
-      return 'other';
-  }
 }
 
 function TripHeader({ trip }: { trip: Trip }) {
@@ -255,6 +261,7 @@ function Itinerary({ trip }: { trip: Trip }) {
 
   const dayIndex = Math.min(dayIndexRaw, trip.days.length - 1);
   const day = trip.days[dayIndex]!;
+  const dayBookings = trip.bookings.filter((b) => b.start.slice(0, 10) === day.date);
 
   const saveActivity = (input: ActivityInput, toDayId: string) => {
     const current = editing?.activity;
@@ -345,6 +352,21 @@ function Itinerary({ trip }: { trip: Trip }) {
               onRename={(title) => update((t) => setDayTitle(t, day.id, title))}
               onSortByTime={() => update((t) => sortDayByTime(t, day.id))}
             />
+            {dayBookings.length > 0 && (
+              <div className="mb-2 flex flex-wrap gap-1.5">
+                {dayBookings.map((b) => (
+                  <span
+                    key={b.id}
+                    title={b.code ? `Mã: ${b.code}` : undefined}
+                    className="flex items-center gap-1 rounded-lg bg-indigo-50 px-2 py-1 text-xs font-medium text-indigo-700"
+                  >
+                    <Ticket size={12} />
+                    {b.start.length > 10 ? `${b.start.slice(11, 16)} ` : ''}
+                    {b.title}
+                  </span>
+                ))}
+              </div>
+            )}
             <SortableContext items={day.activities} strategy={verticalListSortingStrategy}>
               <div className={`space-y-2 ${view === 'table' ? 'lg:hidden' : ''}`}>
                 {day.activities.map((a, i) => (

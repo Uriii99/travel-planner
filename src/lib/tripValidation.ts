@@ -3,7 +3,7 @@ import { daysBetween, isValidDate } from './dates';
 export const MAX_TRIP_DAYS = 60;
 export const MAX_NAME_LENGTH = 100;
 
-export type TripFormValues = { name: string; startDate: string; endDate: string };
+export type TripFormValues = { name: string; startDate: string; endDate: string; budget?: number };
 
 /** First problem with the trip form, in Vietnamese, or null when valid. */
 export function validateTripInput({ name, startDate, endDate }: TripFormValues): string | null {

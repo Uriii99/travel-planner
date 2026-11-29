@@ -148,5 +148,6 @@ describe('sync engine integration', () => {
     resolveHung = null;
     await flush(3200);
     expect(putCalls.length).toBeGreaterThanOrEqual(2);
-  });
+    // 4.9 s of fixed sleeps: the default 5 s timeout left ~0.1 s for module loading.
+  }, 10_000);
 });

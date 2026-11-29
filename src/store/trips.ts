@@ -58,6 +58,8 @@ type TripsState = {
   /** IndexedDB could not be read or written: changes will not survive a reload. */
   storageError: boolean;
   addTrip: (input: TripInput) => Trip;
+  /** Insert a fully-built trip (duplicate / JSON import) — syncs as a new trip. */
+  insertTrip: (trip: Trip) => void;
   /** Apply a pure update (see tripOps) to one trip. */
   updateTrip: (id: string, fn: (trip: Trip) => Trip) => void;
   deleteTrip: (id: string) => void;
@@ -74,6 +76,7 @@ export const useTrips = create<TripsState>()(
         setState((s) => ({ trips: [...s.trips, trip] }));
         return trip;
       },
+      insertTrip: (trip) => setState((s) => ({ trips: [...s.trips, trip] })),
       updateTrip: (id, fn) =>
         setState((s) => ({ trips: s.trips.map((t) => (t.id === id ? fn(t) : t)) })),
       deleteTrip: (id) => setState((s) => ({ trips: s.trips.filter((t) => t.id !== id) })),

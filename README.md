@@ -30,9 +30,10 @@ Phạm vi: **dùng cá nhân, du lịch trong nước** (tiền tệ VND, múi g
 | Link Google Maps | Mỗi hoạt động có nút mở Google Maps (trên điện thoại mở thẳng app); nút "Mở lộ trình cả ngày" chứa toàn bộ điểm theo thứ tự. Miễn phí, không cần API key. |
 | Tìm địa điểm | Gợi ý khi gõ (Photon/OSM), hoặc dán link Google Maps để lấy tọa độ, hoặc chọn trực tiếp trên bản đồ. |
 | Bản đồ lộ trình | Marker đánh số theo thứ tự trong ngày, đường nối giữa các điểm, click đồng bộ giữa thẻ hoạt động và bản đồ. |
-| Đặt chỗ | Lưu vé xe/tàu/máy bay, khách sạn: thời gian, mã đặt chỗ, địa chỉ, giá. |
-| Ngân sách | Đặt ngân sách cho chuyến đi, xem tổng chi phí dự kiến theo ngày và theo danh mục. |
-| Checklist hành lý | Danh sách đồ mang theo, nhóm theo loại, có mẫu dùng lại cho chuyến sau. |
+| Đặt chỗ | Lưu vé xe/tàu/máy bay, khách sạn: giờ đi–đến (nhận–trả phòng), mã đặt chỗ (bấm để sao chép), địa điểm (mở Google Maps), giá gõ kiểu `1tr5`. Hiện đúng ngày trên lịch trình và màn Hôm nay. |
+| Ngân sách | Đặt ngân sách khi tạo/sửa chuyến (gõ `5tr`), xem tổng chi phí dự kiến (hoạt động + đặt chỗ) theo ngày và theo danh mục. |
+| Checklist hành lý | Danh sách đồ mang theo, nhóm theo loại, tick đã chuẩn bị. **Mẫu** lưu theo tài khoản (dùng được trên mọi thiết bị); áp mẫu chỉ **thêm món còn thiếu**, không xóa món đã có. |
+| Nhân bản / sao lưu | Nhân bản chuyến cũ thành kế hoạch mới (trạng thái, nhật ký, chi tiêu được làm mới). Xuất chuyến đi ra file JSON và nhập lại (khôi phục đầy đủ, kể cả chi tiêu). |
 
 ### Theo dõi hành trình (trong chuyến đi)
 | Tính năng | Chi tiết |
@@ -47,14 +48,15 @@ Phạm vi: **dùng cá nhân, du lịch trong nước** (tiền tệ VND, múi g
 | :--- | :--- |
 | Nhập nhanh | Nút "+ Chi tiêu" ở mọi màn hình; gõ tiền kiểu Việt `50k`, `1tr2`, `1.5tr` → tự đổi thành số; chọn danh mục bằng nút bấm. |
 | Thông tin khoản chi | Số tiền, danh mục (Ăn uống, Di chuyển, Lưu trú, Vé tham quan, Mua sắm, Khác), hình thức thanh toán (Tiền mặt / Chuyển khoản / Thẻ), ngày, ghi chú, gắn với hoạt động (tùy chọn). |
-| Tổng kết | Tổng đã chi, còn lại so với ngân sách, trung bình/ngày; chia theo danh mục, theo ngày, theo hình thức thanh toán; so sánh dự kiến vs thực tế. |
-| Biểu đồ | Biểu đồ tròn theo danh mục, biểu đồ cột theo ngày, thanh tiến độ ngân sách (cảnh báo khi sắp vượt). |
-| Báo cáo cuối chuyến | Trang tổng kết, sao chép tóm tắt dạng text để gửi Zalo/Messenger, xuất CSV mở bằng Excel. |
+| Tổng kết | Tổng đã chi, còn lại so với ngân sách, trung bình/ngày, 5 khoản chi lớn nhất; chia theo danh mục, theo ngày, theo hình thức thanh toán; so sánh dự kiến vs thực tế theo ngày và theo danh mục. Lọc danh sách chi theo danh mục / hình thức / ngày. |
+| Biểu đồ | Thanh ngang theo danh mục, cột theo ngày (dự kiến cạnh thực tế), thanh tiến độ ngân sách: vàng từ 80%, đỏ khi vượt. Vẽ bằng CSS thuần — không thư viện biểu đồ, chạy cả khi offline. |
+| Báo cáo cuối chuyến | Ở đầu tab Chi tiêu: sao chép tóm tắt dạng text để gửi Zalo/Messenger, xuất CSV (UTF-8 có BOM) mở bằng Excel. |
 | *(Sau)* Chia tiền nhóm | Ai trả, chia cho ai, cuối chuyến tính ai cần chuyển cho ai bao nhiêu. |
 
 ### Giai đoạn sau
 - AI gợi ý lịch trình và **Smart Import** (dán văn bản, ảnh chụp, PDF, Excel/CSV → plan).
-- Link chia sẻ chỉ-xem, in/xuất PDF, đường đi thực tế + thời gian di chuyển, đính kèm file vé (R2).
+- Link chia sẻ chỉ-xem, in/xuất PDF, đường đi thực tế + thời gian di chuyển.
+- Đính kèm file vé/voucher (Cloudflare R2): **làm trên nhánh riêng**, không thuộc Giai đoạn 4 — GĐ4 không dùng R2 và không thêm binding nào ngoài D1.
 
 ---
 
@@ -69,9 +71,10 @@ Trình duyệt (React PWA)
 Cloudflare Worker (Hono)
   ├─ Static Assets: phục vụ frontend đã build
   ├─ /api/auth/*         đăng nhập / đăng xuất / kiểm tra phiên
-  ├─ /api/trips/*        CRUD chuyến đi
+  ├─ /api/trips/*        CRUD chuyến đi (đặt chỗ, chi tiêu, hành lý nằm trong JSON chuyến đi)
+  ├─ /api/checklist-templates/*  mẫu hành lý theo tài khoản
   ├─ /api/geo/*          proxy tìm địa điểm, giải link Google Maps rút gọn
-  └─ D1 (SQLite)         lưu chuyến đi dạng JSON
+  └─ D1 (SQLite)         lưu chuyến đi dạng JSON + mẫu hành lý
 ```
 
 **Nguyên tắc lưu trữ:**
@@ -79,7 +82,7 @@ Cloudflare Worker (Hono)
 - Mỗi lần sửa: cập nhật store → lưu IndexedDB → đẩy lên server (debounce). Offline thì xếp hàng, có mạng lại thì đẩy lên.
 - Xung đột: mỗi chuyến đi có `version`; server từ chối nếu version cũ, client tải bản mới về (đủ cho 1 người dùng nhiều thiết bị).
 
-**Bảo mật:** đăng nhập một tài khoản bằng mật khẩu (tự làm trong Worker, không dùng Zero Trust). Mật khẩu chỉ lưu dạng hash trong Worker secret; đăng nhập xong nhận cookie phiên có chữ ký. Mọi `/api/*` (trừ đăng nhập và health) bắt buộc có phiên hợp lệ. Chi tiết ở mục [Bảo mật](#bảo-mật).
+**Bảo mật:** nhiều tài khoản (đăng ký bằng mã mời), mật khẩu tự làm trong Worker, không dùng Zero Trust. Mật khẩu chỉ lưu dạng hash PBKDF2 trong D1; đăng nhập xong nhận cookie phiên có chữ ký. Mọi `/api/*` (trừ đăng nhập/đăng ký/đặt lại/đăng xuất và health) bắt buộc có phiên hợp lệ, mọi dữ liệu lọc theo `user_id`. Chi tiết ở mục [Bảo mật](#bảo-mật).
 
 ---
 
@@ -159,6 +162,7 @@ Bảng D1:
 ```sql
 CREATE TABLE trips (
   id          TEXT PRIMARY KEY,
+  user_id     TEXT NOT NULL,      -- chủ sở hữu (migration 0003)
   data        TEXT NOT NULL,      -- JSON của Trip
   version     INTEGER NOT NULL,
   updated_at  TEXT NOT NULL,
@@ -166,9 +170,10 @@ CREATE TABLE trips (
 );
 
 CREATE TABLE checklist_templates (
-  id    TEXT PRIMARY KEY,
-  name  TEXT NOT NULL,
-  data  TEXT NOT NULL           -- JSON: ChecklistItem[]
+  id       TEXT PRIMARY KEY,
+  user_id  TEXT NOT NULL,       -- mẫu thuộc về một tài khoản; tối đa 50 mẫu/tài khoản
+  name     TEXT NOT NULL,
+  data     TEXT NOT NULL        -- JSON: { text, group? }[] (≤ 200 món)
 );
 ```
 
@@ -186,7 +191,7 @@ CREATE TABLE checklist_templates (
 | State & offline | Zustand + IndexedDB (`idb-keyval`), `vite-plugin-pwa` |
 | Kéo thả | `@dnd-kit/core`, `@dnd-kit/sortable` |
 | Bản đồ | MapLibre GL + bản đồ vector OpenFreeMap (dữ liệu OSM, miễn phí, không cần key), chỉnh style cho Việt Nam: bỏ mọi đường ranh giới tranh chấp/trên biển (không có “đường lưỡi bò”), nhãn tiếng Việt, ghi rõ Quần đảo Hoàng Sa / Trường Sa (Việt Nam) |
-| Biểu đồ chi tiêu | Recharts |
+| Biểu đồ chi tiêu | CSS thuần (Tailwind) — không dùng thư viện biểu đồ |
 | Test | Vitest (ưu tiên các hàm thuần: `parseVnd`, tính tổng kết) |
 | Tìm địa điểm | Photon (autocomplete), parse link Google Maps; Nominatim chỉ là phương án dự phòng (≤ 1 req/s, chưa dùng) |
 | *(Giai đoạn sau)* AI | Gemini API — tên model đặt trong biến môi trường, không hard-code |
@@ -220,10 +225,12 @@ Dựa trên OWASP ASVS / OWASP Top 10, áp dụng ở mức phù hợp cho app c
 | Lớp | Biện pháp |
 | :--- | :--- |
 | Đăng nhập | Nhiều tài khoản (username + mật khẩu ≥ 12 ký tự), đăng ký cần **mã mời** (`INVITE_CODE` trong secret, so sánh thời gian hằng). Hash PBKDF2-SHA256 (≥ 600k vòng, salt ngẫu nhiên) trong D1; username không tồn tại vẫn băm giả chống timing attack. |
-| Phiên | Cookie `__Host-session` chứa `{ userId, username, exp }` ký HMAC-SHA256 (khóa trong secret), `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`, hết hạn sau 30 ngày; đổi khóa = thu hồi mọi phiên. Có đăng xuất. |
-| Chống dò mật khẩu | Giới hạn 5 lần sai / 15 phút mỗi IP **và** mỗi username, 20 lần sai / giờ toàn hệ thống (đếm trong D1); thông báo lỗi giống nhau cho mọi trường hợp sai. |
+| Phiên | Cookie `__Host-session` chứa `{ userId, username, tv, exp }` ký HMAC-SHA256 (khóa trong secret), `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`, hết hạn sau 30 ngày; `tv` (token_version) kiểm tra với D1 mỗi request nên đặt lại mật khẩu vô hiệu mọi phiên cũ; đổi khóa = thu hồi mọi phiên. Có đăng xuất. |
+| Chống dò mật khẩu | Giới hạn 20 lần sai / 15 phút mỗi IP **và** 5 lần / 15 phút mỗi username (đếm nguyên tử trong D1), áp cho đăng nhập, đăng ký và đặt lại mật khẩu; không có khóa toàn hệ thống (tránh bị khóa chéo cả gia đình); thông báo lỗi giống nhau cho mọi trường hợp sai. |
 | Phân quyền API | Middleware bắt buộc phiên hợp lệ cho mọi `/api/*` trừ `/api/auth/login`, `/api/auth/register`, `/api/auth/reset-password`, `/api/auth/logout` (luôn xóa được cookie kể cả khi phiên đã chết) và `/api/health`; thiếu/sai → `401`. Mọi truy vấn trips lọc theo `user_id` của phiên — user này không đọc/sửa/xóa được dữ liệu user khác (chống IDOR). Request ghi dữ liệu kiểm tra header `Origin`. Tắt preview URLs. |
-| Dữ liệu vào | Mọi body/params của API validate bằng Zod; giới hạn kích thước request; chỉ dùng prepared statement (`.bind()`) với D1, không nối chuỗi SQL. |
+| Dữ liệu vào | Mọi body/params của API validate bằng Zod; giới hạn kích thước request (1 MB); chỉ dùng prepared statement (`.bind()`) với D1, không nối chuỗi SQL. Tiền là số nguyên VND ≤ 10¹², ngày phải là ngày lịch thật, giờ đặt chỗ đúng dạng `YYYY-MM-DDTHH:MM` và giờ kết thúc không trước giờ bắt đầu, chuỗi/mảng đều có giới hạn độ dài. Client kiểm tra **cùng một schema** trước khi lưu và khi nhập file JSON, nên dữ liệu không hợp lệ không bao giờ vào hàng đợi đồng bộ. |
+| Mẫu hành lý | Mọi truy vấn lọc theo `user_id` của phiên; upsert một câu lệnh nguyên tử chỉ ghi khi bản ghi thuộc chính user (trùng id của người khác → `404`); tối đa 50 mẫu/tài khoản (`409`). |
+| Xuất file | CSV chặn chèn công thức Excel (ô bắt đầu bằng `=`, `+`, `-`, `@` được thêm `'`); tên file chỉ gồm `[a-z0-9-]`. |
 | Trình duyệt | CSP chặt (`default-src 'self'`, chỉ mở đúng domain cần như tile bản đồ), HSTS, `nosniff`, chặn nhúng iframe, `Referrer-Policy`, `Permissions-Policy`; render text người dùng nhập qua React (không dùng `dangerouslySetInnerHTML`). |
 | Bí mật | API key chỉ nằm trong Worker secrets (`wrangler secret put`) và `.dev.vars` local (đã gitignore); không bao giờ gửi xuống trình duyệt hay ghi log. |
 | Lỗi & log | Trả thông báo lỗi chung chung, chi tiết chỉ ghi log phía server; không log dữ liệu chuyến đi hay token. |
