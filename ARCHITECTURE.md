@@ -295,7 +295,8 @@ Web Worker nhập (lib/import/worker.ts → assets/import-worker-*.js, module wo
    │  sources/xlsx.ts   workbook/rels/sharedStrings/styles/worksheets → bảng mỗi sheet hiện;
    │                    ô ngày/giờ theo numFmt (built-in + tùy chỉnh), hệ 1900/1904; số nguyên
    │                    viết gọn ("3460000.0" → "3460000"); trải ô gộp <mergeCell>; ảnh/biểu
-   │                    đồ không bao giờ được giải nén
+   │                    đồ không bao giờ được giải nén; hyperlink ẩn (<hyperlink r:id> + rels
+   │                    của sheet, =HYPERLINK("…")) → URL ghi thêm sau chữ của ô (chỉ http/https)
    │  sources/docx.ts   bảng w:tbl (nếu có bảng thật) hoặc đoạn w:p; chỉ chữ trong <w:t>
    │  (OCR ảnh — GĐ 7: tesseract.js worker riêng, /ocr/*, workerBlobURL: false → ra dòng văn bản)
    │  → SourceResult: bảng string[][] theo sheet | dòng string[] | tripJson
@@ -313,6 +314,9 @@ Chuẩn hóa (hàm thuần): rows.ts (bảng → ImportRow[]: chỉ cột Ngày 
    │  bỏ chọn, link Maps tách khỏi Vị trí, payment.ts đọc Đã thanh toán / Thanh toán bằng) ·
    │  lines.ts (văn bản → ImportRow[] theo khối ngày, dòng nối → ghi chú) · dates.ts · times.ts ·
    │  category.ts · tiền = parseVnd · cắt chữ về trần tripSchema · fixYearRollover (31/12 → 1/1)
+   │  · links.ts + rows.withLinks (mọi nguồn): URL ở cột link/Vị trí/tên/ghi chú → 1 link
+   │    (Google Maps ưu tiên); có tọa độ → Place (maps.ts); cleanUrl chỉ nhận http(s)
+   │  (dán: paste.ts đọc text/html của clipboard bằng DOMParser trên main thread → TSV có link)
    ▼
 Bước 3 — Xem trước (features/import/PreviewTable.tsx)  sửa ô, bỏ dòng, xem cảnh báo, chọn đích;
    │  annotateForTarget: trùng hoạt động đã có (bỏ chọn sẵn), ngoài ngày chuyến;
@@ -340,7 +344,7 @@ cũ, nếu không bản đồ mất precache.
 | Phần | Cách nạp | Precache | Cache sau lần dùng đầu |
 | :--- | :--- | :--- | :--- |
 | Hộp thoại + chuẩn hóa (`import-ImportDialog-*`, ~12 KB gzip) | `lazy()` khi bấm "Nhập" | `globIgnores: ['**/assets/import-*']` | runtime CacheFirst `import-code` |
-| Worker nhập: papaparse + fflate + saxen + bộ đọc (`import-worker-*`, 43,7 KB) | `new Worker` khi đọc | như trên | như trên |
+| Worker nhập: papaparse + fflate + saxen + bộ đọc (`import-worker-*`, 45,7 KB) | `new Worker` khi đọc | như trên | như trên |
 | Bộ đọc chạy inline khi không có Worker (`import-sources-*`) | `import()` dự phòng | như trên | như trên |
 | OCR *(GĐ 7, chưa làm)*: `worker.min.js`, core WASM, `vie.traineddata.gz` | tải khi bấm "Đọc ảnh"; script build copy vào `dist/client/ocr/` | `globIgnores: ['ocr/**']` | runtime CacheFirst `/ocr/` + IndexedDB của tesseract (chỉ dữ liệu ngôn ngữ) |
 
