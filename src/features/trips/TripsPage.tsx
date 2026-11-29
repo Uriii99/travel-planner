@@ -15,6 +15,8 @@ import { formatDateRange, todayInVietnam } from '../../lib/dates';
 import { formatVndShort } from '../../lib/money';
 import { linkClick, navigate, tripPath } from '../../lib/router';
 import { sortTrips, tripStatus, type TripStatus } from '../../lib/tripStatus';
+import { downloadText, safeFilename } from '../../lib/download';
+import { exportTripJson, importTripJson, MAX_BACKUP_BYTES } from '../../lib/tripBackup';
 import { duplicateTrip, shiftTripDates, updateTripInfo } from '../../store/tripOps';
 import { useTrips } from '../../store/trips';
 import type { Trip } from '../../types/trip';
@@ -42,39 +44,9 @@ const gradientFor = (id: string) =>
 
 type Editing = { mode: 'new' } | { mode: 'edit'; trip: Trip } | null;
 
-/** Export one trip as a JSON backup file (GĐ4 utility). */
-function exportTripJson(trip: Trip) {
-  const blob = new Blob([JSON.stringify(trip, null, 2)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `${trip.name.replace(/[^\w\s-]/g, '').trim() || 'chuyen-di'}.json`;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
-/** Validate shape enough to import safely — full validation still happens server-side on sync. */
-function parseImportedTrip(text: string): Trip | null {
-  try {
-    const obj = JSON.parse(text) as Trip;
-    if (
-      typeof obj?.id === 'string' &&
-      typeof obj?.name === 'string' &&
-      typeof obj?.startDate === 'string' &&
-      typeof obj?.endDate === 'string' &&
-      Array.isArray(obj?.days) &&
-      Array.isArray(obj?.expenses)
-    ) {
-      return obj;
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
 export function TripsPage() {
-  const { trips, addTrip, updateTrip, deleteTrip } = useTrips();
+  const { trips, addTrip, insertTrip, updateTrip, deleteTrip } = useTrips();
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [editing, setEditing] = useState<Editing>(null);
   const [deleting, setDeleting] = useState<Trip | null>(null);
   const today = todayInVietnam();
@@ -83,12 +55,15 @@ export function TripsPage() {
   // screen — mid-trip is exactly when one-thumb expense logging matters (review 1.7).
   const ongoing = sorted.find((t) => tripStatus(t, today) === 'ongoing');
 
-  // GĐ4 utilities: duplicate clones with fresh ids (new version-1 trip, syncs as creation);
-  // import re-keys the backup the same way so it can never collide with the original.
-  // addTrip() builds an EMPTY trip from dates — duplication/import needs the object
-  // inserted as-is, so we append directly (same as addTrip does internally).
-  const insertTrip = (trip: Trip) => useTrips.setState((s) => ({ trips: [...s.trips, trip] }));
-  const duplicateOne = (trip: Trip) => insertTrip(duplicateTrip(trip));
+  // GĐ4 utilities. Both insert a trip with brand-new ids (version 1), so it syncs as a
+  // creation and can never overwrite or collide with the original.
+  const duplicateOne = (trip: Trip) => {
+    insertTrip(duplicateTrip(trip));
+    setNotice({ ok: true, text: `Đã nhân bản “${trip.name}”.` });
+  };
+
+  const exportOne = (trip: Trip) =>
+    downloadText(`${safeFilename(trip.name)}.json`, exportTripJson(trip), 'application/json');
 
   const importJson = () => {
     const input = document.createElement('input');
@@ -97,13 +72,17 @@ export function TripsPage() {
     input.onchange = async () => {
       const file = input.files?.[0];
       if (!file) return;
-      const parsed = parseImportedTrip(await file.text());
-      if (!parsed) {
-        window.alert('File không hợp lệ — cần file JSON xuất từ app này.');
+      if (file.size > MAX_BACKUP_BYTES) {
+        setNotice({ ok: false, text: 'File quá lớn (tối đa 1 MB).' });
         return;
       }
-      // Fresh id: importing your own backup must not overwrite the original trip.
-      insertTrip(duplicateTrip(parsed, parsed.name));
+      const result = importTripJson(await file.text());
+      if (!result.ok) {
+        setNotice({ ok: false, text: result.error });
+        return;
+      }
+      insertTrip(result.trip);
+      setNotice({ ok: true, text: `Đã nhập “${result.trip.name}”.` });
     };
     input.click();
   };
@@ -131,6 +110,20 @@ export function TripsPage() {
           <AccountMenu />
         </div>
       </div>
+
+      {notice && (
+        <div
+          role="status"
+          className={`mb-4 flex items-start justify-between gap-3 rounded-xl px-4 py-2.5 text-sm ${
+            notice.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'
+          }`}
+        >
+          <span>{notice.text}</span>
+          <button onClick={() => setNotice(null)} className="shrink-0 text-xs font-medium">
+            Đóng
+          </button>
+        </div>
+      )}
 
       {ongoing && (
         <a
@@ -169,7 +162,7 @@ export function TripsPage() {
               onEdit={() => setEditing({ mode: 'edit', trip })}
               onDelete={() => setDeleting(trip)}
               onDuplicate={() => duplicateOne(trip)}
-              onExport={() => exportTripJson(trip)}
+              onExport={() => exportOne(trip)}
             />
           ))}
         </div>

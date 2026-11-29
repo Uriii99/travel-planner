@@ -57,6 +57,7 @@ import { ChecklistView } from '../checklist/ChecklistView';
 import { ExpenseForm, type ExpensePrefill } from '../expenses/ExpenseForm';
 import { ExpensesView } from '../expenses/ExpensesView';
 import type { Expense } from '../../types/trip';
+import { activityToExpenseCategory } from '../../lib/expenseStats';
 
 type Screen = 'today' | 'plan' | 'bookings' | 'expenses' | 'checklist';
 
@@ -163,24 +164,6 @@ export function TripPage({ id }: { id: string }) {
       )}
     </>
   );
-}
-
-/** Prefill the expense category from the activity being paid for (rough but right 90%). */
-function activityToExpenseCategory(activity: Activity): import('../../types/trip').ExpenseCategory {
-  switch (activity.category) {
-    case 'food':
-      return 'food';
-    case 'move':
-      return 'transport';
-    case 'stay':
-      return 'stay';
-    case 'sight':
-      return 'ticket';
-    case 'shopping':
-      return 'shopping';
-    default:
-      return 'other';
-  }
 }
 
 function TripHeader({ trip }: { trip: Trip }) {

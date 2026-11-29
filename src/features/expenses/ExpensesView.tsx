@@ -8,7 +8,8 @@ import { formatVnd } from '../../lib/money';
 import { sumExpenses } from '../../lib/todayLogic';
 import { deleteExpense } from '../../store/tripOps';
 import { useTrips } from '../../store/trips';
-import type { Expense, Trip } from '../../types/trip';
+import type { Expense, ExpenseCategory, PaymentMethod, Trip } from '../../types/trip';
+import { filterExpenses } from '../../lib/expenseStats';
 
 /**
  * Expenses tab: entries grouped by day (newest first) with per-day totals, edit and
@@ -25,20 +26,24 @@ export function ExpensesView({
 }) {
   const updateTrip = useTrips((s) => s.updateTrip);
   const [deleting, setDeleting] = useState<Expense | null>(null);
-  const [catFilter, setCatFilter] = useState('');
-  const [payFilter, setPayFilter] = useState('');
+  const [catFilter, setCatFilter] = useState<ExpenseCategory | ''>('');
+  const [payFilter, setPayFilter] = useState<PaymentMethod | ''>('');
   const [dateFilter, setDateFilter] = useState('');
 
-  const sorted = [...trip.expenses]
-    .filter(
-      (e) =>
-        (!catFilter || e.category === catFilter) &&
-        (!payFilter || e.paymentMethod === payFilter) &&
-        (!dateFilter || e.date >= dateFilter),
-    )
-    .sort((a, b) =>
-      a.date === b.date ? b.createdAt.localeCompare(a.createdAt) : b.date.localeCompare(a.date),
-    );
+  const filtering = Boolean(catFilter || payFilter || dateFilter);
+  const sorted = filterExpenses(trip.expenses, {
+    category: catFilter || undefined,
+    paymentMethod: payFilter || undefined,
+    date: dateFilter || undefined,
+  }).sort((a, b) =>
+    a.date === b.date ? b.createdAt.localeCompare(a.createdAt) : b.date.localeCompare(a.date),
+  );
+  const expenseDates = [...new Set(trip.expenses.map((e) => e.date))].sort();
+  const clearFilters = () => {
+    setCatFilter('');
+    setPayFilter('');
+    setDateFilter('');
+  };
   const byDate = new Map<string, Expense[]>();
   for (const e of sorted) {
     const list = byDate.get(e.date) ?? [];
@@ -50,13 +55,15 @@ export function ExpensesView({
     <div className="space-y-4">
       <BudgetReport trip={trip} />
 
-      {sorted.length > 0 && (
+      {/* Shown whenever there ARE expenses — keyed on the filtered list, a filter with no
+          match used to hide the bar and its own "Xóa lọc" button (no way back). */}
+      {trip.expenses.length > 0 && (
         <div className="flex gap-1.5 overflow-x-auto pb-1">
           <select
             aria-label="Lọc danh mục"
             className="min-h-9 rounded-lg border border-slate-300 bg-white px-2 text-xs"
             value={catFilter}
-            onChange={(e) => setCatFilter(e.target.value)}
+            onChange={(e) => setCatFilter(e.target.value as ExpenseCategory | '')}
           >
             <option value="">Mọi danh mục</option>
             {Object.entries(EXPENSE_CATEGORY_LABEL).map(([k, v]) => (
@@ -69,7 +76,7 @@ export function ExpensesView({
             aria-label="Lọc thanh toán"
             className="min-h-9 rounded-lg border border-slate-300 bg-white px-2 text-xs"
             value={payFilter}
-            onChange={(e) => setPayFilter(e.target.value)}
+            onChange={(e) => setPayFilter(e.target.value as PaymentMethod | '')}
           >
             <option value="">Mọi hình thức</option>
             {Object.entries(PAYMENT_METHOD_LABEL).map(([k, v]) => (
@@ -78,20 +85,22 @@ export function ExpensesView({
               </option>
             ))}
           </select>
-          <input
-            aria-label="Lọc từ ngày"
-            type="date"
+          <select
+            aria-label="Lọc theo ngày"
             className="min-h-9 rounded-lg border border-slate-300 bg-white px-2 text-xs"
             value={dateFilter}
             onChange={(e) => setDateFilter(e.target.value)}
-          />
-          {(catFilter || payFilter || dateFilter) && (
+          >
+            <option value="">Mọi ngày</option>
+            {expenseDates.map((d) => (
+              <option key={d} value={d}>
+                {weekdayVi(d)} {formatDayMonth(d)}
+              </option>
+            ))}
+          </select>
+          {filtering && (
             <button
-              onClick={() => {
-                setCatFilter('');
-                setPayFilter('');
-                setDateFilter('');
-              }}
+              onClick={clearFilters}
               className="min-h-9 rounded-lg px-2 text-xs text-blue-600"
             >
               Xóa lọc
@@ -100,7 +109,14 @@ export function ExpensesView({
         </div>
       )}
 
-      {sorted.length === 0 ? (
+      {sorted.length === 0 && filtering ? (
+        <div className="rounded-2xl border-2 border-dashed border-slate-300 py-8 text-center text-sm text-slate-500">
+          Không có khoản chi nào khớp bộ lọc.{' '}
+          <button onClick={clearFilters} className="font-medium text-blue-600">
+            Xóa lọc
+          </button>
+        </div>
+      ) : sorted.length === 0 ? (
         <div className="rounded-2xl border-2 border-dashed border-slate-300 py-10 text-center">
           <Wallet size={28} className="mx-auto text-slate-300" />
           <p className="mt-2 font-medium text-slate-600">Chưa có khoản chi nào</p>
