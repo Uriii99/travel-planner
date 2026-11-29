@@ -83,6 +83,12 @@ check "nothing tagged on non-release commits" "" "$(tag_of HEAD)"
 commit "phase-7: follow-up (#17)"
 check "phase already released → patch" "v0.7.2" "$(plan)"
 
+# 6b. Squash merge with the repo title set to "Default commit message": GitHub makes a
+#     ONE-parent commit whose subject is STILL "Merge pull request #N …" and the PR title
+#     sits in the body — this exact shape silently skipped v0.6 in production (2026-11-29).
+commit "Merge pull request #20 from someone/phase-8" "phase-8: smart import"
+check "squash with merge-style subject reads the body" "v0.8" "$(plan)"
+
 # 7. Repo without any release yet: only the tip is considered.
 cd "$(mktemp -d)"
 git init -q -b main
