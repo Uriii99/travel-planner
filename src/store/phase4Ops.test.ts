@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { tripSchema } from '../types/tripSchema';
 import {
+  addActivity,
   addBooking,
+  addExpense,
+  checklistToTemplateItems,
+  rekeyTrip,
+  updateActivity,
   addChecklistItem,
   applyChecklistTemplate,
   createTrip,
@@ -57,14 +63,34 @@ describe('checklist ops (GĐ4)', () => {
     expect(t.checklist).toHaveLength(1);
   });
 
-  it('applyChecklistTemplate replaces items and unchecks all', () => {
-    let t = addChecklistItem(base(), 'Cũ', 'X');
+  it('applyChecklistTemplate MERGES: keeps existing ticks, appends only missing items', () => {
+    let t = addChecklistItem(base(), 'Kem chống nắng', 'Đồ dùng');
     t = updateChecklistItem(t, t.checklist[0]!.id, { checked: true });
-    t = applyChecklistTemplate(t, [{ text: 'Áo mưa', group: 'Quần áo' }, { text: 'Thuốc say xe' }]);
-    expect(t.checklist).toHaveLength(2);
-    expect(t.checklist[0]!.text).toBe('Áo mưa');
-    expect(t.checklist.every((c) => !c.checked)).toBe(true);
-    expect(t.checklist[1]!.group).toBeUndefined();
+    t = applyChecklistTemplate(t, [
+      { text: 'kem chống nắng ', group: 'đồ dùng' }, // same item, other case/spacing
+      { text: 'Áo mưa', group: 'Quần áo' },
+      { text: 'Thuốc say xe' },
+      { text: 'Áo mưa', group: 'Quần áo' }, // duplicate inside the template
+    ]);
+    expect(t.checklist.map((c) => c.text)).toEqual(['Kem chống nắng', 'Áo mưa', 'Thuốc say xe']);
+    expect(t.checklist[0]!.checked).toBe(true); // already-packed item untouched
+    expect(t.checklist.slice(1).every((c) => !c.checked)).toBe(true);
+    expect(t.checklist[2]!.group).toBeUndefined();
+  });
+
+  it('applyChecklistTemplate with nothing new returns the same object (no spurious sync)', () => {
+    const t = addChecklistItem(base(), 'Hộ chiếu');
+    expect(applyChecklistTemplate(t, [{ text: 'Hộ chiếu' }])).toBe(t);
+  });
+
+  it('checklistToTemplateItems drops ids/ticks and duplicates', () => {
+    let t = addChecklistItem(base(), 'Hộ chiếu', 'Giấy tờ');
+    t = addChecklistItem(t, 'hộ chiếu', 'giấy tờ');
+    t = addChecklistItem(t, 'Sạc');
+    expect(checklistToTemplateItems(t)).toEqual([
+      { text: 'Hộ chiếu', group: 'Giấy tờ' },
+      { text: 'Sạc' },
+    ]);
   });
 });
 
@@ -91,5 +117,63 @@ describe('duplicateTrip (GĐ4)', () => {
   it('custom name overrides the default suffix', () => {
     const copy = duplicateTrip(base(), 'Bản nhập từ file');
     expect(copy.name).toBe('Bản nhập từ file');
+  });
+});
+
+describe('rekeyTrip (JSON import)', () => {
+  it('keeps ALL content (expenses, statuses, journals, ticks) under fresh ids', () => {
+    let t = base();
+    t = addActivity(t, t.days[0]!.id, { title: 'Bà Nà', category: 'sight', plannedCost: 900_000 });
+    const act = t.days[0]!.activities[0]!;
+    t = updateActivity(t, act.id, { status: 'done', journal: 'Đẹp' });
+    t = addExpense(t, {
+      date: '2026-06-01',
+      amount: 850_000,
+      category: 'ticket',
+      paymentMethod: 'card',
+      activityId: act.id,
+    });
+    t = addBooking(t, { type: 'hotel', title: 'KS', start: '2026-06-01T14:00', code: 'X1' });
+    t = addChecklistItem(t, 'Hộ chiếu');
+    t = updateChecklistItem(t, t.checklist[0]!.id, { checked: true });
+    const r = rekeyTrip({ ...t, version: 7 });
+
+    expect(r.id).not.toBe(t.id);
+    expect(r.version).toBe(1);
+    const ra = r.days[0]!.activities[0]!;
+    expect(ra.id).not.toBe(act.id);
+    expect(ra.status).toBe('done');
+    expect(ra.journal).toBe('Đẹp');
+    expect(r.expenses).toHaveLength(1);
+    expect(r.expenses[0]!.id).not.toBe(t.expenses[0]!.id);
+    expect(r.expenses[0]!.activityId).toBe(ra.id); // link remapped to the new activity id
+    expect(r.bookings[0]!.code).toBe('X1');
+    expect(r.checklist[0]!.checked).toBe(true);
+    expect(tripSchema.safeParse(r).success).toBe(true);
+  });
+
+  it('drops an expense link to an activity that does not exist', () => {
+    const t = addExpense(base(), {
+      date: '2026-06-01',
+      amount: 10_000,
+      category: 'food',
+      paymentMethod: 'cash',
+      activityId: 'gone',
+    });
+    expect(rekeyTrip(t).expenses[0]!.activityId).toBeUndefined();
+  });
+});
+
+describe('duplicateTrip resets the plan', () => {
+  it('statuses back to planned, journals removed, original untouched', () => {
+    let t = base();
+    t = addActivity(t, t.days[0]!.id, { title: 'A', category: 'food' });
+    const id = t.days[0]!.activities[0]!.id;
+    t = updateActivity(t, id, { status: 'skipped', journal: 'mưa' });
+    const copy = duplicateTrip(t);
+    const a = copy.days[0]!.activities[0]!;
+    expect(a.status).toBe('planned');
+    expect('journal' in a).toBe(false);
+    expect(t.days[0]!.activities[0]!.journal).toBe('mưa');
   });
 });

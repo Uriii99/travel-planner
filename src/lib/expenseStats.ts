@@ -1,4 +1,4 @@
-import type { Booking, Expense, ExpenseCategory, PaymentMethod, Trip } from '../types/trip';
+import type { Activity, Expense, ExpenseCategory, PaymentMethod, Trip } from '../types/trip';
 
 /** Pure statistics over a trip's expenses/bookings/planned costs — the numbers behind the
  * budget tab and end-of-trip report. Everything integer-VND, everything testable (GĐ4). */
@@ -63,7 +63,7 @@ export function budgetStats(
 /** Planned spend: sum of activity plannedCost + booking cost, per category-ish buckets and total. */
 export function plannedTotal(trip: Trip): { activities: number; bookings: number; total: number } {
   const activities = sum(trip.days.flatMap((d) => d.activities.map((a) => a.plannedCost ?? 0)));
-  const bookings = sum((trip.bookings as Booking[]).map((b) => b.cost ?? 0));
+  const bookings = sum(trip.bookings.map((b) => b.cost ?? 0));
   return { activities, bookings, total: activities + bookings };
 }
 
@@ -92,7 +92,7 @@ export function plannedVsActualByDay(
 }
 
 /** Activity category → expense category mapping (shared with the prefill logic — one place). */
-const ACT_TO_EXP: Record<string, ExpenseCategory> = {
+const ACT_TO_EXP: Record<Activity['category'], ExpenseCategory> = {
   food: 'food',
   move: 'transport',
   stay: 'stay',
@@ -100,6 +100,10 @@ const ACT_TO_EXP: Record<string, ExpenseCategory> = {
   shopping: 'shopping',
   other: 'other',
 };
+
+/** Expense category to prefill when logging a cost against an activity. */
+export const activityToExpenseCategory = (activity: Pick<Activity, 'category'>): ExpenseCategory =>
+  ACT_TO_EXP[activity.category] ?? 'other';
 
 /** Planned vs actual per category: activities mapped through ACT_TO_EXP, bookings into their
  * natural bucket (transport for xe/tàu/máy bay, stay for hotel), expenses as recorded. */
@@ -122,4 +126,42 @@ export function plannedVsActualByCategory(
     planned: planned[category],
     actual: actual[category],
   }));
+}
+
+/** The n largest expenses, biggest first (ties: newest first) — the report's "top khoản chi". */
+export function topExpenses(expenses: Expense[], n = 5): Expense[] {
+  return [...expenses]
+    .sort((a, b) => b.amount - a.amount || b.createdAt.localeCompare(a.createdAt))
+    .slice(0, n);
+}
+
+export type BudgetLevel = 'none' | 'ok' | 'warn' | 'over';
+
+/**
+ * Budget bar state per ROADMAP: warn from 80% used, over as soon as spending exceeds the
+ * budget. Computed on exact integers — the rounded display percent would call 100.4%
+ * "100%" and miss the overrun.
+ */
+export function budgetLevel(total: number, budget: number | undefined): BudgetLevel {
+  if (!budget || budget <= 0) return 'none';
+  if (total > budget) return 'over';
+  if (total * 5 >= budget * 4) return 'warn';
+  return 'ok';
+}
+
+export type ExpenseFilter = {
+  category?: ExpenseCategory;
+  paymentMethod?: PaymentMethod;
+  /** Exact day, YYYY-MM-DD. */
+  date?: string;
+};
+
+/** Expenses matching every set criterion (unset = any). Returns a new array. */
+export function filterExpenses(expenses: Expense[], f: ExpenseFilter): Expense[] {
+  return expenses.filter(
+    (e) =>
+      (!f.category || e.category === f.category) &&
+      (!f.paymentMethod || e.paymentMethod === f.paymentMethod) &&
+      (!f.date || e.date === f.date),
+  );
 }
