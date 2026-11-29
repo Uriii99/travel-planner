@@ -1,71 +1,76 @@
 import { useState } from 'react';
 import { Dialog, btnPrimary, inputCls, labelCls } from '../../components/Dialog';
-import type { Booking, BookingType } from '../../types/trip';
-
-const TYPES: { key: BookingType; label: string }[] = [
-  { key: 'flight', label: 'Máy bay' },
-  { key: 'train', label: 'Tàu' },
-  { key: 'bus', label: 'Xe khách' },
-  { key: 'hotel', label: 'Khách sạn' },
-  { key: 'other', label: 'Khác' },
-];
+import { formatVnd, parseVnd } from '../../lib/money';
+import type { Booking, Trip } from '../../types/trip';
+import { PlaceField } from '../itinerary/PlaceField';
+import {
+  BOOKING_TYPES,
+  BOOKING_TYPE_LABEL,
+  MAX_VND,
+  toBookingInput,
+  validateBooking,
+  type BookingFormValues,
+} from './bookingTypes';
 
 /**
- * Booking create/edit dialog. Times are entered as datetime-local Vietnam wall-clock —
- * the same convention used everywhere else in the trip (no offset stored).
+ * Booking create/edit dialog. Times are datetime-local Vietnam wall-clock — the same
+ * convention used everywhere else in the trip (no offset stored).
  */
 export function BookingForm({
+  trip,
   initial,
   onSave,
   onClose,
 }: {
+  trip: Trip;
   initial?: Booking;
   onSave: (input: Omit<Booking, 'id'>) => void;
   onClose: () => void;
 }) {
-  const [type, setType] = useState<BookingType>(initial?.type ?? 'flight');
-  const [title, setTitle] = useState(initial?.title ?? '');
-  const [start, setStart] = useState(initial?.start ?? '');
-  const [end, setEnd] = useState(initial?.end ?? '');
-  const [code, setCode] = useState(initial?.code ?? '');
-  const [cost, setCost] = useState(initial?.cost ? String(initial.cost) : '');
-  const [note, setNote] = useState(initial?.note ?? '');
+  const [v, setV] = useState<BookingFormValues>(() => ({
+    type: initial?.type ?? 'flight',
+    title: initial?.title ?? '',
+    start: initial?.start ?? `${trip.startDate}T08:00`,
+    end: initial?.end ?? '',
+    code: initial?.code ?? '',
+    cost: initial?.cost != null ? String(initial.cost) : '',
+    note: initial?.note ?? '',
+    place: initial?.place ?? null,
+  }));
+  const [touched, setTouched] = useState(false);
+  const set = (patch: Partial<BookingFormValues>) => setV((prev) => ({ ...prev, ...patch }));
 
-  const canSave = title.trim().length > 0 && start.length >= 10;
-  const costNum = cost.trim() ? Math.round(Number(cost.trim().replace(/[.,\s]/g, ''))) : undefined;
-  const costOk =
-    costNum === undefined || (Number.isSafeInteger(costNum) && costNum >= 0 && costNum <= 1e12);
+  const error = validateBooking(v);
+  const costPreview = v.cost.trim() ? parseVnd(v.cost) : null;
+  const near =
+    trip.days.flatMap((d) => d.activities).find((a) => a.place)?.place ??
+    trip.bookings.find((b) => b.place)?.place ??
+    null;
 
   const save = () => {
-    if (!canSave || !costOk) return;
-    onSave({
-      type,
-      title: title.trim(),
-      start,
-      end: end || undefined,
-      code: code.trim() || undefined,
-      cost: costNum,
-      note: note.trim() || undefined,
-    });
+    setTouched(true);
+    if (error) return;
+    onSave(toBookingInput(v));
     onClose();
   };
 
   return (
     <Dialog open onClose={onClose} title={initial ? 'Sửa đặt chỗ' : 'Thêm đặt chỗ'}>
-      <div className="space-y-3 px-5 pb-5 pt-1">
-        <div className="grid grid-cols-5 gap-1.5">
-          {TYPES.map((t) => (
+      <div className="space-y-3 px-5 pt-1 pb-5">
+        <div className="grid grid-cols-5 gap-1.5" role="group" aria-label="Loại đặt chỗ">
+          {BOOKING_TYPES.map((t) => (
             <button
-              key={t.key}
-              onClick={() => setType(t.key)}
-              aria-pressed={type === t.key}
+              key={t}
+              type="button"
+              onClick={() => set({ type: t })}
+              aria-pressed={v.type === t}
               className={`min-h-10 rounded-xl border text-xs font-medium ${
-                type === t.key
+                v.type === t
                   ? 'border-blue-600 bg-blue-600 text-white'
                   : 'border-slate-300 bg-white text-slate-600 active:bg-slate-100'
               }`}
             >
-              {t.label}
+              {BOOKING_TYPE_LABEL[t]}
             </button>
           ))}
         </div>
@@ -78,66 +83,85 @@ export function BookingForm({
             id="bk-title"
             autoFocus
             className={inputCls}
-            value={title}
+            value={v.title}
             maxLength={500}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => set({ title: e.target.value })}
           />
         </div>
 
         <div className="flex gap-2">
-          <div className="flex-1">
+          <div className="min-w-0 flex-1">
             <label className={labelCls} htmlFor="bk-start">
-              Bắt đầu
+              {v.type === 'hotel' ? 'Nhận phòng' : 'Khởi hành'}
             </label>
             <input
               id="bk-start"
               type="datetime-local"
               className={inputCls}
-              value={start}
-              onChange={(e) => setStart(e.target.value)}
+              value={v.start}
+              onChange={(e) => set({ start: e.target.value })}
             />
           </div>
-          <div className="flex-1">
+          <div className="min-w-0 flex-1">
             <label className={labelCls} htmlFor="bk-end">
-              Kết thúc <span className="font-normal text-slate-400">(tuỳ chọn)</span>
+              {v.type === 'hotel' ? 'Trả phòng' : 'Đến nơi'}{' '}
+              <span className="font-normal text-slate-400">(tuỳ chọn)</span>
             </label>
             <input
               id="bk-end"
               type="datetime-local"
               className={inputCls}
-              value={end}
-              onChange={(e) => setEnd(e.target.value)}
+              value={v.end}
+              min={v.start || undefined}
+              onChange={(e) => set({ end: e.target.value })}
             />
           </div>
         </div>
 
         <div className="flex gap-2">
-          <div className="flex-1">
+          <div className="min-w-0 flex-1">
             <label className={labelCls} htmlFor="bk-code">
               Mã đặt chỗ <span className="font-normal text-slate-400">(tuỳ chọn)</span>
             </label>
             <input
               id="bk-code"
-              className={inputCls}
-              value={code}
+              className={`${inputCls} font-mono`}
+              value={v.code}
               maxLength={100}
               placeholder="vd 7KLM2P"
-              onChange={(e) => setCode(e.target.value)}
+              autoCapitalize="characters"
+              onChange={(e) => set({ code: e.target.value })}
             />
           </div>
-          <div className="flex-1">
+          <div className="min-w-0 flex-1">
             <label className={labelCls} htmlFor="bk-cost">
               Giá <span className="font-normal text-slate-400">(tuỳ chọn)</span>
             </label>
             <input
               id="bk-cost"
-              inputMode="numeric"
-              className={`${inputCls} ${costOk ? '' : 'border-red-400'}`}
-              value={cost}
-              placeholder="vd 1500000"
-              onChange={(e) => setCost(e.target.value)}
+              inputMode="decimal"
+              className={inputCls}
+              value={v.cost}
+              placeholder="vd 1tr5"
+              onChange={(e) => set({ cost: e.target.value })}
             />
+            {costPreview !== null && costPreview <= MAX_VND && (
+              <p className="mt-0.5 text-xs text-emerald-700">= {formatVnd(costPreview)}</p>
+            )}
           </div>
+        </div>
+
+        <div>
+          <span className={labelCls}>
+            {v.type === 'hotel' ? 'Địa chỉ khách sạn' : 'Địa điểm'}{' '}
+            <span className="font-normal text-slate-400">(tuỳ chọn)</span>
+          </span>
+          <PlaceField
+            value={v.place}
+            onChange={(place) => set({ place })}
+            fallbackName={v.title.trim() || 'Địa điểm đặt chỗ'}
+            near={near}
+          />
         </div>
 
         <div>
@@ -147,17 +171,19 @@ export function BookingForm({
           <input
             id="bk-note"
             className={inputCls}
-            value={note}
+            value={v.note}
             maxLength={5000}
-            onChange={(e) => setNote(e.target.value)}
+            onChange={(e) => set({ note: e.target.value })}
           />
         </div>
 
-        <button
-          className={`${btnPrimary} min-h-12 w-full`}
-          disabled={!canSave || !costOk}
-          onClick={save}
-        >
+        {touched && error && (
+          <p role="alert" className="text-sm text-red-600">
+            {error}
+          </p>
+        )}
+
+        <button className={`${btnPrimary} min-h-12 w-full`} onClick={save}>
           {initial ? 'Lưu thay đổi' : 'Thêm'}
         </button>
       </div>
