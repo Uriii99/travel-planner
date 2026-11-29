@@ -16,8 +16,9 @@ Chia theo giai đoạn, mỗi giai đoạn kết thúc bằng một bản **dùn
 - [x] **GĐ 3. Theo dõi hành trình** — màn Hôm nay, trạng thái, nhập chi tiêu, PWA → tag `v0.3`
 - [ ] **Đi thử thực tế** — dùng app cho một chuyến thật, ghi lại góp ý *(bạn)*
 - [ ] **GĐ 4. Chi tiêu & tiện ích** — tổng kết, báo cáo, đặt chỗ, hành lý → tag `v0.4`
-- [ ] **GĐ 5. AI & Smart Import** → tag `v0.5`
-- [ ] **GĐ 6. Mở rộng** — chia tiền nhóm, chia sẻ, in PDF, R2… (làm khi cần)
+- [ ] **GĐ 5. Nhập lịch trình** — Google Sheet / CSV / Excel, Word / txt / md / json, ảnh (OCR) — xử lý hoàn toàn trên trình duyệt → tag `v0.5`
+- [ ] **GĐ 6. AI & Smart Import** — AI tạo lịch trình, AI hỗ trợ nhập văn bản không cấu trúc (dùng lại pipeline xem trước của GĐ 5) → tag `v0.6`
+- [ ] **GĐ 7. Mở rộng** — chia tiền nhóm, chia sẻ, in PDF, R2… (làm khi cần)
 
 ---
 
@@ -289,15 +290,89 @@ Mục tiêu: dùng thực tế trong chuyến đi.
 
 ---
 
-## Giai đoạn 5 — AI & Smart Import
+## Giai đoạn 5 — Nhập lịch trình từ Google Sheet, Excel, Word & Hình ảnh
+
+Mục tiêu: đã có plan ở Google Sheet / Excel / Word / ảnh chụp → đưa vào app **dưới 2 phút, không gõ lại**. Toàn bộ đọc file chạy **trên trình duyệt** (không gửi file lên server, không API trả phí — vẫn 0đ/tháng), kết quả đi qua màn **Xem trước** rồi mới thành dữ liệu thật.
+
+**Ngoài phạm vi** (ghi rõ để khỏi làm lan man): dán *link* Google Sheet (bắt sheet phải công khai + cần mở CSP/CORS tới Google → dùng "Tải xuống CSV/xlsx" hoặc copy-dán thay thế); `.xls`/`.doc` đời cũ (lưu lại thành `.xlsx`/`.docx`); PDF (`pdfjs-dist` ~36 MB — để sau); ảnh HEIC (trình duyệt không đọc được — chụp màn hình/đổi sang JPG); AI hiểu văn bản tự do (GĐ 6).
+
+**Thư viện đã chốt** (tra npm registry ngày 2026-11-29; cài với `--before=2026-11-22`; mọi gói chỉ tải khi mở tính năng Nhập):
+
+| Gói | Mục đích | Kích thước tải khi dùng *(ước tính, đo lại sau build)* | Đổi CSP? | Lý do chọn |
+| :--- | :--- | :--- | :--- | :--- |
+| `papaparse` 5.7.1 (11/11/2026) | CSV, TSV, **dán từ Google Sheet** | ~7 KB gzip | Không | 0 dependency; xử lý đúng ngoặc kép, xuống dòng trong ô, tự nhận dấu phân cách |
+| `read-excel-file` 9.3.20 (19/11/2026) | `.xlsx` (Excel, Google Sheet tải về) | ~20–30 KB gzip | Không | MIT, đọc xlsx thuần JS, có bản `/browser`, chọn được sheet; thay SheetJS |
+| `fflate` 0.8.3 (16/5/2026) | Giải nén `.docx` → đọc `word/document.xml` bằng `DOMParser` có sẵn | ~10 KB gzip (dùng chung với `read-excel-file`) | Không | 0 dependency; chỉ cần chữ + bảng nên không cần thư viện đổi sang HTML |
+| `tesseract.js` 7.0.0 (15/12/2025) + `tesseract.js-core` 6.1.2 + `@tesseract.js-data/vie` 1.0.0 | OCR ảnh `.jpg/.png/.webp` | JS ~60 KB + WASM ~3 MB + dữ liệu tiếng Việt ~1–2 MB (tải **một lần**, sau đó cache) | **Có:** thêm `'wasm-unsafe-eval'` vào `script-src` (chỉ cho phép biên dịch WASM, không mở `eval` JS). Tự host file, `workerBlobURL: false` → không cần `blob:`, không thêm domain | Miễn phí, chạy offline sau lần đầu. Postinstall `opencollective-postinstall` chỉ in lời kêu gọi ủng hộ → **không** duyệt trong `allowScripts` |
+| `@types/papaparse` 5.5.2 (13/12/2025) — dev | Kiểu TS | 0 (không vào bundle) | Không | |
+
+**Đã loại:** `xlsx` (SheetJS) 0.18.5 — bản cuối trên npm (2022) dính 2 lỗ hổng **high** (GHSA-4r6h-8v6p-xvw6 prototype pollution, GHSA-5pgg-2g8v-p4x9 ReDoS) → trượt cổng `npm audit --audit-level=high`; bản vá 0.20 chỉ có qua tarball CDN riêng (bỏ qua registry, `--before`, Dependabot). `exceljs` — 21 MB, phụ thuộc Node (`archiver`, `tmp`), bản cuối 2023. `mammoth` — kéo `jszip` + `underscore` + `xmldom`, sinh HTML (dễ dẫn tới `innerHTML`) trong khi ta chỉ cần chữ/bảng. `pdfjs-dist` — 36 MB, ngoài phạm vi.
+
+**OCR — thực tế cần biết:** chính xác tốt với ảnh chụp màn hình/bảng in rõ; kém với chữ viết tay, ảnh nghiêng/mờ, và **dấu tiếng Việt hay sai** (ờ/ở/ỡ, ư/u, ă/â). Vì vậy kết quả OCR **luôn** vào màn Xem trước ở dạng văn bản để sửa, không bao giờ lưu thẳng. Nhập tay vẫn là phương án dự phòng.
+
+**Hạ tầng & an toàn**
+- [ ] Mọi parser chạy trong **một Web Worker module riêng** (`new Worker(new URL(…), { type: 'module' })` — Vite build thành file cùng origin, `worker-src 'self'` đủ) → không treo giao diện; có nút Hủy (terminate worker) và timeout 30 s (OCR 120 s)
+- [ ] Thư viện import chỉ nạp bằng `import()` khi mở hộp thoại Nhập; chunk đặt tên `assets/import-*.js`, **loại khỏi precache** PWA (`globIgnores`) và cache theo kiểu runtime CacheFirst sau lần dùng đầu → app shell không phình, lần sau dùng được offline
+- [ ] File OCR (`worker.min.js`, core WASM, `vie.traineddata.gz`) tự host dưới `/ocr/` (script copy lúc build), không precache, cache runtime; `tesseract.js` cấu hình `workerPath`/`corePath`/`langPath` về `/ocr/`, `workerBlobURL: false`, `cacheMethod` mặc định (IndexedDB chỉ chứa dữ liệu ngôn ngữ — không phải dữ liệu cá nhân)
+- [ ] CSP: thêm `'wasm-unsafe-eval'` vào `script-src` **chỉ khi làm bước OCR** (commit riêng); kiểm tra không phát sinh vi phạm CSP nào khác bằng headless Chrome
+- [ ] Giới hạn đầu vào: bảng/tài liệu ≤ **5 MB**, ảnh ≤ **10 MB** (ảnh lớn hơn 2000 px tự thu nhỏ trước OCR); `.docx`/`.xlsx` là file zip → chặn **zip bomb**: tổng dung lượng giải nén ≤ 50 MB, chỉ đọc đúng các entry cần
+- [ ] Giới hạn nội dung: ≤ 2 000 dòng mỗi lần nhập; mỗi ô cắt về giới hạn của `tripSchema` (tên 500, ghi chú 5 000…); số ngày ≤ 60, ≤ 200 hoạt động/ngày (`LIMITS`)
+- [ ] Mọi nội dung nhập coi là **không tin cậy**: chỉ render qua React text, không `dangerouslySetInnerHTML`; XML của docx đọc bằng `DOMParser` (`application/xml`) chỉ lấy `textContent`; link trong ô chỉ nhận `http(s)://`
+
+**Đọc nguồn** (`src/lib/import/sources/*` — mỗi nguồn trả về *bảng* `string[][]` hoặc *các dòng văn bản*)
+- [ ] Dán từ Google Sheet / Excel (clipboard là TSV) và dán văn bản thường — nhận diện tự động
+- [ ] `.csv`: UTF-8 (có/không BOM), tự fallback `windows-1258` (CSV Excel tiếng Việt đời cũ) qua `TextDecoder`
+- [ ] `.xlsx`: chọn sheet; ô ngày dạng số serial của Excel đổi đúng sang `YYYY-MM-DD`
+- [ ] `.docx`: lấy **bảng** (`w:tbl`) nếu có, không thì lấy đoạn văn (`w:p`) thành dòng
+- [ ] `.txt` / `.md`: bảng Markdown (`| … |`) → bảng; còn lại → dòng văn bản
+- [ ] `.json`: file sao lưu của app → dùng lại `importTripJson` (GĐ 4); mảng đối tượng `[{ngày, giờ, hoạt động…}]` → bảng
+- [ ] Ảnh: OCR `vie` → dòng văn bản (đi tiếp parser văn bản)
+
+**Chuẩn hóa** (`src/lib/import/normalize/*` — hàm thuần, test đầy đủ)
+- [ ] Mô hình trung gian `ImportRow { date?, dayNumber?, startTime?, endTime?, title, placeText?, note?, cost?, category?, warnings[] }`
+- [ ] Tự đoán cột theo tiêu đề tiếng Việt/Anh, có/không dấu: Ngày/Date/Thứ, Giờ/Time/Từ–Đến, Hoạt động/Lịch trình/Việc, Địa điểm/Nơi/Place, Ghi chú/Note, Chi phí/Giá/Cost/Tiền, Loại; không có tiêu đề thì đoán theo nội dung cột
+- [ ] Ngày: `10/03/2026`, `10/3`, `10-03`, `2026-03-10`, serial Excel, `Thứ 2 10/3`, `Ngày 1`/`Day 1`/`N1` (theo thứ tự so với ngày bắt đầu); năm thiếu → lấy theo chuyến đích
+- [ ] Giờ: `08:00`, `8h`, `8h30`, `8:30 sáng/chiều/tối`, `08:00–09:30`, `8h-9h30`; giờ lẻ (`24:00`, `25h`) → cảnh báo
+- [ ] Tiền: `parseVnd` (`150k`, `1tr2`, `150.000đ`); vượt trần → cảnh báo, không lưu số sai
+- [ ] Loại hoạt động đoán theo từ khóa (ăn/quán/cafe → food, xe/bay/tàu/di chuyển → move, khách sạn/check-in → stay, mua/chợ → shopping, tham quan/bảo tàng/chùa → sight); sai thì sửa ở Xem trước
+- [ ] Parser văn bản tự do theo dòng: dòng tiêu đề ngày (`Ngày 1 – 10/3`, `Day 2`, `Thứ 7`) mở khối ngày mới; dòng `giờ + nội dung (+ chi phí)` thành hoạt động; dòng còn lại gộp vào ghi chú của hoạt động trước
+
+**Xem trước & ghi dữ liệu** (`src/features/import/*`)
+- [ ] Điểm vào: nút **Nhập lịch trình** ở danh sách chuyến đi (tạo chuyến mới) và trong chuyến đi (gộp vào chuyến này)
+- [ ] Bước 1 chọn nguồn → Bước 2 ánh xạ cột (dropdown sửa được, nhớ lựa chọn theo bộ tiêu đề) → Bước 3 Xem trước → Bước 4 Lưu
+- [ ] Xem trước: bảng sửa trực tiếp từng ô, bỏ chọn dòng, nhãn cảnh báo (thiếu ngày, giờ lạ, tiền không hiểu, trùng hoạt động đã có cùng ngày+giờ+tên, ngoài khoảng ngày chuyến), tổng số dòng hợp lệ/bị bỏ
+- [ ] Đích: **chuyến mới** (tên + ngày đi/về đoán từ dữ liệu, sửa được, kiểm `validateTripInput`) hoặc **gộp vào chuyến hiện có** (xếp theo ngày; dòng ngoài khoảng ngày → bỏ hoặc gợi ý nới ngày chuyến)
+- [ ] Địa điểm: tên dạng chữ → nút "Tìm tọa độ" từng dòng dùng Photon có sẵn (người dùng chọn kết quả — không tự đoán, không gửi hàng loạt); không tìm thì giữ thành dòng "Địa điểm: …" trong ghi chú
+- [ ] Ghi dữ liệu bằng hàm thuần mới trong `tripOps` (`applyImport`) → kiểm `tripSchema` + `LIMITS` trước khi `insertTrip`/`updateTrip` → IndexedDB theo userId → hàng đợi sync D1 (không có đường ghi thứ hai)
+- [ ] **Hoàn tác lần nhập** ngay sau khi gộp (giữ bản trip trước đó trong bộ nhớ, một bước)
+
+**Test**
+- [ ] Unit test từng parser/chuẩn hóa với file mẫu thật (Google Sheet xuất CSV/xlsx/TSV, Word có bảng và không bảng, Markdown, JSON) trong `src/lib/import/__fixtures__/`
+- [ ] Edge: CSV `windows-1258`, ô có xuống dòng/dấu phẩy, ngày serial Excel, năm vắt qua 31/12, zip bomb, file vượt cỡ, 2 001 dòng, cột trộn, tiêu đề không dấu
+- [ ] `applyImport` + `tripSchema`: kết quả luôn hợp lệ hoặc bị từ chối kèm lý do; gộp không đụng hoạt động có sẵn; hoàn tác trả đúng trip cũ
+- [ ] Sync: nhập khi offline → lưu IndexedDB đúng namespace userId → online tự đẩy lên (engine thật như `sync.phase4.test.ts`)
+- [ ] Build: kích thước precache **không tăng** so với v0.4 (kiểm trong CI bằng số entry/KiB của vite-plugin-pwa); headless Chrome không có vi phạm CSP
+
+**Nghiệm thu**
+- [ ] Copy một vùng trong Google Sheet → dán → ra đúng ngày, giờ, hoạt động, chi phí
+- [ ] Nhập `.xlsx` (Excel + Google Sheet tải về) và `.csv` tiếng Việt có dấu (UTF-8 và file Excel cũ) không lỗi font
+- [ ] Nhập `.docx` có bảng và `.docx` chỉ có đoạn văn; `.md`/`.txt` dạng "Ngày 1 … 08:00 …"
+- [ ] Ảnh chụp màn hình lịch trình → OCR ra văn bản sửa được ở Xem trước; lần OCR thứ hai dùng được khi offline
+- [ ] Gộp vào chuyến có sẵn không làm mất/trùng hoạt động cũ; hoàn tác được
+- [ ] Dữ liệu nhập lên được thiết bị khác qua sync; tài khoản khác không thấy
+- [ ] Mở app lần đầu sau khi deploy: Network không tải thư viện import/OCR cho tới khi bấm "Nhập lịch trình"; file > 5 MB / ảnh > 10 MB bị từ chối kèm thông báo tiếng Việt
+
+---
+
+## Giai đoạn 6 — AI & Smart Import
+
+Dùng lại toàn bộ pipeline của GĐ 5 (đọc nguồn → `ImportRow` → Xem trước → `applyImport`); AI chỉ thay bước *chuẩn hóa* cho văn bản/ảnh không có cấu trúc mà parser thường không hiểu.
 
 - [ ] Endpoint `/api/ai/generate`: điểm đến, số ngày, ngân sách, phong cách → `Trip` JSON (structured output theo schema)
-- [ ] Endpoint `/api/ai/import`, nhận:
-  - Văn bản dán vào
-  - Ảnh chụp / PDF (gửi thẳng cho Gemini dạng multimodal)
-  - Excel/CSV (đọc bằng SheetJS ở client → chuyển sang text)
+- [ ] Endpoint `/api/ai/import`: văn bản/ảnh mà parser GĐ 5 không hiểu → `ImportRow[]` (structured output) → cùng màn Xem trước của GĐ 5
+  - Excel/CSV/Word **không** gửi cho AI: đã đọc được ở client từ GĐ 5
 - [ ] **Geocode lại** mọi địa điểm AI trả về bằng Photon/Nominatim — không tin tọa độ AI tự đoán
-- [ ] Màn xem trước: sửa/xóa từng hoạt động, đánh dấu địa điểm chưa tìm được tọa độ, rồi mới lưu
+- [ ] Màn xem trước: dùng chung với GĐ 5, đánh dấu địa điểm chưa tìm được tọa độ, rồi mới lưu
 - [ ] Tên model + API key đặt trong biến môi trường/secret của Worker
 - [ ] Giới hạn kích thước file, nén ảnh trên client trước khi gửi
 - [ ] Nội dung import là dữ liệu không tin cậy: prompt tách rõ chỉ dẫn và dữ liệu; output AI validate bằng Zod, bỏ trường lạ
@@ -305,13 +380,13 @@ Mục tiêu: dùng thực tế trong chuyến đi.
 
 **Nghiệm thu**
 - [ ] Tạo plan bằng AI cho một điểm đến → xem trước, sửa, lưu được
-- [ ] Import thử 3 nguồn: đoạn text dán, ảnh chụp plan, file Excel → ra đúng ngày và hoạt động
+- [ ] Import thử văn bản tự do và ảnh chụp mà parser GĐ 5 không hiểu → AI ra đúng ngày và hoạt động
 - [ ] Địa điểm sai/không tìm được tọa độ được đánh dấu rõ ở màn xem trước
 - [ ] API key không xuất hiện trong mã nguồn frontend hay tab Network của trình duyệt
 
 ---
 
-## Giai đoạn 6 — Mở rộng (khi cần)
+## Giai đoạn 7 — Mở rộng (khi cần)
 
 - [ ] **Chia tiền nhóm:**
   - Danh sách thành viên của chuyến đi
@@ -337,10 +412,15 @@ Mục tiêu: dùng thực tế trong chuyến đi.
 | Lưu trữ | Mỗi trip một JSON | Một người dùng, đơn giản, đổi schema dễ |
 | Xung đột | Kiểm tra `version`, trả 409 | Đủ cho 1 người, tránh ghi đè ngầm |
 | Phạm vi | Trong nước, VND, `Asia/Ho_Chi_Minh` | Đúng nhu cầu hiện tại, giảm độ phức tạp |
-| AI | Giai đoạn 5 | Lõi + theo dõi hành trình quan trọng hơn |
+| AI | Giai đoạn 6 | Lõi + theo dõi hành trình quan trọng hơn; nhập file có cấu trúc làm trước ở GĐ 5 không cần AI |
+| Nhập lịch trình (GĐ 5) | Đọc file hoàn toàn ở client, trong Web Worker, thư viện lazy-load ngoài precache | 0đ, file không rời máy người dùng, app shell PWA không phình |
+| Đọc Excel | `read-excel-file` thay SheetJS | SheetJS trên npm (0.18.5) dính lỗ hổng high; bản vá chỉ có qua CDN tarball ngoài registry |
+| Đọc Word | `fflate` + `DOMParser` thay `mammoth` | Chỉ cần chữ + bảng; không kéo thêm 7 dependency và không sinh HTML |
+| OCR ảnh | `tesseract.js` tự host, chỉ tải khi dùng; CSP thêm `'wasm-unsafe-eval'` | Miễn phí, offline; độ chính xác tiếng Việt hạn chế nên luôn qua Xem trước |
+| Link Google Sheet | Không hỗ trợ — dùng copy-dán hoặc tải CSV/xlsx | Phải công khai sheet + mở CSP/CORS tới Google; dán đã đủ nhanh |
 | Chi tiêu | Nhập nhanh ở GĐ3, tổng kết + báo cáo ở GĐ4 | Có dữ liệu thật từ chuyến đầu tiên rồi mới làm báo cáo |
 | Lưu tiền | Số nguyên VND | Tránh lỗi làm tròn số thực |
-| Chia tiền nhóm | Giai đoạn 6 | Chưa cần ngay; schema `Expense` mở rộng thêm trường được |
+| Chia tiền nhóm | Giai đoạn 7 | Chưa cần ngay; schema `Expense` mở rộng thêm trường được |
 | Bản đồ trong app | MapLibre GL + bản đồ vector OpenFreeMap (style `positron`), chỉnh style cho Việt Nam; bỏ Leaflet | Tile ảnh OSM vẽ đường tranh chấp và nhãn tiếng Trung ở Biển Đông, không sửa được. Vector cho phép bỏ mọi ranh giới tranh chấp/trên biển, nhãn tiếng Việt, ghi rõ Hoàng Sa/Trường Sa thuộc Việt Nam. Miễn phí, không key. Chỉ đường giao cho Google Maps |
 | Nguồn bản đồ chuẩn (Vietmap) | Để sau | Có key + chưa rõ phí sau 2 tháng miễn phí; khi tích hợp sẽ có dự phòng quay về OpenFreeMap |
 | Tìm địa điểm | Photon `lang=default` + `bbox` Việt Nam; địa chỉ ghi theo 2 cấp (phường/xã, tỉnh/thành) từ 1/7/2025 | Photon không hỗ trợ `lang=vi` (trả 400); `default` cho tên tiếng Việt ở VN |
