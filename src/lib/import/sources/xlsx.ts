@@ -1,0 +1,245 @@
+import { excelSerialToDate } from '../dates';
+import { excelFractionToTime } from '../times';
+import { IMPORT_LIMITS, type SourceResult } from '../types';
+import { attr, walkXml } from './xml';
+import { ImportError, readZipEntries, utf8 } from './zip';
+
+type DateKind = 'date' | 'time' | 'datetime' | null;
+
+/** Built-in number formats that are dates/times (ECMA-376 §18.8.30). */
+const BUILTIN: Record<number, DateKind> = {
+  14: 'date',
+  15: 'date',
+  16: 'date',
+  17: 'date',
+  22: 'datetime',
+  18: 'time',
+  19: 'time',
+  20: 'time',
+  21: 'time',
+  45: 'time',
+  46: 'time',
+  47: 'time',
+  27: 'date',
+  28: 'date',
+  29: 'date',
+  30: 'date',
+  31: 'date',
+  34: 'date',
+  35: 'date',
+  36: 'date',
+  50: 'date',
+  51: 'date',
+  52: 'date',
+  53: 'date',
+  54: 'date',
+  55: 'date',
+  56: 'date',
+  57: 'date',
+  58: 'date',
+  32: 'time',
+  33: 'time',
+};
+
+/** Classify a custom format code: quoted text and [colour]/[$-…] blocks don't count. */
+export function formatKind(code: string): DateKind {
+  const f = code.replace(/"[^"]*"|\[[^\]]*\]|\\./g, '').toLowerCase();
+  const hasTime = /[hs]/.test(f);
+  // "m" is minutes next to h/s, months otherwise.
+  const hasDate = /[dy]/.test(f) || (/m/.test(f) && !hasTime);
+  if (hasDate && hasTime) return 'datetime';
+  if (hasDate) return 'date';
+  if (hasTime) return 'time';
+  return null;
+}
+
+const colIndex = (ref: string) => {
+  let n = 0;
+  for (const ch of ref.replace(/\d+$/, '').toUpperCase()) n = n * 26 + (ch.charCodeAt(0) - 64);
+  return n - 1;
+};
+
+/**
+ * Read an .xlsx (Excel, Google Sheets "Download → .xlsx") into string tables, one per
+ * visible sheet. Shared/inline strings resolved; date- and time-formatted numbers turned
+ * into "YYYY-MM-DD" / "HH:MM" / "YYYY-MM-DD HH:MM" (1900 and 1904 date systems). Formulas
+ * use their cached value. Only the XML parts needed are inflated (zip-bomb cap).
+ */
+export function readXlsx(bytes: Uint8Array): SourceResult {
+  const entries = readZipEntries(
+    bytes,
+    (n) =>
+      n === 'xl/workbook.xml' ||
+      n === 'xl/_rels/workbook.xml.rels' ||
+      n === 'xl/sharedStrings.xml' ||
+      n === 'xl/styles.xml' ||
+      /^xl\/worksheets\/[^/]+\.xml$/.test(n),
+  );
+  const workbook = entries.get('xl/workbook.xml');
+  if (!workbook) throw new ImportError('Không đọc được file Excel (thiếu workbook).');
+
+  // Sheets in tab order (hidden ones skipped) + the 1904 date system flag.
+  const sheets: { name: string; rid: string }[] = [];
+  let date1904 = false;
+  walkXml(utf8(workbook), {
+    open(name, attrs) {
+      if (name === 'workbookPr') {
+        const v = attr(attrs(), 'date1904');
+        date1904 = v === '1' || v === 'true';
+      }
+      if (name === 'sheet') {
+        const a = attrs();
+        if (attr(a, 'state') === 'hidden' || attr(a, 'state') === 'veryHidden') return;
+        sheets.push({
+          name: attr(a, 'name') ?? `Sheet ${sheets.length + 1}`,
+          rid: attr(a, 'id') ?? '',
+        });
+      }
+    },
+  });
+
+  const targets = new Map<string, string>();
+  const rels = entries.get('xl/_rels/workbook.xml.rels');
+  if (rels)
+    walkXml(utf8(rels), {
+      open(name, attrs) {
+        if (name !== 'Relationship') return;
+        const a = attrs();
+        const target = (a.Target ?? '').replace(/^\/?(xl\/)?/, '');
+        if (a.Id) targets.set(a.Id, `xl/${target}`);
+      },
+    });
+
+  const strings = readSharedStrings(entries.get('xl/sharedStrings.xml'));
+  const styleKinds = readStyleKinds(entries.get('xl/styles.xml'));
+
+  const out: { name: string; rows: string[][] }[] = [];
+  sheets.slice(0, IMPORT_LIMITS.sheets).forEach((s, i) => {
+    const path = targets.get(s.rid) ?? `xl/worksheets/sheet${i + 1}.xml`;
+    const xml = entries.get(path);
+    if (!xml) return;
+    const rows = readSheet(utf8(xml), strings, styleKinds, date1904);
+    if (rows.length) out.push({ name: s.name, rows });
+  });
+  if (!out.length) throw new ImportError('File Excel không có dữ liệu.');
+  return { kind: 'table', sheets: out };
+}
+
+function readSharedStrings(bytes: Uint8Array | undefined): string[] {
+  if (!bytes) return [];
+  const out: string[] = [];
+  let cur: string[] | null = null;
+  let inT = false;
+  let skip = 0; // <rPh> phonetic runs are not cell text
+  walkXml(utf8(bytes), {
+    open(name) {
+      if (name === 'si') cur = [];
+      else if (name === 'rPh') skip++;
+      else if (name === 't') inT = true;
+    },
+    close(name) {
+      if (name === 'si' && cur) {
+        out.push(cur.join(''));
+        cur = null;
+      } else if (name === 'rPh') skip--;
+      else if (name === 't') inT = false;
+    },
+    text(t) {
+      if (cur && inT && !skip) cur.push(t);
+    },
+  });
+  return out;
+}
+
+/** cellXfs index → date kind of its number format. */
+function readStyleKinds(bytes: Uint8Array | undefined): DateKind[] {
+  if (!bytes) return [];
+  const custom = new Map<number, DateKind>();
+  const kinds: DateKind[] = [];
+  let inCellXfs = false;
+  walkXml(utf8(bytes), {
+    open(name, attrs) {
+      if (name === 'numFmt') {
+        const a = attrs();
+        custom.set(Number(a.numFmtId), formatKind(a.formatCode ?? ''));
+      } else if (name === 'cellXfs') inCellXfs = true;
+      else if (name === 'xf' && inCellXfs) {
+        const id = Number(attrs().numFmtId ?? 0);
+        kinds.push(custom.get(id) ?? BUILTIN[id] ?? null);
+      }
+    },
+    close(name) {
+      if (name === 'cellXfs') inCellXfs = false;
+    },
+  });
+  return kinds;
+}
+
+function readSheet(xml: string, strings: string[], kinds: DateKind[], date1904: boolean) {
+  const rows: string[][] = [];
+  let row: string[] | null = null;
+  let cell: { col: number; t: string; s: number } | null = null;
+  let value = '';
+  let inV = false;
+  let inT = false;
+  const maxRows = IMPORT_LIMITS.rows + 1;
+
+  const convert = (c: { t: string; s: number }, v: string): string => {
+    switch (c.t) {
+      case 's':
+        return strings[Number(v)] ?? '';
+      case 'inlineStr':
+      case 'str':
+        return v;
+      case 'b':
+        return v === '1' ? 'TRUE' : 'FALSE';
+      case 'e':
+        return '';
+      case 'd':
+        return v.slice(0, 16).replace('T', ' ');
+    }
+    const n = Number(v);
+    const kind = kinds[c.s];
+    if (!kind || !Number.isFinite(n) || v === '') return v;
+    const serial = date1904 ? n + 1462 : n;
+    if (kind === 'time') return excelFractionToTime(n) ?? v;
+    const date = excelSerialToDate(serial);
+    if (!date) return v;
+    if (kind === 'date' || Number.isInteger(n)) return date;
+    return `${date} ${excelFractionToTime(n)}`;
+  };
+
+  walkXml(xml, {
+    open(name, attrs) {
+      if (rows.length >= maxRows) return;
+      if (name === 'row') {
+        const r = Number(attrs().r);
+        // Keep row positions: blank rows between blocks still separate them.
+        while (Number.isFinite(r) && rows.length < r - 1 && rows.length < maxRows) rows.push([]);
+        row = [];
+      } else if (name === 'c' && row) {
+        const a = attrs();
+        cell = { col: a.r ? colIndex(a.r) : row.length, t: a.t ?? 'n', s: Number(a.s ?? 0) };
+        value = '';
+      } else if (name === 'v') inV = true;
+      else if (name === 't') inT = true;
+    },
+    close(name) {
+      if (name === 'v') inV = false;
+      else if (name === 't') inT = false;
+      else if (name === 'c' && row && cell) {
+        if (cell.col < 200) row[cell.col] = convert(cell, value);
+        cell = null;
+      } else if (name === 'row' && row) {
+        if (rows.length < maxRows) rows.push(Array.from(row, (v) => v ?? ''));
+        row = null;
+      }
+    },
+    text(t) {
+      if (cell && (inV || (inT && cell.t === 'inlineStr'))) value += t;
+    },
+  });
+  // Trim trailing empty rows.
+  while (rows.length && rows.at(-1)!.every((v) => !v.trim())) rows.pop();
+  return rows;
+}
