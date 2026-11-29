@@ -353,14 +353,16 @@ Mục tiêu: đã có plan ở Google Sheet / Excel / Word / văn bản → đư
 
 **Xem trước & ghi dữ liệu** (`src/features/import/*`)
 - [x] Điểm vào: nút **Nhập** ở danh sách chuyến đi (thay nút nhập JSON cũ — file sao lưu vẫn nhận) và nút nhập trên header chuyến đi (gộp vào chuyến này)
-- [x] Bước 1 chọn nguồn → Bước 2 ánh xạ cột (dropdown sửa được, chọn sheet, bật/tắt dòng tiêu đề, **nhớ lựa chọn theo bộ tiêu đề**) → Bước 3 Xem trước → Bước 4 Lưu
+- [x] Bước 1 chọn nguồn → Bước 2 ánh xạ cột (dropdown sửa được, chọn sheet, bật/tắt dòng tiêu đề, **nhớ lựa chọn theo bộ tiêu đề** — chỉ nhớ cột người dùng tự sửa, nên cột mới đoán được như Vị trí / Hoạt động 2 / Đã thanh toán không bị bộ nhớ cũ ghim về "Bỏ qua") → Bước 3 Xem trước → Bước 4 Lưu
+- [x] Ô ngày **luôn hiện dd/mm/yyyy** (component `DateInput`: gõ `9/8/2026` hoặc chọn trên lịch) ở Ngày 1 là, Gán ngày, từng dòng xem trước, form chuyến đi và chi tiêu — `<input type="date">` gốc hiện theo ngôn ngữ trình duyệt (mm/dd/yyyy trên Chrome tiếng Anh)
+- [x] Bảng xem trước cột rộng cố định (`table-fixed`), **Hoạt động** đứng đầu và rộng nhất, tên/địa điểm xuống 2 dòng, giờ bắt đầu/kết thúc xếp dọc, cuộn ngang thay vì bóp cột; "Gán ngày" chỉ áp cho dòng **đang chọn** chưa có ngày (danh sách quán muốn thử đã bỏ chọn giữ nguyên)
 - [x] Xem trước: bảng sửa trực tiếp từng ô (ngày, giờ, tên, địa điểm, chi phí, loại, ghi chú), bỏ chọn dòng, nhãn cảnh báo (thiếu/không hiểu ngày, năm được đoán, giờ lạ, tiền không hiểu, trùng hoạt động đã có — bỏ chọn sẵn, ngoài khoảng ngày, bị cắt bớt), đếm số dòng sẽ nhập; hiện 200 dòng/lần
 - [x] Đích: **chuyến mới** (tên + "Ngày 1 là" đoán từ dữ liệu, sửa được, kiểm `validateTripInput`) hoặc **gộp vào chuyến hiện có** (xếp theo ngày, chèn theo giờ; dòng ngoài khoảng ngày bị chặn hoặc tick "Nới ngày chuyến đi")
 - [x] Địa điểm: tên dạng chữ → nút "Tìm tọa độ" từng dòng dùng Photon có sẵn (người dùng chọn kết quả — không tự đoán, không gửi hàng loạt); không tìm thì lưu thành dòng "Địa điểm: …" trong ghi chú
 - [x] Ghi dữ liệu bằng hàm thuần `applyImport` (`src/lib/import/apply.ts`) → kiểm `tripSchema` + `LIMITS` + `validateTripInput` trước khi `insertTrip`/`updateTrip` → IndexedDB theo userId → hàng đợi sync D1 (không có đường ghi thứ hai)
 - [x] **Hoàn tác lần nhập** ngay sau khi gộp (giữ bản trip trước đó trong bộ nhớ, một bước; khôi phục cũng được sync)
 
-**Test** — `src/lib/import/normalize.test.ts`, `sources.test.ts`, `apply.test.ts`, `realSheets.test.ts` (workbook 7 sheet mô phỏng file thật), `src/store/sync.import.test.ts`
+**Test** — `src/lib/import/normalize.test.ts`, `sources.test.ts`, `apply.test.ts`, `realSheets.test.ts` (workbook 7 sheet mô phỏng file thật), `memory.test.ts` (ánh xạ đủ cột kiểu EXAMPLE, bộ nhớ chỉ giữ cột người dùng sửa, gán ngày hàng loạt), `src/features/import/PreviewTable.test.tsx`, `src/components/DateInput.test.tsx`, `src/store/sync.import.test.ts`
 - [x] Unit test từng parser/chuẩn hóa với mẫu dựng trong bộ nhớ (xlsx/docx tạo bằng `fflate.zipSync` từ XML — không commit file nhị phân): TSV dán, CSV `;`, xlsx (rich text, ô ngày/giờ, 1904, sheet ẩn, công thức), docx có bảng / chỉ đoạn văn / chữ đã xóa / field code, Markdown, JSON
 - [x] Edge: CSV `windows-1258` + UTF-16, chữ NFD, ô có xuống dòng/dấu phẩy, ngày serial Excel, năm vắt qua 31/12, zip bomb, XXE, file vượt cỡ, file giả đuôi, tiêu đề không dấu, dòng tựa đề, ô gộp
 - [x] `applyImport` + `tripSchema`: kết quả luôn hợp lệ hoặc bị từ chối kèm lý do; gộp không đụng hoạt động có sẵn (cùng object); trùng bị bỏ; ≤ 60 ngày, ≤ 200/ngày; trip gốc không bị đổi (hoàn tác)

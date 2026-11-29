@@ -303,6 +303,7 @@ Web Worker nhập (lib/import/worker.ts → assets/import-worker-*.js, module wo
 Bước 2 — Ánh xạ cột (chỉ với bảng; lib/import/pipeline.ts + columns.ts)
    │  bỏ dòng trống/tựa đề phía trên tiêu đề · đoán cột theo tiêu đề VN/EN có/không dấu
    │  (không tiêu đề → theo nội dung) · người dùng sửa, chọn sheet · memory.ts nhớ theo bộ tiêu đề
+   │  (chỉ các cột NGƯỜI DÙNG đã sửa, đè lên đoán mới — không ghim "Bỏ qua" của lần đoán cũ)
    │  pipeline.describeSheets: điểm từng sheet → mở sẵn sheet giống lịch trình nhất;
    │  columns.isSummaryTable: bảng "Tháng 1…12" → chặn; fillByContent: cột tên mơ hồ
    │  đoán theo nội dung (Loại, Đã thanh toán)
