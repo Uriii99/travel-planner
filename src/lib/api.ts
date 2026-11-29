@@ -1,5 +1,6 @@
 import { cachedUserId } from './userKey';
 import type { Trip } from '../types/trip';
+import type { ChecklistTemplate } from '../types/templateSchema';
 
 /** Thin typed wrapper over the API. 401 is a first-class outcome: callers route it to auth. */
 export class ApiError extends Error {
@@ -81,11 +82,8 @@ export const api = {
     }),
   deleteTrip: (id: string) =>
     req<{ ok: true }>(`/api/trips/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-  listTemplates: () =>
-    req<{ templates: import('../types/templateSchema').ChecklistTemplate[] }>(
-      '/api/checklist-templates',
-    ),
-  putTemplate: (tpl: { id: string; name: string; items: { text: string; group?: string }[] }) =>
+  listTemplates: () => req<{ templates: ChecklistTemplate[] }>('/api/checklist-templates'),
+  putTemplate: (tpl: ChecklistTemplate) =>
     req<{ ok: boolean }>(`/api/checklist-templates/${encodeURIComponent(tpl.id)}`, {
       method: 'PUT',
       body: JSON.stringify(tpl),

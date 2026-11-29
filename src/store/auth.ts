@@ -137,7 +137,11 @@ export const useAuth = create<AuthState>()((set, get) => ({
     const keysToWipe: string[] = [];
     if (clearLocal) {
       const { storageKey } = await import('../lib/userKey');
-      keysToWipe.push(storageKey('travel-planner:trips'), storageKey('travel-planner:syncmeta'));
+      keysToWipe.push(
+        storageKey('travel-planner:trips'),
+        storageKey('travel-planner:syncmeta'),
+        storageKey('travel-planner:templates'),
+      );
     }
     try {
       await api.logout();
