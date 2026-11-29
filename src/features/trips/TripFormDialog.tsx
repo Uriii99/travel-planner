@@ -8,6 +8,7 @@ import {
   inputCls,
   labelCls,
 } from '../../components/Dialog';
+import { DateInput } from '../../components/DateInput';
 import { addDays, formatDayMonth, todayInVietnam, weekdayVi } from '../../lib/dates';
 import { formatVnd, parseVnd } from '../../lib/money';
 import { MAX_NAME_LENGTH, validateTripInput, type TripFormValues } from '../../lib/tripValidation';
@@ -106,11 +107,10 @@ export function TripFormDialog({ trip, onClose, onSubmit }: Props) {
             <label htmlFor="trip-start" className={labelCls}>
               Ngày bắt đầu
             </label>
-            <input
+            <DateInput
               id="trip-start"
-              type="date"
               value={values.startDate}
-              onChange={(e) => set({ startDate: e.target.value })}
+              onChange={(v) => set({ startDate: v })}
               className={inputCls}
             />
           </div>
@@ -118,12 +118,11 @@ export function TripFormDialog({ trip, onClose, onSubmit }: Props) {
             <label htmlFor="trip-end" className={labelCls}>
               Ngày kết thúc
             </label>
-            <input
+            <DateInput
               id="trip-end"
-              type="date"
               value={values.endDate}
               min={values.startDate}
-              onChange={(e) => set({ endDate: e.target.value })}
+              onChange={(v) => set({ endDate: v })}
               className={inputCls}
             />
           </div>

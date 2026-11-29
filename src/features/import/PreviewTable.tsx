@@ -1,5 +1,6 @@
 import { Link2, LoaderCircle, MapPin, Search, TriangleAlert, X } from 'lucide-react';
 import { useState } from 'react';
+import { DateInput } from '../../components/DateInput';
 import { searchPlaces } from '../../lib/geo';
 import { rowDate } from '../../lib/import/apply';
 import { readCost } from '../../lib/import/rows';
@@ -59,19 +60,32 @@ export function PreviewTable({
 
   return (
     <div className="overflow-x-auto rounded-xl border border-slate-200">
-      <table className="w-full min-w-[56rem] text-left text-sm">
+      {/* Fixed column widths: with auto layout the one width-less column ("Hoạt động") got
+          whatever was left — two letters. The name now comes first and is the widest; the
+          table scrolls sideways instead of squeezing. */}
+      <table className="w-full min-w-[77rem] table-fixed text-left text-sm">
+        <colgroup>
+          <col className="w-10" />
+          <col className="w-[17rem]" />
+          <col className="w-40" />
+          <col className="w-32" />
+          <col className="w-48" />
+          <col className="w-32" />
+          <col className="w-32" />
+          <col className="w-48" />
+        </colgroup>
         <thead className="bg-slate-50 text-xs text-slate-500">
           <tr>
-            <th className="w-8 px-2 py-2">
+            <th className="px-2 py-2">
               <span className="sr-only">Chọn</span>
             </th>
-            <th className="w-36 px-1 py-2">Ngày</th>
-            <th className="w-40 px-1 py-2">Giờ</th>
             <th className="px-1 py-2">Hoạt động</th>
-            <th className="w-48 px-1 py-2">Địa điểm</th>
-            <th className="w-28 px-1 py-2">Chi phí</th>
-            <th className="w-32 px-1 py-2">Loại</th>
-            <th className="w-48 px-1 py-2">Ghi chú</th>
+            <th className="px-1 py-2">Ngày</th>
+            <th className="px-1 py-2">Giờ</th>
+            <th className="px-1 py-2">Địa điểm</th>
+            <th className="px-1 py-2">Chi phí</th>
+            <th className="px-1 py-2">Loại</th>
+            <th className="px-1 py-2">Ghi chú</th>
           </tr>
         </thead>
         <tbody>
@@ -93,13 +107,37 @@ export function PreviewTable({
                   />
                 </td>
                 <td className="px-1 py-1.5">
-                  <input
-                    type="date"
+                  <textarea
+                    aria-label="Hoạt động"
+                    value={r.title}
+                    rows={2}
+                    maxLength={500}
+                    onChange={(e) =>
+                      onChange(r.key, { title: e.target.value.replace(/\s*\n\s*/g, ' ') })
+                    }
+                    className={`${cell} resize-none ${r.title.trim() ? '' : 'border-red-300'}`}
+                  />
+                  {r.link && /^https?:\/\//i.test(r.link) && (
+                    <a
+                      href={r.link}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-blue-600"
+                      title={r.link}
+                    >
+                      <Link2 size={11} className="shrink-0" />
+                      <span className="truncate">{r.link.replace(/^https?:\/\//, '')}</span>
+                    </a>
+                  )}
+                </td>
+                <td className="px-1 py-1.5">
+                  <DateInput
                     aria-label="Ngày"
                     value={date}
-                    onChange={(e) =>
+                    allowEmpty
+                    onChange={(iso) =>
                       onChange(r.key, {
-                        date: e.target.value || undefined,
+                        date: iso || undefined,
                         dayNumber: undefined,
                         warnings: r.warnings.filter(
                           (w) =>
@@ -121,7 +159,7 @@ export function PreviewTable({
                   )}
                 </td>
                 <td className="px-1 py-1.5">
-                  <div className="flex gap-1">
+                  <div className="flex flex-col gap-1">
                     <input
                       type="time"
                       aria-label="Giờ bắt đầu"
@@ -146,27 +184,6 @@ export function PreviewTable({
                   </div>
                 </td>
                 <td className="px-1 py-1.5">
-                  <input
-                    aria-label="Hoạt động"
-                    value={r.title}
-                    maxLength={500}
-                    onChange={(e) => onChange(r.key, { title: e.target.value })}
-                    className={`${cell} ${r.title.trim() ? '' : 'border-red-300'}`}
-                  />
-                  {r.link && /^https?:\/\//i.test(r.link) && (
-                    <a
-                      href={r.link}
-                      target="_blank"
-                      rel="noreferrer noopener"
-                      className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-blue-600"
-                      title={r.link}
-                    >
-                      <Link2 size={11} className="shrink-0" />
-                      <span className="truncate">{r.link.replace(/^https?:\/\//, '')}</span>
-                    </a>
-                  )}
-                </td>
-                <td className="px-1 py-1.5">
                   {r.place ? (
                     <span className="flex items-center gap-1 rounded-md bg-emerald-50 px-1.5 py-1 text-xs text-emerald-800">
                       <MapPin size={12} className="shrink-0" />
@@ -181,14 +198,17 @@ export function PreviewTable({
                     </span>
                   ) : (
                     <div className="flex gap-1">
-                      <input
+                      <textarea
                         aria-label="Địa điểm"
                         value={r.placeText ?? ''}
+                        rows={2}
                         maxLength={500}
                         onChange={(e) =>
-                          onChange(r.key, { placeText: e.target.value || undefined })
+                          onChange(r.key, {
+                            placeText: e.target.value.replace(/\s*\n\s*/g, ' ') || undefined,
+                          })
                         }
-                        className={cell}
+                        className={`${cell} resize-none`}
                       />
                       <button
                         type="button"
@@ -283,7 +303,7 @@ export function PreviewTable({
                   <textarea
                     aria-label="Ghi chú"
                     value={r.note ?? ''}
-                    rows={1}
+                    rows={2}
                     maxLength={5000}
                     onChange={(e) => onChange(r.key, { note: e.target.value || undefined })}
                     className={`${cell} resize-y`}
