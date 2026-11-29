@@ -275,9 +275,9 @@ npm run deploy                         # CHỈ khẩn cấp/khôi phục — dep
 | 0 | Khởi tạo, bảo mật nền tảng, deploy đầu tiên — `v0.0` | Xong |
 | 1 | Lõi lập kế hoạch: lịch trình, kéo thả, bảng, bản đồ, Google Maps | Tiếp theo |
 | 2 | Đăng nhập mật khẩu, API + đồng bộ D1, offline/online — `v0.2` | Xong |
-| 3 | Theo dõi hành trình: màn Hôm nay, chi tiêu nhanh, PWA | |
+| 3 | Theo dõi hành trình: màn Hôm nay, chi tiêu nhanh, PWA — `v0.3` | Xong |
 | — | Đi thử một chuyến thật, gom góp ý | |
-| 4 | Tổng kết chi tiêu, đặt chỗ, hành lý | |
+| 4 | Tổng kết chi tiêu, đặt chỗ, hành lý (R2 tách nhánh riêng) — `v0.4` | Code xong, chờ nghiệm thu |
 | 5 | AI & Smart Import | |
 | 6 | Mở rộng: chia tiền nhóm, chia sẻ, in PDF… | |
 

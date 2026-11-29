@@ -226,6 +226,51 @@ Server:   user đầu tiên đăng ký nhận luôn trips cũ user_id = '' (th�
 
 ---
 
+## 6.6. Luồng dữ liệu Giai đoạn 4 (đặt chỗ, chi tiêu, hành lý, sao lưu)
+
+```
+Đặt chỗ / chi tiêu / ngân sách / món hành lý
+          → đều là trường trong JSON của trip (bookings, expenses, budget, checklist)
+          → sửa = hàm thuần trong store/tripOps.ts → updateTrip → IndexedDB
+            (travel-planner:trips:<userId>) → hàng đợi sync → PUT /api/trips/:id
+          → dùng chung khóa version / 409 / offline của GĐ2 — không có đường ghi thứ hai
+          → form kiểm tra trước bằng cùng quy tắc với Zod của Worker
+            (validateBooking, parseVnd ≤ 10¹², isValidBookingTime) nên dữ liệu sai
+            không bao giờ vào hàng đợi
+
+Mẫu hành lý (dùng xuyên chuyến, xuyên thiết bị → không nằm trong trip)
+          → bảng checklist_templates (id, user_id, name, data)
+          → GET/PUT/DELETE /api/checklist-templates/:id — phiên bắt buộc, Origin check,
+            mọi câu lệnh lọc user_id; PUT là MỘT câu upsert nguyên tử:
+              INSERT … SELECT … WHERE (số mẫu < 50 OR id đã là của mình)
+              ON CONFLICT(id) DO UPDATE … WHERE user_id = của mình
+            → trùng id của người khác: không đổi gì, trả 404; đủ 50 mẫu: 409
+          → client (store/templates.ts) cache danh sách vào IndexedDB
+            (travel-planner:templates:<userId>) → áp mẫu được khi offline;
+            lưu/xóa mẫu cần mạng (báo lỗi rõ, không âm thầm bỏ qua)
+          → áp mẫu = applyChecklistTemplate: GỘP, chỉ thêm món chưa có (so text+nhóm,
+            không phân biệt hoa thường) — một trip edit bình thường, tự sync
+
+Báo cáo chi tiêu (tab Chi tiêu)
+          → lib/expenseStats.ts (tổng, theo danh mục/ngày/hình thức, dự kiến vs thực tế,
+            top khoản chi, budgetLevel 80%/100%) + lib/expenseReport.ts (tóm tắt Zalo, CSV)
+            — hàm thuần, có unit test; biểu đồ là thanh CSS, không thư viện
+          → CSV: BOM UTF-8, CRLF, mọi ô có ngoặc kép, ô bắt đầu bằng = + - @ thêm '
+
+Sao lưu JSON
+          Xuất: JSON.stringify(trip) → file <ten-chuyen-di>.json (tải về ở client)
+          Nhập: ≤ 1 MB → JSON.parse → tripSchema (CÙNG schema với Worker)
+                → rekeyTrip: id mới cho trip/ngày/hoạt động/đặt chỗ/chi tiêu/món,
+                  version 1, giữ nguyên nội dung, link chi tiêu → hoạt động đổi theo id mới
+                → insertTrip → sync như chuyến mới, bản gốc không bị đụng tới
+          Nhân bản: duplicateTrip = rekeyTrip + làm mới kế hoạch (trạng thái planned,
+                bỏ nhật ký, bỏ chi tiêu, bỏ tick hành lý)
+
+Ngoài phạm vi GĐ4: R2 (đính kèm file vé) — làm trên nhánh riêng, GĐ4 không thêm binding.
+```
+
+---
+
 ## 7. File nào làm gì
 
 | File / thư mục | Vai trò trong luồng chạy |
@@ -238,6 +283,11 @@ Server:   user đầu tiên đăng ký nhận luôn trips cũ user_id = '' (th�
 | `worker/index.ts` | Toàn bộ API hiện tại: middleware bảo mật, `/api/health`, 404/500 |
 | `worker/index.test.ts` | Test API: gọi thẳng `app.request()` với DB giả |
 | `migrations/` | SQL tạo cấu trúc D1, chạy một lần mỗi file |
+| `src/store/tripOps.ts` | Mọi thay đổi dữ liệu trip là hàm thuần (hoạt động, đặt chỗ, chi tiêu, hành lý, nhân bản, `rekeyTrip`) |
+| `src/store/templates.ts` | Mẫu hành lý: tải từ server, cache IndexedDB theo user |
+| `src/lib/expenseStats.ts`, `expenseReport.ts` | Số liệu báo cáo chi tiêu, tóm tắt Zalo, CSV |
+| `src/lib/tripBackup.ts`, `download.ts` | Xuất/nhập JSON (validate bằng `tripSchema`), tải file, tên file an toàn |
+| `src/types/tripSchema.ts`, `templateSchema.ts` | Zod dùng chung client + Worker — một nguồn quy tắc validate |
 | `dist/` | Kết quả build — thứ thực sự được upload (không commit) |
 | `.wrangler/state/` | D1 local — dữ liệu test trên máy (không commit) |
 | `package.json` | Định nghĩa mọi lệnh `npm run …` và danh sách thư viện |

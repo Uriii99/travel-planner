@@ -242,40 +242,50 @@ Mục tiêu: dùng thực tế trong chuyến đi.
 
 ## Giai đoạn 4 — Tổng kết chi tiêu, đặt chỗ, hành lý
 
+> **Phạm vi:** Cloudflare R2 (đính kèm file vé/voucher) đã **tách sang nhánh riêng**, không làm trong GĐ4. GĐ4 chỉ dùng D1 + IndexedDB, không thêm binding/dịch vụ trả phí nào (vẫn 0đ/tháng).
+
 **Đặt chỗ**
-- [x] CRUD booking (xe/tàu/máy bay/khách sạn): thời gian, mã đặt chỗ, địa điểm, giá
+- [x] CRUD booking (xe/tàu/máy bay/khách sạn): thời gian, mã đặt chỗ, địa điểm (`PlaceField` dùng chung với hoạt động → mở Google Maps), giá gõ kiểu Việt (`parseVnd`)
+- [x] Validate: giờ `YYYY-MM-DD[THH:MM]` là ngày thật, kết thúc không trước bắt đầu — cùng một quy tắc ở form (`validateBooking`) và Zod của Worker
 - [x] Hiện booking trong ngày tương ứng và trên màn "Hôm nay"
 - [x] Nút sao chép mã đặt chỗ
 
 **Ngân sách & tổng kết chi tiêu**
-- [x] Đặt ngân sách tổng cho chuyến đi (tùy chọn: ngân sách theo danh mục)
+- [x] Đặt ngân sách tổng cho chuyến đi (gõ `5tr`, có preview; giá trị sai chặn lưu thay vì âm thầm xóa ngân sách). *Ngân sách theo danh mục: hoãn — chưa cần trước chuyến thử*
 - [x] Các con số chính: tổng đã chi, còn lại so với ngân sách, trung bình/ngày, khoản chi lớn nhất
-- [x] Thanh tiến độ ngân sách, đổi màu khi > 80% và khi vượt
+- [x] Thanh tiến độ ngân sách, đổi màu từ 80% và khi vượt (`budgetLevel` tính trên số nguyên chính xác — 100,4% vẫn là "vượt")
 - [x] So sánh dự kiến (từ hoạt động + booking) vs thực tế (từ expenses), theo ngày và theo danh mục
-- [x] Biểu đồ theo danh mục + cột theo ngày — dùng CSS bars thuần thay Recharts (0 KB thêm, đủ rõ trên mobile; xem ARCHITECTURE.md)
+- [x] Biểu đồ theo danh mục + cột theo ngày — dùng CSS bars thuần, **đã gỡ Recharts** khỏi dependencies (0 KB thêm, đủ rõ trên mobile; xem ARCHITECTURE.md)
 - [x] Tổng theo hình thức thanh toán (tiền mặt / chuyển khoản / thẻ) — biết cần rút bao nhiêu tiền mặt
-- [x] Lọc danh sách chi tiêu theo ngày / danh mục / hình thức thanh toán
+- [x] Lọc danh sách chi tiêu theo ngày / danh mục / hình thức thanh toán (thanh lọc luôn hiện khi có chi tiêu, có "Xóa lọc" kể cả khi lọc ra rỗng)
 
 **Báo cáo cuối chuyến**
-- [x] Trang tổng kết (đầu tab Chi tiêu): tổng chi, so với ngân sách, theo danh mục, theo ngày, top khoản chi
+- [x] Trang tổng kết (đầu tab Chi tiêu): tổng chi, so với ngân sách, theo danh mục, theo ngày, top 5 khoản chi
 - [x] Nút "Sao chép tóm tắt" ra text gọn để dán vào Zalo/Messenger
-- [x] Xuất CSV danh sách khoản chi (UTF-8 có BOM để Excel đọc đúng tiếng Việt)
+- [x] Xuất CSV danh sách khoản chi (UTF-8 có BOM để Excel đọc đúng tiếng Việt; chặn chèn công thức `=`/`+`/`-`/`@`; thêm cột hoạt động)
 
 **Checklist hành lý**
-- [x] CRUD item, nhóm theo loại, tick đã chuẩn bị
-- [x] Lưu thành mẫu (`checklist_templates`) và áp dụng mẫu cho chuyến mới
+- [x] CRUD item, nhóm theo loại (gợi ý tên nhóm đã có), tick đã chuẩn bị
+- [x] Lưu thành mẫu (`checklist_templates`, theo `user_id`, ≤ 50 mẫu/tài khoản, ≤ 200 món/mẫu) và áp dụng mẫu cho chuyến mới — áp mẫu **gộp** (chỉ thêm món còn thiếu), không xóa món đã tick
+- [x] Mẫu cache trong IndexedDB theo userId → áp mẫu được khi offline; lưu/xóa mẫu cần mạng và báo lỗi rõ ràng
 
 **Tiện ích**
-- [x] Nhân bản chuyến đi (dùng lại plan cũ)
-- [x] Xuất/nhập JSON để sao lưu
+- [x] Nhân bản chuyến đi (dùng lại plan cũ: id mới, trạng thái về "chưa đi", bỏ nhật ký + chi tiêu, bỏ tick hành lý)
+- [x] Xuất/nhập JSON để sao lưu — nhập kiểm tra bằng **cùng Zod schema với Worker**, giữ nguyên toàn bộ nội dung (kể cả chi tiêu/trạng thái/nhật ký), gán id mới để không ghi đè bản gốc; file > 1 MB bị từ chối
 
-**Nghiệm thu**
-- [ ] Số liệu tổng kết khớp với tính tay trên dữ liệu chuyến đi thử
-- [ ] Thanh ngân sách đổi màu đúng ở mốc 80% và 100%
-- [ ] CSV mở bằng Excel hiển thị đúng tiếng Việt; tóm tắt dán vào Zalo gọn, dễ đọc
-- [ ] Booking hiện đúng ngày trên lịch trình và màn Hôm nay; sao chép mã đặt chỗ được
-- [ ] Tạo chuyến mới từ mẫu checklist / nhân bản chuyến cũ được
-- [ ] Xuất JSON rồi nhập lại ra đúng chuyến đi
+**Test GĐ4** — `phase4Ops.test.ts`, `phase4Lib.test.ts`, `expenseStats.test.ts`, `sync.phase4.test.ts` (engine sync thật: sửa offline → đẩy lên khi online, nhân bản = chuyến mới), `worker/templates.test.ts` (401/403, cô lập user, giới hạn 50 mẫu, trùng id người khác → 404, validate booking/ngân sách khi PUT trip)
+
+**Nghiệm thu** (trên production sau khi tag `v0.4`, laptop + điện thoại)
+- [ ] Số liệu tổng kết khớp với tính tay trên dữ liệu chuyến đi thử (tổng, còn lại, TB/ngày, theo danh mục, theo hình thức)
+- [ ] Thanh ngân sách đổi màu đúng ở mốc 80% (vàng) và khi vượt 100% (đỏ, có dòng "Đã vượt ngân sách")
+- [ ] CSV mở bằng Excel hiển thị đúng tiếng Việt; ghi chú bắt đầu bằng `=` không thành công thức; tóm tắt dán vào Zalo gọn, dễ đọc
+- [ ] Booking hiện đúng ngày trên lịch trình và màn Hôm nay; sao chép mã đặt chỗ được (cả trên điện thoại); mở địa điểm khách sạn bằng Google Maps
+- [ ] Form đặt chỗ chặn được giờ kết thúc trước giờ bắt đầu; giá `1tr5` hiện "= 1.500.000đ"
+- [ ] Tạo chuyến mới từ mẫu checklist / nhân bản chuyến cũ được; áp mẫu lần 2 không nhân đôi món
+- [ ] Mẫu lưu trên laptop hiện trên điện thoại; tài khoản khác không thấy mẫu đó
+- [ ] Xuất JSON rồi nhập lại ra đúng chuyến đi (đủ chi tiêu, đặt chỗ, hành lý), bản gốc không bị đổi; nhập file sai báo lỗi tiếng Việt
+- [ ] Chế độ máy bay: thêm đặt chỗ / tick hành lý / ghi chi tiêu / áp mẫu đã cache → tắt máy bay → tự đồng bộ, thiết bị kia thấy đủ
+- [ ] Đăng nhập tài khoản thứ hai trên cùng trình duyệt: không thấy chuyến đi, chi tiêu hay mẫu của tài khoản đầu
 
 ---
 
@@ -310,7 +320,7 @@ Mục tiêu: dùng thực tế trong chuyến đi.
 - [ ] Link chia sẻ chỉ-xem: token ngẫu nhiên, route `/s/:token` không cần đăng nhập nhưng chỉ đọc đúng chuyến được chia sẻ, có thể thu hồi
 - [ ] In / xuất PDF bằng `@media print`
 - [ ] Đường đi thực tế + thời gian di chuyển giữa các điểm (OSRM / OpenRouteService)
-- [ ] Đính kèm file vé, voucher (R2)
+- [ ] Đính kèm file vé, voucher (R2) — **đang làm trên nhánh riêng**, tách khỏi GĐ4
 - [ ] Thời tiết theo ngày cho điểm đến
 - [ ] Đa tiền tệ & múi giờ nếu bắt đầu đi nước ngoài
 
@@ -336,3 +346,9 @@ Mục tiêu: dùng thực tế trong chuyến đi.
 | Tìm địa điểm | Photon `lang=default` + `bbox` Việt Nam; địa chỉ ghi theo 2 cấp (phường/xã, tỉnh/thành) từ 1/7/2025 | Photon không hỗ trợ `lang=vi` (trả 400); `default` cho tên tiếng Việt ở VN |
 | Router | Tự viết (History API + `useSyncExternalStore`) | Chỉ 2 route, không cần thêm thư viện |
 | Đổi ngày chuyến đi | Mặc định dời cả lịch trình (Ngày N giữ nguyên); có lựa chọn giữ theo ngày lịch | Lùi/tiến chuyến đi là trường hợp thường gặp, không được làm mất kế hoạch |
+| Biểu đồ chi tiêu | CSS bars thuần, gỡ Recharts | Đủ cho thanh/cột đơn giản, 0 KB thêm vào bundle, chạy offline, ít phụ thuộc hơn |
+| Đặt chỗ, chi tiêu, hành lý | Nằm trong JSON của trip (không bảng riêng) | Thừa hưởng nguyên offline + hàng đợi sync + khóa `version`/409 của trip |
+| Mẫu hành lý | Bảng `checklist_templates` theo `user_id`, online-first + cache IndexedDB | Mẫu dùng xuyên chuyến/thiết bị nên không thuộc một trip; là tiện ích nên không cần hàng đợi offline riêng |
+| Áp mẫu hành lý | Gộp (thêm món còn thiếu) | Thay thế cả danh sách làm mất các món đã tick |
+| Nhập JSON | Luôn tạo chuyến mới (id mới, version 1) | Không bao giờ ghi đè/va chạm bản gốc trên server |
+| R2 (đính kèm file) | Tách nhánh riêng, ngoài GĐ4 | Thêm binding + quota + quyền truy cập file — tách để GĐ4 nghiệm thu gọn |
