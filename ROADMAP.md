@@ -16,9 +16,9 @@ Chia theo giai đoạn, mỗi giai đoạn kết thúc bằng một bản **dùn
 - [x] **GĐ 3. Theo dõi hành trình** — màn Hôm nay, trạng thái, nhập chi tiêu, PWA → tag `v0.3`
 - [ ] **Đi thử thực tế** — dùng app cho một chuyến thật, ghi lại góp ý *(bạn)*
 - [ ] **GĐ 4. Chi tiêu & tiện ích** — tổng kết, báo cáo, đặt chỗ, hành lý → tag `v0.4`
-- [ ] **GĐ 5. Nhập lịch trình** — Google Sheet / CSV / Excel, Word / txt / md / json, ảnh (OCR) — xử lý hoàn toàn trên trình duyệt → tag `v0.5`
+- [ ] **GĐ 5. Nhập lịch trình** — Google Sheet / CSV / Excel, Word / txt / md / json — xử lý hoàn toàn trên trình duyệt → tag `v0.5` *(đọc ảnh/OCR: GĐ 7)*
 - [ ] **GĐ 6. AI & Smart Import** — AI tạo lịch trình, AI hỗ trợ nhập văn bản không cấu trúc (dùng lại pipeline xem trước của GĐ 5) → tag `v0.6`
-- [ ] **GĐ 7. Mở rộng** — chia tiền nhóm, chia sẻ, in PDF, R2… (làm khi cần)
+- [ ] **GĐ 7. Mở rộng** — chia tiền nhóm, chia sẻ, in PDF, R2, đọc chữ từ ảnh (OCR)… (làm khi cần)
 
 ---
 
@@ -290,11 +290,11 @@ Mục tiêu: dùng thực tế trong chuyến đi.
 
 ---
 
-## Giai đoạn 5 — Nhập lịch trình từ Google Sheet, Excel, Word & Hình ảnh
+## Giai đoạn 5 — Nhập lịch trình từ Google Sheet, Excel & Word
 
-Mục tiêu: đã có plan ở Google Sheet / Excel / Word / ảnh chụp → đưa vào app **dưới 2 phút, không gõ lại**. Toàn bộ đọc file chạy **trên trình duyệt** (không gửi file lên server, không API trả phí — vẫn 0đ/tháng), kết quả đi qua màn **Xem trước** rồi mới thành dữ liệu thật.
+Mục tiêu: đã có plan ở Google Sheet / Excel / Word / văn bản → đưa vào app **dưới 2 phút, không gõ lại**. Toàn bộ đọc file chạy **trên trình duyệt** (không gửi file lên server, không API trả phí — vẫn 0đ/tháng), kết quả đi qua màn **Xem trước** rồi mới thành dữ liệu thật.
 
-**Ngoài phạm vi** (ghi rõ để khỏi làm lan man): dán *link* Google Sheet (bắt sheet phải công khai + cần mở CSP/CORS tới Google → dùng "Tải xuống CSV/xlsx" hoặc copy-dán thay thế); `.xls`/`.doc` đời cũ (lưu lại thành `.xlsx`/`.docx`); PDF (`pdfjs-dist` ~36 MB — để sau); ảnh HEIC (trình duyệt không đọc được — chụp màn hình/đổi sang JPG); AI hiểu văn bản tự do (GĐ 6).
+**Ngoài phạm vi** (ghi rõ để khỏi làm lan man): dán *link* Google Sheet (bắt sheet phải công khai + cần mở CSP/CORS tới Google → dùng "Tải xuống CSV/xlsx" hoặc copy-dán thay thế); `.xls`/`.doc` đời cũ (lưu lại thành `.xlsx`/`.docx`); PDF (`pdfjs-dist` ~36 MB — để sau); ảnh HEIC (trình duyệt không đọc được — chụp màn hình/đổi sang JPG); AI hiểu văn bản tự do (GĐ 6); **đọc chữ từ ảnh (OCR) — đã chuyển sang GĐ 7** (cần thêm `'wasm-unsafe-eval'` vào CSP và ~4–5 MB dữ liệu; nay có thể copy chữ trong ảnh bằng Google Lens / Live Text của điện thoại rồi dán vào ô "Dán nội dung").
 
 **Thư viện đã chốt** (tra npm registry ngày 2026-11-29; cài với `--before=2026-11-22`; mọi gói chỉ tải khi mở tính năng Nhập). Kích thước **đo thật** sau build:
 
@@ -303,7 +303,6 @@ Mục tiêu: đã có plan ở Google Sheet / Excel / Word / ảnh chụp → đ
 | `papaparse` 5.7.1 (11/11/2026) | CSV, TSV, **dán từ Google Sheet** | ┐ | Không | 0 dependency; xử lý đúng ngoặc kép, xuống dòng trong ô, tự nhận dấu phân cách |
 | `fflate` 0.8.3 (16/5/2026) | Giải nén `.xlsx`/`.docx` **dạng stream đồng bộ**, đếm byte giải nén thật (chặn zip bomb) | ├ worker nhập **43,7 KB** (≈16 KB gzip) | Không | 0 dependency; chỉ dùng API đồng bộ — API async của nó tạo worker `blob:` mà CSP chặn |
 | `saxen` 11.2.0 (21/9/2026) | Đọc XML kiểu SAX (bảng tính, tài liệu Word) | ┘ | Không | 2,6 KB, 0 dependency, **chạy được trong Web Worker** (không có `DOMParser` ở đó); bỏ qua khai báo DTD/entity → không có XXE |
-| `tesseract.js` 7.0.0 (15/12/2025) + `tesseract.js-core` 6.1.2 + `@tesseract.js-data/vie` 1.0.0 | OCR ảnh `.jpg/.png/.webp` — **bước OCR, chưa cài** | ước tính JS ~60 KB + WASM ~3 MB + dữ liệu tiếng Việt ~1–2 MB (tải **một lần**, sau đó cache) | **Có:** thêm `'wasm-unsafe-eval'` vào `script-src` (chỉ cho phép biên dịch WASM, không mở `eval` JS). Tự host file, `workerBlobURL: false` → không cần `blob:`, không thêm domain | Miễn phí, chạy offline sau lần đầu. Postinstall `opencollective-postinstall` chỉ in lời kêu gọi ủng hộ → **không** duyệt trong `allowScripts` |
 | `@types/papaparse` 5.5.2 (13/12/2025) — dev | Kiểu TS | 0 (không vào bundle) | Không | |
 
 Đọc `.xlsx` là code của dự án (`sources/xlsx.ts`, ~200 dòng): shared/rich/inline strings, ô ngày/giờ theo định dạng số (built-in + tùy chỉnh), hệ ngày 1900 **và 1904** (Excel Mac), bỏ sheet ẩn, công thức lấy giá trị đã tính.
@@ -313,14 +312,11 @@ Mục tiêu: đã có plan ở Google Sheet / Excel / Word / ảnh chụp → đ
 - `read-excel-file` 9.3.20 — đã cài thử rồi **gỡ**: mọi entry của nó tạo Web Worker từ `blob:` URL (qua `worker-f`, và qua `unzip()` async của fflate khi file ≥ 512 KB) → bị CSP `worker-src 'self'` chặn trên production; cũng không cho đặt trần dung lượng giải nén.
 - `exceljs` — 21 MB, phụ thuộc Node (`archiver`, `tmp`), bản cuối 2023. `mammoth` — kéo `jszip` + `underscore` + `xmldom`, sinh HTML (dễ dẫn tới `innerHTML`) trong khi ta chỉ cần chữ/bảng. `pdfjs-dist` — 36 MB, ngoài phạm vi.
 
-**OCR — thực tế cần biết:** chính xác tốt với ảnh chụp màn hình/bảng in rõ; kém với chữ viết tay, ảnh nghiêng/mờ, và **dấu tiếng Việt hay sai** (ờ/ở/ỡ, ư/u, ă/â). Vì vậy kết quả OCR **luôn** vào màn Xem trước ở dạng văn bản để sửa, không bao giờ lưu thẳng. Nhập tay vẫn là phương án dự phòng.
-
 **Hạ tầng & an toàn**
 - [x] Mọi parser chạy trong **một Web Worker module riêng** (`src/lib/import/worker.ts`, Vite build thành file cùng origin — `worker-src 'self'` đủ; worker không tạo worker nào khác) → không treo giao diện; có nút Hủy (terminate worker) và timeout 30 s
 - [x] Code nhập chỉ nạp bằng `import()`/`lazy()` khi mở hộp thoại; chunk mang tiền tố `assets/import-*`, **loại khỏi precache** PWA (`globIgnores`) và cache runtime CacheFirst sau lần dùng đầu. Đo thật so với tag `v0.4`: precache **14 entry, 2198,75 → 2200,70 KiB (+1,95 KiB = nút, `lazy()` và class CSS mới — không có thư viện nào)**; worker bản đồ MapLibre vẫn trong precache
-- [ ] File OCR (`worker.min.js`, core WASM, `vie.traineddata.gz`) tự host dưới `/ocr/` (script copy lúc build), không precache, cache runtime; `tesseract.js` cấu hình `workerPath`/`corePath`/`langPath` về `/ocr/`, `workerBlobURL: false`, `cacheMethod` mặc định (IndexedDB chỉ chứa dữ liệu ngôn ngữ — không phải dữ liệu cá nhân); timeout OCR 120 s
-- [ ] CSP: thêm `'wasm-unsafe-eval'` vào `script-src` **chỉ khi làm bước OCR** (commit riêng); kiểm tra không phát sinh vi phạm CSP nào khác bằng headless Chrome
-- [x] Giới hạn đầu vào: bảng/tài liệu ≤ **5 MB**, ảnh ≤ **10 MB** (kiểm trước khi đọc); `.docx`/`.xlsx` là file zip → chặn **zip bomb**: đếm byte giải nén **thật** (không tin header), tổng ≤ 50 MB, chỉ giải nén đúng các entry cần. *(Thu nhỏ ảnh > 2000 px: bước OCR)*
+- [x] CSP **không đổi** ở GĐ 5 (`'wasm-unsafe-eval'` chỉ cần khi làm OCR — GĐ 7)
+- [x] Giới hạn đầu vào: bảng/tài liệu ≤ **5 MB** (kiểm trước khi đọc); `.docx`/`.xlsx` là file zip → chặn **zip bomb**: đếm byte giải nén **thật** (không tin header), tổng ≤ 50 MB, chỉ giải nén đúng các entry cần
 - [x] Giới hạn nội dung: ≤ 2 000 dòng mỗi lần nhập, ≤ 20 sheet; mỗi ô cắt về giới hạn của `tripSchema` (tên 500, ghi chú 5 000…) kèm cảnh báo; số ngày ≤ 60, ≤ 200 hoạt động/ngày (`LIMITS`)
 - [x] Mọi nội dung nhập coi là **không tin cậy**: chỉ render qua React text, không `dangerouslySetInnerHTML`; XML đọc bằng `saxen` chỉ lấy chữ trong `<w:t>`/`<v>`/`<t>` (bỏ chữ đã xóa, mã field); entity ngoài (`<!ENTITY … SYSTEM>`) không bao giờ được đọc — có test
 - [x] Kiểm chứng trong **Chrome thật với đúng CSP của `public/_headers`**: worker build ra đọc được TSV dán, CSV, XLSX, XLSX 900 KB, DOCX; zip bomb 60 MB bị chặn; **0 vi phạm CSP**
@@ -332,8 +328,7 @@ Mục tiêu: đã có plan ở Google Sheet / Excel / Word / ảnh chụp → đ
 - [x] `.docx`: lấy **bảng** (`w:tbl`) nếu có, không thì lấy đoạn văn (`w:p`) thành dòng
 - [x] `.txt` / `.md`: bảng Markdown (`| … |`) → bảng; còn lại → dòng văn bản
 - [x] `.json`: file sao lưu của app → dùng lại `importTripJson` (GĐ 4); mảng đối tượng `[{ngày, giờ, hoạt động…}]` → bảng
-- [x] `.xls`, `.doc`, PDF, HEIC → thông báo tiếng Việt chỉ cách đổi định dạng
-- [ ] Ảnh: OCR `vie` → dòng văn bản (đi tiếp parser văn bản)
+- [x] `.xls`, `.doc`, PDF, HEIC, ảnh → thông báo tiếng Việt chỉ cách đổi định dạng (ảnh: copy chữ bằng Google Lens / Live Text rồi dán)
 
 **Chuẩn hóa** (`src/lib/import/*.ts` — hàm thuần, test đầy đủ)
 - [x] Mô hình trung gian `ImportRow { date?, dayNumber?, startTime?, endTime?, title, placeText?, place?, note?, cost?, category, warnings[] }`
@@ -364,10 +359,9 @@ Mục tiêu: đã có plan ở Google Sheet / Excel / Word / ảnh chụp → đ
 - [ ] Copy một vùng trong Google Sheet → dán → ra đúng ngày, giờ, hoạt động, chi phí
 - [ ] Nhập `.xlsx` (Excel + Google Sheet tải về) và `.csv` tiếng Việt có dấu (UTF-8 và file Excel cũ) không lỗi font
 - [ ] Nhập `.docx` có bảng và `.docx` chỉ có đoạn văn; `.md`/`.txt` dạng "Ngày 1 … 08:00 …"
-- [ ] Ảnh chụp màn hình lịch trình → OCR ra văn bản sửa được ở Xem trước; lần OCR thứ hai dùng được khi offline
 - [ ] Gộp vào chuyến có sẵn không làm mất/trùng hoạt động cũ; hoàn tác được
 - [ ] Dữ liệu nhập lên được thiết bị khác qua sync; tài khoản khác không thấy
-- [ ] Mở app lần đầu sau khi deploy: Network không tải thư viện import/OCR cho tới khi bấm "Nhập lịch trình"; file > 5 MB / ảnh > 10 MB bị từ chối kèm thông báo tiếng Việt
+- [ ] Mở app lần đầu sau khi deploy: Network không tải code nhập (`assets/import-*`) cho tới khi bấm "Nhập"; file > 5 MB và file ảnh bị từ chối kèm thông báo tiếng Việt
 
 ---
 
@@ -406,6 +400,24 @@ Dùng lại toàn bộ pipeline của GĐ 5 (đọc nguồn → `ImportRow` → 
 - [ ] Thời tiết theo ngày cho điểm đến
 - [ ] Đa tiền tệ & múi giờ nếu bắt đầu đi nước ngoài
 
+**Đọc chữ từ ảnh (OCR) — chuyển từ GĐ 5 (enhance)**
+
+Dùng lại nguyên pipeline của GĐ 5: ảnh → dòng văn bản → `linesToRows` → Xem trước → `applyImport`. Chỉ thêm một bộ đọc; không đổi Worker, D1 hay luồng sync.
+
+| Gói *(tra 2026-11-29 — tra lại ngày phát hành khi làm, giữ quy tắc ≥ 7 ngày)* | Kích thước ước tính | CSP | Ghi chú |
+| :--- | :--- | :--- | :--- |
+| `tesseract.js` 7.0.0 (15/12/2025) + `tesseract.js-core` 6.1.2 + `@tesseract.js-data/vie` 1.0.0 | JS ~60 KB + WASM ~3 MB + dữ liệu tiếng Việt ~1–2 MB, tải **một lần** rồi cache | Thêm `'wasm-unsafe-eval'` vào `script-src` (chỉ cho biên dịch WASM, không mở `eval` JS); tự host, `workerBlobURL: false` → không cần `blob:`, không thêm domain | Postinstall `opencollective-postinstall` chỉ in lời kêu gọi ủng hộ → **không** duyệt trong `allowScripts` |
+
+**Thực tế cần biết:** chính xác tốt với ảnh chụp màn hình/bảng in rõ; kém với chữ viết tay, ảnh nghiêng/mờ, và **dấu tiếng Việt hay sai** (ờ/ở/ỡ, ư/u, ă/â) → kết quả luôn vào màn Xem trước để sửa, không bao giờ lưu thẳng. Trước khi làm, cân nhắc lại: Google Lens / Live Text trên điện thoại đã copy được chữ trong ảnh miễn phí và chính xác hơn, dán vào app là xong.
+
+- [ ] `npm install tesseract.js @tesseract.js-data/vie --before=<hôm nay − 7 ngày>`; kiểm tra install script, `npm audit --audit-level=high`
+- [ ] File OCR (`worker.min.js`, core WASM, `vie.traineddata.gz`) tự host dưới `/ocr/` (script copy lúc build), **không precache** (`globIgnores: ['ocr/**']`), cache runtime CacheFirst; `workerPath`/`corePath`/`langPath` về `/ocr/`, `workerBlobURL: false`, `cacheMethod` mặc định (IndexedDB chỉ chứa dữ liệu ngôn ngữ — không phải dữ liệu cá nhân); timeout 120 s, nút Hủy
+- [ ] CSP: thêm `'wasm-unsafe-eval'` vào `script-src` trong **commit riêng**; kiểm lại bằng Chrome headless với đúng `public/_headers` (cách làm như GĐ 5) — 0 vi phạm khác
+- [ ] Ảnh `.jpg/.png/.webp` ≤ 10 MB (thêm `IMPORT_LIMITS.imageBytes`, kiểm trong hộp thoại trước khi đọc); ảnh lớn hơn 2000 px tự thu nhỏ trước khi OCR; ngôn ngữ `vie`
+- [ ] Bỏ ảnh khỏi danh sách "chưa hỗ trợ" trong `sources/index.ts`; thêm đuôi ảnh vào ô chọn file
+- [ ] Test: ảnh mẫu tạo trong test (canvas/không commit nhị phân nếu được), timeout, hủy, ảnh quá cỡ; precache đo lại không đổi
+- [ ] **Nghiệm thu:** ảnh chụp màn hình lịch trình → ra văn bản sửa được ở Xem trước; lần OCR thứ hai dùng được khi offline; Network không tải file OCR cho tới khi chọn ảnh
+
 ---
 
 ## Quyết định đã chốt
@@ -423,7 +435,7 @@ Dùng lại toàn bộ pipeline của GĐ 5 (đọc nguồn → `ImportRow` → 
 | Nhập lịch trình (GĐ 5) | Đọc file hoàn toàn ở client, trong Web Worker, thư viện lazy-load ngoài precache | 0đ, file không rời máy người dùng, app shell PWA không phình |
 | Đọc Excel | Tự đọc bằng `fflate` (stream đồng bộ) + `saxen`; không SheetJS, không `read-excel-file` | SheetJS trên npm (0.18.5) dính lỗ hổng high; `read-excel-file` tạo worker `blob:` mà CSP chặn và không cho đặt trần giải nén |
 | Đọc Word | `fflate` + `saxen` thay `mammoth` | Chỉ cần chữ + bảng; chạy được trong Web Worker (không có `DOMParser` ở đó); không kéo thêm 7 dependency, không sinh HTML |
-| OCR ảnh | `tesseract.js` tự host, chỉ tải khi dùng; CSP thêm `'wasm-unsafe-eval'` | Miễn phí, offline; độ chính xác tiếng Việt hạn chế nên luôn qua Xem trước |
+| OCR ảnh | **Hoãn sang GĐ 7** (khi làm: `tesseract.js` tự host, chỉ tải khi dùng, CSP thêm `'wasm-unsafe-eval'`) | GĐ 5 chốt được mà không nới CSP, không thêm ~4–5 MB; tiếng Việt hay sai dấu, và Google Lens / Live Text trên điện thoại đã copy được chữ trong ảnh để dán vào app |
 | Link Google Sheet | Không hỗ trợ — dùng copy-dán hoặc tải CSV/xlsx | Phải công khai sheet + mở CSP/CORS tới Google; dán đã đủ nhanh |
 | Chi tiêu | Nhập nhanh ở GĐ3, tổng kết + báo cáo ở GĐ4 | Có dữ liệu thật từ chuyến đầu tiên rồi mới làm báo cáo |
 | Lưu tiền | Số nguyên VND | Tránh lỗi làm tròn số thực |
