@@ -392,12 +392,13 @@ Mục tiêu: không thêm tính năng dữ liệu — làm app **dễ dùng mộ
 **Quy trình:** bắt đầu **sau khi PR `phase-5` đã merge** (có tag `v0.5`). Mỗi đợt một nhánh tạo từ `main` mới nhất (`phase-6-ui1` … `phase-6-ui4`), commit `phase-6: …`, **tiêu đề PR `phase-6: UI-N <tóm tắt>`** → `release.yml` tự gắn `v0.6`, rồi `v0.6.1`, `v0.6.2`, `v0.6.3` và deploy (đã chạy thử `scripts/release-tag.sh`; tránh tiêu đề `ui:` / `phase-6.1:` — merge xong không ra bản). Mô tả PR có ảnh chụp trước/sau (mobile 360×800 + desktop).
 
 **UI-1 · Nền + Shell + Cửa ngõ & Danh sách** → `v0.6`
-- [ ] Token màu/chữ bằng `@theme` trong `src/index.css`; primitives `Button`, `Chip`, `EmptyState`, `Toast`, `MoneyInput` (dùng cùng `DateInput` sẵn có)
-- [ ] `Z.bottomNav`, `Z.toast` trong `src/lib/z.ts`; bỏ `z-[45]` viết tay ở `SyncBadge`
-- [ ] Mobile: thanh tab chuyến đi xuống đáy (safe-area), FAB "+ Chi tiêu" ngay trên thanh, ẩn ở tab Chi tiêu / khi mở dialog; desktop giữ tab trên
-- [ ] Header gọn (← · tên chuyến · SyncBadge · menu ⋯); SyncBadge bấm được → lần đồng bộ cuối + số thay đổi chờ + "Đồng bộ ngay"; dải "Đang offline"
-- [ ] Tên "Sổ Tay Hành Trình" (title, manifest); đăng nhập: autocomplete đúng, 429 nói rõ thời gian chờ; lời nhắc cài PWA (đóng vĩnh viễn được)
-- [ ] Danh sách chuyến nhóm Đang đi / Sắp tới / Đã qua, thẻ Đang đi có "Mở Hôm nay"; rỗng có 2 lối Tạo / Nhập; hành động phụ vào menu ⋯
+- [x] Token màu bằng `@theme` trong `src/index.css`: **`brand` = teal** (`brand-600` `#155e75`, theo mẫu đăng nhập — thay xanh `#2563eb` ở mọi nơi: class, marker, đường lộ trình, `theme-color`, icon PWA sinh lại) và `paper` (`#f6f3ee`); primitives `Toast` (+ Hoàn tác, `store/toast.ts`), `EmptyState`. *`Button`/`Chip`/`MoneyInput` để UI-3 khi làm lại các form — chưa có chỗ dùng mới ở UI-1*
+- [x] `Z.bottomNav`, `Z.toast` trong `src/lib/z.ts`; banner xung đột/dữ liệu lỗi dùng `Z` thay `z-[45]`/`z-40` viết tay
+- [x] Mobile: thanh tab chuyến đi xuống đáy (safe-area, `viewport-fit=cover`), FAB "+ Chi tiêu" ngay trên thanh, ẩn ở tab Chi tiêu và khi có xung đột; desktop giữ tab trên
+- [x] Trạng thái đồng bộ chuyển vào header (`SyncStatus`), bấm được → lần đồng bộ xong + số chuyến chờ gửi + "Đồng bộ ngay" (`syncNow`, tắt khi offline kèm lý do); dải "Đang offline" đóng được. *Menu ⋯ ở header chuyến không cần: header chỉ còn ← · tên · Nhập · trạng thái · tài khoản*
+- [x] Tên "Sổ Tay Hành Trình" (title, manifest `name`/`short_name` "Sổ Tay"); đăng nhập **theo mẫu của chủ dự án**: ảnh phong cảnh Hà Giang (Pexels, tự host `public/img/`, không precache) + la bàn + 3 chip, thẻ form tab gạch chân, "Chưa có tài khoản? Đăng ký ngay", nhãn "Bảo mật & Offline"; chỉ **tên đăng nhập** (không email); 429 nói rõ "tạm khóa khoảng 15 phút"; lời nhắc cài PWA từ lần mở thứ 2 (Android có nút cài, iOS hướng dẫn), đóng vĩnh viễn được
+- [x] Danh sách chuyến nhóm Đang đi (Ngày N/M, việc tiếp theo, đã chi, "Mở Hôm nay") / Sắp tới (còn N ngày, hành lý x/y) / Đã qua (thu gọn, đã chi); rỗng có 2 lối Tạo / Nhập; hành động phụ vào menu ⋯; nhân bản có Hoàn tác
+- [x] Test `src/components/ui1.test.tsx` (toast + hoàn tác, panel đồng bộ, dải offline, nhóm theo pha, menu ⋯, màn đăng nhập, lời nhắc cài); ảnh chụp 390 px + desktop đã kiểm; precache 14 entry, +26 KiB code (ảnh không vào precache)
 - [ ] **Nghiệm thu:** một tay trên 360 px không gì bị che; chế độ máy bay hiện đúng trạng thái + số thay đổi chờ; người mới tạo/nhập chuyến đầu không cần hướng dẫn; tên PWA đúng trên máy cài mới (máy đã cài đổi chậm — Android vài giờ–vài ngày, iOS phải cài lại)
 
 **UI-2 · Hôm nay + Lịch trình & Bản đồ** → `v0.6.1`

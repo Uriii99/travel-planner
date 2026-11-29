@@ -17,7 +17,7 @@ Tài liệu thiết kế giao diện cho toàn app, viết **từ ngoài vào tr
 | Trong chuyến (điện thoại, đang đi, nắng, 4G chập chờn) | **Trạm điều phối**: việc tiếp theo, chỉ đường, ghi tiền | Một tay, chữ to, nút to, biết ngay mình đang offline hay đã lưu |
 | Sau chuyến | **Sổ tổng kết**: chi bao nhiêu, đi được gì | Con số rõ, sao chép gửi Zalo |
 
-Không phải: app đặt tour, mạng xã hội du lịch, feed gợi ý. **Không** ảnh stock, không banner, không gamification, không "khám phá". Mọi pixel phục vụ chuyến đi *của mình*.
+Không phải: app đặt tour, mạng xã hội du lịch, feed gợi ý. **Không** banner quảng cáo, không gamification (ngoại lệ duy nhất có ảnh: dải phong cảnh ở màn đăng nhập — §3.1), không "khám phá". Mọi pixel phục vụ chuyến đi *của mình*.
 
 ### 1.2. Sáu nguyên tắc (dùng để phân xử khi phân vân)
 
@@ -34,9 +34,9 @@ Giữ bảng màu đã duyệt từ mockup (đang dùng trong code), chỉ **đ�
 
 | Token (đề xuất) | Giá trị | Dùng cho | Nguồn hiện tại |
 | :--- | :--- | :--- | :--- |
-| `brand` | `#2563eb` (blue-600) | Nút chính, tab đang chọn, link, `theme-color` PWA, marker "chưa đi" | `index.html`, `.mk-planned` |
+| `brand-50…900` | **teal**, `brand-600` = `#155e75` (chốt GĐ 6 theo mẫu đăng nhập của chủ dự án; thay `#2563eb` cũ) | Nút chính, tab đang chọn, link, `theme-color` PWA, icon PWA, marker "chưa đi", đường lộ trình | `@theme` trong `src/index.css` |
 | `ink` / `ink-muted` | slate-800 / slate-500 | Chữ chính / phụ | khắp nơi |
-| `paper` | slate-50 nền, trắng cho thẻ | Nền trang / thẻ | khắp nơi |
+| `paper` | `#f6f3ee` (giấy ấm) nền trang, trắng cho thẻ | Nền trang / thẻ | `@theme`, `body` |
 | `line` | slate-200 | Viền, phân cách | khắp nơi |
 | `done` | `#16a34a` | Đã đi, đã lưu | `STATUS_BG`, `.mk-done` |
 | `skipped` | `#94a3b8` | Bỏ qua (mờ, không đỏ — bỏ qua không phải lỗi) | `STATUS_BG` |
@@ -177,8 +177,8 @@ Chỉ là component React + class Tailwind, không thư viện:
 
 **Đề xuất:**
 - Đặt tên app **"Sổ Tay Hành Trình"** (tiêu đề, `<title>`, manifest `name`/`short_name` "Sổ Tay") + một dòng mô tả: "Lịch trình, bản đồ và chi tiêu cho chuyến đi của bạn — dùng được cả khi mất mạng."
-- **Chốt: không ảnh nền, không ảnh phong cảnh, không họa tiết đường đi** ở màn đăng nhập (và mọi màn khác) — chỉ nền `paper` + một icon sổ tay/la bàn từ Lucide. Lý do: chữ đọc rõ dưới nắng, 0 KB thêm vào precache, không phải tự host/tối ưu ảnh. Hướng "ảnh phong cảnh" từng bàn trước đây **không** áp dụng; AI/người code không tự thêm ảnh. Muốn đổi thì sửa mục này trước.
-- **Lưu ý khi đổi tên PWA** (`name`, `short_name`; `theme_color` giữ `#2563eb`): máy đã cài app **không** đổi tên/icon ngay — Android cập nhật manifest sau khi service worker mới chạy và trình duyệt kiểm lại (có thể vài giờ đến vài ngày), iOS chỉ đổi khi gỡ và **cài lại** từ Safari. Ghi vào nghiệm thu: kiểm trên một máy cài mới; máy cũ chấp nhận tên cũ tới khi cập nhật/cài lại.
+- **Chốt (chủ dự án duyệt mẫu, GĐ 6):** bố cục 2 cột — trái là **ảnh phong cảnh** (Hà Giang Loop, Pexels, tác giả maxed. RAW, giấy phép Pexels: dùng trong app được, không bắt buộc ghi nguồn — vẫn ghi ở góc ảnh) phủ lớp tối để chữ trắng đọc rõ, icon la bàn, tên "Sổ Tay Hành Trình", câu mô tả, 3 chip "Lịch trình & Bản đồ · Chi tiêu nhanh VND · Hoạt động Offline"; phải là thẻ form trên nền `paper`, tab gạch chân `brand`, nhãn "Bảo mật & Offline" ở mép dưới thẻ. Mobile: ảnh thành dải trên cao ~256 px, thẻ đè lên mép ảnh. Ảnh tự host `public/img/login-ha-giang.webp` (720×960, ~149 KB), `alt=""` (trang trí), **không** vào precache, nền gradient `brand` là dự phòng khi không tải được. Chỉ màn đăng nhập có ảnh — các màn khác giữ tối giản. Trường đăng nhập chỉ là **tên đăng nhập** (không email — app không lưu email).
+- **Lưu ý khi đổi tên PWA** (`name` "Sổ Tay Hành Trình", `short_name` "Sổ Tay", `theme_color` `#155e75`, icon teal): máy đã cài app **không** đổi tên/icon ngay — Android cập nhật manifest sau khi service worker mới chạy và trình duyệt kiểm lại (có thể vài giờ đến vài ngày), iOS chỉ đổi khi gỡ và **cài lại** từ Safari. Ghi vào nghiệm thu: kiểm trên một máy cài mới; máy cũ chấp nhận tên cũ tới khi cập nhật/cài lại.
 - Bàn phím đúng: username `autocapitalize="none" autocomplete="username"`, mật khẩu `autocomplete="current-password"` / `new-password` (trình quản lý mật khẩu của điện thoại điền giúp).
 - Bị khóa tạm (429): nói rõ thời gian "Thử lại sau khoảng 15 phút", không chỉ "Sai thông tin".
 - Tạo tài khoản: hiện đếm ký tự mật khẩu "12/12 ✓" thay cho câu lỗi sau khi bấm.
