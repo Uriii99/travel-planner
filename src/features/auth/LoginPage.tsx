@@ -2,11 +2,11 @@ import {
   Banknote,
   Compass,
   Eye,
+  FileSpreadsheet,
   EyeOff,
   Loader2,
   Map as MapIcon,
   ShieldCheck,
-  WifiOff,
 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useAuth } from '../../store/auth';
@@ -275,7 +275,7 @@ export function LoginPage() {
 const FEATURES = [
   { icon: MapIcon, label: 'Lịch trình & Bản đồ' },
   { icon: Banknote, label: 'Quản lý chi tiêu' },
-  { icon: WifiOff, label: 'Hoạt động Offline' },
+  { icon: FileSpreadsheet, label: 'Nhập từ Excel/Sheets' },
 ] as const;
 
 /**
