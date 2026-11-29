@@ -1,28 +1,12 @@
-import { CloudOff, LoaderCircle, TriangleAlert, Check } from 'lucide-react';
+import { Z } from '../lib/z';
 import { resolveConflictMine, resolveConflictTheirs, useSync } from '../store/sync';
-import { INDICATOR_TEXT, type SyncIndicator } from '../store/syncLogic';
 import { useTrips } from '../store/trips';
 
-const STYLE: Record<SyncIndicator, string> = {
-  saved: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  saving: 'bg-blue-50 text-blue-700 border-blue-200',
-  syncing: 'bg-blue-50 text-blue-700 border-blue-200',
-  offline: 'bg-amber-50 text-amber-700 border-amber-200',
-  conflict: 'bg-red-50 text-red-700 border-red-200',
-  error: 'bg-red-50 text-red-700 border-red-200',
-};
-
-function Icon({ kind }: { kind: SyncIndicator }) {
-  if (kind === 'saving' || kind === 'syncing')
-    return <LoaderCircle size={13} className="animate-spin" />;
-  if (kind === 'offline') return <CloudOff size={13} />;
-  if (kind === 'conflict' || kind === 'error') return <TriangleAlert size={13} />;
-  return <Check size={13} />;
-}
-
-/** Bottom-corner sync status plus the conflict resolution banner. */
+/**
+ * Conflict / invalid-data banners. The status pill itself lives in the page headers
+ * (SyncStatus). Banners sit above the bottom tab bar + safe area on phones.
+ */
 export function SyncBadge() {
-  const indicator = useSync((s) => s.indicator);
   const conflicts = useSync((s) => s.conflicts);
   const trips = useTrips((s) => s.trips);
   const conflictEntries = Object.entries(conflicts);
@@ -33,7 +17,8 @@ export function SyncBadge() {
       {invalidEntries.length > 0 && (
         <div
           role="alert"
-          className="fixed inset-x-3 bottom-16 z-[45] mx-auto max-w-md rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 shadow-lg"
+          style={{ zIndex: Z.invalidBanner }}
+          className="fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] mx-auto max-w-md lg:bottom-6 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 shadow-lg"
         >
           <p className="font-semibold">Dữ liệu chuyến đi không hợp lệ</p>
           <p className="mt-0.5">
@@ -44,7 +29,11 @@ export function SyncBadge() {
         </div>
       )}
       {conflictEntries.length > 0 && (
-        <div role="alert" className="fixed inset-x-3 bottom-16 z-40 mx-auto max-w-md space-y-2">
+        <div
+          role="alert"
+          style={{ zIndex: Z.conflictBanner }}
+          className="fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] mx-auto max-w-md lg:bottom-6 space-y-2"
+        >
           {conflictEntries.map(([id, server]) => {
             const local = trips.find((t) => t.id === id);
             const deletedOnServer = server === null;
@@ -61,7 +50,7 @@ export function SyncBadge() {
                 <div className="mt-3 flex gap-2">
                   <button
                     onClick={() => resolveConflictMine(id)}
-                    className="flex-1 rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white"
+                    className="flex-1 rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white"
                   >
                     {deletedOnServer ? 'Khôi phục bản của tôi' : 'Giữ bản của tôi'}
                   </button>
@@ -77,14 +66,6 @@ export function SyncBadge() {
           })}
         </div>
       )}
-      <div className="fixed bottom-3 left-3 z-40 flex items-center gap-2">
-        <span
-          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium shadow-sm ${STYLE[indicator]}`}
-        >
-          <Icon kind={indicator} />
-          {INDICATOR_TEXT[indicator]}
-        </span>
-      </div>
     </>
   );
 }

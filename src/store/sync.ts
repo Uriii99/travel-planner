@@ -42,6 +42,8 @@ type SyncState = {
   conflicts: Record<string, Trip | null>;
   started: boolean;
   indicator: SyncIndicator;
+  /** Last time this tab finished a round with nothing left to push (ms epoch, not persisted). */
+  lastSyncedAt?: number;
 };
 
 export const useSync = create<SyncState>()(() => ({
@@ -282,7 +284,13 @@ async function drainQueue() {
     }
   } finally {
     draining = false;
-    useSync.setState({ saving: false });
+    const clean = !Object.values(useSync.getState().meta).some(
+      (m) => m.dirty || m.pendingDelete || m.conflict,
+    );
+    useSync.setState((s) => ({
+      saving: false,
+      lastSyncedAt: clean && !s.lastError ? Date.now() : s.lastSyncedAt,
+    }));
     recompute();
     // Review 1.2: edits that arrived while draining never scheduled anything (the timer
     // fired into the busy drain and returned early). If work remains, re-arm now.
@@ -329,6 +337,15 @@ async function initialSync() {
   persistMeta();
   recompute();
   await drainQueue();
+}
+
+/**
+ * "Đồng bộ ngay" from the status sheet: pull + push now instead of waiting for the
+ * debounce / the next online event. No-op in a non-leader tab or when offline.
+ */
+export function syncNow(): void {
+  if (!useSync.getState().online) return;
+  void initialSync();
 }
 
 // ---------- Conflict resolution ----------

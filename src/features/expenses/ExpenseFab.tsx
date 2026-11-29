@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { FAB_FREE_CLS } from '../../components/ui';
 import { Z } from '../../lib/z';
 import { useSync } from '../../store/sync';
 import type { Trip } from '../../types/trip';
@@ -18,7 +19,7 @@ export function ExpenseFab({ trip }: { trip: Trip }) {
       <button
         onClick={() => setPrefill({})}
         style={{ zIndex: Z.fab, display: hasConflicts ? 'none' : undefined }}
-        className="fixed bottom-16 right-3 flex h-14 items-center gap-1.5 rounded-full bg-rose-600 px-5 font-semibold text-white shadow-lg active:bg-rose-700"
+        className={FAB_FREE_CLS}
         aria-label="Ghi chi tiêu"
       >
         <span className="text-xl leading-none">+</span>
