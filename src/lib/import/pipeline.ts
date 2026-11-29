@@ -1,8 +1,8 @@
 import { fixYearRollover } from './apply';
-import { guessMapping, isHeaderRow } from './columns';
+import { guessMapping, isHeaderRow, isSummaryTable } from './columns';
 import { linesToRows } from './lines';
 import { tableToRows } from './rows';
-import type { ColumnMapping, ImportRow, SourceResult } from './types';
+import type { ColumnField, ColumnMapping, ImportRow, SourceResult } from './types';
 
 /** First non-empty row index of a table (titles above the header are common). */
 export function firstDataRow(rows: string[][]): number {
@@ -28,6 +28,52 @@ export function planTable(table: string[][], year: number): TablePlan {
   const hasHeader = headerAt >= 0;
   return { rows, hasHeader, mapping: guessMapping(rows, hasHeader, year) };
 }
+
+export type SheetInfo = {
+  index: number;
+  name: string;
+  /** Rows with real content (a row of lone TRUE/FALSE checkboxes does not count). */
+  contentRows: number;
+  /** A cross-tab of monthly totals — nothing to import. */
+  summary: boolean;
+  score: number;
+};
+
+const isContentCell = (c: string) => {
+  const t = c.trim();
+  return t !== '' && !/^(true|false)$/i.test(t);
+};
+
+/**
+ * Describe every sheet so the dialog can label them and open the most plan-like one:
+ * a header with an activity column and a date/time column scores highest; summary
+ * sheets and empty ones score lowest. (A workbook often starts with an unrelated
+ * sheet — a shopping log, a yearly summary — before the trip sheets.)
+ */
+export function describeSheets(
+  sheets: { name: string; rows: string[][] }[],
+  year: number,
+): SheetInfo[] {
+  return sheets.map((s, index) => {
+    const contentRows = s.rows.filter((r) => r.some(isContentCell)).length;
+    const summary = isSummaryTable(s.rows);
+    let score = -1;
+    if (!summary && contentRows > 0) {
+      const plan = planTable(s.rows, year);
+      const has = (f: ColumnField) => plan.mapping.includes(f);
+      score =
+        (plan.hasHeader ? 2 : 0) +
+        (has('title') ? 2 : 0) +
+        (has('date') || has('start') || has('time') ? 3 : 0) +
+        (has('cost') ? 1 : 0) +
+        Math.min(contentRows, 200) / 200;
+    }
+    return { index, name: s.name, contentRows, summary, score };
+  });
+}
+
+export const bestSheet = (infos: SheetInfo[]): number =>
+  infos.reduce((best, s) => (s.score > (infos[best]?.score ?? -Infinity) ? s.index : best), 0);
 
 /** Raw source → preview rows (year rollover already fixed, so the preview is honest). */
 export function buildRows(

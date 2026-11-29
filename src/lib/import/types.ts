@@ -1,4 +1,4 @@
-import type { ActivityCategory, Place } from '../../types/trip';
+import type { ActivityCategory, PaymentMethod, Place } from '../../types/trip';
 
 /** Hard input limits (ROADMAP GĐ5). Checked before reading and again after parsing. */
 export const IMPORT_LIMITS = {
@@ -23,7 +23,21 @@ export type SourceResult =
 
 /** Fields a table column can be mapped to. */
 export type ColumnField =
-  'date' | 'time' | 'start' | 'end' | 'title' | 'place' | 'note' | 'cost' | 'category' | 'ignore';
+  | 'date'
+  | 'time'
+  | 'start'
+  | 'end'
+  | 'title'
+  | 'place'
+  | 'note'
+  | 'cost'
+  | 'category'
+  /** "Đã thanh toán" TRUE/FALSE — the cost was actually spent (→ optional expense). */
+  | 'paid'
+  /** "Thanh toán bằng" — cash / transfer / card. */
+  | 'payment'
+  | 'link'
+  | 'ignore';
 
 /** column index → field */
 export type ColumnMapping = ColumnField[];
@@ -36,7 +50,9 @@ export type RowWarning =
   | 'bad-cost'
   | 'out-of-range'
   | 'duplicate'
-  | 'truncated';
+  | 'truncated'
+  /** "Tổng", "Tổng cộng", "Total"… — a summary line, not an activity (starts unticked). */
+  | 'total-row';
 
 /**
  * One imported activity, still loosely typed: a day is either a real date or a 1-based
@@ -56,6 +72,11 @@ export type ImportRow = {
   place?: Place;
   note?: string;
   cost?: number;
+  /** http(s) link found in the row (e.g. a maps.app.goo.gl link in "Vị trí"). */
+  link?: string;
+  /** The sheet says this cost was paid — can also become an Expense. */
+  paid?: boolean;
+  payment?: PaymentMethod;
   category: ActivityCategory;
   warnings: RowWarning[];
 };
@@ -69,4 +90,5 @@ export const WARNING_TEXT: Record<RowWarning, string> = {
   'out-of-range': 'Ngoài ngày chuyến đi',
   duplicate: 'Trùng hoạt động đã có',
   truncated: 'Nội dung quá dài, đã cắt bớt',
+  'total-row': 'Dòng tổng cộng — bỏ qua',
 };

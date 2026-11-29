@@ -25,6 +25,14 @@ export const foldKeep = (s: string): string =>
 export const clean = (s: string | undefined | null): string =>
   (s ?? '').replace(/[\u00a0\s]+/g, ' ').trim();
 
+/** Like clean() but keeps line breaks (a note cell listing dishes or prices, one per line). */
+export const cleanLines = (s: string | undefined | null): string =>
+  (s ?? '')
+    .split(/\r?\n/)
+    .map((l) => clean(l))
+    .filter(Boolean)
+    .join('\n');
+
 /** Strip a leading bullet/numbering: "- ", "* ", "• ", "+ ", "1. ", "2) ". */
 export const stripBullet = (s: string): string =>
   s.replace(/^\s*(?:[-*•+–—]|\d{1,2}[.)])\s+/, '').trim();

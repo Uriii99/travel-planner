@@ -1,10 +1,11 @@
 import { createTrip, newId, updateTripInfo } from '../../store/tripOps';
 import { LIMITS } from '../../types/limits';
-import type { Activity, Trip } from '../../types/trip';
+import type { Activity, Expense, Trip } from '../../types/trip';
 import { tripSchema } from '../../types/tripSchema';
 import { addDays, daysBetween } from '../dates';
 import { insertionIndex } from '../todayLogic';
 import { MAX_TRIP_DAYS, validateTripInput } from '../tripValidation';
+import { activityToExpenseCategory } from '../expenseStats';
 import { fold } from './text';
 import type { ImportRow, RowWarning } from './types';
 
@@ -81,7 +82,31 @@ export function annotateForTarget(rows: ImportRow[], target: ImportTarget): Impo
 }
 
 export type ApplyResult =
-  { ok: true; trip: Trip; added: number; skipped: number } | { ok: false; error: string };
+  | { ok: true; trip: Trip; added: number; skipped: number; expensesAdded: number }
+  | { ok: false; error: string };
+
+export type ApplyOptions = {
+  /**
+   * Also record rows the sheet marks as paid ("Đã thanh toán" = TRUE, with a cost) as
+   * real expenses on their day, linked to the new activity. Off by default: a cost in a
+   * plan is a PLANNED cost unless the sheet says it was paid.
+   */
+  paidAsExpenses?: boolean;
+};
+
+/** Give every undated row (optionally only these keys) the same date — the preview's
+ * "Gán ngày" button. Clears the date warnings it resolves. Pure. */
+export function assignDate(rows: ImportRow[], date: string, keys?: Set<string>): ImportRow[] {
+  return rows.map((r) =>
+    !r.date && !r.dayNumber && (!keys || keys.has(r.key))
+      ? {
+          ...r,
+          date,
+          warnings: r.warnings.filter((w) => w !== 'no-date' && w !== 'bad-date'),
+        }
+      : r,
+  );
+}
 
 const BLOCKING: RowWarning[] = ['no-date', 'bad-date', 'out-of-range'];
 
@@ -102,8 +127,12 @@ function toActivity(r: ImportRow): Activity {
     plannedCost: r.cost,
     status: 'planned',
     note,
+    link: r.link,
   };
 }
+
+const expenseKey = (e: { date: string; amount: number; note?: string }) =>
+  `${e.date}|${e.amount}|${fold(e.note ?? '')}`;
 
 /**
  * Turn the ticked preview rows into a trip edit — a NEW trip, or the EXISTING trip
@@ -112,7 +141,11 @@ function toActivity(r: ImportRow): Activity {
  * rules as every other save (tripSchema = the Worker's schema, ≤ 60 days, ≤ 200 per
  * day); if it would not pass, nothing is written and the reason is returned.
  */
-export function applyImport(rows: ImportRow[], target: ImportTarget): ApplyResult {
+export function applyImport(
+  rows: ImportRow[],
+  target: ImportTarget,
+  options: ApplyOptions = {},
+): ApplyResult {
   const picked = fixYearRollover(rows).filter(isPlaceable);
   if (picked.length === 0) return { ok: false, error: 'Chưa chọn dòng nào hợp lệ để nhập.' };
 
@@ -144,6 +177,9 @@ export function applyImport(rows: ImportRow[], target: ImportTarget): ApplyResul
   const byDate = new Map(trip.days.map((d) => [d.date, [...d.activities]]));
   let added = 0;
   let skipped = 0;
+  const expenses: Expense[] = [...trip.expenses];
+  const haveExpense = new Set(expenses.map(expenseKey));
+  let expensesAdded = 0;
   for (const r of picked) {
     const date = rowDate(r, start);
     const list = date ? byDate.get(date) : undefined;
@@ -156,11 +192,30 @@ export function applyImport(rows: ImportRow[], target: ImportTarget): ApplyResul
     list.splice(insertionIndex(list, act), 0, act);
     seen.add(key);
     added++;
+    if (options.paidAsExpenses && r.paid && r.cost && r.cost > 0 && date) {
+      const e: Expense = {
+        id: newId(),
+        date,
+        amount: r.cost,
+        category: activityToExpenseCategory(r),
+        paymentMethod: r.payment ?? 'cash',
+        note: r.title.trim().slice(0, 2000),
+        activityId: act.id,
+        createdAt: new Date().toISOString(),
+      };
+      // Never double-count: same day + amount + description already recorded → skip.
+      if (!haveExpense.has(expenseKey(e)) && expenses.length < LIMITS.expenses) {
+        expenses.push(e);
+        haveExpense.add(expenseKey(e));
+        expensesAdded++;
+      }
+    }
   }
 
   const result: Trip = {
     ...trip,
     days: trip.days.map((d) => ({ ...d, activities: byDate.get(d.date) ?? d.activities })),
+    expenses,
     updatedAt: new Date().toISOString(),
   };
   const invalid = validateTripInput(result);
@@ -168,5 +223,5 @@ export function applyImport(rows: ImportRow[], target: ImportTarget): ApplyResul
   const parsed = tripSchema.safeParse(result);
   if (!parsed.success)
     return { ok: false, error: 'Dữ liệu nhập chưa hợp lệ — kiểm tra lại các dòng.' };
-  return { ok: true, trip: result, added, skipped };
+  return { ok: true, trip: result, added, skipped, expensesAdded };
 }

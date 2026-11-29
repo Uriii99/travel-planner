@@ -200,7 +200,10 @@ function readSheet(xml: string, strings: string[], kinds: DateKind[], date1904: 
     }
     const n = Number(v);
     const kind = kinds[c.s];
-    if (!kind || !Number.isFinite(n) || v === '') return v;
+    if (v === '' || !Number.isFinite(n)) return v;
+    // Plain number: Google Sheets writes "3460000.0" / "2024.0", Excel may use "2.4E6"
+    // → an integer is written as one, so every downstream parser sees "3460000".
+    if (!kind) return Number.isInteger(n) ? String(n) : v;
     const serial = date1904 ? n + 1462 : n;
     if (kind === 'time') return excelFractionToTime(n) ?? v;
     const date = excelSerialToDate(serial);
@@ -209,8 +212,13 @@ function readSheet(xml: string, strings: string[], kinds: DateKind[], date1904: 
     return `${date} ${excelFractionToTime(n)}`;
   };
 
+  const merges: string[] = [];
   walkXml(xml, {
     open(name, attrs) {
+      if (name === 'mergeCell') {
+        if (merges.length < 5000) merges.push(attrs().ref ?? '');
+        return;
+      }
       if (rows.length >= maxRows) return;
       if (name === 'row') {
         const r = Number(attrs().r);
@@ -239,7 +247,36 @@ function readSheet(xml: string, strings: string[], kinds: DateKind[], date1904: 
       if (cell && (inV || (inT && cell.t === 'inlineStr'))) value += t;
     },
   });
+  fillMerges(rows, merges);
   // Trim trailing empty rows.
   while (rows.length && rows.at(-1)!.every((v) => !v.trim())) rows.pop();
   return rows;
+}
+
+/**
+ * Merged cells ("Ngày" spanning a day's rows, "Hạng mục" spanning a group): Excel stores
+ * the value only in the top-left cell — copy it into every cell of the range so each
+ * row carries it. Ranges are clipped to the rows read; huge ranges (> 20 000 cells,
+ * e.g. a decorative banner over the whole sheet) are ignored.
+ */
+export function fillMerges(rows: string[][], refs: string[]): void {
+  for (const ref of refs) {
+    const m = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/i.exec(ref);
+    if (!m) continue;
+    const c1 = colIndex(m[1]!);
+    const r1 = Number(m[2]) - 1;
+    const c2 = colIndex(m[3]!);
+    const r2 = Math.min(Number(m[4]) - 1, rows.length - 1);
+    if (r1 < 0 || r1 >= rows.length || c2 < c1 || r2 < r1) continue;
+    if ((r2 - r1 + 1) * (c2 - c1 + 1) > 20_000 || c2 >= 200) continue;
+    const value = rows[r1]![c1] ?? '';
+    if (!value) continue;
+    for (let r = r1; r <= r2; r++) {
+      const row = rows[r]!;
+      for (let c = c1; c <= c2; c++) {
+        while (row.length < c) row.push('');
+        if (!row[c]) row[c] = value;
+      }
+    }
+  }
 }

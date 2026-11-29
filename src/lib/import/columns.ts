@@ -1,5 +1,7 @@
 import { parseVnd } from '../money';
+import { categoryFromName } from './category';
 import { parseDay } from './dates';
+import { readPaid } from './payment';
 import { fold } from './text';
 import { parseTimes } from './times';
 import type { ColumnField, ColumnMapping } from './types';
@@ -9,21 +11,36 @@ import type { ColumnField, ColumnMapping } from './types';
  * must become `start`, not the generic `time`.
  */
 const HEADER_RULES: [ColumnField, RegExp][] = [
-  ['start', /^(gio )?(bat dau|tu gio|start( time)?|from|begin)$/],
-  ['end', /^(gio )?(ket thuc|den gio|end( time)?|to|until|finish)$/],
+  [
+    'start',
+    /^((gio|thoi gian|ngay gio) )?(bat dau|tu gio|start( time| date)?|from|begin|check ?in)$/,
+  ],
+  [
+    'end',
+    /^((gio|thoi gian|ngay gio) )?(ket thuc|den gio|end( time| date)?|to|until|finish|check ?out)$/,
+  ],
   ['date', /^(ngay( di| thang)?|date|day|thu( ngay)?|ngay\/thu|thu\/ngay|n)$/],
-  ['time', /^(gio|thoi gian|time|khung gio|luc|gio giac|tu - den|tu-den)$/],
+  ['time', /^(gio|thoi gian|time|khung gio|luc|gio giac|tu - den|tu-den|start ?- ?end|gio di)$/],
   [
     'title',
-    /^(hoat dong|lich trinh|noi dung|cong viec|viec|activity|activities|title|ten|ten hoat dong|su kien|chuong trinh|ke hoach|event|plan|lich)$/,
+    /^(hoat dong|lich trinh|noi dung|cong viec|viec|activity|activities|title|ten|ten hoat dong|su kien|chuong trinh|ke hoach|event|plan|lich|hang muc|muc|item|san pham|khoan chi|mo ta chi tieu)$/,
   ],
-  ['place', /^(dia diem|noi|noi den|diem den|dia chi|place|location|address|venue|o dau)$/],
+  [
+    'place',
+    /^(dia diem|noi|noi den|diem den|dia chi|vi tri|place|location|address|venue|o dau|mua o)$/,
+  ],
   [
     'cost',
-    /^(chi phi|chi phi du kien|gia|gia ve|cost|price|tien|so tien|du kien|ngan sach|amount|phi|budget|vnd)$/,
+    /^(chi phi|chi phi du kien|gia|gia tien|gia ve|thanh tien|so tien|don gia|cost|price|tien|du kien|ngan sach|amount|phi|budget|vnd|total cost)$/,
   ],
-  ['note', /^(ghi chu|note|notes|mo ta|description|luu y|chi tiet|details|ghi chu them)$/],
-  ['category', /^(loai|category|type|nhom|phan loai)$/],
+  ['note', /^(ghi chu|note|notes|mo ta|description|luu y|chi tiet|details|ghi chu them|muc dich)$/],
+  ['category', /^(loai|loai hoat dong|category|type|nhom|phan loai|danh muc|the loai|kind)$/],
+  ['paid', /^(da thanh toan|da tra|thanh toan roi|paid|da chot|da mua)$/],
+  [
+    'payment',
+    /^(thanh toan bang|hinh thuc thanh toan|phuong thuc( thanh toan)?|payment( method)?|tra bang)$/,
+  ],
+  ['link', /^(link|links|url|maps|google maps|ban do|lien ket)$/],
 ];
 
 export function fieldForHeader(header: string): ColumnField | undefined {
@@ -64,6 +81,7 @@ export function guessMapping(rows: string[][], hasHeader: boolean, year: number)
     if (used.has('time') && used.has('end') && !used.has('start')) {
       mapping[mapping.indexOf('time')] = 'start';
     }
+    fillByContent(rows.slice(1), mapping, take);
     if (!used.has('title')) fillTitleByLength(rows.slice(1), mapping, take);
     return mapping;
   }
@@ -82,8 +100,52 @@ export function guessMapping(rows: string[][], hasHeader: boolean, year: number)
   for (let i = 0; i < width; i++) if (share(i, isDay) >= 0.6) take(i, 'date');
   for (let i = 0; i < width; i++) if (share(i, isTime) >= 0.6) take(i, 'time');
   for (let i = 0; i < width; i++) if (share(i, isMoney) >= 0.6) take(i, 'cost');
+  fillByContent(sample, mapping, take);
   fillTitleByLength(sample, mapping, take);
   return mapping;
+}
+
+/** Non-empty values of column i in the first 200 data rows. */
+const valuesOf = (rows: string[][], i: number) =>
+  rows
+    .slice(0, 200)
+    .map((r) => (r[i] ?? '').trim())
+    .filter(Boolean);
+
+/**
+ * Unmapped columns recognised by what they hold, whatever their header says
+ * ("Hoạt động 2" holding Ở / Di chuyển / Ăn uống is a category column; a column of
+ * only TRUE/FALSE next to costs is "paid").
+ */
+function fillByContent(
+  rows: string[][],
+  mapping: ColumnMapping,
+  take: (i: number, f: ColumnField) => void,
+) {
+  mapping.forEach((f, i) => {
+    if (f !== 'ignore') return;
+    const vals = valuesOf(rows, i);
+    if (vals.length < 3) return;
+    const distinct = new Set(vals.map(fold));
+    if (vals.filter((v) => categoryFromName(v)).length / vals.length >= 0.7 && distinct.size <= 12)
+      take(i, 'category');
+    else if (mapping.includes('cost') && vals.every((v) => readPaid(v) !== undefined))
+      take(i, 'paid');
+  });
+}
+
+/**
+ * A cross-tab summary ("Cột 1 | Tháng 1 … Tháng 12 | Năm") holds totals, not
+ * activities — the importer says so instead of turning "Bụng bự: 891940" into a plan.
+ */
+export function isSummaryTable(rows: string[][]): boolean {
+  const header = rows.find((r) => r.some((c) => c.trim())) ?? [];
+  const months = header.filter((c) =>
+    /^(thang|month|t)\s*(0?[1-9]|1[0-2])$|^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*$/.test(
+      fold(c),
+    ),
+  ).length;
+  return months >= 6;
 }
 
 /** The unmapped column with the longest average text becomes the title; the next, note. */
