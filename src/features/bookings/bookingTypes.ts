@@ -42,6 +42,32 @@ export function validateBooking(v: BookingFormValues): string | null {
   return null;
 }
 
+/** When a booking is over: its end (or start), a date-only value counting as the whole day. */
+const finishedAt = (b: Booking): string => {
+  const t = b.end || b.start;
+  return t.length > 10 ? t : `${t}T23:59`;
+};
+
+/**
+ * Bookings tab groups (spec §5.3): "Sắp tới" = not finished yet (incl. a stay in
+ * progress), soonest first; "Đã qua" = finished, most recent first. `now` is Vietnam
+ * wall-clock "YYYY-MM-DDTHH:MM" (nowInVietnamLocal) — same convention as stored times.
+ */
+export function splitBookings(
+  bookings: Booking[],
+  now: string,
+): { upcoming: Booking[]; past: Booking[] } {
+  const upcoming: Booking[] = [];
+  const past: Booking[] = [];
+  for (const b of bookings) (finishedAt(b) < now ? past : upcoming).push(b);
+  upcoming.sort((a, b) => a.start.localeCompare(b.start));
+  past.sort((a, b) => b.start.localeCompare(a.start));
+  return { upcoming, past };
+}
+
+/** "08:30" from "YYYY-MM-DDTHH:MM" ("" for a date-only value). */
+export const timeOf = (value: string): string => (value.length > 10 ? value.slice(11, 16) : '');
+
 export function toBookingInput(v: BookingFormValues): Omit<Booking, 'id'> {
   const cost = v.cost.trim() ? parseVnd(v.cost) : null;
   return {
