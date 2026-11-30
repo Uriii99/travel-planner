@@ -9,6 +9,7 @@ type Props = {
   selected: boolean;
   onSelect: () => void;
   onEdit: () => void;
+  onLogExpense?: () => void;
 };
 
 /** Activity card that can be dragged by its grip handle (mouse, touch or keyboard). */

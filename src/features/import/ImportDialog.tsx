@@ -8,6 +8,7 @@ import {
   inferRange,
   assignDate,
   isPlaceable,
+  reanchorRows,
   undoImport,
   type ImportTarget,
 } from '../../lib/import/apply';
@@ -87,7 +88,16 @@ const colName = (i: number) =>
  * (insertTrip / updateTrip → IndexedDB of this user → sync queue). Mounted only while
  * open and lazy-loaded, so none of this is in the app shell.
  */
-export default function ImportDialog({ trip, onClose }: { trip?: Trip; onClose: () => void }) {
+export default function ImportDialog({
+  trip,
+  onClose,
+  defaultDate,
+}: {
+  trip?: Trip;
+  onClose: () => void;
+  /** "Nhập vào ngày này": undated rows get this day by default ("Gán ngày"). */
+  defaultDate?: string;
+}) {
   const { insertTrip, updateTrip } = useTrips();
   const year = Number((trip?.startDate ?? todayInVietnam()).slice(0, 4));
   const [step, setStep] = useState<Step>({ name: 'source' });
@@ -104,7 +114,7 @@ export default function ImportDialog({ trip, onClose }: { trip?: Trip; onClose: 
   const [newStart, setNewStart] = useState('');
   // "Đã thanh toán" rows → also real expenses; on by default when the sheet has them.
   const [paidAsExpenses, setPaidAsExpenses] = useState(false);
-  const [bulkDate, setBulkDate] = useState('');
+  const [bulkDate, setBulkDate] = useState(defaultDate ?? '');
 
   const defaultStart = useMemo(
     () => inferRange(rows, addDays(todayInVietnam(), 7)).startDate,
@@ -175,8 +185,10 @@ export default function ImportDialog({ trip, onClose }: { trip?: Trip; onClose: 
       setStep({ name: 'source' });
       return;
     }
-    setRows(built);
-    setPaidAsExpenses(built.some((r) => r.paid === true && r.cost));
+    // "Nhập vào ngày này": the pasted plan starts on the picked day, not the trip's first.
+    const rows = defaultDate ? reanchorRows(built, defaultDate) : built;
+    setRows(rows);
+    setPaidAsExpenses(rows.some((r) => r.paid === true && r.cost));
     setStep({ name: 'preview' });
   };
 

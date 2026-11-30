@@ -1,5 +1,15 @@
-import { Check, ExternalLink, GripVertical, Link2, MapPin, Navigation, Pencil } from 'lucide-react';
-import type { HTMLAttributes, Ref } from 'react';
+import {
+  Check,
+  ChevronDown,
+  ExternalLink,
+  GripVertical,
+  Link2,
+  MapPin,
+  Navigation,
+  Pencil,
+  Wallet,
+} from 'lucide-react';
+import { useState, type HTMLAttributes, type Ref } from 'react';
 import { formatTimeRange } from '../../lib/dates';
 import { directionsUrl, googleMapsUrl } from '../../lib/maps';
 import { formatVndShort } from '../../lib/money';
@@ -74,6 +84,8 @@ type Props = {
   selected: boolean;
   onSelect: () => void;
   onEdit: () => void;
+  /** "Chi phí": opens the expense form prefilled with this activity (GĐ 3 open item). */
+  onLogExpense?: () => void;
   /** Sortable wiring (ref, style, listeners) supplied by the drag-and-drop wrapper. */
   containerRef?: Ref<HTMLDivElement>;
   containerProps?: HTMLAttributes<HTMLDivElement>;
@@ -88,6 +100,7 @@ export function ActivityCard({
   selected,
   onSelect,
   onEdit,
+  onLogExpense,
   containerRef,
   containerProps,
   handleProps,
@@ -95,6 +108,8 @@ export function ActivityCard({
   dragging,
 }: Props) {
   const skipped = a.status === 'skipped';
+  const [expanded, setExpanded] = useState(false);
+  const extra = !!(a.note || a.journal);
   return (
     <div
       ref={containerRef}
@@ -107,17 +122,19 @@ export function ActivityCard({
           : 'border-slate-200 hover:border-brand-300'
       } ${dragging ? 'relative z-10 opacity-80 shadow-lg' : ''}`}
     >
-      <div className="flex flex-col items-center gap-2 pt-0.5">
+      <div className="-my-1 -ml-2 flex flex-col items-center gap-1">
+        {/* Drag only from this handle (44×44 touch target) — scrolling over the card
+            itself never starts a drag (spec §5.2). */}
         <button
           ref={handleRef}
           type="button"
           {...handleProps}
           onClick={(e) => e.stopPropagation()}
-          className="cursor-grab touch-none rounded p-0.5 text-slate-300 hover:text-slate-500 active:cursor-grabbing"
+          className="flex h-11 w-11 cursor-grab touch-none items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 active:cursor-grabbing"
           title="Kéo để đổi thứ tự / thả lên tab ngày để chuyển ngày"
           aria-label={`Kéo ${a.title}`}
         >
-          <GripVertical size={14} />
+          <GripVertical size={18} />
         </button>
         <NumberBadge activity={a} index={index} />
       </div>
@@ -146,14 +163,43 @@ export function ActivityCard({
             <span className="truncate">{a.place.name}</span>
           </div>
         )}
-        {a.note && (
-          <div className="mt-1 text-xs whitespace-pre-line text-slate-500 italic">{a.note}</div>
+        {extra && !expanded && (
+          <div className="mt-1 line-clamp-1 text-xs text-slate-500 italic">
+            {a.note ?? a.journal}
+          </div>
+        )}
+        {expanded && (
+          <div className="mt-1 space-y-1 text-xs whitespace-pre-line text-slate-600">
+            {a.note && <p className="italic">{a.note}</p>}
+            {a.journal && (
+              <p>
+                <b>Nhật ký:</b> {a.journal}
+              </p>
+            )}
+          </div>
         )}
         <div
           className="mt-2 -ml-1.5 flex flex-wrap items-center gap-1"
           onClick={(e) => e.stopPropagation()}
         >
           <ActivityLinks activity={a} />
+          {extra && (
+            <button
+              type="button"
+              onClick={() => setExpanded((v) => !v)}
+              aria-expanded={expanded}
+              className={actionCls}
+            >
+              <ChevronDown size={14} className={expanded ? 'rotate-180' : ''} />
+              {expanded ? 'Thu gọn' : 'Xem thêm'}
+            </button>
+          )}
+          {onLogExpense && (
+            <button type="button" onClick={onLogExpense} className={actionCls}>
+              <Wallet size={14} />
+              Chi phí
+            </button>
+          )}
           <button type="button" onClick={onEdit} className={actionCls}>
             <Pencil size={14} />
             Sửa

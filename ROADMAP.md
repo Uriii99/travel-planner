@@ -215,7 +215,7 @@ Mục tiêu: dùng thực tế trong chuyến đi.
 - [x] Chọn danh mục bằng nút bấm: Ăn uống, Di chuyển, Lưu trú, Vé tham quan, Mua sắm, Khác
 - [x] Hình thức thanh toán: Tiền mặt / Chuyển khoản / Thẻ (nhớ lựa chọn lần trước)
 - [x] Ngày mặc định là hôm nay, ghi chú tùy chọn, gắn với hoạt động tùy chọn
-- [ ] Từ thẻ hoạt động: nút "Ghi chi phí" điền sẵn danh mục + liên kết hoạt động
+- [x] Từ thẻ hoạt động: nút "Ghi chi phí" điền sẵn danh mục + liên kết hoạt động *(làm ở GĐ 6 UI-2: nút "Chi phí" trên thẻ Lịch trình + nút trên thẻ "Tiếp theo" của Hôm nay)*
 
 **PWA & offline**
 - [x] `vite-plugin-pwa`: manifest, icon, cài lên màn hình chính
@@ -402,10 +402,11 @@ Mục tiêu: không thêm tính năng dữ liệu — làm app **dễ dùng mộ
 - [ ] **Nghiệm thu:** một tay trên 360 px không gì bị che; chế độ máy bay hiện đúng trạng thái + số thay đổi chờ; người mới tạo/nhập chuyến đầu không cần hướng dẫn; tên PWA đúng trên máy cài mới (máy đã cài đổi chậm — Android vài giờ–vài ngày, iOS phải cài lại)
 
 **UI-2 · Hôm nay + Lịch trình & Bản đồ** → `v0.6.1`
-- [ ] Hôm nay: thẻ "Tiếp theo" (giờ lớn, còn X phút), nút Chỉ đường / Đã đi / Bỏ qua ở nửa dưới thẻ, Hoàn tác bằng toast, ghi chi phí từ hoạt động (điền sẵn loại + liên kết — mục còn mở của GĐ 3), trạng thái "xong ngày"
-- [ ] Lịch trình: thanh ngày có chấm hôm nay + tự cuộn + "Trống"; tay kéo ⋮⋮ ≥ 44 px (chỉ kéo từ tay kéo); ngày trống có Thêm / Nhập; dòng "N điểm trên bản đồ"; danh sách điểm chưa có tọa độ
-- [ ] **Giữ công tắc Lịch trình ↔ Bản đồ trên mobile** (không nhúng bản đồ thu gọn — nuốt cuộn, tốn pin)
-- [ ] **Nghiệm thu:** kịch bản trước/đang/sau chuyến; kéo thả không nhầm khi cuộn; ảnh chụp Biển Đông không đổi
+- [x] Hôm nay: thẻ "Tiếp theo" (`pickNext`: đang diễn ra → sắp tới theo giờ → không giờ "Trong ngày" → trễ; giờ lớn `tabular-nums`, "(còn X phút)"), nút Chỉ đường / Đã đi / Bỏ qua cao 48 px ở nửa dưới thẻ (Chỉ đường mở cả link rút gọn khi chưa có tọa độ), Đã đi / Bỏ qua có toast Hoàn tác, nút "Ghi chi phí cho …" (điền sẵn loại + liên kết — xong mục còn mở của GĐ 3); "Còn lại hôm nay" xếp theo giờ (không giờ xếp sau), "Đã xong" thu gọn; hết việc → một dòng "Xong ngày N — ngày mai bắt đầu HH:MM … · Đã chi hôm nay"
+- [x] Lịch trình: thanh ngày có chấm hôm nay + tự cuộn (giữa) + "Trống" mờ; tay kéo ⋮⋮ 44×44 px (kéo chỉ từ tay kéo — đã đúng từ trước, giữ nguyên); ghi chú/nhật ký thu 1 dòng, "Xem thêm" mở; nút "Chi phí" trên thẻ; ngày trống dùng `EmptyState` (Thêm hoạt động / Nhập vào ngày này — mở hộp nhập với ô "Gán ngày" điền sẵn ngày đó); mobile có dòng "N/M điểm trên bản đồ · X chưa có tọa độ · Xem bản đồ →"; dưới bản đồ liệt kê điểm chưa có tọa độ với "Mở link" / "Tìm tọa độ" (mở form hoạt động có ô tìm địa điểm)
+- [x] **Giữ công tắc Lịch trình ↔ Bản đồ trên mobile** (không nhúng bản đồ thu gọn — nuốt cuộn, tốn pin); code bản đồ (`src/features/map`, `lib/maps.ts`) **không đổi** ở UI-2
+- [x] Test `src/features/today/ui2.test.tsx` (thứ tự/chọn "Tiếp theo"/đếm ngược/ngày mai, thẻ Tiếp theo + Hoàn tác + link rút gọn + xong ngày, thanh ngày, tay kéo + thu gọn ghi chú + Chi phí, tóm tắt bản đồ + điểm chưa tọa độ, ngày trống); hộp thoại có `aria-labelledby` theo tiêu đề (trình đọc màn hình đọc được tên); ảnh chụp 390 px + desktop đã kiểm; precache 14 entry
+- [ ] **Nghiệm thu (tay):** kịch bản trước/đang/sau chuyến trên điện thoại; kéo thả không nhầm khi cuộn; ảnh chụp vùng Biển Đông trên bản đồ không đổi (cần đăng nhập — chưa chụp tự động)
 
 **UI-3 · Chi tiêu + Đặt chỗ + Hành lý** → `v0.6.2`
 - [ ] Chi tiêu: 3 con số (Đã chi · Còn lại · Hôm nay) + thanh ngân sách, báo cáo chi tiết thu gọn; form ghi chi tự focus số tiền + toast Hoàn tác; nhãn "từ file" cho khoản nhập
@@ -416,6 +417,25 @@ Mục tiêu: không thêm tính năng dữ liệu — làm app **dễ dùng mộ
 **UI-4 · Nhập lịch trình trên mobile** → `v0.6.3`
 - [ ] Thanh 3 bước (Nguồn · Cột · Xem trước); xem trước dạng thẻ trên mobile (desktop giữ bảng); lọc Tất cả / Có cảnh báo / Bỏ chọn; tóm tắt trước khi lưu
 - [ ] **Nghiệm thu:** nhập file EXAMPLE trên điện thoại không cuộn ngang; kết quả giống bản desktop
+
+### Tồn đọng & bug ghi nhận trong GĐ 6 (chưa xếp đợt — fix ở phase/PR riêng)
+
+Ghi lại khi làm UI-1/UI-2 để **không trộn vào đợt đang làm**. Khi xếp vào một đợt/phase thì chuyển mục đó sang checklist của đợt và gạch ở đây. Mã: **T** = tồn đọng (chưa làm), **B** = bug/nợ kỹ thuật.
+
+**Tồn đọng (đã có trong spec nhưng chưa làm)**
+- [ ] **T1 · Bảng Lịch trình desktop cố định cột** (`ActivityTable`, `table-fixed`, cột tên rộng nhất — như bảng Xem trước GĐ 5). Spec §5.2 ⏳. Ưu tiên thấp: bảng hiện vẫn dùng được.
+- [ ] **T2 · Ảnh chụp tự động vùng Biển Đông** để nghiệm thu bản đồ mỗi đợt. Hiện chỉ kiểm tay vì cần đăng nhập. Hướng làm: script tạo tài khoản thử trên D1 **local** (không đọc/ghi secret ra ngoài) + chụp headless — hoặc trang thử nội bộ chỉ nạp `TripMap` với style VN. Bắt buộc trước bất kỳ thay đổi nào ở `src/features/map`.
+- [ ] **T3 · Đếm ký tự mật khẩu "12/12 ✓"** ở Tạo tài khoản / Đặt lại mật khẩu thay cho gợi ý tĩnh (spec §3.1 ⏳, từ UI-1).
+- [ ] **T4 · Trạng thái trước khi vào app** (spec §3.2, chưa thuộc đợt nào): máy chủ lỗi → nút "Mở dữ liệu trên máy" khi có phiên cache; skeleton danh sách chuyến lúc tải lần đầu; câu riêng khi phiên hết hạn (401) "thay đổi chưa đồng bộ vẫn còn, đăng nhập lại để gửi lên".
+- [ ] **T5 · Primitive `Sheet`** (bottom sheet có tay cầm, vuốt xuống đóng + nút ✕) — chỉ làm khi có màn cần (spec §2.3 ⏳). *`Button`/`Chip`/`MoneyInput` đã xếp vào UI-3.*
+
+**Bug / nợ kỹ thuật**
+- [ ] **B1 · Test `worker/auth.test.ts` "P2: junk attempts … never lock out a real user" timeout 5 s trên máy dev** (PBKDF2 600k vòng × nhiều lần). Có sẵn trên `main` (đã kiểm khi stash UI-2), không do GĐ 6; làm `npm run check` local đỏ. Hướng sửa: tăng timeout riêng cho test đó (`it(..., 30_000)`) hoặc giảm số lần thử trong test — **không** giảm số vòng PBKDF2 của code thật. PR `fix:` riêng.
+- [ ] **B2 · Giả lập jsdom rải rác trong từng file test**: `window.matchMedia`, `HTMLDialogElement.showModal/close` đang stub cục bộ trong `src/features/today/ui2.test.tsx`. Gom vào một file setup Vitest dùng chung để test UI sau không phải chép lại.
+- [ ] **B3 · Bẫy khi viết test với `act()`**: `updateTrip` trả về Promise (ghi IndexedDB) — `act(() => undo())` trả Promise đó ra ngoài làm `act` bị coi là async không await, **mọi render sau trong file thành rỗng**. Luôn viết `act(() => { undo(); })`. Ghi vào tài liệu test (hoặc bọc `updateTrip` để không trả Promise ra UI).
+- [ ] **B4 · Màn Hôm nay pha "trước chuyến" còn gradient sky → indigo** (màu cũ), lệch token `brand` của GĐ 6. Đổi sang `from-brand-600 to-brand-800` như pha "đang đi". (Pha "sau chuyến" slate — giữ.)
+- [ ] **B5 · Chữ tràn dòng trên màn 360–390 px** (thấy trong ảnh chụp UI-2): hàng nút của thẻ Lịch trình (Google Maps · Chỉ đường · Chi phí · Sửa) rớt "Sửa" xuống dòng 2; dòng tóm tắt bản đồ "N/M điểm… · X chưa có tọa độ" xuống 2 dòng. Không hỏng chức năng — gom lại khi làm polish (rút gọn nhãn / chỉ icon + `aria-label`).
+- [ ] **B6 · Hai điểm mount `ImportDialog` trong `TripPage.tsx`** (review UI-2): nút FileUp ở header (không `defaultDate`) và nút "Nhập vào ngày này" ở ngày trống (có `defaultDate`) mỗi chỗ giữ một state `importing` riêng. Đúng chức năng, chỉ trùng lặp — gom về một state `importing: { defaultDate?: string } | null` khi đụng lại TripPage.
 
 ---
 

@@ -17,7 +17,8 @@ export function DayTabs({ days, current, today, onSelect }: Props) {
   useEffect(() => {
     scroller.current
       ?.querySelector<HTMLElement>(`[data-day-index="${current}"]`)
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      // `?.` on the call too: jsdom has no scrollIntoView.
+      ?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
   }, [current]);
 
   return (
@@ -69,10 +70,22 @@ function DayTab({ day, index, active, isToday, onSelect }: TabProps) {
             : `border-slate-200 bg-white hover:border-brand-300 ${dragging ? 'border-dashed' : ''}`
       }`}
     >
-      <div className={`text-xs ${active ? 'text-brand-100' : 'text-slate-500'}`}>
+      <div
+        className={`flex items-center gap-1 text-xs ${active ? 'text-brand-100' : 'text-slate-500'}`}
+      >
+        {isToday && (
+          <span
+            aria-hidden="true"
+            className={`h-2 w-2 shrink-0 rounded-full ${active ? 'bg-white' : 'bg-brand-500'}`}
+          />
+        )}
         {weekdayVi(day.date)}
         {isToday ? ' · Hôm nay' : ''}
-        {day.activities.length > 0 && ` · ${day.activities.length} HĐ`}
+        {day.activities.length > 0 ? (
+          ` · ${day.activities.length} HĐ`
+        ) : (
+          <span className={active ? 'text-brand-200' : 'text-slate-400 italic'}> · Trống</span>
+        )}
       </div>
       <div className="text-sm font-semibold whitespace-nowrap">
         Ngày {index + 1} · {formatDayMonth(day.date)}

@@ -7,8 +7,8 @@ import {
   insertionIndex,
   lateMinutes,
   minutesOf,
+  pickNext,
   sumExpenses,
-  upcomingIndexes,
   vietnamMinutes,
 } from './todayLogic';
 
@@ -68,24 +68,25 @@ describe('currentIndex', () => {
   });
 });
 
-describe('upcomingIndexes', () => {
+describe('pickNext ignores finished and non-planned activities', () => {
   const acts = [
-    act({ id: 'past', startTime: '07:00', endTime: '08:00' }),
+    act({ id: 'past', startTime: '07:00', endTime: '08:00', status: 'done' }),
     act({ id: 'now', startTime: '09:00', endTime: '11:00' }),
     act({ id: 'later', startTime: '14:00' }),
-    act({ id: 'free' }), // untimed: always upcoming while planned
-    act({ id: 'skipped', status: 'skipped' }),
-    act({ id: 'late-but-over', startTime: '06:00', endTime: '07:00', status: 'done' }),
+    act({ id: 'free' }),
+    act({ id: 'skipped', startTime: '09:30', status: 'skipped' }),
   ];
 
-  it('keeps in-progress and future planned, drops finished and non-planned', () => {
-    expect(upcomingIndexes(acts, minutesOf('10:00'))).toEqual([1, 2, 3]);
+  it('in-progress wins over later and untimed', () => {
+    expect(pickNext(acts, minutesOf('10:00'))).toEqual({ index: 1, kind: 'now' });
   });
 
-  it('an overdue-but-planned activity stays visible (still actionable)', () => {
-    // "past" ended at 08:00 → dropped. If it were still planned and the clock is past
-    // its end, it is dropped here but caught by lateMinutes in the UI.
-    expect(upcomingIndexes(acts, minutesOf('08:30'))).toEqual([1, 2, 3]);
+  it('a skipped activity is never the next one', () => {
+    expect(pickNext(acts, minutesOf('08:30'))).toEqual({
+      index: 1,
+      kind: 'next',
+      minutesUntil: 30,
+    });
   });
 });
 
@@ -148,14 +149,14 @@ describe('overnight and missing-endTime activities (review phase-3 1.4)', () => 
     const nowMin = 22 * 60 + 30;
     expect(currentIndex([overnight], nowMin)).toBe(0);
     expect(lateMinutes(overnight, nowMin)).toBe(0);
-    expect(upcomingIndexes([overnight], nowMin)).toEqual([0]);
+    expect(pickNext([overnight], nowMin)).toEqual({ index: 0, kind: 'now' });
   });
   it('is late only after end+24h rollover passes', () => {
     expect(lateMinutes(overnight, 22 * 60 + 30)).toBe(0);
   });
   it('missing endTime defaults to one hour: still upcoming at +50min, late at +70min', () => {
     const noEnd = { ...act({}), startTime: '08:00', endTime: undefined };
-    expect(upcomingIndexes([noEnd], 8 * 60 + 50)).toEqual([0]);
+    expect(pickNext([noEnd], 8 * 60 + 50)).toEqual({ index: 0, kind: 'now' });
     expect(lateMinutes(noEnd, 9 * 60 + 10)).toBe(10);
     expect(lateMinutes(noEnd, 12 * 60)).toBe(180);
   });

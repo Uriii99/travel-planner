@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { addActivity, createTrip } from '../../store/tripOps';
 import type { Trip } from '../../types/trip';
 import { tripSchema } from '../../types/tripSchema';
-import { annotateForTarget, applyImport, inferRange, isPlaceable } from './apply';
+import { annotateForTarget, applyImport, inferRange, isPlaceable, reanchorRows } from './apply';
 import { buildRows } from './pipeline';
 import { makeRow } from './rows';
 import { parseSource } from './sources/index';
@@ -140,5 +140,33 @@ describe('end to end: pasted Google Sheets block → trip', () => {
     ]);
     expect(r.trip.days[0]!.activities[0]).toMatchObject({ endTime: '11:00', category: 'sight' });
     expect(r.trip.days[0]!.activities[1]!.category).toBe('food');
+  });
+});
+
+describe('reanchorRows — "Nhập vào ngày này" anchors the paste on the picked day', () => {
+  it('headingless plain text (dayNumber 1) lands on the picked day, not the trip start', () => {
+    const rows = [
+      row({ title: 'Ăn sáng', dayNumber: 1, startTime: '07:00' }),
+      row({ title: 'Tham quan', dayNumber: 1, startTime: '09:30' }),
+    ];
+    const out = reanchorRows(rows, '2026-12-01');
+    expect(out.map((r) => [r.date, r.dayNumber])).toEqual([
+      ['2026-12-01', undefined],
+      ['2026-12-01', undefined],
+    ]);
+  });
+
+  it('Ngày N rows shift relative to the picked day; explicit dates and undated rows untouched', () => {
+    const rows = [
+      row({ title: 'Ngày 2', dayNumber: 2 }),
+      row({ title: 'Có ngày', date: '2026-11-30', dayNumber: 1 }),
+      row({ title: 'Chưa ngày' }),
+    ];
+    const out = reanchorRows(rows, '2026-12-01');
+    expect(out[0]!.date).toBe('2026-12-02');
+    expect(out[1]!.date).toBe('2026-11-30');
+    expect(out[1]!.dayNumber).toBe(1);
+    expect(out[2]!.date).toBeUndefined();
+    expect(out[2]!.dayNumber).toBeUndefined();
   });
 });

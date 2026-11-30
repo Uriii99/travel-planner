@@ -2,7 +2,7 @@ import { lazy } from 'react';
 import type { Trip } from '../types/trip';
 import { btnSecondary, Dialog } from './Dialog';
 
-type Props = { trip?: Trip; onClose: () => void };
+type Props = { trip?: Trip; onClose: () => void; defaultDate?: string };
 
 /**
  * Shown when the import code cannot be loaded. It is kept out of the precache (it is

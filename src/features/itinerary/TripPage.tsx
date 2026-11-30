@@ -1,6 +1,7 @@
 import {
   ArrowLeft,
   Backpack,
+  CalendarPlus,
   CalendarCheck,
   FileUp,
   List,
@@ -53,6 +54,9 @@ import { SortableActivityCard } from './SortableActivityCard';
 import { AccountMenu } from '../../components/AccountMenu';
 import { OfflineBar, SyncStatus } from '../../components/SyncStatus';
 import { FAB_CLS } from '../../components/ui';
+import { btnPrimary, btnSecondary } from '../../components/Dialog';
+import { EmptyState } from '../../components/EmptyState';
+import { safeHttpUrl } from '../../lib/url';
 import { getTripPhase } from '../../lib/tripPhase';
 import { TodayView } from '../today/TodayView';
 import { BookingsView } from '../bookings/BookingsView';
@@ -132,7 +136,7 @@ export function TripPage({ id }: { id: string }) {
             />
           </div>
         )}
-        {screen === 'plan' && <Itinerary trip={trip} />}
+        {screen === 'plan' && <Itinerary trip={trip} onLogExpense={openLogExpense} />}
         {screen === 'bookings' && (
           <div className="mx-auto max-w-2xl">
             <BookingsView trip={trip} />
@@ -266,8 +270,15 @@ function initialDay(trip: Trip): number {
   return Math.max(i, 0);
 }
 
-function Itinerary({ trip }: { trip: Trip }) {
+function Itinerary({
+  trip,
+  onLogExpense,
+}: {
+  trip: Trip;
+  onLogExpense: (activity: Activity) => void;
+}) {
   const updateTrip = useTrips((s) => s.updateTrip);
+  const [importing, setImporting] = useState(false);
   const update = (fn: (t: Trip) => Trip) => updateTrip(trip.id, fn);
 
   const [dayIndexRaw, setDayIndex] = useState(() => initialDay(trip));
@@ -290,6 +301,14 @@ function Itinerary({ trip }: { trip: Trip }) {
   const dayIndex = Math.min(dayIndexRaw, trip.days.length - 1);
   const day = trip.days[dayIndex]!;
   const dayBookings = trip.bookings.filter((b) => b.start.slice(0, 10) === day.date);
+  // Skipped activities have no marker, so they count neither as on-map nor as missing.
+  const mappable = day.activities.filter((a) => a.status !== 'skipped');
+  const onMap = mappable.filter((a) => a.place).length;
+  const noCoords = mappable.filter((a) => !a.place);
+  const openMap = () => {
+    setPane('map');
+    setMapOpened(true);
+  };
 
   const saveActivity = (input: ActivityInput, toDayId: string) => {
     const current = editing?.activity;
@@ -338,13 +357,7 @@ function Itinerary({ trip }: { trip: Trip }) {
           <List size={14} />
           Lịch trình
         </Segment>
-        <Segment
-          active={pane === 'map'}
-          onClick={() => {
-            setPane('map');
-            setMapOpened(true);
-          }}
-        >
+        <Segment active={pane === 'map'} onClick={openMap}>
           <MapIcon size={14} />
           Bản đồ
         </Segment>
@@ -380,6 +393,24 @@ function Itinerary({ trip }: { trip: Trip }) {
               onRename={(title) => update((t) => setDayTitle(t, day.id, title))}
               onSortByTime={() => update((t) => sortDayByTime(t, day.id))}
             />
+            {/* Phones: a one-line map summary instead of an embedded mini-map (spec §5.2:
+                a map canvas over the list would swallow vertical scrolling). */}
+            {day.activities.length > 0 && (
+              <button
+                type="button"
+                onClick={openMap}
+                className="mb-2 flex min-h-11 w-full items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-600 lg:hidden"
+              >
+                <MapIcon size={16} className="shrink-0 text-brand-600" />
+                <span className="min-w-0 flex-1 text-left">
+                  {onMap}/{mappable.length} điểm trên bản đồ
+                  {noCoords.length > 0 && (
+                    <span className="text-amber-700"> · {noCoords.length} chưa có tọa độ</span>
+                  )}
+                </span>
+                <span className="font-medium text-brand-600">Xem bản đồ →</span>
+              </button>
+            )}
             {dayBookings.length > 0 && (
               <div className="mb-2 flex flex-wrap gap-1.5">
                 {dayBookings.map((b) => (
@@ -405,15 +436,32 @@ function Itinerary({ trip }: { trip: Trip }) {
                     selected={a.id === selectedId}
                     onSelect={() => select(a.id)}
                     onEdit={() => setEditing({ activity: a })}
+                    onLogExpense={() => onLogExpense(a)}
                   />
                 ))}
-                {day.activities.length === 0 && (
-                  <p className="py-6 text-center text-sm text-slate-500">
-                    Chưa có hoạt động nào trong ngày này.
-                  </p>
-                )}
               </div>
             </SortableContext>
+            {day.activities.length === 0 && (
+              <EmptyState
+                icon={CalendarPlus}
+                title="Chưa có hoạt động nào trong ngày này"
+                hint="Thêm từng hoạt động, hoặc dán/nhập lịch trình — ô “Gán ngày” điền sẵn ngày này cho các dòng chưa có ngày."
+                actions={
+                  <>
+                    <button type="button" className={btnPrimary} onClick={() => setEditing({})}>
+                      <Plus size={16} /> Thêm hoạt động
+                    </button>
+                    <button
+                      type="button"
+                      className={btnSecondary}
+                      onClick={() => setImporting(true)}
+                    >
+                      <FileUp size={16} /> Nhập vào ngày này
+                    </button>
+                  </>
+                }
+              />
+            )}
             {view === 'table' && (
               <div className="hidden lg:block">
                 <ActivityTable
@@ -424,14 +472,17 @@ function Itinerary({ trip }: { trip: Trip }) {
                 />
               </div>
             )}
-            <button
-              type="button"
-              onClick={() => setEditing({})}
-              className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-slate-300 py-3 text-sm font-medium text-slate-500 hover:border-brand-400 hover:text-brand-600"
-            >
-              <Plus size={16} />
-              Thêm hoạt động
-            </button>
+            {/* An empty day's card already offers "Thêm hoạt động". */}
+            {day.activities.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setEditing({})}
+                className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-slate-300 py-3 text-sm font-medium text-slate-500 hover:border-brand-400 hover:text-brand-600"
+              >
+                <Plus size={16} />
+                Thêm hoạt động
+              </button>
+            )}
           </section>
           <section className={pane === 'list' ? 'hidden lg:block' : ''}>
             <div className="lg:sticky lg:top-18">
@@ -449,10 +500,50 @@ function Itinerary({ trip }: { trip: Trip }) {
                 )}
               </div>
               <MapLegend />
+              {noCoords.length > 0 && (
+                <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm">
+                  <p className="font-medium text-amber-900">
+                    {noCoords.length} điểm chưa có trên bản đồ
+                  </p>
+                  <ul className="mt-1 space-y-1">
+                    {noCoords.map((a) => {
+                      const link = safeHttpUrl(a.link);
+                      return (
+                        <li key={a.id} className="flex items-center gap-2">
+                          <span className="min-w-0 flex-1 truncate text-slate-700">{a.title}</span>
+                          {link && (
+                            <a
+                              href={link}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="flex min-h-11 items-center px-1 text-xs font-medium text-brand-600"
+                            >
+                              Mở link
+                            </a>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setEditing({ activity: a })}
+                            className="flex min-h-11 items-center px-1 text-xs font-medium text-brand-700"
+                          >
+                            Tìm tọa độ
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
             </div>
           </section>
         </div>
       </DndContext>
+
+      {importing && (
+        <Suspense fallback={null}>
+          <ImportDialog trip={trip} defaultDate={day.date} onClose={() => setImporting(false)} />
+        </Suspense>
+      )}
 
       {editing && (
         <ActivityDialog
