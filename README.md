@@ -162,6 +162,7 @@ type Expense = {
   paymentMethod: 'cash' | 'transfer' | 'card';
   note?: string;
   activityId?: string;
+  source?: 'import';          // khoản tạo từ nhập lịch trình ("đã thanh toán") — nhãn "từ file"
   createdAt: string;
 };
 

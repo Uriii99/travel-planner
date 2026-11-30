@@ -409,10 +409,12 @@ Mục tiêu: không thêm tính năng dữ liệu — làm app **dễ dùng mộ
 - [ ] **Nghiệm thu (tay):** kịch bản trước/đang/sau chuyến trên điện thoại; kéo thả không nhầm khi cuộn; ảnh chụp vùng Biển Đông trên bản đồ không đổi (cần đăng nhập — chưa chụp tự động)
 
 **UI-3 · Chi tiêu + Đặt chỗ + Hành lý** → `v0.6.2`
-- [ ] Chi tiêu: 3 con số (Đã chi · Còn lại · Hôm nay) + thanh ngân sách, báo cáo chi tiết thu gọn; form ghi chi tự focus số tiền + toast Hoàn tác; nhãn "từ file" cho khoản nhập
-- [ ] Đặt chỗ dạng cuống vé (giờ đi → đến lớn, mã to + Chép), nhóm Sắp tới / Đã qua
-- [ ] Hành lý: tiến độ dính đầu, món đã tick xuống cuối nhóm, ô thêm dính đáy, áp mẫu báo "Thêm N món, M món đã có"
-- [ ] **Nghiệm thu:** ghi 1 khoản < 10 giây; số liệu khớp GĐ 4; chép mã đặt chỗ được trên điện thoại
+- [x] Primitives `Button` (primary/secondary/ghost/danger, loading, focus ring — class gom về `components/ui.ts`), `Chip`, `MoneyInput` (`parseVnd` + "= 1.500.000đ" ngay dưới ô; dùng cho chi tiêu, ngân sách, giá đặt chỗ). `Sheet` không cần ở đợt này (form ghi chi là `Dialog` neo đáy sẵn) — vẫn ở T5
+- [x] Chi tiêu: đầu tab chỉ 3 con số (Đã chi · Còn lại/Đã vượt · Hôm nay) + thanh ngân sách (vàng 80%, đỏ vượt — logic cũ) + nút "Ghi chi tiêu" (trước đây tab có khoản chi thì không còn nút thêm); báo cáo GĐ 4 thu vào "Xem báo cáo" (mở sẵn khi chuyến đã qua), số liệu từ đúng các hàm `expenseStats` cũ; form ghi chi: ô tiền đầu tiên tự focus (sửa thêm `Dialog` focus `data-autofocus` sau `showModal`), danh mục là hàng nút icon, nhớ hình thức trả, nút Lưu dính đáy sheet, toast "Đã ghi 50.000đ · Hoàn tác"; nhãn "từ file" (trường tùy chọn `Expense.source = 'import'` — thêm vào type + `tripSchema`, không migration, test worker xác nhận trip cũ vẫn hợp lệ)
+- [x] Đặt chỗ: nhóm Sắp tới / Đã qua theo giờ Việt Nam (`splitBookings`, khách sạn đang ở vẫn là Sắp tới), thẻ cuống vé (giờ đi → đến cỡ lớn, khách sạn "Nhận phòng 14:00 · Trả 12:00 · N đêm"), mã đặt chỗ `font-mono` cỡ lớn + nút "Chép" 44 px (clipboard + fallback, báo "Đã chép" / hướng dẫn chép tay khi lỗi)
+- [x] Hành lý: tiến độ "x/y" dính đầu khi cuộn; món đã tick xuống cuối nhóm + mờ; ô thêm dính đáy (mobile: cố định ngay trên thanh tab, `Z.dockedBar` dưới banner xung đột; FAB nâng lên trên ô; desktop: sticky), Enter/+ thêm tiếp không mất focus; áp mẫu báo "Thêm N món, M món đã có" + Hoàn tác; ô tick/xóa 44 px
+- [x] Test `src/features/expenses/ui3.test.tsx` (13) + `worker/expenseSource.test.ts` (2); kiểm Chrome headless trên D1 local (user thử, xóa dữ liệu sau khi chạy): ghi 1 khoản = FAB · gõ "50k" · 1 loại · Ghi lại ≈ 1 s thao tác máy, ô tiền có focus ngay; chép mã ra clipboard thật; hit-test ô thêm / FAB / thanh tab không che nhau (390 + 1280 px); không tràn ngang ở 360 px; precache 14 entry, 2252 KiB (+14 KiB)
+- [ ] **Nghiệm thu (tay):** ghi 1 khoản < 10 giây; số liệu khớp GĐ 4; chép mã đặt chỗ được trên điện thoại
 
 **UI-4 · Nhập lịch trình trên mobile** → `v0.6.3`
 - [ ] Thanh 3 bước (Nguồn · Cột · Xem trước); xem trước dạng thẻ trên mobile (desktop giữ bảng); lọc Tất cả / Có cảnh báo / Bỏ chọn; tóm tắt trước khi lưu
@@ -420,22 +422,25 @@ Mục tiêu: không thêm tính năng dữ liệu — làm app **dễ dùng mộ
 
 ### Tồn đọng & bug ghi nhận trong GĐ 6 (chưa xếp đợt — fix ở phase/PR riêng)
 
-Ghi lại khi làm UI-1/UI-2 để **không trộn vào đợt đang làm**. Khi xếp vào một đợt/phase thì chuyển mục đó sang checklist của đợt và gạch ở đây. Mã: **T** = tồn đọng (chưa làm), **B** = bug/nợ kỹ thuật.
+Ghi lại khi làm UI-1/UI-2/UI-3 để **không trộn vào đợt đang làm**. Khi xếp vào một đợt/phase thì chuyển mục đó sang checklist của đợt và gạch ở đây. Mã: **T** = tồn đọng (chưa làm), **B** = bug/nợ kỹ thuật.
 
 **Tồn đọng (đã có trong spec nhưng chưa làm)**
 - [ ] **T1 · Bảng Lịch trình desktop cố định cột** (`ActivityTable`, `table-fixed`, cột tên rộng nhất — như bảng Xem trước GĐ 5). Spec §5.2 ⏳. Ưu tiên thấp: bảng hiện vẫn dùng được.
 - [ ] **T2 · Ảnh chụp tự động vùng Biển Đông** để nghiệm thu bản đồ mỗi đợt. Hiện chỉ kiểm tay vì cần đăng nhập. Hướng làm: script tạo tài khoản thử trên D1 **local** (không đọc/ghi secret ra ngoài) + chụp headless — hoặc trang thử nội bộ chỉ nạp `TripMap` với style VN. Bắt buộc trước bất kỳ thay đổi nào ở `src/features/map`.
 - [ ] **T3 · Đếm ký tự mật khẩu "12/12 ✓"** ở Tạo tài khoản / Đặt lại mật khẩu thay cho gợi ý tĩnh (spec §3.1 ⏳, từ UI-1).
 - [ ] **T4 · Trạng thái trước khi vào app** (spec §3.2, chưa thuộc đợt nào): máy chủ lỗi → nút "Mở dữ liệu trên máy" khi có phiên cache; skeleton danh sách chuyến lúc tải lần đầu; câu riêng khi phiên hết hạn (401) "thay đổi chưa đồng bộ vẫn còn, đăng nhập lại để gửi lên".
-- [ ] **T5 · Primitive `Sheet`** (bottom sheet có tay cầm, vuốt xuống đóng + nút ✕) — chỉ làm khi có màn cần (spec §2.3 ⏳). *`Button`/`Chip`/`MoneyInput` đã xếp vào UI-3.*
+- [ ] **T5 · Primitive `Sheet`** (bottom sheet có tay cầm, vuốt xuống đóng + nút ✕) — chỉ làm khi có màn cần (spec §2.3 ⏳). *`Button`/`Chip`/`MoneyInput` đã làm ở UI-3; UI-3 không cần `Sheet`.*
 
 **Bug / nợ kỹ thuật**
-- [ ] **B1 · Test `worker/auth.test.ts` "P2: junk attempts … never lock out a real user" timeout 5 s trên máy dev** (PBKDF2 600k vòng × nhiều lần). Có sẵn trên `main` (đã kiểm khi stash UI-2), không do GĐ 6; làm `npm run check` local đỏ. Hướng sửa: tăng timeout riêng cho test đó (`it(..., 30_000)`) hoặc giảm số lần thử trong test — **không** giảm số vòng PBKDF2 của code thật. PR `fix:` riêng.
-- [ ] **B2 · Giả lập jsdom rải rác trong từng file test**: `window.matchMedia`, `HTMLDialogElement.showModal/close` đang stub cục bộ trong `src/features/today/ui2.test.tsx`. Gom vào một file setup Vitest dùng chung để test UI sau không phải chép lại.
+- [ ] **B1 · Test `worker/auth.test.ts` "P2: junk attempts … never lock out a real user" timeout 5 s trên máy dev** (PBKDF2 600k vòng × nhiều lần). Có sẵn trên `main` (đã kiểm khi stash UI-2), không do GĐ 6; làm `npm run check` local đỏ. Hướng sửa: tăng timeout riêng cho test đó (`it(..., 30_000)`) hoặc giảm số lần thử trong test — **không** giảm số vòng PBKDF2 của code thật. PR `fix:` riêng. *Vẫn gặp khi chạy `npm run check` ở UI-3 (1 lỗi / 559 test, cùng test này) — không sửa trong đợt UI.*
+- [x] ~~**B2 · Giả lập jsdom rải rác trong từng file test**~~ — xong ở UI-3: `src/test/jsdom.ts` (`stubMatchMedia`, `stubDialog`), dùng ở `ui2.test.tsx` và `ui3.test.tsx` (helper gọi trong `beforeEach`, không đổi cấu hình Vitest chung).
 - [ ] **B3 · Bẫy khi viết test với `act()`**: `updateTrip` trả về Promise (ghi IndexedDB) — `act(() => undo())` trả Promise đó ra ngoài làm `act` bị coi là async không await, **mọi render sau trong file thành rỗng**. Luôn viết `act(() => { undo(); })`. Ghi vào tài liệu test (hoặc bọc `updateTrip` để không trả Promise ra UI).
 - [ ] **B4 · Màn Hôm nay pha "trước chuyến" còn gradient sky → indigo** (màu cũ), lệch token `brand` của GĐ 6. Đổi sang `from-brand-600 to-brand-800` như pha "đang đi". (Pha "sau chuyến" slate — giữ.)
 - [ ] **B5 · Chữ tràn dòng trên màn 360–390 px** (thấy trong ảnh chụp UI-2): hàng nút của thẻ Lịch trình (Google Maps · Chỉ đường · Chi phí · Sửa) rớt "Sửa" xuống dòng 2; dòng tóm tắt bản đồ "N/M điểm… · X chưa có tọa độ" xuống 2 dòng. Không hỏng chức năng — gom lại khi làm polish (rút gọn nhãn / chỉ icon + `aria-label`).
 - [ ] **B6 · Hai điểm mount `ImportDialog` trong `TripPage.tsx`** (review UI-2): nút FileUp ở header (không `defaultDate`) và nút "Nhập vào ngày này" ở ngày trống (có `defaultDate`) mỗi chỗ giữ một state `importing` riêng. Đúng chức năng, chỉ trùng lặp — gom về một state `importing: { defaultDate?: string } | null` khi đụng lại TripPage.
+- [ ] **B7 · `autoFocus` trong các hộp thoại khác có thể không ăn** (thấy khi làm UI-3): React gọi focus lúc `<dialog>` còn đóng, `showModal()` chạy sau. UI-3 đã thêm `data-autofocus` (Dialog focus sau `showModal`) và chỉ dùng cho ô tiền của form ghi chi. Chưa kiểm các form khác (tên chuyến, tên đặt chỗ, hoạt động…) — kiểm trên Chrome/Safari thật rồi gắn `data-autofocus` nếu cần.
+- [ ] **B8 · Toast che ô thêm món trên desktop ~5 s** sau khi áp mẫu hành lý (toast `lg:bottom-6` giữa màn trùng ô thêm dính đáy). Tạm thời, có nút ✕; có thể nâng toast trên desktop khi ở tab Hành lý. Ưu tiên thấp.
+- [ ] **B9 · Thanh lọc ở tab Chi tiêu hiện thanh cuộn ngang** trên 360–390 px (3 `select` tràn, `overflow-x-auto`). Có từ trước UI-3 — gom vào polish cùng B5.
 
 ---
 
