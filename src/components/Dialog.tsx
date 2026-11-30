@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 
 type Props = {
   open: boolean;
@@ -16,6 +16,7 @@ type Props = {
  */
 export function Dialog({ open, onClose, title, children, size = 'sm:max-w-md' }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   const pressedOnBackdrop = useRef(false);
 
   useEffect(() => {
@@ -27,6 +28,7 @@ export function Dialog({ open, onClose, title, children, size = 'sm:max-w-md' }:
 
   return (
     <dialog
+      aria-labelledby={titleId}
       ref={ref}
       // React propagates close/cancel from a nested <dialog> (e.g. a confirm inside this
       // one) up the component tree, so only react to events of this element itself.
@@ -51,7 +53,9 @@ export function Dialog({ open, onClose, title, children, size = 'sm:max-w-md' }:
       {open && (
         <div className="flex max-h-[92dvh] flex-col">
           <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-5 py-3">
-            <h2 className="text-lg font-semibold">{title}</h2>
+            <h2 id={titleId} className="text-lg font-semibold">
+              {title}
+            </h2>
             <button
               type="button"
               onClick={onClose}

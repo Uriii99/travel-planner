@@ -1,0 +1,262 @@
+// @vitest-environment jsdom
+/**
+ * GĐ 6 UI-2: the "Tiếp theo" card (order, countdown, thumb actions, undo toast, short-link
+ * directions, day-done line) and the itinerary touches (day tabs, grip target, collapsed
+ * notes, "Chi phí" from a card, map summary, points without coordinates, empty day).
+ */
+import { DndContext } from '@dnd-kit/core';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { addDays, todayInVietnam } from '../../lib/dates';
+import { directionsUrl } from '../../lib/maps';
+import { firstOfNextDay, formatCountdown, pickNext, todayOrder } from '../../lib/todayLogic';
+import { useAuth } from '../../store/auth';
+import { dismissToast, useToast } from '../../store/toast';
+import { createTrip } from '../../store/tripOps';
+import { useTrips } from '../../store/trips';
+import type { Activity, Trip } from '../../types/trip';
+import { ActivityCard } from '../itinerary/ActivityCard';
+import { DayTabs } from '../itinerary/DayTabs';
+import { TripPage } from '../itinerary/TripPage';
+import { TodayView } from './TodayView';
+
+const act_ = (over: Partial<Activity> & { id: string; title: string }): Activity => ({
+  category: 'sight',
+  status: 'planned',
+  ...over,
+});
+const PLACE = { name: 'Bánh xèo Bà Hai', lat: 13.77, lng: 109.22 };
+const SHORT = 'https://maps.app.goo.gl/AbC123';
+
+afterEach(() => {
+  cleanup();
+  dismissToast();
+  vi.useRealTimers();
+});
+
+describe('today logic', () => {
+  const acts = [
+    act_({ id: 'u', title: 'Chợ', category: 'shopping' }), // untimed
+    act_({ id: 'late', title: 'Cà phê', startTime: '06:00', endTime: '06:30' }),
+    act_({ id: 'b', title: 'Bánh xèo', startTime: '08:00' }),
+    act_({ id: 'd', title: 'Ăn tối', startTime: '18:00', status: 'done' }),
+  ];
+
+  it('orders timed first by start, untimed after', () => {
+    expect(todayOrder(acts).map((i) => acts[i]!.id)).toEqual(['late', 'b', 'd', 'u']);
+  });
+
+  it('picks now > next timed > untimed > overdue, with a countdown', () => {
+    expect(pickNext(acts, 7 * 60 + 35)).toEqual({ index: 2, kind: 'next', minutesUntil: 25 });
+    expect(pickNext(acts, 8 * 60 + 10)).toEqual({ index: 2, kind: 'now' });
+    expect(pickNext(acts, 12 * 60)).toEqual({ index: 0, kind: 'anytime' });
+    const noUntimed = acts.slice(1);
+    expect(pickNext(noUntimed, 12 * 60)).toEqual({ index: 0, kind: 'late' });
+    expect(pickNext([acts[3]!], 12 * 60)).toBeNull();
+  });
+
+  it('countdown text and next day lookup', () => {
+    expect(formatCountdown(25)).toBe('còn 25 phút');
+    expect(formatCountdown(120)).toBe('còn 2 giờ');
+    expect(formatCountdown(125)).toBe('còn 2 giờ 5 phút');
+    const days = [
+      { date: '2026-08-08', activities: [] },
+      { date: '2026-08-09', activities: [] },
+      {
+        date: '2026-08-10',
+        activities: [
+          act_({ id: 'x', title: 'Tắm biển' }),
+          act_({ id: 'y', title: 'Ăn sáng', startTime: '07:30' }),
+        ],
+      },
+    ];
+    expect(firstOfNextDay(days, '2026-08-09')?.activity?.title).toBe('Ăn sáng');
+    expect(firstOfNextDay(days, '2026-08-10')).toBeNull();
+  });
+});
+
+describe('"Hôm nay" — Tiếp theo card', () => {
+  let trip: Trip;
+  const onLogExpense = vi.fn();
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-08-09T07:35:00+07:00'));
+    trip = createTrip({ name: 'Quy Nhơn', startDate: '2026-08-08', endDate: '2026-08-10' });
+    trip.days[1]!.activities = [
+      act_({ id: 'e', title: 'Eo Gió', link: SHORT }),
+      act_({ id: 'b', title: 'Bánh xèo', category: 'food', startTime: '08:00', place: PLACE }),
+      act_({ id: 'd', title: 'Ăn tối', startTime: '18:00', status: 'done' }),
+    ];
+    trip.days[2]!.activities = [act_({ id: 'n', title: 'Ăn sáng', startTime: '07:30' })];
+    useTrips.setState({ trips: [trip] });
+    onLogExpense.mockReset();
+  });
+
+  const view = () =>
+    render(
+      <TodayView
+        trip={useTrips.getState().trips[0]!}
+        onLogExpense={onLogExpense}
+        onOpenExpenses={() => {}}
+      />,
+    );
+  const hero = () => within(screen.getByRole('region', { name: 'Hoạt động tiếp theo' }));
+
+  it('shows the next timed activity with a countdown and thumb-zone actions', () => {
+    view();
+    const h = hero();
+    expect(h.getByText('Bánh xèo')).toBeDefined();
+    expect(h.getByText('(còn 25 phút)')).toBeDefined();
+    expect(h.getByRole('link', { name: /Chỉ đường/ }).getAttribute('href')).toBe(
+      directionsUrl(PLACE),
+    );
+    expect(h.getByRole('button', { name: /Đã đi/ }).className).toContain('min-h-12');
+    fireEvent.click(h.getByRole('button', { name: /Ghi chi phí/ }));
+    expect(onLogExpense).toHaveBeenCalledWith(expect.objectContaining({ id: 'b' }));
+    // The rest of the day is listed in time order, untimed last.
+    expect(screen.getByRole('heading', { name: 'Còn lại hôm nay (1)' })).toBeDefined();
+  });
+
+  it('"Đã đi" is instant with an undo toast', () => {
+    view();
+    fireEvent.click(hero().getByRole('button', { name: /Đã đi/ }));
+    const status = () => useTrips.getState().trips[0]!.days[1]!.activities[1]!.status;
+    expect(status()).toBe('done');
+    const toast = useToast.getState().toast!;
+    expect(toast.message).toBe('Đã đi: Bánh xèo');
+    act(() => {
+      toast.undo!(); // returns updateTrip's promise — must not leak into act()
+    });
+    expect(status()).toBe('planned');
+  });
+
+  it('an untimed activity with only a short maps link: "Trong ngày" + directions open the link', () => {
+    useTrips.getState().updateTrip(trip.id, (t) => ({
+      ...t,
+      days: t.days.map((d, i) =>
+        i === 1
+          ? {
+              ...d,
+              activities: d.activities.map((a) =>
+                a.id === 'b' ? { ...a, status: 'done' as const } : a,
+              ),
+            }
+          : d,
+      ),
+    }));
+    view();
+    const h = hero();
+    expect(h.getByText('Eo Gió')).toBeDefined();
+    expect(h.getAllByText('Trong ngày').length).toBeGreaterThan(0);
+    expect(h.getByRole('link', { name: /Chỉ đường/ }).getAttribute('href')).toBe(SHORT);
+  });
+
+  it('day done: one quiet line with tomorrow and today’s spend', () => {
+    useTrips.getState().updateTrip(trip.id, (t) => ({
+      ...t,
+      days: t.days.map((d, i) =>
+        i === 1
+          ? { ...d, activities: d.activities.map((a) => ({ ...a, status: 'done' as const })) }
+          : d,
+      ),
+    }));
+    view();
+    expect(screen.queryByRole('region', { name: 'Hoạt động tiếp theo' })).toBeNull();
+    const line = screen.getByRole('status');
+    expect(line.textContent).toContain('Xong ngày 2');
+    expect(line.textContent).toContain('ngày mai bắt đầu 07:30 Ăn sáng');
+    expect(line.textContent).toContain('Đã chi hôm nay 0');
+    expect(screen.getByRole('button', { name: /Đã xong \(3\)/ })).toBeDefined();
+  });
+});
+
+describe('itinerary', () => {
+  it('day tabs: dot for today, "Trống" for empty days', () => {
+    const t = todayInVietnam();
+    const trip = createTrip({ name: 'X', startDate: t, endDate: addDays(t, 1) });
+    trip.days[1]!.activities = [act_({ id: 'a', title: 'A' })];
+    render(
+      <DndContext>
+        <DayTabs days={trip.days} current={0} today={t} onSelect={() => {}} />
+      </DndContext>,
+    );
+    const [first, second] = screen.getAllByRole('tab');
+    expect(first!.textContent).toContain('Hôm nay');
+    expect(first!.textContent).toContain('Trống');
+    expect(first!.querySelector('.rounded-full')).not.toBeNull();
+    expect(second!.textContent).toContain('1 HĐ');
+  });
+
+  it('card: 44 px grip, note collapsed until "Xem thêm", "Chi phí" opens the expense form', () => {
+    const onLogExpense = vi.fn();
+    render(
+      <ActivityCard
+        activity={act_({ id: 'a', title: 'Eo Gió', note: 'Dòng 1\nDòng 2', journal: 'Gió mạnh' })}
+        index={0}
+        selected={false}
+        onSelect={() => {}}
+        onEdit={() => {}}
+        onLogExpense={onLogExpense}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Kéo Eo Gió' }).className).toContain('h-11 w-11');
+    expect(screen.queryByText(/Gió mạnh/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Xem thêm/ }));
+    expect(screen.getByText(/Gió mạnh/)).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: /Chi phí/ }));
+    expect(onLogExpense).toHaveBeenCalledTimes(1);
+  });
+
+  describe('trip page (plan tab)', () => {
+    let trip: Trip;
+    beforeEach(() => {
+      // jsdom has no matchMedia; report a phone (not lg) so the map stays unloaded.
+      window.matchMedia = ((query: string) => ({
+        matches: false,
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      })) as unknown as typeof window.matchMedia;
+      // jsdom's <dialog> has no showModal/close.
+      HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+        this.setAttribute('open', '');
+      };
+      HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+        this.removeAttribute('open');
+      };
+      const t = todayInVietnam();
+      trip = createTrip({ name: 'Phú Yên', startDate: addDays(t, 5), endDate: addDays(t, 6) });
+      trip.days[0]!.activities = [
+        act_({ id: 'p', title: 'Gành Đá Đĩa', place: PLACE }),
+        act_({ id: 'n', title: 'Quán ốc', link: SHORT }),
+      ];
+      useTrips.setState({ trips: [trip], hydrated: true });
+      useAuth.setState({ user: { id: 'u', username: 'an' }, status: 'authed' } as never);
+    });
+
+    it('map summary line and the list of points without coordinates', () => {
+      render(<TripPage id={trip.id} />);
+      expect(screen.getByRole('button', { name: /1\/2 điểm trên bản đồ/ })).toBeDefined();
+      expect(screen.getByText('1 điểm chưa có trên bản đồ')).toBeDefined();
+      expect(screen.getByRole('link', { name: 'Mở link' }).getAttribute('href')).toBe(SHORT);
+      fireEvent.click(screen.getByRole('button', { name: 'Tìm tọa độ' }));
+      expect(screen.getByRole('dialog')).toBeDefined(); // activity form with place search
+    });
+
+    it('"Chi phí" on a card opens "Ghi chi tiêu" linked to that activity', () => {
+      render(<TripPage id={trip.id} />);
+      const card = document.getElementById('card-p')!;
+      fireEvent.click(within(card).getByRole('button', { name: /Chi phí/ }));
+      expect(screen.getByRole('dialog', { name: 'Ghi chi tiêu' })).toBeDefined();
+    });
+
+    it('an empty day offers "Thêm hoạt động" and "Nhập vào ngày này"', () => {
+      render(<TripPage id={trip.id} />);
+      fireEvent.click(screen.getAllByRole('tab')[1]!);
+      expect(screen.getByText('Chưa có hoạt động nào trong ngày này')).toBeDefined();
+      expect(screen.getAllByRole('button', { name: /Thêm hoạt động/ })).toHaveLength(1); // no duplicate
+      expect(screen.getByRole('button', { name: /Nhập vào ngày này/ })).toBeDefined();
+    });
+  });
+});
