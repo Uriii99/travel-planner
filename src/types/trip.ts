@@ -64,6 +64,9 @@ export type Expense = {
   paymentMethod: PaymentMethod;
   note?: string;
   activityId?: string;
+  /** Where the entry came from: 'import' = "đã thanh toán" rows of an itinerary import
+   *  (GĐ 5). Absent on hand-logged entries and on all data written before UI-3. */
+  source?: 'import';
   createdAt: string;
 };
 

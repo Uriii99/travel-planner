@@ -325,6 +325,8 @@ describe('plan sheet with day blocks ("Quy Nhơn")', () => {
     // every expense points at the activity it came from
     const ids = new Set(r.trip.days.flatMap((d) => d.activities.map((a) => a.id)));
     expect(r.trip.expenses.every((e) => e.activityId && ids.has(e.activityId))).toBe(true);
+    // UI-3: marked as imported, so the Chi tiêu list can label them "từ file"
+    expect(r.trip.expenses.every((e) => e.source === 'import')).toBe(true);
     expect(
       r.trip.days.flatMap((d) => d.activities).find((a) => a.title === 'Kỳ Lạ Beach'),
     ).toMatchObject({
