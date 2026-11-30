@@ -318,7 +318,10 @@ Chuẩn hóa (hàm thuần): rows.ts (bảng → ImportRow[]: chỉ cột Ngày 
    │    (Google Maps ưu tiên); có tọa độ → Place (maps.ts); cleanUrl chỉ nhận http(s)
    │  (dán: paste.ts đọc text/html của clipboard bằng DOMParser trên main thread → TSV có link)
    ▼
-Bước 3 — Xem trước (features/import/PreviewTable.tsx)  sửa ô, bỏ dòng, xem cảnh báo, chọn đích;
+Bước 3 — Xem trước  desktop: PreviewTable.tsx (bảng) · điện thoại: PreviewCards.tsx (thẻ + Sheet
+   │  "Sửa dòng") — cùng rows, cùng onChange; lọc Tất cả / Có cảnh báo / Bỏ chọn; thanh bước
+   │  ImportSteps.tsx; tóm tắt trước khi lưu = summary.ts chạy thử applyImport (không lệch kết quả)
+   │  sửa ô, bỏ dòng, xem cảnh báo, chọn đích;
    │  annotateForTarget: trùng hoạt động đã có (bỏ chọn sẵn), ngoài ngày chuyến;
    │  "Tìm tọa độ" từng dòng bằng Photon có sẵn (người dùng chọn — không gửi hàng loạt)
    ▼

@@ -417,19 +417,24 @@ Mục tiêu: không thêm tính năng dữ liệu — làm app **dễ dùng mộ
 - [ ] **Nghiệm thu (tay):** ghi 1 khoản < 10 giây; số liệu khớp GĐ 4; chép mã đặt chỗ được trên điện thoại
 
 **UI-4 · Nhập lịch trình trên mobile** → `v0.6.3`
-- [ ] Thanh 3 bước (Nguồn · Cột · Xem trước); xem trước dạng thẻ trên mobile (desktop giữ bảng); lọc Tất cả / Có cảnh báo / Bỏ chọn; tóm tắt trước khi lưu
-- [ ] **Nghiệm thu:** nhập file EXAMPLE trên điện thoại không cuộn ngang; kết quả giống bản desktop
+- [x] Primitive `Sheet` (`src/components/Sheet.tsx`, đóng backlog T5): `Dialog` neo đáy + tay cầm phía trên tiêu đề (khe `top` mới của `Dialog`), kéo tay cầm xuống > 80 px thì đóng, kéo ngắn thì bật lại, nút ✕ giữ song song; chỉ tay cầm bắt cử chỉ nên cuộn nội dung không bị chiếm; độ dời đặt qua CSSOM (CSP không đổi)
+- [x] Thanh bước `① Nguồn › ② Cột › ③ Xem trước` (`ImportSteps.tsx`): bước đã qua là nút quay lại, bước hiện tại `aria-current="step"`, bước sau chỉ là chữ (không nhảy tới); "② Cột" chỉ có với nguồn bảng — dán văn bản / Word đi thẳng ① → ③ (số giữ theo luồng đầy đủ). Quay lại ② giữ nguyên ánh xạ cột; sửa ở ③ sẽ tính lại khi xem trước lần nữa
+- [x] Mobile (< `lg`): xem trước dạng thẻ (`PreviewCards.tsx`) — ô tick 44 px · tên đậm · thứ + `dd/mm/yyyy` · giờ · địa điểm + chip "có tọa độ" / "chưa có tọa độ" / "link Maps, chưa tọa độ" · chi phí + "đã trả" · loại · chip cảnh báo; bấm thẻ → Sheet "Sửa dòng" đủ trường (tên, ngày, giờ, địa điểm + Tìm tọa độ, link Maps, chi phí `MoneyInput` + đã trả, loại, ghi chú, nhập/không), Lưu áp dụng — ✕ / kéo xuống bỏ nháp. Desktop giữ nguyên `PreviewTable`; hai chế độ nhận cùng mảng rows và cùng `onChange(key, patch)`
+- [x] Lọc nhanh "Tất cả N · Có cảnh báo M · Bỏ chọn K" (`Button` primary/secondary + `aria-pressed`), áp dụng cho cả thẻ lẫn bảng; lọc rỗng → "Xem tất cả"
+- [x] Tóm tắt trước khi lưu (dính đáy dialog cùng nút Nhập): "Nhập 27 hoạt động vào 3 ngày · 24 khoản chi 5.055.000đ · 2 điểm có tọa độ" (+ "bỏ qua N dòng trùng/đầy ngày") — tính bằng **chạy thử chính `applyImport`** trên đúng rows/đích/tùy chọn (`features/import/summary.ts`), nên không thể lệch kết quả ghi; không ghi được thì hiện lý do và khóa nút. Parser (`src/lib/import/`) không đổi
+- [x] Test `src/features/import/ui4.test.tsx` (12): thanh bước (quay lại ②/①, không nhảy tới, văn bản ① → ③), thẻ đủ trường, lọc đếm/lọc đúng, Sheet sửa + Lưu / ✕ bỏ nháp, tóm tắt = `applyImport`, desktop giữ bảng, "Nhập vào ngày này" vẫn neo đúng ngày (fix UI-2), Sheet kéo đóng / bật lại / ✕. Chrome headless trên D1 local với EXAMPLE.xlsx: 390 px **không cuộn ngang** (`scrollWidth` = `clientWidth` = 390, cả khi lọc), sửa 1 dòng bằng Sheet, dữ liệu ghi ra **giống hệt** lần nhập trên 1280 px (so từng hoạt động + khoản chi), tóm tắt khớp số đã ghi. Precache 14 entry, 2252,68 KiB (+0,3 KiB); `Sheet`/thẻ nằm trong chunk `import-ImportDialog` (49 → 62 KB, ngoài precache)
+- [ ] **Nghiệm thu (tay):** nhập file EXAMPLE trên điện thoại không cuộn ngang; kết quả giống bản desktop
 
 ### Tồn đọng & bug ghi nhận trong GĐ 6 (chưa xếp đợt — fix ở phase/PR riêng)
 
-Ghi lại khi làm UI-1/UI-2/UI-3 để **không trộn vào đợt đang làm**. Khi xếp vào một đợt/phase thì chuyển mục đó sang checklist của đợt và gạch ở đây. Mã: **T** = tồn đọng (chưa làm), **B** = bug/nợ kỹ thuật.
+Ghi lại khi làm UI-1…UI-4 để **không trộn vào đợt đang làm**. Khi xếp vào một đợt/phase thì chuyển mục đó sang checklist của đợt và gạch ở đây. Mã: **T** = tồn đọng (chưa làm), **B** = bug/nợ kỹ thuật.
 
 **Tồn đọng (đã có trong spec nhưng chưa làm)**
 - [ ] **T1 · Bảng Lịch trình desktop cố định cột** (`ActivityTable`, `table-fixed`, cột tên rộng nhất — như bảng Xem trước GĐ 5). Spec §5.2 ⏳. Ưu tiên thấp: bảng hiện vẫn dùng được.
 - [ ] **T2 · Ảnh chụp tự động vùng Biển Đông** để nghiệm thu bản đồ mỗi đợt. Hiện chỉ kiểm tay vì cần đăng nhập. Hướng làm: script tạo tài khoản thử trên D1 **local** (không đọc/ghi secret ra ngoài) + chụp headless — hoặc trang thử nội bộ chỉ nạp `TripMap` với style VN. Bắt buộc trước bất kỳ thay đổi nào ở `src/features/map`.
 - [ ] **T3 · Đếm ký tự mật khẩu "12/12 ✓"** ở Tạo tài khoản / Đặt lại mật khẩu thay cho gợi ý tĩnh (spec §3.1 ⏳, từ UI-1).
 - [ ] **T4 · Trạng thái trước khi vào app** (spec §3.2, chưa thuộc đợt nào): máy chủ lỗi → nút "Mở dữ liệu trên máy" khi có phiên cache; skeleton danh sách chuyến lúc tải lần đầu; câu riêng khi phiên hết hạn (401) "thay đổi chưa đồng bộ vẫn còn, đăng nhập lại để gửi lên".
-- [ ] **T5 · Primitive `Sheet`** (bottom sheet có tay cầm, vuốt xuống đóng + nút ✕) — chỉ làm khi có màn cần (spec §2.3 ⏳). *`Button`/`Chip`/`MoneyInput` đã làm ở UI-3; UI-3 không cần `Sheet`.*
+- [x] ~~**T5 · Primitive `Sheet`**~~ — xong ở UI-4 (`src/components/Sheet.tsx`, dùng cho "Sửa dòng" ở xem trước nhập trên mobile).
 
 **Bug / nợ kỹ thuật**
 - [ ] **B1 · Test `worker/auth.test.ts` "P2: junk attempts … never lock out a real user" timeout 5 s trên máy dev** (PBKDF2 600k vòng × nhiều lần). Có sẵn trên `main` (đã kiểm khi stash UI-2), không do GĐ 6; làm `npm run check` local đỏ. Hướng sửa: tăng timeout riêng cho test đó (`it(..., 30_000)`) hoặc giảm số lần thử trong test — **không** giảm số vòng PBKDF2 của code thật. PR `fix:` riêng. *Vẫn gặp khi chạy `npm run check` ở UI-3 (1 lỗi / 559 test, cùng test này) — không sửa trong đợt UI.*
@@ -441,6 +446,12 @@ Ghi lại khi làm UI-1/UI-2/UI-3 để **không trộn vào đợt đang làm**
 - [ ] **B7 · `autoFocus` trong các hộp thoại khác có thể không ăn** (thấy khi làm UI-3): React gọi focus lúc `<dialog>` còn đóng, `showModal()` chạy sau. UI-3 đã thêm `data-autofocus` (Dialog focus sau `showModal`) và chỉ dùng cho ô tiền của form ghi chi. Chưa kiểm các form khác (tên chuyến, tên đặt chỗ, hoạt động…) — kiểm trên Chrome/Safari thật rồi gắn `data-autofocus` nếu cần.
 - [ ] **B8 · Toast che ô thêm món trên desktop ~5 s** sau khi áp mẫu hành lý (toast `lg:bottom-6` giữa màn trùng ô thêm dính đáy). Tạm thời, có nút ✕; có thể nâng toast trên desktop khi ở tab Hành lý. Ưu tiên thấp.
 - [ ] **B9 · Thanh lọc ở tab Chi tiêu hiện thanh cuộn ngang** trên 360–390 px (3 `select` tràn, `overflow-x-auto`). Có từ trước UI-3 — gom vào polish cùng B5.
+- [ ] **B10 · Quay lại ② Cột / ① Nguồn từ ③ Xem trước bỏ các sửa đã làm ở xem trước** (thấy khi làm UI-4): rows được dựng lại khi bấm "Xem trước" lần nữa — đúng logic (ánh xạ cột có thể đã đổi) nhưng không báo trước. Polish: hỏi "Bỏ N chỗ đã sửa?" khi đã có sửa, hoặc giữ sửa theo `key` nếu ánh xạ không đổi.
+- [ ] **B11 · Tóm tắt trước khi lưu chạy thử `applyImport` (gồm `tripSchema.safeParse`) mỗi lần rows đổi** — gõ từng ký tự ở bảng desktop với file gần trần 2 000 dòng có thể khựng. Chưa đo được chậm với EXAMPLE (39 dòng); nếu có thì debounce hoặc tính khi rời ô.
+- [ ] **B12 · `useMemo` của tóm tắt nhập tắt lint `exhaustive-deps`** (`ImportDialog.tsx`, review PR UI-4): phụ thuộc hiện đủ (`rows`, `targetKey`, `paidAsExpenses`), nhưng thêm trạng thái mới ảnh hưởng đích mà quên đưa vào `targetKey` thì tóm tắt lệch. Gom việc tạo `target` vào một `useMemo` riêng rồi bỏ dòng tắt lint (gộp được với B11).
+- [ ] **B13 · Chip "chưa có tọa độ" hiện cho mọi link** (`PreviewCards.tsx`, review PR UI-4), kể cả link không phải Google Maps (trang đặt phòng…), dễ hiểu nhầm là cần tìm tọa độ. Chỉ hiện chip khi có tên địa điểm hoặc link Maps.
+- [ ] **B14 · Đổi cỡ màn qua mốc `lg` khi đang xem trước nhập** (xoay máy, kéo cửa sổ) chuyển bảng ↔ thẻ: số đang gõ dở trong ô Chi phí của bảng (chưa rời ô) bị mất. Ít gặp (review PR UI-4).
+- [ ] **B15 · Bộ lọc "Bỏ chọn": tick lại một dòng thì dòng biến mất ngay khỏi danh sách** — đúng logic lọc nhưng gây bất ngờ (review PR UI-4). Polish: giữ dòng vừa đổi trong danh sách tới khi đổi bộ lọc, hoặc báo "Đã chọn lại · Hoàn tác".
 
 ---
 

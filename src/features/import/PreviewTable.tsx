@@ -328,7 +328,7 @@ const keepWarnings = (r: ImportRow) => r.warnings.filter((w) => w !== 'bad-link'
  * maps.app.goo.gl link on request through the app's own /api/geo/resolve (same as the
  * activity form). A place that came from the old link follows the new one.
  */
-function LinkCell({
+export function LinkCell({
   row: r,
   onChange,
 }: {
