@@ -517,7 +517,7 @@ export default function ImportDialog({
                   className="min-h-10 rounded-full px-3"
                   onClick={() => setFilter(key)}
                 >
-                  {text} <span className="tabular-nums">{counts[key]}</span>
+                  <span className="tabular-nums">{`${text} ${counts[key]}`}</span>
                 </Button>
               ))}
             </div>
