@@ -448,6 +448,10 @@ Ghi lại khi làm UI-1…UI-4 để **không trộn vào đợt đang làm**. K
 - [ ] **B9 · Thanh lọc ở tab Chi tiêu hiện thanh cuộn ngang** trên 360–390 px (3 `select` tràn, `overflow-x-auto`). Có từ trước UI-3 — gom vào polish cùng B5.
 - [ ] **B10 · Quay lại ② Cột / ① Nguồn từ ③ Xem trước bỏ các sửa đã làm ở xem trước** (thấy khi làm UI-4): rows được dựng lại khi bấm "Xem trước" lần nữa — đúng logic (ánh xạ cột có thể đã đổi) nhưng không báo trước. Polish: hỏi "Bỏ N chỗ đã sửa?" khi đã có sửa, hoặc giữ sửa theo `key` nếu ánh xạ không đổi.
 - [ ] **B11 · Tóm tắt trước khi lưu chạy thử `applyImport` (gồm `tripSchema.safeParse`) mỗi lần rows đổi** — gõ từng ký tự ở bảng desktop với file gần trần 2 000 dòng có thể khựng. Chưa đo được chậm với EXAMPLE (39 dòng); nếu có thì debounce hoặc tính khi rời ô.
+- [ ] **B12 · `useMemo` của tóm tắt nhập tắt lint `exhaustive-deps`** (`ImportDialog.tsx`, review PR UI-4): phụ thuộc hiện đủ (`rows`, `targetKey`, `paidAsExpenses`), nhưng thêm trạng thái mới ảnh hưởng đích mà quên đưa vào `targetKey` thì tóm tắt lệch. Gom việc tạo `target` vào một `useMemo` riêng rồi bỏ dòng tắt lint (gộp được với B11).
+- [ ] **B13 · Chip "chưa có tọa độ" hiện cho mọi link** (`PreviewCards.tsx`, review PR UI-4), kể cả link không phải Google Maps (trang đặt phòng…), dễ hiểu nhầm là cần tìm tọa độ. Chỉ hiện chip khi có tên địa điểm hoặc link Maps.
+- [ ] **B14 · Đổi cỡ màn qua mốc `lg` khi đang xem trước nhập** (xoay máy, kéo cửa sổ) chuyển bảng ↔ thẻ: số đang gõ dở trong ô Chi phí của bảng (chưa rời ô) bị mất. Ít gặp (review PR UI-4).
+- [ ] **B15 · Bộ lọc "Bỏ chọn": tick lại một dòng thì dòng biến mất ngay khỏi danh sách** — đúng logic lọc nhưng gây bất ngờ (review PR UI-4). Polish: giữ dòng vừa đổi trong danh sách tới khi đổi bộ lọc, hoặc báo "Đã chọn lại · Hoàn tác".
 
 ---
 
