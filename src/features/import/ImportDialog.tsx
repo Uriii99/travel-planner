@@ -39,9 +39,15 @@ import { useTrips } from '../../store/trips';
 import type { Trip } from '../../types/trip';
 import { DateInput } from '../../components/DateInput';
 import { htmlTableToTsv } from '../../lib/import/paste';
+import { LG_QUERY, useMediaQuery } from '../../lib/useMediaQuery';
+import { Button } from '../../components/Button';
+import { ImportSteps, type ImportStepKey } from './ImportSteps';
+import { PreviewCards } from './PreviewCards';
 import { PreviewTable } from './PreviewTable';
+import { summarizeImport, summaryLine } from './summary';
 
 type TableSource = Extract<SourceResult, { kind: 'table' }>;
+type RowFilter = 'all' | 'warn' | 'off';
 type Step =
   | { name: 'source' }
   | { name: 'reading' }
@@ -63,6 +69,8 @@ type Step =
       expensesAdded: number;
       undo?: Trip;
     };
+
+type MapState = Extract<Step, { name: 'map' }>;
 
 const FIELD_LABEL: Record<ColumnField, string> = {
   date: 'Ngày',
@@ -107,6 +115,11 @@ export default function ImportDialog({
   const [rows, setRows] = useState<ImportRow[]>([]);
   const [label, setLabel] = useState('Lịch trình nhập');
   const cancelRef = useRef<() => void>(() => {});
+  // The column step of a table source, kept so ③ Xem trước can go back to ② Cột.
+  const [mapStep, setMapStep] = useState<MapState | null>(null);
+  const [filter, setFilter] = useState<RowFilter>('all');
+  // Phones get cards + an edit sheet; the 80rem table stays for desktop (spec §5.6).
+  const wide = useMediaQuery(LG_QUERY);
 
   // Target: merge into this trip (default when opened from a trip) or a new trip.
   const [mode, setMode] = useState<'existing' | 'new'>(trip ? 'existing' : 'new');
@@ -139,6 +152,28 @@ export default function ImportDialog({
   const undated = undatedKeys.size;
   const paidRows = annotated.filter((r) => isPlaceable(r) && r.paid && r.cost).length;
   const startForPreview = target.kind === 'existing' ? target.trip.startDate : target.startDate;
+  const counts = {
+    all: annotated.length,
+    warn: annotated.filter((r) => r.warnings.length > 0).length,
+    off: annotated.filter((r) => !r.include).length,
+  };
+  const visible =
+    filter === 'warn'
+      ? annotated.filter((r) => r.warnings.length > 0)
+      : filter === 'off'
+        ? annotated.filter((r) => !r.include)
+        : annotated;
+  // Dry run of applyImport on exactly what "Nhập" would write (see summarizeImport).
+  const targetKey =
+    target.kind === 'existing'
+      ? `e|${target.trip.id}|${target.trip.updatedAt}|${target.extend}`
+      : `n|${target.name}|${target.startDate}`;
+  const summary = useMemo(
+    () => (step.name === 'preview' ? summarizeImport(annotated, target, { paidAsExpenses }) : null),
+    // annotated/target are derived from these every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [step.name, rows, targetKey, paidAsExpenses],
+  );
 
   const run = async (job: Parameters<typeof parseInWorker>[0], name: string) => {
     setError(null);
@@ -165,6 +200,7 @@ export default function ImportDialog({
       return;
     }
     if (src.kind === 'lines') {
+      setMapStep(null); // text / documents: no column step (① → ③)
       showPreview(buildRows(src, { year }));
       return;
     }
@@ -177,7 +213,15 @@ export default function ImportDialog({
     const plan = planTable(source.sheets[sheet]!.rows, year);
     const guessed = plan.mapping;
     if (plan.hasHeader) plan.mapping = recallMapping(headerSignature(plan.rows[0]!), guessed);
-    setStep({ name: 'map', source, sheet, plan, infos, guessed });
+    toMap({ name: 'map', source, sheet, plan, infos, guessed });
+  };
+  const toMap = (s: MapState) => {
+    setMapStep(s);
+    setStep(s);
+  };
+  const goStep = (to: ImportStepKey) => {
+    if (to === 'source') setStep({ name: 'source' });
+    else if (to === 'map' && mapStep) setStep(mapStep);
   };
 
   const showPreview = (built: ImportRow[]) => {
@@ -190,6 +234,7 @@ export default function ImportDialog({
     const rows = defaultDate ? reanchorRows(built, defaultDate) : built;
     setRows(rows);
     setPaidAsExpenses(rows.some((r) => r.paid === true && r.cost));
+    setFilter('all');
     setStep({ name: 'preview' });
   };
 
@@ -252,7 +297,14 @@ export default function ImportDialog({
       title={trip ? `Nhập vào “${trip.name}”` : 'Nhập lịch trình'}
       size={step.name === 'preview' || step.name === 'map' ? 'sm:max-w-6xl' : 'sm:max-w-lg'}
     >
-      <div className="space-y-4 px-5 pt-3 pb-5">
+      <div className="space-y-4">
+        {step.name !== 'done' && (
+          <ImportSteps
+            current={step.name === 'map' ? 'map' : step.name === 'preview' ? 'preview' : 'source'}
+            hasColumns={step.name === 'preview' ? mapStep !== null : true}
+            onGo={goStep}
+          />
+        )}
         {error && (
           <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
             {error}
@@ -334,7 +386,7 @@ export default function ImportDialog({
           <MapStep
             step={step}
             onSheet={(i) => openMap(step.source, i, step.infos)}
-            onChange={(plan) => setStep({ ...step, plan })}
+            onChange={(plan) => toMap({ ...step, plan })}
             onBack={() => setStep({ name: 'source' })}
             onNext={() => {
               if (step.plan.hasHeader)
@@ -449,29 +501,71 @@ export default function ImportDialog({
               </p>
             )}
 
-            <PreviewTable rows={annotated} startDate={startForPreview} onChange={patchRow} />
+            {/* Quick filters (spec §5.6): fix the flagged rows first, on cards and table alike. */}
+            <div role="group" aria-label="Lọc dòng" className="flex flex-wrap gap-2">
+              {(
+                [
+                  ['all', 'Tất cả'],
+                  ['warn', 'Có cảnh báo'],
+                  ['off', 'Bỏ chọn'],
+                ] as const
+              ).map(([key, text]) => (
+                <Button
+                  key={key}
+                  variant={filter === key ? 'primary' : 'secondary'}
+                  aria-pressed={filter === key}
+                  className="min-h-10 rounded-full px-3"
+                  onClick={() => setFilter(key)}
+                >
+                  {text} <span className="tabular-nums">{counts[key]}</span>
+                </Button>
+              ))}
+            </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm text-slate-600">
-                Sẽ nhập <strong>{placeable}</strong> / {annotated.length} dòng
-                {annotated.length - placeable > 0 && ' — dòng bỏ chọn hoặc thiếu ngày sẽ bị bỏ qua'}
-              </p>
-              <div className="flex gap-2">
+            {visible.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500">
+                {filter === 'warn' ? 'Không còn dòng nào có cảnh báo.' : 'Không có dòng bỏ chọn.'}{' '}
                 <button
                   type="button"
-                  className={btnSecondary}
-                  onClick={() => setStep({ name: 'source' })}
+                  className="font-medium text-brand-700"
+                  onClick={() => setFilter('all')}
+                >
+                  Xem tất cả
+                </button>
+              </p>
+            ) : wide ? (
+              <PreviewTable rows={visible} startDate={startForPreview} onChange={patchRow} />
+            ) : (
+              <PreviewCards rows={visible} startDate={startForPreview} onChange={patchRow} />
+            )}
+
+            {/* Docked at the bottom of the dialog: what will be written, then the buttons. */}
+            <div className="sticky -bottom-4 -mx-5 space-y-2 border-t border-slate-100 bg-white px-5 pt-3 pb-4">
+              <p className="text-sm text-slate-700" role="status" data-testid="import-summary">
+                {summary?.ok ? (
+                  summaryLine(summary)
+                ) : (
+                  <span className="text-amber-700">
+                    {summary?.error ?? 'Chưa chọn dòng nào hợp lệ để nhập.'}
+                  </span>
+                )}
+                {annotated.length - placeable > 0 && (
+                  <span className="block text-xs text-slate-500">
+                    {annotated.length - placeable} dòng bỏ chọn hoặc thiếu ngày sẽ không nhập.
+                  </span>
+                )}
+              </p>
+              <div className="flex justify-end gap-2">
+                <Button
+                  variant="secondary"
+                  className="min-h-11"
+                  onClick={() => goStep(mapStep ? 'map' : 'source')}
                 >
                   Quay lại
-                </button>
-                <button
-                  type="button"
-                  className={btnPrimary}
-                  disabled={placeable === 0}
-                  onClick={commit}
-                >
-                  <Check size={16} /> Nhập {placeable} hoạt động
-                </button>
+                </Button>
+                <Button className="min-h-11" disabled={!summary?.ok} onClick={commit}>
+                  <Check size={16} /> Nhập {summary?.ok ? summary.activities : placeable} hoạt động
+                </Button>
               </div>
             </div>
           </>
