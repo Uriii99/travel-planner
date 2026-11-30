@@ -7,6 +7,36 @@
 export const FAB_CLS =
   'fixed right-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] flex h-14 items-center gap-1.5 rounded-full bg-rose-600 px-5 font-semibold text-white shadow-lg active:bg-rose-700 lg:bottom-6';
 
+/** FAB lifted above the Hành lý tab's docked "add item" bar on phones (UI-3). */
+export const FAB_HIGH_CLS =
+  'fixed right-3 bottom-[calc(8.75rem+env(safe-area-inset-bottom))] flex h-14 items-center gap-1.5 rounded-full bg-rose-600 px-5 font-semibold text-white shadow-lg active:bg-rose-700 lg:bottom-6';
+
 /** Same FAB on screens without a bottom tab bar (trips list). */
 export const FAB_FREE_CLS =
   'fixed right-3 bottom-[calc(1.25rem+env(safe-area-inset-bottom))] flex h-14 items-center gap-1.5 rounded-full bg-rose-600 px-5 font-semibold text-white shadow-lg active:bg-rose-700 lg:bottom-6';
+
+/** Button variants (spec §2.3 `Button`). Plain strings stay usable on <a>/<label> too. */
+const BTN_BASE =
+  'inline-flex items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 disabled:cursor-not-allowed';
+export const btnPrimary = `${BTN_BASE} bg-brand-600 text-white hover:bg-brand-700 active:bg-brand-700 disabled:bg-slate-300`;
+export const btnSecondary = `${BTN_BASE} border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 active:bg-slate-100 disabled:opacity-50`;
+export const btnGhost = `${BTN_BASE} text-brand-700 hover:bg-brand-50 active:bg-brand-100 disabled:opacity-50`;
+export const btnDanger = `${BTN_BASE} bg-red-600 text-white hover:bg-red-700 active:bg-red-700 disabled:opacity-50`;
+
+export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
+export const BUTTON_CLS: Record<ButtonVariant, string> = {
+  primary: btnPrimary,
+  secondary: btnSecondary,
+  ghost: btnGhost,
+  danger: btnDanger,
+};
+
+/** Chip tones (spec §2.3 `Chip`): small rounded-full label, colour always paired with text. */
+export type ChipTone = 'brand' | 'slate' | 'amber' | 'emerald' | 'red';
+export const CHIP_TONE: Record<ChipTone, string> = {
+  brand: 'bg-brand-50 text-brand-700',
+  slate: 'bg-slate-100 text-slate-600',
+  amber: 'bg-amber-50 text-amber-700',
+  emerald: 'bg-emerald-50 text-emerald-700',
+  red: 'bg-red-50 text-red-700',
+};

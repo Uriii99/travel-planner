@@ -1,6 +1,9 @@
-import { Copy, Download } from 'lucide-react';
+import { ChevronDown, Copy, Download, Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { btnPrimary, btnSecondary } from '../../components/ui';
 import { daysBetween, formatDayMonth, todayInVietnam } from '../../lib/dates';
+import { getTripPhase } from '../../lib/tripPhase';
+import { expensesOn, sumExpenses } from '../../lib/todayLogic';
 import { downloadText, safeFilename } from '../../lib/download';
 import { expensesCsv, summaryText } from '../../lib/expenseReport';
 import {
@@ -15,7 +18,7 @@ import {
   type BudgetLevel,
 } from '../../lib/expenseStats';
 import { formatVnd, formatVndShort } from '../../lib/money';
-import type { ExpenseCategory, Trip } from '../../types/trip';
+import type { Expense, ExpenseCategory, PaymentMethod, Trip } from '../../types/trip';
 import { EXPENSE_CATEGORY_LABEL, PAYMENT_METHOD_LABEL } from './categories';
 
 const BAR_COLOR: Record<BudgetLevel, string> = {
@@ -26,12 +29,15 @@ const BAR_COLOR: Record<BudgetLevel, string> = {
 };
 
 /**
- * Budget & end-of-trip report (GĐ4) on top of the Expenses tab: key numbers, budget bar,
- * per payment method / category / day, planned vs actual, top expenses, copy-summary and
- * CSV export. Charts are plain CSS bars — no chart library (0 KB, renders offline).
+ * Top of the Expenses tab. UI-3: three numbers (Đã chi · Còn lại · Hôm nay) + budget bar
+ * always visible; the GĐ4 report (per payment method / category / day, planned vs actual,
+ * top expenses, copy-summary, CSV) folds under "Xem báo cáo" — open by default once the
+ * trip is over, when the report is the point. Numbers come from the same expenseStats
+ * functions as before. Charts are plain CSS bars (0 KB, renders offline).
  */
-export function BudgetReport({ trip }: { trip: Trip }) {
+export function BudgetReport({ trip, onAdd }: { trip: Trip; onAdd?: () => void }) {
   const [copied, setCopied] = useState<'ok' | 'fail' | null>(null);
+  const [open, setOpen] = useState(() => getTripPhase(trip).phase === 'after');
   const stats = useMemo(() => {
     const tripDays = daysBetween(trip.startDate, trip.endDate) + 1;
     const elapsed = daysBetween(trip.startDate, todayInVietnam()) + 1;
@@ -49,6 +55,8 @@ export function BudgetReport({ trip }: { trip: Trip }) {
   const maxCat = Math.max(1, ...Object.values(cats));
   const maxDay = Math.max(1, ...pvaDay.map((d) => Math.max(d.planned, d.actual)));
   const hasExpenses = trip.expenses.length > 0;
+  // Planned costs alone (before the trip) already make a report worth opening.
+  const hasReport = hasExpenses || planned.total > 0;
 
   const copySummary = async () => {
     try {
@@ -62,34 +70,47 @@ export function BudgetReport({ trip }: { trip: Trip }) {
 
   const remaining = stats.remaining ?? 0;
   const level = budgetLevel(stats.total, trip.budget);
+  const hasBudget = trip.budget !== undefined && trip.budget > 0;
+  const today = todayInVietnam();
+  const spentToday = sumExpenses(expensesOn(trip.expenses, today));
+  const inTrip = today >= trip.startDate && today <= trip.endDate;
 
   return (
     <div className="space-y-3">
-      <div className="rounded-2xl bg-gradient-to-br from-brand-600 to-indigo-700 p-4 text-white">
-        <div className="flex items-end justify-between gap-3">
+      {/* Spec §5.4: during a trip the only question is "how much is left" — three numbers
+          and the budget bar; the detailed report folds away under "Xem báo cáo". */}
+      <section
+        aria-label="Tóm tắt chi tiêu"
+        className="rounded-2xl bg-gradient-to-br from-brand-600 to-brand-800 p-4 text-white"
+      >
+        <p className="text-xs opacity-85">Đã chi</p>
+        <p className="text-3xl font-bold tabular-nums" data-testid="spent-total">
+          {formatVnd(stats.total)}
+        </p>
+        <div className="mt-3 grid grid-cols-2 gap-3 border-t border-white/20 pt-3">
           <div>
-            <p className="text-xs opacity-85">Tổng đã chi</p>
-            <p className="text-2xl font-bold">{formatVnd(stats.total)}</p>
+            <p className="text-xs opacity-85">{remaining < 0 ? 'Đã vượt' : 'Còn lại'}</p>
+            <p
+              className={`text-lg font-semibold tabular-nums ${remaining < 0 ? 'text-red-100' : ''}`}
+              data-testid="budget-left"
+            >
+              {hasBudget ? formatVnd(Math.abs(remaining)) : '—'}
+            </p>
+            {!hasBudget && <p className="text-[11px] opacity-80">Chưa đặt ngân sách</p>}
           </div>
-          {hasExpenses && (
-            <div className="text-right text-xs opacity-90">
-              <p>TB {formatVndShort(stats.avgPerDay)}/ngày</p>
-              {stats.largest && (
-                <p className="mt-0.5">Lớn nhất {formatVndShort(stats.largest.amount)}</p>
-              )}
-            </div>
-          )}
+          <div>
+            <p className="text-xs opacity-85">Hôm nay</p>
+            <p className="text-lg font-semibold tabular-nums" data-testid="spent-today">
+              {formatVnd(spentToday)}
+            </p>
+            {!inTrip && <p className="text-[11px] opacity-80">Ngoài ngày chuyến đi</p>}
+          </div>
         </div>
-        {trip.budget !== undefined && trip.budget > 0 && stats.percent !== null && (
+        {hasBudget && stats.percent !== null && (
           <div className="mt-3">
             <div className="flex justify-between text-xs">
-              <span>
-                Ngân sách {formatVndShort(trip.budget)} ·{' '}
-                {remaining >= 0
-                  ? `còn ${formatVndShort(remaining)}`
-                  : `vượt ${formatVndShort(-remaining)}`}
-              </span>
-              <span className="font-semibold">{stats.percent}%</span>
+              <span>Ngân sách {formatVnd(trip.budget!)}</span>
+              <span className="font-semibold tabular-nums">{stats.percent}%</span>
             </div>
             <div
               className="mt-1 h-2.5 overflow-hidden rounded-full bg-white/25"
@@ -113,37 +134,120 @@ export function BudgetReport({ trip }: { trip: Trip }) {
             ) : null}
           </div>
         )}
-        {hasExpenses && (
-          <div className="mt-3 flex gap-2">
-            <button
-              onClick={() => void copySummary()}
-              className="flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-white/15 text-xs font-medium active:bg-white/25"
-            >
-              <Copy size={13} />
-              {copied === 'ok'
-                ? 'Đã sao chép!'
-                : copied === 'fail'
-                  ? 'Không sao chép được'
-                  : 'Sao chép tóm tắt'}
-            </button>
-            <button
-              onClick={() =>
-                downloadText(
-                  `${safeFilename(trip.name)}-chi-tieu.csv`,
-                  expensesCsv(trip),
-                  'text/csv;charset=utf-8',
-                )
-              }
-              className="flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-white/15 text-xs font-medium active:bg-white/25"
-            >
-              <Download size={13} />
-              Xuất CSV
-            </button>
-          </div>
-        )}
-      </div>
+      </section>
 
-      {hasExpenses && (
+      {onAdd && (
+        <button type="button" onClick={onAdd} className={`${btnPrimary} min-h-12 w-full text-base`}>
+          <Plus size={18} /> Ghi chi tiêu
+        </button>
+      )}
+
+      {hasReport && (
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          aria-controls="budget-report"
+          className="flex min-h-11 w-full items-center justify-between rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
+        >
+          {open ? 'Thu gọn báo cáo' : 'Xem báo cáo'}
+          <ChevronDown
+            size={18}
+            className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`}
+          />
+        </button>
+      )}
+
+      {hasReport && open && (
+        <div id="budget-report" className="space-y-3">
+          {hasExpenses && (
+            <>
+              <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">
+                <span>
+                  TB <b className="tabular-nums">{formatVndShort(stats.avgPerDay)}</b>/ngày
+                </span>
+                {stats.largest && (
+                  <span>
+                    Lớn nhất <b className="tabular-nums">{formatVndShort(stats.largest.amount)}</b>
+                  </span>
+                )}
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => void copySummary()}
+                  className={`${btnSecondary} min-h-10 flex-1 text-xs`}
+                >
+                  <Copy size={13} />
+                  {copied === 'ok'
+                    ? 'Đã sao chép!'
+                    : copied === 'fail'
+                      ? 'Không sao chép được'
+                      : 'Sao chép tóm tắt'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadText(
+                      `${safeFilename(trip.name)}-chi-tieu.csv`,
+                      expensesCsv(trip),
+                      'text/csv;charset=utf-8',
+                    )
+                  }
+                  className={`${btnSecondary} min-h-10 flex-1 text-xs`}
+                >
+                  <Download size={13} />
+                  Xuất CSV
+                </button>
+              </div>
+            </>
+          )}
+          <ReportDetails
+            trip={trip}
+            total={stats.total}
+            cats={cats}
+            pay={pay}
+            planned={planned.total}
+            pvaCat={pvaCat}
+            pvaDay={pvaDay}
+            top={top}
+            maxCat={maxCat}
+            maxDay={maxDay}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The GĐ4 report blocks, unchanged — only moved under "Xem báo cáo". */
+function ReportDetails({
+  trip,
+  total,
+  cats,
+  pay,
+  planned,
+  pvaCat,
+  pvaDay,
+  top,
+  maxCat,
+  maxDay,
+}: {
+  trip: Trip;
+  total: number;
+  cats: Partial<Record<ExpenseCategory, number>>;
+  pay: Record<PaymentMethod, number>;
+  planned: number;
+  pvaCat: ReturnType<typeof plannedVsActualByCategory>;
+  pvaDay: ReturnType<typeof plannedVsActualByDay>;
+  top: Expense[];
+  maxCat: number;
+  maxDay: number;
+}) {
+  const stats = { total };
+  return (
+    <>
+      {trip.expenses.length > 0 && (
         <div className="rounded-xl border border-slate-200 bg-white p-3">
           <p className="mb-1.5 text-xs font-semibold text-slate-500">Theo hình thức thanh toán</p>
           <div className="grid grid-cols-3 gap-1.5 text-center">
@@ -218,10 +322,10 @@ export function BudgetReport({ trip }: { trip: Trip }) {
         </div>
       )}
 
-      {planned.total > 0 && (
+      {planned > 0 && (
         <div className="rounded-xl border border-slate-200 bg-white p-3">
           <p className="mb-1.5 text-xs font-semibold text-slate-500">
-            Dự kiến ({formatVndShort(planned.total)}) vs thực tế ({formatVndShort(stats.total)})
+            Dự kiến ({formatVndShort(planned)}) vs thực tế ({formatVndShort(stats.total)})
           </p>
           <div className="space-y-1.5">
             {pvaCat
@@ -275,6 +379,6 @@ export function BudgetReport({ trip }: { trip: Trip }) {
           </ol>
         </div>
       )}
-    </div>
+    </>
   );
 }

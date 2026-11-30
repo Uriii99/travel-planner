@@ -13,7 +13,8 @@ import {
   Wallet,
 } from 'lucide-react';
 import { Suspense, useEffect, useRef, useState } from 'react';
-import { btnPrimary, btnSecondary, ConfirmDialog } from '../../components/Dialog';
+import { ConfirmDialog } from '../../components/Dialog';
+import { btnPrimary, btnSecondary } from '../../components/ui';
 import { EmptyState } from '../../components/EmptyState';
 import { InstallHint } from '../../components/InstallHint';
 import { OfflineBar, SyncStatus } from '../../components/SyncStatus';

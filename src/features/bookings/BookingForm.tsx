@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { Dialog, btnPrimary, inputCls, labelCls } from '../../components/Dialog';
-import { formatVnd, parseVnd } from '../../lib/money';
+import { Dialog, inputCls, labelCls } from '../../components/Dialog';
+import { btnPrimary } from '../../components/ui';
+import { MoneyInput } from '../../components/MoneyInput';
 import type { Booking, Trip } from '../../types/trip';
 import { PlaceField } from '../itinerary/PlaceField';
 import {
   BOOKING_TYPES,
   BOOKING_TYPE_LABEL,
-  MAX_VND,
   toBookingInput,
   validateBooking,
   type BookingFormValues,
@@ -41,7 +41,6 @@ export function BookingForm({
   const set = (patch: Partial<BookingFormValues>) => setV((prev) => ({ ...prev, ...patch }));
 
   const error = validateBooking(v);
-  const costPreview = v.cost.trim() ? parseVnd(v.cost) : null;
   const near =
     trip.days.flatMap((d) => d.activities).find((a) => a.place)?.place ??
     trip.bookings.find((b) => b.place)?.place ??
@@ -137,17 +136,14 @@ export function BookingForm({
             <label className={labelCls} htmlFor="bk-cost">
               Giá <span className="font-normal text-slate-400">(tuỳ chọn)</span>
             </label>
-            <input
+            <MoneyInput
               id="bk-cost"
-              inputMode="decimal"
               className={inputCls}
               value={v.cost}
               placeholder="vd 1tr5"
-              onChange={(e) => set({ cost: e.target.value })}
+              errorText="Chưa hiểu giá — thử 1tr5, 850k"
+              onChange={(cost) => set({ cost })}
             />
-            {costPreview !== null && costPreview <= MAX_VND && (
-              <p className="mt-0.5 text-xs text-emerald-700">= {formatVnd(costPreview)}</p>
-            )}
           </div>
         </div>
 

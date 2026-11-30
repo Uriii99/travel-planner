@@ -1,6 +1,7 @@
 import { Check, ClipboardPaste, FileUp, LoaderCircle, Undo2 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
-import { Dialog, btnPrimary, btnSecondary, inputCls, labelCls } from '../../components/Dialog';
+import { Dialog, inputCls, labelCls } from '../../components/Dialog';
+import { btnPrimary, btnSecondary } from '../../components/ui';
 import { addDays, formatDateRange, todayInVietnam } from '../../lib/dates';
 import {
   annotateForTarget,

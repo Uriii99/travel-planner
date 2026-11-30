@@ -1,6 +1,7 @@
 import { lazy } from 'react';
 import type { Trip } from '../types/trip';
-import { btnSecondary, Dialog } from './Dialog';
+import { Dialog } from './Dialog';
+import { btnSecondary } from './ui';
 
 type Props = { trip?: Trip; onClose: () => void; defaultDate?: string };
 

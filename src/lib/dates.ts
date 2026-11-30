@@ -34,6 +34,21 @@ export function todayInVietnam(now: Date = new Date()): string {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: TZ }).format(now);
 }
 
+const LOCAL_MINUTE = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: TZ,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+/** Vietnam wall-clock now as "YYYY-MM-DDTHH:MM" — the format bookings are stored in. */
+export function nowInVietnamLocal(now: Date = new Date()): string {
+  return LOCAL_MINUTE.format(now).replace(' ', 'T');
+}
+
 /** "18/12" */
 export function formatDayMonth(date: string): string {
   return `${date.slice(8, 10)}/${date.slice(5, 7)}`;

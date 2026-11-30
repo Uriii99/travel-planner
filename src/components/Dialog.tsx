@@ -1,5 +1,6 @@
 import { X } from 'lucide-react';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { btnDanger, btnSecondary } from './ui';
 
 type Props = {
   open: boolean;
@@ -22,7 +23,12 @@ export function Dialog({ open, onClose, title, children, size = 'sm:max-w-md' }:
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    if (open && !el.open) el.showModal();
+    if (open && !el.open) {
+      el.showModal();
+      // React's autoFocus fires while the <dialog> is still closed (not focusable yet);
+      // fields that must get the keyboard first mark themselves data-autofocus (UI-3).
+      el.querySelector<HTMLElement>('[data-autofocus]')?.focus();
+    }
     if (!open && el.open) el.close();
   }, [open]);
 
@@ -112,12 +118,6 @@ export function ConfirmDialog({
   );
 }
 
-export const btnPrimary =
-  'inline-flex items-center justify-center gap-1.5 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:bg-slate-300';
-export const btnSecondary =
-  'inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50';
-export const btnDanger =
-  'inline-flex items-center justify-center gap-1.5 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700';
 export const inputCls =
   'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100';
 export const labelCls = 'mb-1 block text-xs font-medium text-slate-500';

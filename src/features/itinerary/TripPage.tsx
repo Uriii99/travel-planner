@@ -53,8 +53,8 @@ import { isDayDropId, resolveDrop } from './dnd';
 import { SortableActivityCard } from './SortableActivityCard';
 import { AccountMenu } from '../../components/AccountMenu';
 import { OfflineBar, SyncStatus } from '../../components/SyncStatus';
-import { FAB_CLS } from '../../components/ui';
-import { btnPrimary, btnSecondary } from '../../components/Dialog';
+import { FAB_CLS, FAB_HIGH_CLS } from '../../components/ui';
+import { btnPrimary, btnSecondary } from '../../components/ui';
 import { EmptyState } from '../../components/EmptyState';
 import { safeHttpUrl } from '../../lib/url';
 import { getTripPhase } from '../../lib/tripPhase';
@@ -165,7 +165,8 @@ export function TripPage({ id }: { id: string }) {
           onClick={() => setExpenseForm({})}
           aria-label="Ghi chi tiêu"
           style={{ zIndex: Z.fab, display: hasConflicts ? 'none' : undefined }}
-          className={FAB_CLS}
+          // Hành lý docks its add bar above the tab bar on phones: lift the FAB over it.
+          className={screen === 'checklist' ? FAB_HIGH_CLS : FAB_CLS}
         >
           <Plus size={20} />
           Chi tiêu

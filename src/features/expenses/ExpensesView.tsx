@@ -2,6 +2,8 @@ import { BudgetReport } from './BudgetReport';
 import { Pencil, Plus, Trash2, Wallet } from 'lucide-react';
 import { CATEGORY_CHIP, EXPENSE_CATEGORY_LABEL, PAYMENT_METHOD_LABEL } from './categories';
 import { useState } from 'react';
+import { Button } from '../../components/Button';
+import { Chip } from '../../components/Chip';
 import { ConfirmDialog } from '../../components/Dialog';
 import { formatDayMonth, weekdayVi } from '../../lib/dates';
 import { formatVnd } from '../../lib/money';
@@ -53,7 +55,9 @@ export function ExpensesView({
 
   return (
     <div className="space-y-4">
-      <BudgetReport trip={trip} />
+      {/* The FAB is hidden on this tab, so the add button lives under the numbers (the
+          empty state below has its own). */}
+      <BudgetReport trip={trip} onAdd={trip.expenses.length > 0 ? onAdd : undefined} />
 
       {/* Shown whenever there ARE expenses — keyed on the filtered list, a filter with no
           match used to hide the bar and its own "Xóa lọc" button (no way back). */}
@@ -123,12 +127,9 @@ export function ExpensesView({
           <p className="mt-1 text-sm text-slate-500">
             Bấm "+ Chi tiêu" để ghi khoản đầu tiên — mất chưa tới 10 giây.
           </p>
-          <button
-            onClick={onAdd}
-            className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-medium text-white"
-          >
-            <Plus size={16} /> Chi tiêu
-          </button>
+          <Button onClick={onAdd} className="mt-4 min-h-11">
+            <Plus size={16} /> Ghi chi tiêu
+          </Button>
         </div>
       ) : (
         [...byDate.entries()].map(([date, items]) => (
@@ -137,7 +138,7 @@ export function ExpensesView({
               <p className="text-sm font-medium">
                 {weekdayVi(date)}, {formatDayMonth(date)}
               </p>
-              <p className="text-sm font-semibold text-slate-700">
+              <p className="text-sm font-semibold text-slate-700 tabular-nums">
                 {formatVnd(sumExpenses(items))}
               </p>
             </header>
@@ -153,11 +154,16 @@ export function ExpensesView({
                     <p className="truncate text-sm font-medium">
                       {e.note || EXPENSE_CATEGORY_LABEL[e.category]}
                     </p>
-                    <p className="text-xs text-slate-400">
+                    <p className="flex items-center gap-1.5 text-xs text-slate-500">
                       {PAYMENT_METHOD_LABEL[e.paymentMethod]}
+                      {e.source === 'import' && (
+                        <Chip tone="slate" className="px-1.5 py-0 text-[11px]">
+                          từ file
+                        </Chip>
+                      )}
                     </p>
                   </div>
-                  <span className="text-sm font-semibold">{formatVnd(e.amount)}</span>
+                  <span className="text-sm font-semibold tabular-nums">{formatVnd(e.amount)}</span>
                   <button
                     onClick={() => onEdit(e)}
                     aria-label="Sửa khoản chi"

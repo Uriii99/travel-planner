@@ -214,6 +214,7 @@ export function applyImport(
         paymentMethod: r.payment ?? 'cash',
         note: r.title.trim().slice(0, 2000),
         activityId: act.id,
+        source: 'import',
         createdAt: new Date().toISOString(),
       };
       // Never double-count: same day + amount + description already recorded → skip.
