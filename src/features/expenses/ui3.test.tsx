@@ -1,0 +1,381 @@
+// @vitest-environment jsdom
+/**
+ * GĐ 6 UI-3: primitives (Button, Chip, MoneyInput), the Chi tiêu tab (three numbers,
+ * folded report with GĐ4 numbers, quick form focus + undo, "từ file"), Đặt chỗ (Sắp tới /
+ * Đã qua, ticket stub, copy) and Hành lý (sticky progress, packed last, docked add bar,
+ * template message). All data invented.
+ */
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Button } from '../../components/Button';
+import { Chip } from '../../components/Chip';
+import { MoneyInput } from '../../components/MoneyInput';
+import { nowInVietnamLocal } from '../../lib/dates';
+import { budgetStats, byPaymentMethod } from '../../lib/expenseStats';
+import { formatVnd, readMoney } from '../../lib/money';
+import { Z } from '../../lib/z';
+import { useTemplates } from '../../store/templates';
+import { dismissToast, useToast } from '../../store/toast';
+import { createTrip } from '../../store/tripOps';
+import { useTrips } from '../../store/trips';
+import { stubDialog, stubMatchMedia } from '../../test/jsdom';
+import type { Booking, ChecklistItem, Expense, Trip } from '../../types/trip';
+import { splitBookings } from '../bookings/bookingTypes';
+import { BookingsView } from '../bookings/BookingsView';
+import { ChecklistView } from '../checklist/ChecklistView';
+import { BudgetReport } from './BudgetReport';
+import { ExpenseForm } from './ExpenseForm';
+import { ExpensesView } from './ExpensesView';
+
+// Templates come from the server — keep the list in-memory for these tests.
+vi.mock('../../store/templates', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../store/templates')>()),
+  loadTemplates: async () => {},
+}));
+
+const NOW = new Date('2026-08-09T07:35:00+07:00'); // day 2 of an 08–10/08 trip
+
+const exp = (over: Partial<Expense> & { id: string; amount: number }): Expense => ({
+  date: '2026-08-09',
+  category: 'food',
+  paymentMethod: 'cash',
+  createdAt: '2026-08-09T00:00:00.000Z',
+  ...over,
+});
+
+function seed(patch: Partial<Trip> = {}): Trip {
+  const trip = {
+    ...createTrip({ name: 'Quy Nhơn', startDate: '2026-08-08', endDate: '2026-08-10' }),
+    ...patch,
+  };
+  useTrips.setState({ trips: [trip], hydrated: true });
+  return trip;
+}
+const stored = (): Trip => useTrips.getState().trips[0]!;
+
+/** Re-renders from the store, like TripPage does. */
+function LiveChecklist() {
+  const trip = useTrips((s) => s.trips[0]!);
+  return <ChecklistView trip={trip} />;
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+  stubMatchMedia(false);
+  stubDialog();
+  localStorage.clear();
+});
+afterEach(() => {
+  cleanup();
+  dismissToast();
+  vi.useRealTimers();
+});
+
+describe('primitives', () => {
+  it('Button: variants share a focus ring; loading blocks a second tap', () => {
+    const onClick = vi.fn();
+    const { rerender } = render(
+      <Button variant="secondary" onClick={onClick}>
+        Lưu
+      </Button>,
+    );
+    const btn = screen.getByRole('button', { name: 'Lưu' });
+    expect(btn.getAttribute('type')).toBe('button'); // never submits a form by accident
+    expect(btn.className).toContain('focus-visible:ring-2');
+    fireEvent.click(btn);
+    expect(onClick).toHaveBeenCalledTimes(1);
+    rerender(
+      <Button loading onClick={onClick}>
+        Lưu
+      </Button>,
+    );
+    expect(btn).toHaveProperty('disabled', true);
+    expect(btn.getAttribute('aria-busy')).toBe('true');
+    fireEvent.click(btn);
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('Chip renders its text with a tone', () => {
+    render(<Chip tone="amber">từ file</Chip>);
+    expect(screen.getByText('từ file').className).toContain('bg-amber-50');
+  });
+
+  it('readMoney / MoneyInput: 50k, 1tr5, 2m and a live "= …đ" preview', () => {
+    expect(readMoney('50k')).toEqual({ amount: 50_000, invalid: false });
+    expect(readMoney('1tr5')).toEqual({ amount: 1_500_000, invalid: false });
+    expect(readMoney('2m')).toEqual({ amount: 2_000_000, invalid: false });
+    expect(readMoney('')).toEqual({ amount: null, invalid: false });
+    expect(readMoney('abc').invalid).toBe(true);
+
+    function Field() {
+      const [v, setV] = useState('');
+      return <MoneyInput id="m" ariaLabel="Số tiền" positive value={v} onChange={setV} />;
+    }
+    render(<Field />);
+    const input = screen.getByLabelText('Số tiền');
+    expect(input.getAttribute('inputmode')).toBe('decimal');
+    const preview = () => document.getElementById(input.getAttribute('aria-describedby')!)!;
+    fireEvent.change(input, { target: { value: '1tr5' } });
+    expect(preview().textContent).toBe(`= ${formatVnd(1_500_000)}`);
+    expect(preview().textContent).toBe('= 1.500.000đ');
+    fireEvent.change(input, { target: { value: '2m' } });
+    expect(preview().textContent).toBe('= 2.000.000đ');
+    fireEvent.change(input, { target: { value: '0' } }); // positive: 0đ is not an amount
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    fireEvent.change(input, { target: { value: 'năm chục' } });
+    expect(preview().textContent).toMatch(/Chưa hiểu số tiền/);
+  });
+});
+
+describe('Chi tiêu tab', () => {
+  const expenses = [
+    exp({ id: 'a', amount: 200_000, date: '2026-08-09' }),
+    exp({ id: 'b', amount: 300_000, date: '2026-08-08', paymentMethod: 'transfer' }),
+    exp({ id: 'c', amount: 1_000_000, date: '2026-08-08', category: 'stay', source: 'import' }),
+  ];
+
+  it('three numbers on top; the GĐ4 report stays folded until "Xem báo cáo"', () => {
+    const trip = seed({ budget: 5_000_000, expenses });
+    render(<BudgetReport trip={trip} />);
+    expect(screen.getByTestId('spent-total').textContent).toBe('1.500.000đ');
+    expect(screen.getByTestId('budget-left').textContent).toBe('3.500.000đ');
+    expect(screen.getByTestId('spent-today').textContent).toBe('200.000đ');
+    expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('30');
+    expect(screen.queryByText('Theo hình thức thanh toán')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' }));
+    expect(screen.getByRole('button', { name: 'Thu gọn báo cáo' })).toBeDefined();
+    // Same numbers as the GĐ4 functions.
+    const s = budgetStats(trip.expenses, trip.budget, 3, 2);
+    expect(screen.getByText(/^TB/).textContent).toContain(`${Math.round(s.avgPerDay / 1000)}k`);
+    const pay = byPaymentMethod(trip.expenses);
+    const block = screen.getByText('Theo hình thức thanh toán').parentElement!;
+    expect(within(block).getByText('Chuyển khoản').nextSibling!.textContent).toBe(
+      `${pay.transfer / 1000}k`,
+    );
+    expect(screen.getByText('Khoản chi lớn nhất')).toBeDefined();
+    expect(screen.getByRole('button', { name: /Sao chép tóm tắt/ })).toBeDefined();
+    expect(screen.getByRole('button', { name: /Xuất CSV/ })).toBeDefined();
+  });
+
+  it('over budget shows "Đã vượt"; no budget shows a dash', () => {
+    const over = seed({ budget: 1_000_000, expenses });
+    const { unmount } = render(<BudgetReport trip={over} />);
+    expect(screen.getByText('Đã vượt')).toBeDefined();
+    expect(screen.getByTestId('budget-left').textContent).toBe('500.000đ');
+    unmount();
+    render(<BudgetReport trip={seed({ expenses })} />);
+    expect(screen.getByTestId('budget-left').textContent).toBe('—');
+    expect(screen.getByText('Chưa đặt ngân sách')).toBeDefined();
+  });
+
+  it('list labels imported entries "từ file" and offers "Ghi chi tiêu"', () => {
+    const onAdd = vi.fn();
+    render(<ExpensesView trip={seed({ expenses })} onAdd={onAdd} onEdit={() => {}} />);
+    expect(screen.getAllByText('từ file')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: /Ghi chi tiêu/ }));
+    expect(onAdd).toHaveBeenCalledTimes(1);
+  });
+
+  it('quick form: amount focused, icon categories, save → toast with Hoàn tác', () => {
+    localStorage.setItem('travel-planner:last-payment-method', 'transfer');
+    const trip = seed();
+    const onClose = vi.fn();
+    render(<ExpenseForm trip={trip} prefill={{}} onClose={onClose} />);
+    const amount = screen.getByLabelText('Số tiền');
+    expect(document.activeElement).toBe(amount);
+    expect(amount.getAttribute('inputmode')).toBe('decimal');
+    // Payment method remembered from last time.
+    expect(screen.getByRole('button', { name: 'Chuyển khoản' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+    fireEvent.change(amount, { target: { value: '50k' } });
+    const transport = screen.getByRole('button', { name: 'Di chuyển' });
+    expect(transport.querySelector('svg')).not.toBeNull();
+    fireEvent.click(transport);
+    fireEvent.click(screen.getByRole('button', { name: 'Ghi lại' }));
+
+    expect(onClose).toHaveBeenCalled();
+    expect(stored().expenses).toHaveLength(1);
+    expect(stored().expenses[0]).toMatchObject({
+      amount: 50_000,
+      category: 'transport',
+      paymentMethod: 'transfer',
+      date: '2026-08-09',
+    });
+    expect(stored().expenses[0]!.source).toBeUndefined();
+    const toast = useToast.getState().toast!;
+    expect(toast.message).toBe('Đã ghi 50.000đ');
+    act(() => {
+      toast.undo!();
+    });
+    expect(stored().expenses).toHaveLength(0);
+  });
+
+  it('Enter in the amount field saves; editing shows no undo toast', () => {
+    const trip = seed({ expenses: [exp({ id: 'x', amount: 10_000 })] });
+    render(<ExpenseForm trip={trip} prefill={{ edit: trip.expenses[0] }} onClose={() => {}} />);
+    const amount = screen.getByLabelText('Số tiền');
+    fireEvent.change(amount, { target: { value: '15k' } });
+    fireEvent.keyDown(amount, { key: 'Enter' });
+    expect(stored().expenses[0]!.amount).toBe(15_000);
+    expect(useToast.getState().toast).toBeNull();
+  });
+});
+
+describe('Đặt chỗ tab', () => {
+  const bk = (over: Partial<Booking> & { id: string; start: string }): Booking => ({
+    type: 'flight',
+    title: over.id,
+    ...over,
+  });
+  const bookings = [
+    bk({ id: 'Bay ra', start: '2026-08-08T06:00', end: '2026-08-08T07:15', code: 'OLD111' }),
+    bk({ id: 'Bay về', start: '2026-08-10T18:30', end: '2026-08-10T19:45', code: 'ABC123' }),
+    bk({
+      id: 'Khách sạn biển',
+      type: 'hotel',
+      start: '2026-08-08T14:00',
+      end: '2026-08-10T12:00',
+    }),
+  ];
+
+  it('splitBookings: by Vietnam time; a stay in progress is still upcoming', () => {
+    expect(nowInVietnamLocal(NOW)).toBe('2026-08-09T07:35');
+    const { upcoming, past } = splitBookings(bookings, '2026-08-09T07:35');
+    expect(upcoming.map((b) => b.id)).toEqual(['Khách sạn biển', 'Bay về']);
+    expect(past.map((b) => b.id)).toEqual(['Bay ra']);
+    // A date-only booking lasts the whole day.
+    const dateOnly = bk({ id: 'Vé', start: '2026-08-09' });
+    expect(splitBookings([dateOnly], '2026-08-09T22:00').upcoming).toHaveLength(1);
+  });
+
+  it('ticket stubs: groups, big times, hotel line, copy with feedback', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    render(<BookingsView trip={seed({ bookings })} />);
+
+    expect(screen.getByRole('heading', { name: 'Sắp tới (2)' })).toBeDefined();
+    const pastToggle = screen.getByRole('button', { name: /Đã qua \(1\)/ });
+    expect(pastToggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByText('OLD111')).toBeNull();
+
+    const flight = screen.getByRole('article', { name: 'Bay về' });
+    expect(within(flight).getByText('18:30').className).toContain('text-2xl');
+    expect(within(flight).getByText('19:45')).toBeDefined();
+    expect(within(flight).getByText('ABC123').className).toContain('font-mono');
+
+    const hotel = screen.getByRole('article', { name: 'Khách sạn biển' });
+    expect(within(hotel).getByTestId('stay-times').textContent).toBe(
+      'Nhận phòng 14:00 · Trả 12:00',
+    );
+    expect(within(hotel).getByText(/2 đêm/)).toBeDefined();
+
+    const copy = within(flight).getByRole('button', { name: 'Chép mã ABC123' });
+    expect(copy.className).toContain('min-h-11');
+    await act(async () => {
+      fireEvent.click(copy);
+    });
+    expect(writeText).toHaveBeenCalledWith('ABC123');
+    expect(copy.textContent).toBe('Đã chép');
+    expect(within(flight).getByRole('status').textContent).toBe('Đã chép mã ABC123');
+
+    fireEvent.click(pastToggle);
+    expect(screen.getByText('OLD111')).toBeDefined();
+  });
+
+  it('copy failure tells the user how to copy by hand', async () => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) },
+      configurable: true,
+    });
+    render(<BookingsView trip={seed({ bookings: [bookings[1]!] })} />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Chép mã ABC123' }));
+    });
+    expect(screen.getByRole('status').textContent).toMatch(/Không chép được/);
+  });
+});
+
+describe('Hành lý tab', () => {
+  const item = (id: string, text: string, checked: boolean, group?: string): ChecklistItem => ({
+    id,
+    text,
+    checked,
+    group,
+  });
+
+  it('sticky progress, packed items last and dimmed, docked add bar keeps focus', () => {
+    seed({
+      checklist: [
+        item('1', 'Kem chống nắng', true, 'Đồ dùng'),
+        item('2', 'Sạc dự phòng', false, 'Đồ dùng'),
+        item('3', 'Áo khoác', false, 'Quần áo'),
+      ],
+    });
+    render(<LiveChecklist />);
+    const progress = screen.getByTestId('checklist-progress');
+    expect(progress.className).toContain('sticky');
+    expect(progress.textContent).toContain('1/3');
+    expect(progress.style.zIndex).toBe(String(Z.stickyBar));
+
+    const ticks = screen.getAllByRole('button', { name: /^(Bỏ )?[Tt]ick / });
+    // Within "Đồ dùng": the unpacked item comes first, the packed one after it.
+    expect(ticks.map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Tick Sạc dự phòng',
+      'Bỏ tick Kem chống nắng',
+      'Tick Áo khoác',
+    ]);
+    expect(ticks[1]!.closest('[data-checked]')!.className).toContain('opacity-60');
+    expect(ticks[0]!.className).toContain('h-11'); // 44 px target
+
+    const bar = screen.getByTestId('checklist-add-bar');
+    expect(bar.className).toContain('fixed');
+    expect(bar.className).toContain('bottom-[calc(3.8125rem+env(safe-area-inset-bottom))]');
+    expect(bar.style.zIndex).toBe(String(Z.dockedBar));
+    expect(Z.dockedBar).toBeLessThan(Z.conflictBanner); // banners stay tappable
+
+    const input = screen.getByLabelText('Món cần mang');
+    input.focus();
+    fireEvent.change(input, { target: { value: 'Bàn chải' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.change(input, { target: { value: 'Dép' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm món' }));
+    expect(stored().checklist.map((c) => c.text)).toEqual([
+      'Kem chống nắng',
+      'Sạc dự phòng',
+      'Áo khoác',
+      'Bàn chải',
+      'Dép',
+    ]);
+    expect(document.activeElement).toBe(input);
+    expect((input as HTMLInputElement).value).toBe('');
+  });
+
+  it('applying a template says "Thêm N món, M món đã có" and can be undone', () => {
+    seed({ checklist: [item('1', 'Kem chống nắng', false)] });
+    useTemplates.setState({
+      templates: [
+        {
+          id: 't1',
+          name: 'Đi biển',
+          items: [{ text: 'kem chống nắng' }, { text: 'Kính bơi' }, { text: 'Mũ' }],
+        },
+      ],
+      fromCache: false,
+    });
+    render(<LiveChecklist />);
+    fireEvent.click(screen.getByRole('button', { name: /Mẫu/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Đi biển/ }));
+    expect(screen.getByRole('status').textContent).toBe('Thêm 2 món, 1 món đã có (mẫu “Đi biển”).');
+    expect(stored().checklist).toHaveLength(3);
+    const toast = useToast.getState().toast!;
+    expect(toast.message).toBe('Thêm 2 món, 1 món đã có');
+    act(() => {
+      toast.undo!();
+    });
+    expect(stored().checklist.map((c) => c.text)).toEqual(['Kem chống nắng']);
+  });
+});

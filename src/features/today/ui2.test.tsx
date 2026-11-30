@@ -14,6 +14,7 @@ import { useAuth } from '../../store/auth';
 import { dismissToast, useToast } from '../../store/toast';
 import { createTrip } from '../../store/tripOps';
 import { useTrips } from '../../store/trips';
+import { stubDialog, stubMatchMedia } from '../../test/jsdom';
 import type { Activity, Trip } from '../../types/trip';
 import { ActivityCard } from '../itinerary/ActivityCard';
 import { DayTabs } from '../itinerary/DayTabs';
@@ -211,20 +212,9 @@ describe('itinerary', () => {
   describe('trip page (plan tab)', () => {
     let trip: Trip;
     beforeEach(() => {
-      // jsdom has no matchMedia; report a phone (not lg) so the map stays unloaded.
-      window.matchMedia = ((query: string) => ({
-        matches: false,
-        media: query,
-        addEventListener: () => {},
-        removeEventListener: () => {},
-      })) as unknown as typeof window.matchMedia;
-      // jsdom's <dialog> has no showModal/close.
-      HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
-        this.setAttribute('open', '');
-      };
-      HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
-        this.removeAttribute('open');
-      };
+      // Phone layout (not lg) so the map stays unloaded; <dialog> API for the forms.
+      stubMatchMedia(false);
+      stubDialog();
       const t = todayInVietnam();
       trip = createTrip({ name: 'Phú Yên', startDate: addDays(t, 5), endDate: addDays(t, 6) });
       trip.days[0]!.activities = [
