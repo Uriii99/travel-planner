@@ -459,8 +459,12 @@ export default function ImportDialog({
                     checked={paidAsExpenses}
                     onChange={(e) => setPaidAsExpenses(e.target.checked)}
                   />
-                  Ghi các khoản <strong>đã thanh toán</strong> vào Chi tiêu ({paidRows} khoản) —
-                  khoản chưa trả chỉ là chi phí dự kiến
+                  {/* One span: in a flex label each bare text/strong node became its own
+                      column on a phone. */}
+                  <span>
+                    Ghi các khoản <strong>đã thanh toán</strong> vào Chi tiêu ({paidRows} khoản) —
+                    khoản chưa trả chỉ là chi phí dự kiến
+                  </span>
                 </label>
               )}
             </fieldset>
