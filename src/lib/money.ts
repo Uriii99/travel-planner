@@ -46,3 +46,13 @@ export function parseVnd(input: string): number | null {
   if (/^\d+$/.test(s) || GROUPED.test(s)) return valid(parseInt(s.replace(/[.,]/g, ''), 10));
   return null;
 }
+
+/**
+ * What a money field's raw text means (MoneyInput): empty → no amount, not invalid;
+ * unparseable or above the schema ceiling → invalid. Same parser everywhere.
+ */
+export function readMoney(raw: string): { amount: number | null; invalid: boolean } {
+  if (!raw.trim()) return { amount: null, invalid: false };
+  const amount = parseVnd(raw);
+  return amount === null ? { amount: null, invalid: true } : { amount, invalid: false };
+}

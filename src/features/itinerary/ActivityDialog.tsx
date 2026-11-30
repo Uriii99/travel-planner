@@ -1,13 +1,7 @@
 import { Trash2 } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
-import {
-  btnPrimary,
-  btnSecondary,
-  ConfirmDialog,
-  Dialog,
-  inputCls,
-  labelCls,
-} from '../../components/Dialog';
+import { ConfirmDialog, Dialog, inputCls, labelCls } from '../../components/Dialog';
+import { btnPrimary, btnSecondary } from '../../components/ui';
 import { formatDayMonth, weekdayVi } from '../../lib/dates';
 import { formatVnd, parseVnd } from '../../lib/money';
 import type { ActivityInput } from '../../store/tripOps';

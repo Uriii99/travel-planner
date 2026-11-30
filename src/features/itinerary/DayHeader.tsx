@@ -1,6 +1,7 @@
 import { ArrowDownWideNarrow, LayoutList, Pencil, Route, Table } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { btnPrimary, btnSecondary, Dialog, inputCls } from '../../components/Dialog';
+import { Dialog, inputCls } from '../../components/Dialog';
+import { btnPrimary, btnSecondary } from '../../components/ui';
 import { formatDayMonth, weekdayVi } from '../../lib/dates';
 import { dayRouteUrls } from '../../lib/maps';
 import { formatVnd } from '../../lib/money';

@@ -54,7 +54,7 @@ import { SortableActivityCard } from './SortableActivityCard';
 import { AccountMenu } from '../../components/AccountMenu';
 import { OfflineBar, SyncStatus } from '../../components/SyncStatus';
 import { FAB_CLS } from '../../components/ui';
-import { btnPrimary, btnSecondary } from '../../components/Dialog';
+import { btnPrimary, btnSecondary } from '../../components/ui';
 import { EmptyState } from '../../components/EmptyState';
 import { safeHttpUrl } from '../../lib/url';
 import { getTripPhase } from '../../lib/tripPhase';

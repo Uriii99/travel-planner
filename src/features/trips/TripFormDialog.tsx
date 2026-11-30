@@ -1,16 +1,11 @@
 import { TriangleAlert } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import {
-  btnDanger,
-  btnPrimary,
-  btnSecondary,
-  Dialog,
-  inputCls,
-  labelCls,
-} from '../../components/Dialog';
+import { Dialog, inputCls, labelCls } from '../../components/Dialog';
+import { btnDanger, btnPrimary, btnSecondary } from '../../components/ui';
 import { DateInput } from '../../components/DateInput';
+import { MoneyInput } from '../../components/MoneyInput';
 import { addDays, formatDayMonth, todayInVietnam, weekdayVi } from '../../lib/dates';
-import { formatVnd, parseVnd } from '../../lib/money';
+import { parseVnd } from '../../lib/money';
 import { MAX_NAME_LENGTH, validateTripInput, type TripFormValues } from '../../lib/tripValidation';
 import { daysLostByRange, daysLostByShift } from '../../store/tripOps';
 import type { Trip } from '../../types/trip';
@@ -131,25 +126,18 @@ export function TripFormDialog({ trip, onClose, onSubmit }: Props) {
               Ngân sách{' '}
               <span className="font-normal text-slate-400">(tuỳ chọn, vd 5tr, 12.000.000)</span>
             </label>
-            <input
+            <MoneyInput
               id="trip-budget"
-              inputMode="decimal"
+              positive
               className={inputCls}
               value={budgetRaw}
-              onChange={(e) => {
-                setBudgetRaw(e.target.value);
+              placeholder="vd 5tr, 12.000.000"
+              errorText="Chưa hiểu số tiền — thử kiểu 5tr, 12.000.000"
+              onChange={(raw) => {
+                setBudgetRaw(raw);
                 setConfirmLoss(false);
               }}
             />
-            <p
-              className={`mt-0.5 min-h-4 text-xs ${budgetInvalid ? 'text-red-600' : 'text-emerald-700'}`}
-            >
-              {budgetInvalid
-                ? 'Chưa hiểu số tiền — thử kiểu 5tr, 12.000.000'
-                : budget
-                  ? `= ${formatVnd(budget)}`
-                  : ''}
-            </p>
           </div>
         </div>
 
