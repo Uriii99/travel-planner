@@ -215,7 +215,7 @@ Mục tiêu: dùng thực tế trong chuyến đi.
 - [x] Chọn danh mục bằng nút bấm: Ăn uống, Di chuyển, Lưu trú, Vé tham quan, Mua sắm, Khác
 - [x] Hình thức thanh toán: Tiền mặt / Chuyển khoản / Thẻ (nhớ lựa chọn lần trước)
 - [x] Ngày mặc định là hôm nay, ghi chú tùy chọn, gắn với hoạt động tùy chọn
-- [ ] Từ thẻ hoạt động: nút "Ghi chi phí" điền sẵn danh mục + liên kết hoạt động
+- [x] Từ thẻ hoạt động: nút "Ghi chi phí" điền sẵn danh mục + liên kết hoạt động *(làm ở GĐ 6 UI-2: nút "Chi phí" trên thẻ Lịch trình + nút trên thẻ "Tiếp theo" của Hôm nay)*
 
 **PWA & offline**
 - [x] `vite-plugin-pwa`: manifest, icon, cài lên màn hình chính
@@ -402,10 +402,11 @@ Mục tiêu: không thêm tính năng dữ liệu — làm app **dễ dùng mộ
 - [ ] **Nghiệm thu:** một tay trên 360 px không gì bị che; chế độ máy bay hiện đúng trạng thái + số thay đổi chờ; người mới tạo/nhập chuyến đầu không cần hướng dẫn; tên PWA đúng trên máy cài mới (máy đã cài đổi chậm — Android vài giờ–vài ngày, iOS phải cài lại)
 
 **UI-2 · Hôm nay + Lịch trình & Bản đồ** → `v0.6.1`
-- [ ] Hôm nay: thẻ "Tiếp theo" (giờ lớn, còn X phút), nút Chỉ đường / Đã đi / Bỏ qua ở nửa dưới thẻ, Hoàn tác bằng toast, ghi chi phí từ hoạt động (điền sẵn loại + liên kết — mục còn mở của GĐ 3), trạng thái "xong ngày"
-- [ ] Lịch trình: thanh ngày có chấm hôm nay + tự cuộn + "Trống"; tay kéo ⋮⋮ ≥ 44 px (chỉ kéo từ tay kéo); ngày trống có Thêm / Nhập; dòng "N điểm trên bản đồ"; danh sách điểm chưa có tọa độ
-- [ ] **Giữ công tắc Lịch trình ↔ Bản đồ trên mobile** (không nhúng bản đồ thu gọn — nuốt cuộn, tốn pin)
-- [ ] **Nghiệm thu:** kịch bản trước/đang/sau chuyến; kéo thả không nhầm khi cuộn; ảnh chụp Biển Đông không đổi
+- [x] Hôm nay: thẻ "Tiếp theo" (`pickNext`: đang diễn ra → sắp tới theo giờ → không giờ "Trong ngày" → trễ; giờ lớn `tabular-nums`, "(còn X phút)"), nút Chỉ đường / Đã đi / Bỏ qua cao 48 px ở nửa dưới thẻ (Chỉ đường mở cả link rút gọn khi chưa có tọa độ), Đã đi / Bỏ qua có toast Hoàn tác, nút "Ghi chi phí cho …" (điền sẵn loại + liên kết — xong mục còn mở của GĐ 3); "Còn lại hôm nay" xếp theo giờ (không giờ xếp sau), "Đã xong" thu gọn; hết việc → một dòng "Xong ngày N — ngày mai bắt đầu HH:MM … · Đã chi hôm nay"
+- [x] Lịch trình: thanh ngày có chấm hôm nay + tự cuộn (giữa) + "Trống" mờ; tay kéo ⋮⋮ 44×44 px (kéo chỉ từ tay kéo — đã đúng từ trước, giữ nguyên); ghi chú/nhật ký thu 1 dòng, "Xem thêm" mở; nút "Chi phí" trên thẻ; ngày trống dùng `EmptyState` (Thêm hoạt động / Nhập vào ngày này — mở hộp nhập với ô "Gán ngày" điền sẵn ngày đó); mobile có dòng "N/M điểm trên bản đồ · X chưa có tọa độ · Xem bản đồ →"; dưới bản đồ liệt kê điểm chưa có tọa độ với "Mở link" / "Tìm tọa độ" (mở form hoạt động có ô tìm địa điểm)
+- [x] **Giữ công tắc Lịch trình ↔ Bản đồ trên mobile** (không nhúng bản đồ thu gọn — nuốt cuộn, tốn pin); code bản đồ (`src/features/map`, `lib/maps.ts`) **không đổi** ở UI-2
+- [x] Test `src/features/today/ui2.test.tsx` (thứ tự/chọn "Tiếp theo"/đếm ngược/ngày mai, thẻ Tiếp theo + Hoàn tác + link rút gọn + xong ngày, thanh ngày, tay kéo + thu gọn ghi chú + Chi phí, tóm tắt bản đồ + điểm chưa tọa độ, ngày trống); hộp thoại có `aria-labelledby` theo tiêu đề (trình đọc màn hình đọc được tên); ảnh chụp 390 px + desktop đã kiểm; precache 14 entry
+- [ ] **Nghiệm thu (tay):** kịch bản trước/đang/sau chuyến trên điện thoại; kéo thả không nhầm khi cuộn; ảnh chụp vùng Biển Đông trên bản đồ không đổi (cần đăng nhập — chưa chụp tự động)
 
 **UI-3 · Chi tiêu + Đặt chỗ + Hành lý** → `v0.6.2`
 - [ ] Chi tiêu: 3 con số (Đã chi · Còn lại · Hôm nay) + thanh ngân sách, báo cáo chi tiết thu gọn; form ghi chi tự focus số tiền + toast Hoàn tác; nhãn "từ file" cho khoản nhập
