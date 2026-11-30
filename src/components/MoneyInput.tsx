@@ -43,6 +43,7 @@ export function MoneyInput({
       <input
         id={id}
         autoFocus={autoFocus}
+        data-autofocus={autoFocus || undefined}
         aria-label={ariaLabel}
         inputMode="decimal"
         enterKeyHint="done"

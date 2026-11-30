@@ -23,7 +23,12 @@ export function Dialog({ open, onClose, title, children, size = 'sm:max-w-md' }:
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    if (open && !el.open) el.showModal();
+    if (open && !el.open) {
+      el.showModal();
+      // React's autoFocus fires while the <dialog> is still closed (not focusable yet);
+      // fields that must get the keyboard first mark themselves data-autofocus (UI-3).
+      el.querySelector<HTMLElement>('[data-autofocus]')?.focus();
+    }
     if (!open && el.open) el.close();
   }, [open]);
 
