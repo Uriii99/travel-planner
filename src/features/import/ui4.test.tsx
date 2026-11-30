@@ -181,6 +181,56 @@ describe('"Nhập vào ngày này" still anchors on the picked day (UI-2 fix)', 
   });
 });
 
+describe('Sheet save keeps target-derived state out of the raw row (review PR UI-4)', () => {
+  it('a duplicate edited in the sheet is ticked again when the target becomes a new trip', async () => {
+    const trip: Trip = createTrip({
+      name: 'Đà Lạt',
+      startDate: '2027-03-10',
+      endDate: '2027-03-11',
+    });
+    trip.days[0]!.activities.push({
+      id: 'old',
+      title: 'Chợ đêm',
+      category: 'food',
+      status: 'planned',
+    });
+    useTrips.setState({ trips: [trip], hydrated: true });
+    render(<ImportDialog trip={trip} onClose={() => {}} />);
+    await paste('Ngày 1\nChợ đêm\nĂn tối');
+    await screen.findByTestId('import-summary');
+
+    const dup = () => screen.getByRole('checkbox', { name: 'Nhập dòng Chợ đêm' });
+    expect((dup() as HTMLInputElement).checked).toBe(false); // auto-unticked duplicate
+    expect(screen.getByText('Trùng hoạt động đã có')).toBeDefined();
+
+    // Edit only the note, save.
+    fireEvent.click(screen.getByRole('button', { name: /Sửa dòng:\s*Chợ đêm/ }));
+    const sheet = within(screen.getByRole('dialog', { name: 'Sửa dòng' }));
+    fireEvent.change(sheet.getByLabelText('Ghi chú'), { target: { value: 'mua quà' } });
+    fireEvent.click(sheet.getByRole('button', { name: 'Lưu dòng' }));
+    expect((dup() as HTMLInputElement).checked).toBe(false); // still a duplicate here
+
+    // New trip: nothing to duplicate → the row is ticked again, no stale warning.
+    fireEvent.click(screen.getByRole('radio', { name: /Tạo chuyến đi mới/ }));
+    expect((dup() as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByText('Trùng hoạt động đã có')).toBeNull();
+    expect(screen.getByTestId('import-summary').textContent).toContain('Nhập 2 hoạt động');
+  });
+
+  it('unticking in the sheet is still saved', async () => {
+    render(<ImportDialog onClose={() => {}} />);
+    await paste(TEXT);
+    await screen.findByTestId('import-summary');
+    fireEvent.click(screen.getByRole('button', { name: /Sửa dòng:\s*Ăn sáng/ }));
+    const sheet = within(screen.getByRole('dialog', { name: 'Sửa dòng' }));
+    fireEvent.click(sheet.getByRole('checkbox', { name: 'Nhập dòng này' }));
+    fireEvent.click(sheet.getByRole('button', { name: 'Lưu dòng' }));
+    expect(
+      (screen.getByRole('checkbox', { name: 'Nhập dòng Ăn sáng' }) as HTMLInputElement).checked,
+    ).toBe(false);
+  });
+});
+
 describe('summarizeImport', () => {
   const row = (over: Partial<ImportRow> & { key: string; title: string }): ImportRow => ({
     include: true,

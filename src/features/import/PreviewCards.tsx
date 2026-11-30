@@ -190,9 +190,15 @@ function RowSheet({
   const save = () => {
     // Same cost rules as the table (readCost: "-", "miễn phí" → none; junk → warning).
     const c = readCost(costText);
-    const warnings = draft.warnings.filter((w) => w !== 'bad-cost');
+    // The sheet edits an ANNOTATED row (annotateForTarget): 'duplicate' / 'out-of-range'
+    // and a duplicate's auto-untick belong to the current target and are recomputed every
+    // render. Writing them back would pin them to the raw row — switching the target
+    // later would leave a row unticked with no visible reason (review PR UI-4).
+    const warnings = draft.warnings.filter(
+      (w) => w !== 'bad-cost' && w !== 'duplicate' && w !== 'out-of-range',
+    );
     onSave({
-      include: draft.include,
+      ...(draft.include !== row.include ? { include: draft.include } : {}),
       title: draft.title,
       date: draft.date,
       dayNumber: draft.dayNumber,
