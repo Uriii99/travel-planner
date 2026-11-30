@@ -301,8 +301,10 @@ function Itinerary({
   const dayIndex = Math.min(dayIndexRaw, trip.days.length - 1);
   const day = trip.days[dayIndex]!;
   const dayBookings = trip.bookings.filter((b) => b.start.slice(0, 10) === day.date);
-  const onMap = day.activities.filter((a) => a.place && a.status !== 'skipped').length;
-  const noCoords = day.activities.filter((a) => !a.place);
+  // Skipped activities have no marker, so they count neither as on-map nor as missing.
+  const mappable = day.activities.filter((a) => a.status !== 'skipped');
+  const onMap = mappable.filter((a) => a.place).length;
+  const noCoords = mappable.filter((a) => !a.place);
   const openMap = () => {
     setPane('map');
     setMapOpened(true);
@@ -401,7 +403,7 @@ function Itinerary({
               >
                 <MapIcon size={16} className="shrink-0 text-brand-600" />
                 <span className="min-w-0 flex-1 text-left">
-                  {onMap}/{day.activities.length} điểm trên bản đồ
+                  {onMap}/{mappable.length} điểm trên bản đồ
                   {noCoords.length > 0 && (
                     <span className="text-amber-700"> · {noCoords.length} chưa có tọa độ</span>
                   )}

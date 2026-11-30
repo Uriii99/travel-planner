@@ -435,6 +435,7 @@ Ghi lại khi làm UI-1/UI-2 để **không trộn vào đợt đang làm**. Khi
 - [ ] **B3 · Bẫy khi viết test với `act()`**: `updateTrip` trả về Promise (ghi IndexedDB) — `act(() => undo())` trả Promise đó ra ngoài làm `act` bị coi là async không await, **mọi render sau trong file thành rỗng**. Luôn viết `act(() => { undo(); })`. Ghi vào tài liệu test (hoặc bọc `updateTrip` để không trả Promise ra UI).
 - [ ] **B4 · Màn Hôm nay pha "trước chuyến" còn gradient sky → indigo** (màu cũ), lệch token `brand` của GĐ 6. Đổi sang `from-brand-600 to-brand-800` như pha "đang đi". (Pha "sau chuyến" slate — giữ.)
 - [ ] **B5 · Chữ tràn dòng trên màn 360–390 px** (thấy trong ảnh chụp UI-2): hàng nút của thẻ Lịch trình (Google Maps · Chỉ đường · Chi phí · Sửa) rớt "Sửa" xuống dòng 2; dòng tóm tắt bản đồ "N/M điểm… · X chưa có tọa độ" xuống 2 dòng. Không hỏng chức năng — gom lại khi làm polish (rút gọn nhãn / chỉ icon + `aria-label`).
+- [ ] **B6 · Hai điểm mount `ImportDialog` trong `TripPage.tsx`** (review UI-2): nút FileUp ở header (không `defaultDate`) và nút "Nhập vào ngày này" ở ngày trống (có `defaultDate`) mỗi chỗ giữ một state `importing` riêng. Đúng chức năng, chỉ trùng lặp — gom về một state `importing: { defaultDate?: string } | null` khi đụng lại TripPage.
 
 ---
 

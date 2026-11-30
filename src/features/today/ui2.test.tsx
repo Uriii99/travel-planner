@@ -244,6 +244,20 @@ describe('itinerary', () => {
       expect(screen.getByRole('dialog')).toBeDefined(); // activity form with place search
     });
 
+    it('skipped activities count neither as on the map nor as missing coordinates', () => {
+      trip.days[0]!.activities.push(
+        act_({ id: 's1', title: 'Bỏ qua có tọa độ', place: PLACE, status: 'skipped' }),
+        act_({ id: 's2', title: 'Bỏ qua chưa tọa độ', status: 'skipped' }),
+      );
+      useTrips.setState({ trips: [trip] });
+      render(<TripPage id={trip.id} />);
+      expect(
+        screen.getByRole('button', { name: /1\/2 điểm trên bản đồ\s*· 1 chưa có tọa độ/ }),
+      ).toBeDefined();
+      expect(screen.getByText('1 điểm chưa có trên bản đồ')).toBeDefined();
+      expect(screen.getAllByRole('button', { name: 'Tìm tọa độ' })).toHaveLength(1);
+    });
+
     it('"Chi phí" on a card opens "Ghi chi tiêu" linked to that activity', () => {
       render(<TripPage id={trip.id} />);
       const card = document.getElementById('card-p')!;

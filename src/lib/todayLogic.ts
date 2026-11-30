@@ -19,7 +19,7 @@ export function vietnamMinutes(now: Date): number {
  * End of an activity in minutes-since-midnight, handling the cases real trips hit:
  * - no endTime → assumed one hour long;
  * - end <= start → the activity crosses midnight (22:00–01:00), so end is next-day.
- * Both currentIndex/upcomingIndexes/lateMinutes must agree on this or an overnight
+ * Both currentIndex/pickNext/lateMinutes must agree on this or an overnight
  * activity reads as simultaneously late-by-a-day and never-current (review phase-3 1.4).
  */
 export function endMinutesOf(activity: Activity): number {
@@ -38,21 +38,6 @@ export function currentIndex(activities: Activity[], nowMin: number): number {
     if (!a.startTime || a.status !== 'planned') return false;
     return nowMin >= minutesOf(a.startTime) && nowMin < endMinutesOf(a);
   });
-}
-
-/**
- * The next planned activity still ahead of us: not done/skipped, and either untimed
- * (still waiting) or not yet finished. In-progress activities come first.
- */
-export function upcomingIndexes(activities: Activity[], nowMin: number): number[] {
-  return activities
-    .map((a, i) => ({ a, i }))
-    .filter(({ a }) => {
-      if (a.status !== 'planned') return false;
-      if (!a.startTime) return true;
-      return nowMin < endMinutesOf(a);
-    })
-    .map(({ i }) => i);
 }
 
 /**
