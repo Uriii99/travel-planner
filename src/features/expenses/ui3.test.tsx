@@ -124,6 +124,8 @@ describe('primitives', () => {
     expect(preview().textContent).toBe('= 2.000.000đ');
     fireEvent.change(input, { target: { value: '0' } }); // positive: 0đ is not an amount
     expect(input.getAttribute('aria-invalid')).toBe('true');
+    // Important modifier: must beat the caller's border-slate-300 / focus colour.
+    expect(input.className).toContain('border-red-400!');
     fireEvent.change(input, { target: { value: 'năm chục' } });
     expect(preview().textContent).toMatch(/Chưa hiểu số tiền/);
   });
@@ -275,6 +277,8 @@ describe('Đặt chỗ tab', () => {
 
     const copy = within(flight).getByRole('button', { name: 'Chép mã ABC123' });
     expect(copy.className).toContain('min-h-11');
+    // The live region is already there (empty) before copying, so the change is announced.
+    expect(within(flight).getByRole('status').textContent).toBe('');
     await act(async () => {
       fireEvent.click(copy);
     });

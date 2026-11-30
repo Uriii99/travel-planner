@@ -302,14 +302,18 @@ function TicketCard({
           </button>
         </div>
       )}
-      {copied && (
+      {/* Live region exists before the copy so screen readers announce the change
+          (a region inserted together with its text is often not read). */}
+      {b.code && (
         <p
           role="status"
-          className={`px-3 pb-2 text-xs ${copied === 'ok' ? 'sr-only' : 'font-medium text-red-600'}`}
+          className={`px-3 text-xs ${copied === 'fail' ? 'pb-2 font-medium text-red-600' : 'sr-only'}`}
         >
           {copied === 'ok'
             ? `Đã chép mã ${b.code}`
-            : 'Không chép được — bấm giữ vào mã để chọn và sao chép.'}
+            : copied === 'fail'
+              ? 'Không chép được — bấm giữ vào mã để chọn và sao chép.'
+              : ''}
         </p>
       )}
     </article>
