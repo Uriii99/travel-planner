@@ -418,6 +418,24 @@ Mục tiêu: không thêm tính năng dữ liệu — làm app **dễ dùng mộ
 - [ ] Thanh 3 bước (Nguồn · Cột · Xem trước); xem trước dạng thẻ trên mobile (desktop giữ bảng); lọc Tất cả / Có cảnh báo / Bỏ chọn; tóm tắt trước khi lưu
 - [ ] **Nghiệm thu:** nhập file EXAMPLE trên điện thoại không cuộn ngang; kết quả giống bản desktop
 
+### Tồn đọng & bug ghi nhận trong GĐ 6 (chưa xếp đợt — fix ở phase/PR riêng)
+
+Ghi lại khi làm UI-1/UI-2 để **không trộn vào đợt đang làm**. Khi xếp vào một đợt/phase thì chuyển mục đó sang checklist của đợt và gạch ở đây. Mã: **T** = tồn đọng (chưa làm), **B** = bug/nợ kỹ thuật.
+
+**Tồn đọng (đã có trong spec nhưng chưa làm)**
+- [ ] **T1 · Bảng Lịch trình desktop cố định cột** (`ActivityTable`, `table-fixed`, cột tên rộng nhất — như bảng Xem trước GĐ 5). Spec §5.2 ⏳. Ưu tiên thấp: bảng hiện vẫn dùng được.
+- [ ] **T2 · Ảnh chụp tự động vùng Biển Đông** để nghiệm thu bản đồ mỗi đợt. Hiện chỉ kiểm tay vì cần đăng nhập. Hướng làm: script tạo tài khoản thử trên D1 **local** (không đọc/ghi secret ra ngoài) + chụp headless — hoặc trang thử nội bộ chỉ nạp `TripMap` với style VN. Bắt buộc trước bất kỳ thay đổi nào ở `src/features/map`.
+- [ ] **T3 · Đếm ký tự mật khẩu "12/12 ✓"** ở Tạo tài khoản / Đặt lại mật khẩu thay cho gợi ý tĩnh (spec §3.1 ⏳, từ UI-1).
+- [ ] **T4 · Trạng thái trước khi vào app** (spec §3.2, chưa thuộc đợt nào): máy chủ lỗi → nút "Mở dữ liệu trên máy" khi có phiên cache; skeleton danh sách chuyến lúc tải lần đầu; câu riêng khi phiên hết hạn (401) "thay đổi chưa đồng bộ vẫn còn, đăng nhập lại để gửi lên".
+- [ ] **T5 · Primitive `Sheet`** (bottom sheet có tay cầm, vuốt xuống đóng + nút ✕) — chỉ làm khi có màn cần (spec §2.3 ⏳). *`Button`/`Chip`/`MoneyInput` đã xếp vào UI-3.*
+
+**Bug / nợ kỹ thuật**
+- [ ] **B1 · Test `worker/auth.test.ts` "P2: junk attempts … never lock out a real user" timeout 5 s trên máy dev** (PBKDF2 600k vòng × nhiều lần). Có sẵn trên `main` (đã kiểm khi stash UI-2), không do GĐ 6; làm `npm run check` local đỏ. Hướng sửa: tăng timeout riêng cho test đó (`it(..., 30_000)`) hoặc giảm số lần thử trong test — **không** giảm số vòng PBKDF2 của code thật. PR `fix:` riêng.
+- [ ] **B2 · Giả lập jsdom rải rác trong từng file test**: `window.matchMedia`, `HTMLDialogElement.showModal/close` đang stub cục bộ trong `src/features/today/ui2.test.tsx`. Gom vào một file setup Vitest dùng chung để test UI sau không phải chép lại.
+- [ ] **B3 · Bẫy khi viết test với `act()`**: `updateTrip` trả về Promise (ghi IndexedDB) — `act(() => undo())` trả Promise đó ra ngoài làm `act` bị coi là async không await, **mọi render sau trong file thành rỗng**. Luôn viết `act(() => { undo(); })`. Ghi vào tài liệu test (hoặc bọc `updateTrip` để không trả Promise ra UI).
+- [ ] **B4 · Màn Hôm nay pha "trước chuyến" còn gradient sky → indigo** (màu cũ), lệch token `brand` của GĐ 6. Đổi sang `from-brand-600 to-brand-800` như pha "đang đi". (Pha "sau chuyến" slate — giữ.)
+- [ ] **B5 · Chữ tràn dòng trên màn 360–390 px** (thấy trong ảnh chụp UI-2): hàng nút của thẻ Lịch trình (Google Maps · Chỉ đường · Chi phí · Sửa) rớt "Sửa" xuống dòng 2; dòng tóm tắt bản đồ "N/M điểm… · X chưa có tọa độ" xuống 2 dòng. Không hỏng chức năng — gom lại khi làm polish (rút gọn nhãn / chỉ icon + `aria-label`).
+
 ---
 
 ## Giai đoạn 7 — AI & Smart Import
