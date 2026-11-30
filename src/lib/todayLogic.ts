@@ -93,6 +93,65 @@ export function activitySummary(activities: Activity[]): {
 }
 
 /**
+ * Indexes of a day's activities in "Hôm nay" order: timed ones by start time, untimed
+ * ("Trong ngày") after them; ties keep the plan's order (stable sort).
+ */
+export function todayOrder(activities: Activity[]): number[] {
+  return activities
+    .map((a, i) => ({ i, t: a.startTime ? minutesOf(a.startTime) : Infinity }))
+    .sort((x, y) => x.t - y.t || x.i - y.i)
+    .map((x) => x.i);
+}
+
+export type NextKind = 'now' | 'next' | 'anytime' | 'late';
+
+/**
+ * The one activity the "Tiếp theo" card shows (spec §5.1): what is happening now, else the
+ * next timed one ahead, else an untimed one ("Trong ngày"), else the earliest overdue one
+ * still not marked. Only planned activities; null when the day is finished.
+ */
+export function pickNext(
+  activities: Activity[],
+  nowMin: number,
+): { index: number; kind: NextKind; minutesUntil?: number } | null {
+  const order = todayOrder(activities).filter((i) => activities[i]!.status === 'planned');
+  const now = order.find((i) => i === currentIndex(activities, nowMin));
+  if (now !== undefined) return { index: now, kind: 'now' };
+  const ahead = order.find((i) => {
+    const s = activities[i]!.startTime;
+    return s !== undefined && minutesOf(s) > nowMin;
+  });
+  if (ahead !== undefined)
+    return {
+      index: ahead,
+      kind: 'next',
+      minutesUntil: minutesOf(activities[ahead]!.startTime!) - nowMin,
+    };
+  const anytime = order.find((i) => !activities[i]!.startTime);
+  if (anytime !== undefined) return { index: anytime, kind: 'anytime' };
+  return order.length ? { index: order[0]!, kind: 'late' } : null;
+}
+
+/** "còn 25 phút" / "còn 2 giờ" / "còn 2 giờ 5 phút". */
+export function formatCountdown(minutes: number): string {
+  if (minutes < 60) return `còn ${minutes} phút`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m ? `còn ${h} giờ ${m} phút` : `còn ${h} giờ`;
+}
+
+/** First activity of the next trip day after `date` (for the "Xong ngày" line). */
+export function firstOfNextDay(
+  days: { date: string; activities: Activity[] }[],
+  date: string,
+): { date: string; activity?: Activity } | null {
+  const next = days.filter((d) => d.date > date).sort((a, b) => a.date.localeCompare(b.date))[0];
+  if (!next) return null;
+  const i = todayOrder(next.activities)[0];
+  return { date: next.date, activity: i === undefined ? undefined : next.activities[i] };
+}
+
+/**
  * Insertion index for an activity moved into another day (review: "nối/chèn hợp lý"):
  * timed activities slot in start-time order; untimed ones go after the timed block.
  */

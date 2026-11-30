@@ -3,6 +3,7 @@ import {
   CalendarClock,
   Check,
   CheckCircle2,
+  ChevronDown,
   Circle,
   Clock,
   ListChecks,
@@ -17,23 +18,30 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatDayMonth, formatTimeRange, weekdayVi } from '../../lib/dates';
-import { directionsUrl } from '../../lib/maps';
+import { directionsUrl, isGoogleMapsUrl, isShortMapsUrl } from '../../lib/maps';
 import { formatVnd } from '../../lib/money';
 import {
   activitySummary,
   currentIndex,
   expensesOn,
+  firstOfNextDay,
+  formatCountdown,
   formatLate,
   lateMinutes,
+  pickNext,
   sumExpenses,
-  upcomingIndexes,
+  todayOrder,
   vietnamMinutes,
+  type NextKind,
 } from '../../lib/todayLogic';
 import { getTripPhase } from '../../lib/tripPhase';
 import { useNow } from '../../lib/useNow';
 import { moveActivityToDay, updateActivity } from '../../store/tripOps';
+import { showToast } from '../../store/toast';
 import { useTrips } from '../../store/trips';
+import { safeHttpUrl } from '../../lib/url';
 import type { Activity, Booking, Trip } from '../../types/trip';
+import { CategoryChip } from '../itinerary/ActivityCard';
 import { CATEGORIES } from '../itinerary/categories';
 
 const BOOKING_ICON = { flight: Plane, train: Train, bus: Bus, hotel: Hotel, other: Bed } as const;
@@ -191,12 +199,44 @@ function During({
 
   const acts = day.activities;
   const current = currentIndex(acts, nowMin);
-  const nextUp = upcomingIndexes(acts, nowMin)[0];
+  const next = pickNext(acts, nowMin);
   const doneCount = acts.filter((a) => a.status === 'done').length;
+  const order = todayOrder(acts);
+  const rest = order.filter((i) => acts[i]!.status === 'planned' && i !== next?.index);
+  const finished = order.filter((i) => acts[i]!.status !== 'planned');
+
+  // Status changes are instant + undoable (spec §1.2 rule 5) instead of silently flipping.
+  const setStatus = (a: Activity, status: Activity['status']) => {
+    const before = a.status;
+    update((t) => updateActivity(t, a.id, { status }));
+    if (status === 'planned') return;
+    showToast(`${status === 'done' ? 'Đã đi' : 'Đã bỏ qua'}: ${a.title}`, () =>
+      update((t) => updateActivity(t, a.id, { status: before })),
+    );
+  };
+
+  const card = (i: number) => {
+    const a = acts[i]!;
+    return (
+      <TodayCard
+        key={a.id}
+        activity={a}
+        trip={trip}
+        isCurrent={i === current}
+        late={lateMinutes(a, nowMin)}
+        onStatus={(status) => setStatus(a, status)}
+        currentDayId={day.id}
+        todayDate={date}
+        onMoveDay={(toDayId) => update((t) => moveActivityToDay(t, a.id, toDayId))}
+        onJournal={(journal) => update((t) => updateActivity(t, a.id, { journal }))}
+        onLogExpense={() => onLogExpense(a)}
+      />
+    );
+  };
 
   return (
     <div className="space-y-3">
-      <section className="rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 p-4 text-white">
+      <section className="rounded-2xl bg-gradient-to-br from-brand-600 to-brand-800 p-4 text-white">
         <p className="text-sm opacity-90">
           Ngày {dayIndex + 1}/{trip.days.length} · {weekdayVi(date)} {formatDayMonth(date)}
         </p>
@@ -204,11 +244,26 @@ function During({
           <p className="text-lg font-semibold">
             {doneCount}/{acts.length} hoạt động đã đi
           </p>
-          <p className="flex items-center gap-1 text-sm">
+          <p className="flex items-center gap-1 text-sm tabular-nums">
             <Wallet size={14} /> {formatVnd(todaySpend)}
           </p>
         </div>
       </section>
+
+      {next && (
+        <NextCard
+          activity={acts[next.index]!}
+          kind={next.kind}
+          minutesUntil={next.minutesUntil}
+          late={lateMinutes(acts[next.index]!, nowMin)}
+          onStatus={(status) => setStatus(acts[next.index]!, status)}
+          onLogExpense={() => onLogExpense(acts[next.index]!)}
+        />
+      )}
+
+      {!next && acts.length > 0 && (
+        <DayDone trip={trip} date={date} dayNumber={dayIndex + 1} spent={todaySpend} />
+      )}
 
       {todayBookings.length > 0 && (
         <section className="rounded-2xl border bg-white p-3">
@@ -226,23 +281,176 @@ function During({
         </p>
       )}
 
-      {acts.map((a, i) => (
-        <TodayCard
-          key={a.id}
-          activity={a}
-          trip={trip}
-          isCurrent={i === current}
-          isUpcoming={i === nextUp}
-          late={lateMinutes(a, nowMin)}
-          onStatus={(status) => update((t) => updateActivity(t, a.id, { status }))}
-          currentDayId={day.id}
-          todayDate={date}
-          onMoveDay={(toDayId) => update((t) => moveActivityToDay(t, a.id, toDayId))}
-          onJournal={(journal) => update((t) => updateActivity(t, a.id, { journal }))}
-          onLogExpense={() => onLogExpense(a)}
-        />
-      ))}
+      {rest.length > 0 && (
+        <section aria-labelledby="today-rest" className="space-y-2">
+          <h2
+            id="today-rest"
+            className="text-xs font-semibold tracking-wide text-slate-500 uppercase"
+          >
+            Còn lại hôm nay ({rest.length})
+          </h2>
+          {rest.map(card)}
+        </section>
+      )}
+
+      {finished.length > 0 && <Finished count={finished.length}>{finished.map(card)}</Finished>}
     </div>
+  );
+}
+
+/** Done / skipped activities, collapsed so the day's remaining work stays on top. */
+function Finished({ count, children }: { count: number; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <section className="space-y-2">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="flex min-h-11 items-center gap-1 text-xs font-semibold tracking-wide text-slate-500 uppercase"
+      >
+        Đã xong ({count})
+        <ChevronDown size={14} className={open ? 'rotate-180' : ''} />
+      </button>
+      {open && children}
+    </section>
+  );
+}
+
+/** Where "Chỉ đường" goes: the place, else a Google Maps link (even a short one). */
+function directionsHref(a: Activity): string | null {
+  if (a.place) return directionsUrl(a.place);
+  const link = safeHttpUrl(a.link);
+  return link && (isGoogleMapsUrl(link) || isShortMapsUrl(link)) ? link : null;
+}
+
+const KIND_LABEL: Record<NextKind, string> = {
+  now: 'Đang diễn ra',
+  next: 'Tiếp theo',
+  anytime: 'Trong ngày',
+  late: 'Chưa đánh dấu',
+};
+
+/**
+ * The "Tiếp theo" card (spec §5.1): big time + countdown, title, place, and the three
+ * thumb-zone actions at the bottom of the card (each ≥ 44 px tall).
+ */
+function NextCard({
+  activity: a,
+  kind,
+  minutesUntil,
+  late,
+  onStatus,
+  onLogExpense,
+}: {
+  activity: Activity;
+  kind: NextKind;
+  minutesUntil?: number;
+  late: number;
+  onStatus: (s: Activity['status']) => void;
+  onLogExpense: () => void;
+}) {
+  const href = directionsHref(a);
+  return (
+    <section
+      aria-label="Hoạt động tiếp theo"
+      className="rounded-2xl border-2 border-brand-200 bg-white p-4 shadow-sm"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-semibold tracking-wide text-brand-700 uppercase">
+          {KIND_LABEL[kind]}
+        </span>
+        <CategoryChip category={a.category} />
+      </div>
+      <div className="mt-2 flex items-baseline gap-2">
+        <span className="text-3xl font-bold tabular-nums">
+          {a.startTime ? formatTimeRange(a.startTime, a.endTime) : 'Trong ngày'}
+        </span>
+        {kind === 'next' && minutesUntil !== undefined && (
+          <span className="text-sm text-slate-500">({formatCountdown(minutesUntil)})</span>
+        )}
+      </div>
+      {late > 0 && <p className="text-sm font-medium text-amber-700">{formatLate(late)}</p>}
+      <p className="mt-1 text-xl font-semibold break-words">{a.title}</p>
+      {(a.place || a.link) && (
+        <p className="mt-1 flex items-center gap-1 truncate text-sm text-slate-500">
+          <MapPin size={14} className="shrink-0" />
+          <span className="truncate">{a.place?.name ?? 'Có link Google Maps'}</span>
+        </p>
+      )}
+      {a.note && <p className="mt-1 line-clamp-2 text-sm text-slate-500">{a.note}</p>}
+
+      <div className="mt-4 grid grid-cols-[1fr_1fr_auto] gap-2">
+        {href ? (
+          <a
+            href={href}
+            target="_blank"
+            rel="noreferrer"
+            className="flex min-h-12 items-center justify-center gap-1.5 rounded-xl bg-brand-600 font-semibold text-white active:bg-brand-700"
+          >
+            <Navigation size={17} /> Chỉ đường
+          </a>
+        ) : (
+          <span className="flex min-h-12 items-center justify-center rounded-xl bg-slate-100 px-2 text-center text-xs text-slate-500">
+            Chưa có địa điểm
+          </span>
+        )}
+        <button
+          type="button"
+          onClick={() => onStatus('done')}
+          className="flex min-h-12 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 font-semibold text-white active:bg-emerald-700"
+        >
+          <Check size={18} /> Đã đi
+        </button>
+        <button
+          type="button"
+          onClick={() => onStatus('skipped')}
+          className="flex min-h-12 min-w-12 items-center justify-center gap-1 rounded-xl border border-slate-300 px-3 text-sm text-slate-600 active:bg-slate-100"
+        >
+          <SkipForward size={16} /> Bỏ qua
+        </button>
+      </div>
+      <button
+        type="button"
+        onClick={onLogExpense}
+        className="mt-2 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-rose-200 text-sm font-medium text-rose-700 active:bg-rose-50"
+      >
+        <Wallet size={15} /> Ghi chi phí cho “{a.title}”
+      </button>
+    </section>
+  );
+}
+
+/** One quiet line when the day's plan is through (spec §5.1 — no confetti). */
+function DayDone({
+  trip,
+  date,
+  dayNumber,
+  spent,
+}: {
+  trip: Trip;
+  date: string;
+  dayNumber: number;
+  spent: number;
+}) {
+  const tomorrow = firstOfNextDay(trip.days, date);
+  const a = tomorrow?.activity;
+  return (
+    <p
+      role="status"
+      className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
+    >
+      <CheckCircle2 size={16} className="shrink-0 text-emerald-600" />
+      <b>Xong ngày {dayNumber}</b>
+      <span>
+        {!tomorrow
+          ? '— đây là ngày cuối của chuyến.'
+          : a
+            ? `— ngày mai bắt đầu ${a.startTime ? `${a.startTime} ` : ''}${a.title}.`
+            : '— ngày mai chưa có hoạt động.'}
+      </span>
+      <span className="tabular-nums">Đã chi hôm nay {formatVnd(spent)}</span>
+    </p>
   );
 }
 
@@ -250,7 +458,6 @@ function TodayCard({
   activity: a,
   trip,
   isCurrent,
-  isUpcoming,
   late,
   currentDayId,
   todayDate,
@@ -262,7 +469,6 @@ function TodayCard({
   activity: Activity;
   trip: Trip;
   isCurrent: boolean;
-  isUpcoming: boolean;
   late: number;
   currentDayId: string;
   todayDate: string;
@@ -285,18 +491,13 @@ function TodayCard({
     >
       <div className="flex items-start gap-3">
         <span className={`mt-0.5 rounded-lg px-2 py-1 text-xs font-medium ${cat.chip}`}>
-          {formatTimeRange(a.startTime, a.endTime) || '—'}
+          {formatTimeRange(a.startTime, a.endTime) || 'Trong ngày'}
         </span>
         <div className="min-w-0 flex-1">
           <p
             className={`font-medium ${done ? 'line-through' : ''} ${skipped ? 'text-slate-500' : ''}`}
           >
             {isCurrent && <Clock size={13} className="mr-1 inline text-emerald-600" />}
-            {isUpcoming && !isCurrent && a.status === 'planned' && (
-              <span className="mr-1 rounded bg-sky-100 px-1 text-[10px] font-medium text-sky-700">
-                sắp tới
-              </span>
-            )}
             {a.title}
           </p>
           {a.place && <p className="truncate text-xs text-slate-500">{a.place.name}</p>}
@@ -330,9 +531,9 @@ function TodayCard({
             <SkipForward size={15} /> Bỏ qua
           </button>
         )}
-        {a.place && (
+        {directionsHref(a) && (
           <a
-            href={directionsUrl(a.place)}
+            href={directionsHref(a)!}
             target="_blank"
             rel="noreferrer"
             className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-brand-600 text-sm font-medium text-white active:bg-brand-700"
@@ -342,7 +543,7 @@ function TodayCard({
         )}
       </div>
 
-      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+      <div className="mt-1 flex flex-wrap gap-x-4 text-xs [&>button]:min-h-11">
         <button onClick={onLogExpense} className="font-medium text-brand-600 active:text-brand-800">
           + Ghi chi phí
         </button>
