@@ -15,6 +15,22 @@ export function stubMatchMedia(matches = false): void {
   })) as unknown as typeof window.matchMedia;
 }
 
+/**
+ * jsdom has no PointerEvent: testing-library then fires a plain Event and `clientY` is lost.
+ * A MouseEvent subclass carries coordinates (+ pointerId) for drag gestures (UI-4 Sheet).
+ */
+export function stubPointerEvent(): void {
+  if (typeof window.PointerEvent === 'function') return;
+  class PointerEventStub extends MouseEvent {
+    pointerId: number;
+    constructor(type: string, init: PointerEventInit = {}) {
+      super(type, init);
+      this.pointerId = init.pointerId ?? 1;
+    }
+  }
+  window.PointerEvent = PointerEventStub as unknown as typeof PointerEvent;
+}
+
 /** Minimal <dialog> modal API: toggles the `open` attribute like the real thing. */
 export function stubDialog(): void {
   HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {

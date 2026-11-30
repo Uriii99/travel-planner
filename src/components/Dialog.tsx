@@ -9,13 +9,15 @@ type Props = {
   children: ReactNode;
   /** Tailwind max-width class for desktop, e.g. "sm:max-w-md". */
   size?: string;
+  /** Rendered above the title row — the Sheet's drag handle (UI-4). */
+  top?: ReactNode;
 };
 
 /**
  * Native <dialog> shown as a modal: focus trap, Esc and top-layer for free.
  * Bottom sheet on phones, centred card from `sm` up.
  */
-export function Dialog({ open, onClose, title, children, size = 'sm:max-w-md' }: Props) {
+export function Dialog({ open, onClose, title, children, size = 'sm:max-w-md', top }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const pressedOnBackdrop = useRef(false);
@@ -58,6 +60,7 @@ export function Dialog({ open, onClose, title, children, size = 'sm:max-w-md' }:
     >
       {open && (
         <div className="flex max-h-[92dvh] flex-col">
+          {top}
           <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-5 py-3">
             <h2 id={titleId} className="text-lg font-semibold">
               {title}
