@@ -1,9 +1,13 @@
 /** Central z-index scale — one ordered list instead of scattered magic numbers, so the
  * next "X che mất Y" bug is visible in one file (review phase-3 1.2).
- * Order: card menu < banners < sticky bars / bottom nav < header < FAB < toast < modal. */
+ * Order: card menu < docked bar < banners < sticky bars / bottom nav < header < FAB < toast
+ * < modal. */
 export const Z = {
   /** ⋯ menu on a trip card — only needs to beat the sibling cards below it. */
   cardMenu: 20,
+  /** Hành lý "add item" bar docked at the bottom (GĐ 6 UI-3) — over the list, but UNDER
+   *  the conflict/invalid banners that share its spot: their buttons must stay tappable. */
+  dockedBar: 30,
   conflictBanner: 40,
   invalidBanner: 45,
   stickyBar: 900,

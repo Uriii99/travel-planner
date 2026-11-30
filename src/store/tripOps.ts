@@ -263,6 +263,11 @@ export function deleteChecklistItem(trip: Trip, itemId: string): Trip {
   return touch({ ...trip, checklist: trip.checklist.filter((c) => c.id !== itemId) });
 }
 
+/** Remove several items at once — "Hoàn tác" after applying a template (UI-3). */
+export function removeChecklistItems(trip: Trip, ids: ReadonlySet<string>): Trip {
+  return touch({ ...trip, checklist: trip.checklist.filter((c) => !ids.has(c.id)) });
+}
+
 const itemKey = (text: string, group?: string) =>
   `${(group ?? '').trim().toLowerCase()}\u0000${text.trim().toLowerCase()}`;
 

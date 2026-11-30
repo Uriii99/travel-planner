@@ -1,12 +1,15 @@
 import { Check, Plus, Save, Trash2, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { inputCls } from '../../components/Dialog';
+import { Z } from '../../lib/z';
+import { showToast } from '../../store/toast';
 import {
   addChecklistItem,
   applyChecklistTemplate,
   checklistToTemplateItems,
   deleteChecklistItem,
   missingTemplateItems,
+  removeChecklistItems,
   roomFor,
   updateChecklistItem,
 } from '../../store/tripOps';
@@ -40,6 +43,7 @@ export function ChecklistView({ trip }: { trip: Trip }) {
   const [tplName, setTplName] = useState('');
   const [tplMsg, setTplMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const textRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     void loadTemplates();
@@ -68,6 +72,8 @@ export function ChecklistView({ trip }: { trip: Trip }) {
     if (!t || full) return;
     updateTrip(trip.id, (tr) => addChecklistItem(tr, t, group.trim() || undefined));
     setText('');
+    // Keep typing: back to the item field (also after tapping +), group is kept.
+    textRef.current?.focus();
   };
 
   const onSaveTemplate = async () => {
@@ -94,63 +100,82 @@ export function ChecklistView({ trip }: { trip: Trip }) {
   };
 
   const onApply = (items: { text: string; group?: string }[], name: string) => {
-    let added = 0;
+    let addedIds: string[] = [];
     let missing = 0;
+    let distinct = 0;
     updateTrip(trip.id, (t) => {
       missing = missingTemplateItems(t, items);
+      distinct = missingTemplateItems({ ...t, checklist: [] }, items);
       const next = applyChecklistTemplate(t, items);
-      added = next.checklist.length - t.checklist.length;
+      addedIds = next.checklist.slice(t.checklist.length).map((c) => c.id);
       return next;
     });
-    if (added < missing)
+    const added = addedIds.length;
+    const already = distinct - missing;
+    if (added < missing) {
       setTplMsg({
         ok: false,
         text: `Chỉ thêm được ${added}/${missing} món — danh sách đã chạm giới hạn ${LIMITS.checklist} món.`,
       });
-    else
-      setTplMsg({
-        ok: true,
-        text:
-          added > 0
-            ? `Đã thêm ${added} món từ mẫu “${name}”.`
-            : 'Danh sách đã có đủ món trong mẫu.',
+      return;
+    }
+    // Spec §5.5: say exactly what merging did — "Thêm N món, M món đã có".
+    const text = `Thêm ${added} món, ${already} món đã có (mẫu “${name}”).`;
+    setTplMsg({ ok: true, text });
+    if (added > 0)
+      showToast(`Thêm ${added} món, ${already} món đã có`, () => {
+        const ids = new Set(addedIds);
+        updateTrip(trip.id, (t) => removeChecklistItems(t, ids));
+        setTplMsg(null);
       });
   };
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-slate-500">
-          {checked}/{checklist.length} đã chuẩn bị
-        </p>
-        <button
-          onClick={() => {
-            setTplOpen((v) => !v);
-            setTplMsg(null);
-          }}
-          aria-expanded={tplOpen}
-          className="flex min-h-9 items-center gap-1 rounded-lg border border-slate-300 px-3 text-xs font-medium text-slate-600 active:bg-slate-100"
-        >
-          <Save size={13} />
-          Mẫu
-        </button>
-      </div>
-
-      {checklist.length > 0 && (
-        <div
-          className="h-2 overflow-hidden rounded-full bg-slate-200"
-          role="progressbar"
-          aria-label="Tiến độ chuẩn bị hành lý"
-          aria-valuemin={0}
-          aria-valuemax={checklist.length}
-          aria-valuenow={checked}
-        >
-          <div
-            className="h-full rounded-full bg-emerald-500 transition-all"
-            style={{ width: `${Math.round((checked / checklist.length) * 100)}%` }}
-          />
+    <div className="space-y-3 pb-24 lg:pb-0">
+      {/* Progress stays in view while scrolling a long list (spec §5.5). Sits under the
+          56 px header; on desktop also under the sticky tab bar. */}
+      <div
+        className="sticky top-14 -mx-4 space-y-2 bg-paper/95 px-4 py-2 backdrop-blur lg:top-[7.125rem]"
+        style={{ zIndex: Z.stickyBar }}
+        data-testid="checklist-progress"
+      >
+        <div className="flex items-center justify-between">
+          <p className="text-sm text-slate-600">
+            <b className="text-base text-slate-800 tabular-nums">
+              {checked}/{checklist.length}
+            </b>{' '}
+            đã chuẩn bị
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setTplOpen((v) => !v);
+              setTplMsg(null);
+            }}
+            aria-expanded={tplOpen}
+            className="flex min-h-11 items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 text-xs font-medium text-slate-600 active:bg-slate-100"
+          >
+            <Save size={14} />
+            Mẫu
+          </button>
         </div>
-      )}
+
+        {checklist.length > 0 && (
+          <div
+            className="h-2 overflow-hidden rounded-full bg-slate-200"
+            role="progressbar"
+            aria-label="Tiến độ chuẩn bị hành lý"
+            aria-valuemin={0}
+            aria-valuemax={checklist.length}
+            aria-valuenow={checked}
+          >
+            <div
+              className="h-full rounded-full bg-emerald-500 transition-all"
+              style={{ width: `${Math.round((checked / checklist.length) * 100)}%` }}
+            />
+          </div>
+        )}
+      </div>
 
       {tplOpen && (
         <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
@@ -222,47 +247,6 @@ export function ChecklistView({ trip }: { trip: Trip }) {
         </div>
       )}
 
-      <div className="flex gap-2">
-        <input
-          className={`${inputCls} flex-[2]`}
-          aria-label="Món cần mang"
-          placeholder="Thêm đồ cần mang…"
-          value={text}
-          maxLength={500}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && add()}
-        />
-        <input
-          className={`${inputCls} flex-1`}
-          aria-label="Nhóm"
-          placeholder="Nhóm"
-          list="checklist-groups"
-          value={group}
-          maxLength={200}
-          onChange={(e) => setGroup(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && add()}
-        />
-        <datalist id="checklist-groups">
-          {groupNames.map((g) => (
-            <option key={g} value={g} />
-          ))}
-        </datalist>
-        <button
-          onClick={add}
-          disabled={!text.trim() || full}
-          aria-label="Thêm món"
-          className="shrink-0 rounded-xl bg-brand-600 px-3.5 text-white disabled:opacity-40"
-        >
-          <Plus size={18} />
-        </button>
-      </div>
-
-      {full && (
-        <p role="alert" className="text-xs font-medium text-amber-700">
-          Đã đủ {LIMITS.checklist} món — xóa bớt món cũ để thêm mới.
-        </p>
-      )}
-
       {checklist.length === 0 && (
         <p className="rounded-xl border-2 border-dashed border-slate-300 px-4 py-8 text-center text-sm text-slate-500">
           Chưa có món nào — thêm từng món, hoặc mở “Mẫu” để dùng lại danh sách của chuyến trước.
@@ -278,44 +262,119 @@ export function ChecklistView({ trip }: { trip: Trip }) {
             </span>
           </p>
           <div className="space-y-1">
-            {items.map((item) => (
-              <div
-                key={item.id}
-                className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2"
-              >
-                <button
-                  onClick={() =>
-                    updateTrip(trip.id, (t) =>
-                      updateChecklistItem(t, item.id, { checked: !item.checked }),
-                    )
-                  }
-                  aria-pressed={item.checked}
-                  aria-label={item.checked ? `Bỏ tick ${item.text}` : `Tick ${item.text}`}
-                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${
-                    item.checked
-                      ? 'border-emerald-500 bg-emerald-500 text-white'
-                      : 'border-slate-300 bg-white'
-                  }`}
+            {/* Packed items sink to the bottom of their group, dimmed (stable order). */}
+            {[...items]
+              .sort((a, b) => Number(a.checked) - Number(b.checked))
+              .map((item) => (
+                <div
+                  key={item.id}
+                  data-checked={item.checked || undefined}
+                  className={`flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5 ${item.checked ? 'opacity-60' : ''}`}
                 >
-                  {item.checked && <Check size={15} />}
-                </button>
-                <span
-                  className={`flex-1 text-sm break-words ${item.checked ? 'text-slate-400 line-through' : ''}`}
-                >
-                  {item.text}
-                </span>
-                <button
-                  onClick={() => updateTrip(trip.id, (t) => deleteChecklistItem(t, item.id))}
-                  aria-label={`Xóa ${item.text}`}
-                  className="rounded-lg p-1.5 text-slate-300 hover:text-red-500"
-                >
-                  <Trash2 size={14} />
-                </button>
-              </div>
-            ))}
+                  <button
+                    onClick={() =>
+                      updateTrip(trip.id, (t) =>
+                        updateChecklistItem(t, item.id, { checked: !item.checked }),
+                      )
+                    }
+                    type="button"
+                    aria-pressed={item.checked}
+                    aria-label={item.checked ? `Bỏ tick ${item.text}` : `Tick ${item.text}`}
+                    // 44 px touch target around a 28 px box (spec §1.2 rule 1).
+                    className="-my-1 -ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
+                  >
+                    <span
+                      className={`flex h-7 w-7 items-center justify-center rounded-lg border ${
+                        item.checked
+                          ? 'border-emerald-500 bg-emerald-500 text-white'
+                          : 'border-slate-300 bg-white'
+                      }`}
+                    >
+                      {item.checked && <Check size={15} />}
+                    </span>
+                  </button>
+                  <span
+                    className={`flex-1 text-sm break-words ${item.checked ? 'text-slate-500 line-through' : ''}`}
+                  >
+                    {item.text}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => updateTrip(trip.id, (t) => deleteChecklistItem(t, item.id))}
+                    aria-label={`Xóa ${item.text}`}
+                    className="-my-1 -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:text-red-500"
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </div>
+              ))}
           </div>
         </div>
       ))}
+
+      {/* Add bar docked at the bottom (spec §5.5): on phones fixed just above the bottom
+          tab bar (the FAB is lifted above it on this tab); on desktop sticky at the end of
+          the list. Enter adds and keeps typing in the item field. */}
+      <div
+        className="fixed inset-x-0 bottom-[calc(3.8125rem+env(safe-area-inset-bottom))] border-t border-slate-200 bg-white px-4 py-2 lg:sticky lg:inset-x-auto lg:bottom-0 lg:rounded-xl lg:border lg:px-2"
+        style={{ zIndex: Z.dockedBar }}
+        data-testid="checklist-add-bar"
+      >
+        <div className="mx-auto max-w-2xl">
+          {full && (
+            <p role="alert" className="mb-1 text-xs font-medium text-amber-700">
+              Đã đủ {LIMITS.checklist} món — xóa bớt món cũ để thêm mới.
+            </p>
+          )}
+          <div className="flex gap-2">
+            <input
+              ref={textRef}
+              className={`${inputCls} min-h-11 flex-[2] text-base sm:text-sm`}
+              aria-label="Món cần mang"
+              placeholder="Thêm đồ cần mang…"
+              enterKeyHint="enter"
+              value={text}
+              maxLength={500}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  add();
+                }
+              }}
+            />
+            <input
+              className={`${inputCls} min-h-11 flex-1 text-base sm:text-sm`}
+              aria-label="Nhóm"
+              placeholder="Nhóm"
+              list="checklist-groups"
+              value={group}
+              maxLength={200}
+              onChange={(e) => setGroup(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  add();
+                }
+              }}
+            />
+            <datalist id="checklist-groups">
+              {groupNames.map((g) => (
+                <option key={g} value={g} />
+              ))}
+            </datalist>
+            <button
+              type="button"
+              onClick={add}
+              disabled={!text.trim() || full}
+              aria-label="Thêm món"
+              className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl bg-brand-600 text-white disabled:opacity-40"
+            >
+              <Plus size={18} />
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
