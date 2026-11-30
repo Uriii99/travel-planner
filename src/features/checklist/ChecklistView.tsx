@@ -135,7 +135,7 @@ export function ChecklistView({ trip }: { trip: Trip }) {
       {/* Progress stays in view while scrolling a long list (spec §5.5). Sits under the
           56 px header; on desktop also under the sticky tab bar. */}
       <div
-        className="sticky top-14 -mx-4 space-y-2 bg-paper/95 px-4 py-2 backdrop-blur lg:top-[7.125rem]"
+        className="sticky top-14 -mx-4 space-y-2 bg-paper/95 px-4 py-2 backdrop-blur lg:top-[7.0625rem]"
         style={{ zIndex: Z.stickyBar }}
         data-testid="checklist-progress"
       >
