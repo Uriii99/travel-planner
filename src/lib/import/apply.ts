@@ -108,6 +108,19 @@ export function assignDate(rows: ImportRow[], date: string, keys?: Set<string>):
   );
 }
 
+/** Re-anchor day-numbered rows onto a concrete date — "Nhập vào ngày này" treats the
+ * pasted plan as starting on that day, so a dayNumber would otherwise resolve against
+ * the trip's first day instead. Ngày 1 lands on `date`, Ngày 2 the day after, and so
+ * on. Explicit dates win; rows with neither date nor dayNumber stay undated (the
+ * "Gán ngày" box handles them). Pure. */
+export function reanchorRows(rows: ImportRow[], date: string): ImportRow[] {
+  return rows.map((r) =>
+    !r.date && r.dayNumber
+      ? { ...r, date: addDays(date, r.dayNumber - 1), dayNumber: undefined }
+      : r,
+  );
+}
+
 const BLOCKING: RowWarning[] = ['no-date', 'bad-date', 'out-of-range'];
 
 /** A row the apply step can actually place (ticked, with a usable date). */

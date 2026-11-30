@@ -8,6 +8,7 @@ import {
   inferRange,
   assignDate,
   isPlaceable,
+  reanchorRows,
   undoImport,
   type ImportTarget,
 } from '../../lib/import/apply';
@@ -184,8 +185,10 @@ export default function ImportDialog({
       setStep({ name: 'source' });
       return;
     }
-    setRows(built);
-    setPaidAsExpenses(built.some((r) => r.paid === true && r.cost));
+    // "Nhập vào ngày này": the pasted plan starts on the picked day, not the trip's first.
+    const rows = defaultDate ? reanchorRows(built, defaultDate) : built;
+    setRows(rows);
+    setPaidAsExpenses(rows.some((r) => r.paid === true && r.cost));
     setStep({ name: 'preview' });
   };
 
