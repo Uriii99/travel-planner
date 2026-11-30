@@ -1,4 +1,23 @@
+import {
+  BedDouble,
+  Bus,
+  Ellipsis,
+  ShoppingBag,
+  Ticket,
+  UtensilsCrossed,
+  type LucideIcon,
+} from 'lucide-react';
 import type { ExpenseCategory, PaymentMethod } from '../../types/trip';
+
+/** Icon per expense category — the quick form's category row is icon + label (UI-3). */
+export const EXPENSE_CATEGORY_ICON: Record<ExpenseCategory, LucideIcon> = {
+  food: UtensilsCrossed,
+  transport: Bus,
+  stay: BedDouble,
+  ticket: Ticket,
+  shopping: ShoppingBag,
+  other: Ellipsis,
+};
 
 /** Single source for expense category/payment labels — previously declared twice
  * (ExpenseForm + ExpensesView) and guaranteed to drift (review phase-3, misc). */

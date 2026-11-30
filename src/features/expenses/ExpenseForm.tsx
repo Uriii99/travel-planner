@@ -1,12 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { DateInput } from '../../components/DateInput';
 import { Dialog } from '../../components/Dialog';
+import { MoneyInput } from '../../components/MoneyInput';
 import { todayInVietnam } from '../../lib/dates';
-import { formatVnd, parseVnd } from '../../lib/money';
-import { addExpense, roomFor, updateExpense } from '../../store/tripOps';
+import { formatVnd, readMoney } from '../../lib/money';
+import { showToast } from '../../store/toast';
+import { addExpense, deleteExpense, roomFor, updateExpense } from '../../store/tripOps';
 import { isValidDate } from '../../types/tripSchema';
 import {
   EXPENSE_CATEGORIES,
+  EXPENSE_CATEGORY_ICON,
   EXPENSE_CATEGORY_LABEL,
   PAYMENT_METHODS,
   PAYMENT_METHOD_LABEL,
@@ -55,14 +58,13 @@ export function ExpenseForm({
   const [date, setDate] = useState(editing?.date ?? todayInVietnam());
   const [note, setNote] = useState(editing?.note ?? '');
 
-  const amount = useMemo(() => parseVnd(raw), [raw]);
-  const invalid = raw.trim() !== '' && amount === null;
+  const { amount } = readMoney(raw);
   // Mirror the server schema exactly — a bad value here bricks sync for the whole trip
   // because the server 400s it forever (review phase-3 1.1).
   const dateOk = isValidDate(date);
   // A new entry needs room under the schema cap (see roomFor); edits never grow the list.
   const full = !editing && roomFor.expenses(trip) === 0;
-  const canSave = amount !== null && amount > 0 && amount <= 1e12 && dateOk && !full;
+  const canSave = amount !== null && amount > 0 && dateOk && !full;
 
   const save = () => {
     if (!canSave) return;
@@ -79,56 +81,66 @@ export function ExpenseForm({
       note: note.trim() || undefined,
       activityId: editing?.activityId ?? prefill.activityId,
     };
-    updateTrip(trip.id, (t) =>
-      editing ? updateExpense(t, editing.id, input) : addExpense(t, input),
-    );
+    if (editing) {
+      updateTrip(trip.id, (t) => updateExpense(t, editing.id, input));
+    } else {
+      // The updater runs synchronously, so the new id is known right after the call.
+      let addedId: string | undefined;
+      updateTrip(trip.id, (t) => {
+        const next = addExpense(t, input);
+        if (next !== t) addedId = next.expenses[next.expenses.length - 1]!.id;
+        return next;
+      });
+      const id = addedId;
+      // Spec §1.2 rule 5: undo beats asking first.
+      if (id)
+        showToast(`Đã ghi ${formatVnd(amount)}`, () => {
+          updateTrip(trip.id, (t) => deleteExpense(t, id));
+        });
+    }
     onClose();
   };
 
   return (
     <Dialog open onClose={onClose} title={editing ? 'Sửa khoản chi' : 'Ghi chi tiêu'}>
-      <div className="px-5 pb-5 pt-1">
+      <div className="pt-1">
         <label className="block text-sm font-medium" htmlFor="exp-amount">
           Số tiền
         </label>
-        <input
+        <MoneyInput
           id="exp-amount"
           autoFocus
-          inputMode="decimal"
+          large
+          positive
           value={raw}
-          onChange={(e) => setRaw(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && canSave) save();
-          }}
-          placeholder="vd 50k, 1tr2, 150.000"
+          onChange={setRaw}
+          onEnter={save}
           className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-3 text-lg font-semibold outline-none focus:border-brand-500"
         />
-        <p
-          className={`mt-1 min-h-5 text-sm ${invalid ? 'font-medium text-red-600' : 'text-emerald-700'}`}
-        >
-          {invalid
-            ? 'Chưa hiểu số tiền này — thử kiểu 50k, 1tr2, 150.000'
-            : amount
-              ? `= ${formatVnd(amount)}`
-              : ' '}
-        </p>
 
-        <p className="mt-1 text-sm font-medium">Danh mục</p>
-        <div className="mt-1 grid grid-cols-3 gap-1.5">
-          {EXPENSE_CATEGORIES.map((c) => (
-            <button
-              key={c}
-              onClick={() => setCategory(c)}
-              aria-pressed={category === c}
-              className={`min-h-10 rounded-xl border text-sm font-medium ${
-                category === c
-                  ? 'border-brand-600 bg-brand-600 text-white'
-                  : 'border-slate-300 bg-white text-slate-600 active:bg-slate-100'
-              }`}
-            >
-              {EXPENSE_CATEGORY_LABEL[c]}
-            </button>
-          ))}
+        <p className="mt-1 text-sm font-medium" id="exp-cat-label">
+          Danh mục
+        </p>
+        <div className="mt-1 grid grid-cols-3 gap-1.5" role="group" aria-labelledby="exp-cat-label">
+          {EXPENSE_CATEGORIES.map((c) => {
+            const Icon = EXPENSE_CATEGORY_ICON[c];
+            return (
+              <button
+                key={c}
+                type="button"
+                onClick={() => setCategory(c)}
+                aria-pressed={category === c}
+                className={`flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl border text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
+                  category === c
+                    ? 'border-brand-600 bg-brand-600 text-white'
+                    : 'border-slate-300 bg-white text-slate-600 active:bg-slate-100'
+                }`}
+              >
+                <Icon size={20} aria-hidden="true" />
+                {EXPENSE_CATEGORY_LABEL[c]}
+              </button>
+            );
+          })}
         </div>
 
         <p className="mt-3 text-sm font-medium">Thanh toán</p>
@@ -136,6 +148,7 @@ export function ExpenseForm({
           {PAYMENT_METHODS.map((m) => (
             <button
               key={m}
+              type="button"
               onClick={() => setMethod(m)}
               aria-pressed={method === m}
               className={`min-h-10 rounded-xl border text-sm font-medium ${
@@ -184,13 +197,17 @@ export function ExpenseForm({
             Chuyến đi đã có tối đa số khoản chi — xóa bớt khoản cũ để ghi thêm.
           </p>
         )}
-        <button
-          onClick={save}
-          disabled={!canSave}
-          className="mt-4 min-h-12 w-full rounded-xl bg-brand-600 text-base font-semibold text-white active:bg-brand-700 disabled:opacity-40"
-        >
-          {editing ? 'Lưu thay đổi' : 'Ghi lại'}
-        </button>
+        {/* Save stays docked at the bottom of the sheet even when the keyboard shrinks it. */}
+        <div className="sticky -bottom-4 -mx-5 mt-4 border-t border-slate-100 bg-white px-5 pt-3 pb-4">
+          <button
+            type="button"
+            onClick={save}
+            disabled={!canSave}
+            className="min-h-12 w-full rounded-xl bg-brand-600 text-base font-semibold text-white outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 active:bg-brand-700 disabled:opacity-40"
+          >
+            {editing ? 'Lưu thay đổi' : 'Ghi lại'}
+          </button>
+        </div>
       </div>
     </Dialog>
   );
