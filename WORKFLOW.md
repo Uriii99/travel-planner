@@ -278,6 +278,15 @@ npm run deploy                         # CHỈ khẩn cấp/khôi phục — dep
 - Sau deploy, kiểm tra nhanh: mở app, `/api/health` trả `{"ok":true}`.
 - `npm run deploy` tay chỉ dùng khi GitHub Actions hỏng hoặc cần vá khẩn — và phải đứng
   đúng tag/release tương ứng, không deploy từ working tree bẩn.
+- **Deploy tay phải đặt `RELEASE` = tag đang đứng**, nếu không app hiện phiên bản `dev` trên
+  production (góc trái dưới desktop, menu tài khoản, màn đăng nhập) — đúng lúc khẩn cấp lại
+  không biết đang chạy bản nào:
+  ```powershell
+  git switch --detach v0.7.1                 # đứng đúng tag cần deploy
+  $env:RELEASE = 'v0.7.1'; npm run deploy; Remove-Item Env:RELEASE
+  ```
+  CI (`deploy.yml`) tự đặt `RELEASE` cho mọi đường deploy khác. Không gọi
+  `npx wrangler deploy` trần: nó đẩy `dist/` đang có (build cũ, có thể mang version khác).
 
 ---
 

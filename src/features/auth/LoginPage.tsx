@@ -17,6 +17,7 @@ import {
   type CredentialErrors,
 } from '../../lib/authValidation';
 import { LG_QUERY, useMediaQuery } from '../../lib/useMediaQuery';
+import { APP_VERSION } from '../../lib/version';
 import { INVALID_INPUT, useAuth } from '../../store/auth';
 
 const inputCls =
@@ -459,7 +460,9 @@ function Shell({ children }: { children: React.ReactNode }) {
           />
           <Brand large />
           <Features compact={false} />
-          <p className="absolute right-3 bottom-2 text-[10px] text-white/70">{CREDIT}</p>
+          <p className="absolute right-3 bottom-2 text-[10px] text-white/70">
+            {CREDIT} · {APP_VERSION}
+          </p>
         </section>
         <main className="flex items-center justify-center px-10">
           <div className="relative w-full max-w-md rounded-2xl bg-white p-8 pb-12 shadow-xl shadow-slate-900/5">
@@ -506,7 +509,9 @@ function Shell({ children }: { children: React.ReactNode }) {
         <div className="mt-8 w-full max-w-md">
           <Features compact />
         </div>
-        <p className="absolute right-2 bottom-1.5 text-[9px] text-white/55">{CREDIT}</p>
+        <p className="absolute right-2 bottom-1.5 text-[9px] text-white/55">
+          {CREDIT} · {APP_VERSION}
+        </p>
       </main>
     </div>
   );
