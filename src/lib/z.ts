@@ -15,6 +15,9 @@ export const Z = {
   bottomNav: 900,
   header: 1000,
   fab: 1100,
+  /** "Có bản mới · Tải lại" (fix #23) — rare and must stay tappable: above the FAB and
+   *  the conflict banners it may overlap, below toast and dialogs. */
+  updatePrompt: 1150,
   /** "Đã … · Hoàn tác" — above the FAB, below dialogs. */
   toast: 1200,
   modal: 1300,

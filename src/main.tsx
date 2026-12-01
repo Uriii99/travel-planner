@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
+import { UpdatePrompt } from './components/UpdatePrompt';
 import './index.css';
 
 // After a deploy the old tab's lazy chunks are gone from the server; instead of a dead
@@ -15,5 +16,7 @@ window.addEventListener('vite:preloadError', () => {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
+    {/* Outside App: also shown on the login / loading / error screens. */}
+    <UpdatePrompt />
   </StrictMode>,
 );

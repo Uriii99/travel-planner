@@ -10,7 +10,12 @@ export default defineConfig({
     tailwindcss(),
     cloudflare(),
     VitePWA({
-      registerType: 'autoUpdate',
+      // Issue #23: 'autoUpdate' (skipWaiting + clientsClaim) activated a new worker in the
+      // middle of a session and cleanupOutdatedCaches then deleted the chunks the running
+      // index.html still referenced → white screen. 'prompt': the new worker waits until
+      // the user taps "Tải lại" (src/components/UpdatePrompt.tsx, useRegisterSW — which
+      // also registers the worker, so no registerSW.js is injected any more).
+      registerType: 'prompt',
       includeAssets: ['icons/*.png'],
       manifest: {
         name: 'Sổ Tay Hành Trình',
