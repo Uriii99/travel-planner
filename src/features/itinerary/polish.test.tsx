@@ -4,14 +4,16 @@
  * #20, #4 and backlog items. All data invented.
  */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { hasHiddenMore } from '../../lib/clamp';
 import { addDays, todayInVietnam } from '../../lib/dates';
 import { moveTargets } from '../../lib/todayLogic';
 import { useAuth } from '../../store/auth';
 import { createTrip } from '../../store/tripOps';
 import { useTrips } from '../../store/trips';
 import { stubDialog, stubMatchMedia } from '../../test/jsdom';
-import type { Trip } from '../../types/trip';
+import type { Activity, Trip } from '../../types/trip';
+import { ActivityCard } from './ActivityCard';
 import { TripPage } from './TripPage';
 
 beforeEach(() => {
@@ -72,6 +74,58 @@ describe('"Chuyển sang ngày…" numbering (#19)', () => {
     expect(options.slice(1).map((o) => o.textContent)).toEqual([
       expect.stringMatching(/^Ngày 3 · /),
     ]);
+  });
+});
+
+describe('"Xem thêm" only when something is hidden (#20)', () => {
+  const card = (over: Partial<Activity>) =>
+    render(
+      <ActivityCard
+        activity={{
+          id: 'a',
+          title: 'Xe đón sân bay',
+          category: 'move',
+          status: 'planned',
+          ...over,
+        }}
+        index={0}
+        selected={false}
+        onSelect={() => {}}
+        onEdit={() => {}}
+      />,
+    );
+  /** jsdom has no layout: make the preview report whether its text is cut. */
+  function previewIsCut(cut: boolean) {
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(cut ? 32 : 16);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(16);
+  }
+  afterEach(() => vi.restoreAllMocks());
+
+  it('logic: preview cut, or a journal the preview does not show', () => {
+    expect(hasHiddenMore({}, true)).toBe(false);
+    expect(hasHiddenMore({ note: 'đã cọc 500000' }, false)).toBe(false);
+    expect(hasHiddenMore({ note: 'dài…' }, true)).toBe(true);
+    expect(hasHiddenMore({ note: 'a', journal: 'b' }, false)).toBe(true);
+  });
+
+  it('a short note that fits: no button', () => {
+    previewIsCut(false);
+    card({ note: 'đã cọc 500000' });
+    expect(screen.getByTestId('note-preview').textContent).toBe('đã cọc 500000');
+    expect(screen.queryByRole('button', { name: /Xem thêm/ })).toBeNull();
+  });
+
+  it('the issue case: a two-line imported note that fits on one line → no button', () => {
+    previewIsCut(false);
+    card({ note: '250k/chiều\nĐịa điểm: Phu Cat Airport' });
+    expect(screen.queryByRole('button', { name: /Xem thêm/ })).toBeNull();
+  });
+
+  it('a long note that is cut: button, opens the full text, then "Thu gọn"', () => {
+    previewIsCut(true);
+    card({ note: 'Rất dài '.repeat(30) });
+    fireEvent.click(screen.getByRole('button', { name: /Xem thêm/ }));
+    expect(screen.getByRole('button', { name: /Thu gọn/ })).toBeDefined();
   });
 });
 

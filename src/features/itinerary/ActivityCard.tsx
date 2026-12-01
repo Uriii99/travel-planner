@@ -9,7 +9,8 @@ import {
   Pencil,
   Wallet,
 } from 'lucide-react';
-import { useState, type HTMLAttributes, type Ref } from 'react';
+import { useLayoutEffect, useRef, useState, type HTMLAttributes, type Ref } from 'react';
+import { hasHiddenMore, isClamped } from '../../lib/clamp';
 import { formatTimeRange } from '../../lib/dates';
 import { directionsUrl, googleMapsUrl } from '../../lib/maps';
 import { formatVndShort } from '../../lib/money';
@@ -110,6 +111,24 @@ export function ActivityCard({
   const skipped = a.status === 'skipped';
   const [expanded, setExpanded] = useState(false);
   const extra = !!(a.note || a.journal);
+  // Issue #20: "Xem thêm" only when something is really hidden — the one-line preview is
+  // cut (measured), or a journal exists that the preview does not show. The preview keeps
+  // newlines flattened (option 1 in the issue), so a short two-line note that fits on one
+  // line needs no button. Re-measured on resize / rotation.
+  const previewRef = useRef<HTMLDivElement>(null);
+  const [cut, setCut] = useState(false);
+  const preview = a.note ?? a.journal;
+  useLayoutEffect(() => {
+    const el = previewRef.current;
+    if (!el) return;
+    const measure = () => setCut(isClamped(el));
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [preview, expanded]);
+  const hiddenMore = hasHiddenMore(a, cut);
   return (
     <div
       ref={containerRef}
@@ -164,8 +183,12 @@ export function ActivityCard({
           </div>
         )}
         {extra && !expanded && (
-          <div className="mt-1 line-clamp-1 text-xs text-slate-500 italic">
-            {a.note ?? a.journal}
+          <div
+            ref={previewRef}
+            data-testid="note-preview"
+            className="mt-1 line-clamp-1 text-xs text-slate-500 italic"
+          >
+            {preview}
           </div>
         )}
         {expanded && (
@@ -183,7 +206,7 @@ export function ActivityCard({
           onClick={(e) => e.stopPropagation()}
         >
           <ActivityLinks activity={a} />
-          {extra && (
+          {(hiddenMore || expanded) && (
             <button
               type="button"
               onClick={() => setExpanded((v) => !v)}
