@@ -1,7 +1,7 @@
-import { LoaderCircle } from 'lucide-react';
 import { useEffect } from 'react';
 import { Button } from './components/Button';
 import { NotFound } from './components/NotFound';
+import { StartSkeleton } from './components/StartSkeleton';
 import { cachedUserId } from './lib/userKey';
 import { SyncBadge } from './components/SyncBadge';
 import { Toaster } from './components/Toaster';
@@ -31,13 +31,7 @@ export default function App() {
     if (hydrated && authStatus === 'authed') startSync();
   }, [hydrated, authStatus]);
 
-  if (!hydrated || authStatus === 'unknown') {
-    return (
-      <p className="flex items-center justify-center gap-2 py-24 text-slate-500">
-        <LoaderCircle size={18} className="animate-spin" /> Đang tải dữ liệu…
-      </p>
-    );
-  }
+  if (!hydrated || authStatus === 'unknown') return <StartSkeleton />;
   // A server-side failure is neither "logged out" nor "offline" (review 1.10): say what
   // happened and offer a retry instead of silently dumping the user onto the login form.
   // With an account cached on this device, its local data can be opened right away
