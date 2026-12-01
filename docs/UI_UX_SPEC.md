@@ -150,11 +150,12 @@ Lớp 3  Chuyến đi      Hôm nay · Lịch trình (Thẻ/Bảng/Bản đồ) 
 │                               │
 │                     ( + Chi ) │  FAB spend — ngay trên thanh tab
 ├───────────────────────────────┤
-│ Hôm nay  Lịch  Đặt chỗ Chi Hành│  bottom nav 56px + safe-area
+│ Lịch  Hôm nay  Đặt chỗ Chi Hành│  bottom nav 56px + safe-area
 │   ●       ▢      ▢      ▢   ▢ │  icon 22px + nhãn 11px
 └───────────────────────────────┘
 ```
 
+- ✅ #10: thứ tự tab **Lịch trình · Hôm nay · Đặt chỗ · Chi tiêu · Hành lý** (lập kế hoạch là nền của chuyến, đọc trái→phải trước; chuyến đang đi vẫn MỞ vào Hôm nay — chỉ đổi thứ tự hiển thị).
 - Thanh tab chuyển xuống đáy (`Z.bottomNav`), icon + nhãn, tab đang chọn tô `brand`. Desktop (`lg+`) giữ thanh tab trên như hiện tại (chuột, màn rộng).
 - FAB "+ Chi tiêu" giữ (đúng nguyên tắc ghi tiền < 10 giây), đặt ngay trên thanh tab, ẩn ở tab Chi tiêu (tab đó có nút thêm riêng) — tránh 2 nút cùng việc. (Dialog mở thì nằm trên FAB theo `Z.modal`, không cần ẩn riêng.)
 - Nội dung có `pb` đủ cho thanh tab + FAB — đã kiểm ảnh chụp 390 px: thẻ cuối không bị che.

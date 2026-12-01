@@ -102,10 +102,12 @@ export function TripPage({ id }: { id: string }) {
         style={{ zIndex: Z.bottomNav }}
       >
         <div className="mx-auto flex max-w-7xl gap-1 px-2 py-1.5 lg:px-4 lg:py-2">
-          {(
+          {// Issue #10: the planner (the trip's base) reads first, left to right; an
+          // ongoing trip still OPENS on Hôm nay (initial screen above) — only the order changes.
+          (
             [
-              ['today', 'Hôm nay', CalendarCheck],
               ['plan', 'Lịch trình', List],
+              ['today', 'Hôm nay', CalendarCheck],
               ['bookings', 'Đặt chỗ', Ticket],
               ['expenses', 'Chi tiêu', Wallet],
               ['checklist', 'Hành lý', Backpack],
