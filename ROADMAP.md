@@ -452,6 +452,8 @@ Ghi lại khi làm UI-1…UI-4 để **không trộn vào đợt đang làm**. K
 - [ ] **B13 · Chip "chưa có tọa độ" hiện cho mọi link** (`PreviewCards.tsx`, review PR UI-4), kể cả link không phải Google Maps (trang đặt phòng…), dễ hiểu nhầm là cần tìm tọa độ. Chỉ hiện chip khi có tên địa điểm hoặc link Maps.
 - [ ] **B14 · Đổi cỡ màn qua mốc `lg` khi đang xem trước nhập** (xoay máy, kéo cửa sổ) chuyển bảng ↔ thẻ: số đang gõ dở trong ô Chi phí của bảng (chưa rời ô) bị mất. Ít gặp (review PR UI-4).
 - [ ] **B15 · Bộ lọc "Bỏ chọn": tick lại một dòng thì dòng biến mất ngay khỏi danh sách** — đúng logic lọc nhưng gây bất ngờ (review PR UI-4). Polish: giữ dòng vừa đổi trong danh sách tới khi đổi bộ lọc, hoặc báo "Đã chọn lại · Hoàn tác".
+- [ ] **B16 · `npm audit` đỏ vì `cross-spawn` 7.0.6 (critical, GHSA-ghv9-86vm-4v8m)** — thấy khi làm fix #23 (01/12/2026), không do code: gói gián tiếp của `eslint` và `workbox-build → glob → foreground-child`, chỉ dùng lúc dev/build, không vào bundle production. Bản vá (7.1.2 / 8.0.0) phát hành 29/11/2026 — **chưa đủ 7 ngày** theo quy tắc `--before`. Từ **06/12/2026**: `npm update cross-spawn --before=2026-12-06` (hoặc `overrides`) trong PR `fix:` riêng, kiểm `npm ls cross-spawn` + `npm run check`. Tới lúc đó CI audit đỏ trên mọi nhánh, kể cả `main`.
+- [ ] **Nghiệm thu fix #23 (ở lần deploy SAU bản fix):** mở PWA trên điện thoại + laptop trước khi deploy bản kế tiếp, để nguyên; sau khi bản kế tiếp lên production phải thấy thanh "Có bản mới · Tải lại / Để sau" (không trắng trang); "Để sau" → app cũ vẫn chạy, kể cả khi tắt mạng; "Tải lại" → lên bản mới. Riêng lần deploy bản fix: người dùng đang mở app cần tải lại cứng (đóng hẳn PWA rồi mở lại) **một lần cuối**.
 
 ---
 

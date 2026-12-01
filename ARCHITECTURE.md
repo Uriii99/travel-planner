@@ -395,12 +395,13 @@ headless với đúng chính sách production: 0 vi phạm). Chỉ khi làm OCR 
 
 
 ## Service worker (PWA, từ v0.3)
-- `vite-plugin-pwa` generateSW, registerType autoUpdate; precache app shell (~2MB).
+- `vite-plugin-pwa` generateSW, **registerType `prompt`** (từ fix #23; trước đó `autoUpdate`); precache app shell (~2MB).
+- **Cập nhật bản mới (fix #23):** SW mới cài ngầm rồi **chờ** — tab đang mở vẫn chạy bản cũ với precache cũ (offline vẫn trọn vẹn), không còn `skipWaiting`/`clientsClaim` tự động giữa phiên (nguyên nhân trắng trang: SW mới kích hoạt + `cleanupOutdatedCaches` xóa chunk mà `index.html` cũ còn trỏ tới). `src/components/UpdatePrompt.tsx` (`useRegisterSW` của `virtual:pwa-register/react`, cũng là chỗ đăng ký SW — không còn `registerSW.js`, thay bằng chunk `workbox-window` trong precache) hiện thanh "Có bản mới · Tải lại / Để sau" (`Z.updatePrompt`) khi `needRefresh`; "Tải lại" gửi `SKIP_WAITING` rồi reload; đóng hết tab thì SW mới tự lên ở lần mở sau. Kiểm bản mới mỗi giờ khi online.
+- **Chunk tải lỗi (fix #23, lớp 2):** `vite:preloadError` (mọi `import()` động đi qua preload helper của Vite) → `src/lib/chunkReload.ts` reload **đúng một lần** mỗi phiên tab (cờ `sessionStorage` đặt trước khi reload, xóa sau 15 s chạy ổn), kích hoạt SW đang chờ trước nếu có; offline thì không reload. `AppErrorBoundary` thay trang trắng bằng "Đang tải lại bản mới…" hoặc "Tải không được — thử đóng và mở lại app." + nút Tải lại.
 - Runtime cache: tile có phiên bản `/planet/<8 chữ số>…` → CacheFirst (maxEntries 400/30 ngày, statuses [200], purgeOnQuotaError); style/font/sprite/TileJSON không phiên bản → StaleWhileRevalidate; photon search → NetworkOnly (không lưu lịch sử tìm kiếm).
 - `navigateFallbackDenylist: [/^\/api\//]` — API không bao giờ trả về app shell.
 - *(GĐ 5)* Chunk nhập (`assets/import-*`, gồm worker nhập) bị loại khỏi precache, chỉ cache runtime (`import-code`) sau lần dùng đầu; file OCR (`/ocr/*`, GĐ 8) sẽ làm giống vậy — xem mục 6.7.
-- Deploy bản mới: `vite:preloadError` → reload tự động tránh lỗi chunk cũ.
 - Đồng bộ xung đột/invalid: banner ở SyncBadge; FAB ẩn khi có xung đột.
 
 ## Z-index (src/lib/z.ts)
-cardMenu 20 < dockedBar 30 (ô thêm món dính đáy, cố ý dưới banner) < conflictBanner 40 < invalidBanner 45 < stickyBar 900 = bottomNav 900 < header 1000 < fab 1100 < toast 1200 < modal 1300
+cardMenu 20 < dockedBar 30 (ô thêm món dính đáy, cố ý dưới banner) < conflictBanner 40 < invalidBanner 45 < stickyBar 900 = bottomNav 900 < header 1000 < fab 1100 < updatePrompt 1150 (thanh "Có bản mới") < toast 1200 < modal 1300
