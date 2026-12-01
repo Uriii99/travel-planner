@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Button } from '../../components/Button';
 import { Chip } from '../../components/Chip';
 import { DateInput } from '../../components/DateInput';
+import { TimeInput } from '../../components/TimeInput';
 import { inputCls, labelCls } from '../../components/Dialog';
 import { MoneyInput } from '../../components/MoneyInput';
 import { Sheet } from '../../components/Sheet';
@@ -258,13 +259,13 @@ function RowSheet({
             <label className={labelCls} htmlFor="row-start">
               Giờ bắt đầu
             </label>
-            <input
+            <TimeInput
               id="row-start"
-              type="time"
+              pickerTitle="Giờ bắt đầu"
               value={draft.startTime ?? ''}
-              onChange={(e) =>
+              onChange={(v) =>
                 set({
-                  startTime: e.target.value || undefined,
+                  startTime: v || undefined,
                   warnings: draft.warnings.filter((w) => w !== 'bad-time'),
                 })
               }
@@ -275,12 +276,12 @@ function RowSheet({
             <label className={labelCls} htmlFor="row-end">
               Giờ kết thúc
             </label>
-            <input
+            <TimeInput
               id="row-end"
-              type="time"
+              pickerTitle="Giờ kết thúc"
               value={draft.endTime ?? ''}
               disabled={!draft.startTime}
-              onChange={(e) => set({ endTime: e.target.value || undefined })}
+              onChange={(v) => set({ endTime: v || undefined })}
               className={field}
             />
           </div>

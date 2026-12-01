@@ -1,6 +1,7 @@
 import { Link2, LoaderCircle, MapPin, Search, TriangleAlert, X } from 'lucide-react';
 import { useState } from 'react';
 import { DateInput } from '../../components/DateInput';
+import { TimeInput } from '../../components/TimeInput';
 import { placeFromMapsLink, searchPlaces } from '../../lib/geo';
 import { cleanUrl, isMapsLink, isShortMapsLink, placeFromLink } from '../../lib/import/links';
 import { rowDate } from '../../lib/import/apply';
@@ -149,25 +150,25 @@ export function PreviewTable({
                 </td>
                 <td className="px-1 py-1.5">
                   <div className="flex flex-col gap-1">
-                    <input
-                      type="time"
+                    <TimeInput
                       aria-label="Giờ bắt đầu"
+                      pickerTitle="Giờ bắt đầu"
                       value={r.startTime ?? ''}
-                      onChange={(e) =>
+                      onChange={(v) =>
                         onChange(r.key, {
-                          startTime: e.target.value || undefined,
-                          endTime: e.target.value ? r.endTime : undefined,
+                          startTime: v || undefined,
+                          endTime: v ? r.endTime : undefined,
                           warnings: r.warnings.filter((w) => w !== 'bad-time'),
                         })
                       }
                       className={cell}
                     />
-                    <input
-                      type="time"
+                    <TimeInput
                       aria-label="Giờ kết thúc"
+                      pickerTitle="Giờ kết thúc"
                       value={r.endTime ?? ''}
                       disabled={!r.startTime}
-                      onChange={(e) => onChange(r.key, { endTime: e.target.value || undefined })}
+                      onChange={(v) => onChange(r.key, { endTime: v || undefined })}
                       className={cell}
                     />
                   </div>

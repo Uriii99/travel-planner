@@ -1,6 +1,7 @@
 import { Trash2 } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { ConfirmDialog, Dialog, inputCls, labelCls } from '../../components/Dialog';
+import { TimeInput } from '../../components/TimeInput';
 import { btnPrimary, btnSecondary } from '../../components/ui';
 import { formatDayMonth, weekdayVi } from '../../lib/dates';
 import { formatVnd, parseVnd } from '../../lib/money';
@@ -80,20 +81,20 @@ export function ActivityDialog({ days, dayId, activity, onClose, onSave, onDelet
 
         <div className="grid grid-cols-2 gap-3">
           <Field label="Giờ bắt đầu" htmlFor="act-start">
-            <input
+            <TimeInput
               id="act-start"
-              type="time"
+              pickerTitle="Giờ bắt đầu"
               value={values.startTime}
-              onChange={(e) => set({ startTime: e.target.value })}
+              onChange={(startTime) => set({ startTime })}
               className={inputCls}
             />
           </Field>
           <Field label="Giờ kết thúc" htmlFor="act-end">
-            <input
+            <TimeInput
               id="act-end"
-              type="time"
+              pickerTitle="Giờ kết thúc"
               value={values.endTime}
-              onChange={(e) => set({ endTime: e.target.value })}
+              onChange={(endTime) => set({ endTime })}
               className={inputCls}
             />
           </Field>
