@@ -117,7 +117,15 @@ export default function ImportDialog({
   const cancelRef = useRef<() => void>(() => {});
   // The column step of a table source, kept so ③ Xem trước can go back to ② Cột.
   const [mapStep, setMapStep] = useState<MapState | null>(null);
-  const [filter, setFilter] = useState<RowFilter>('all');
+  const [filter, setFilterState] = useState<RowFilter>('all');
+  // B15: a row changed while a filter is on stays listed until the filter changes —
+  // re-ticking a row under "Bỏ chọn" (or fixing one under "Có cảnh báo") must not make it
+  // vanish under the finger. Counts on the filter buttons stay exact.
+  const [kept, setKept] = useState<ReadonlySet<string>>(() => new Set());
+  const setFilter = (f: RowFilter) => {
+    setFilterState(f);
+    setKept(new Set());
+  };
   // Phones get cards + an edit sheet; the 80rem table stays for desktop (spec §5.6).
   const wide = useMediaQuery(LG_QUERY);
 
@@ -159,9 +167,9 @@ export default function ImportDialog({
   };
   const visible =
     filter === 'warn'
-      ? annotated.filter((r) => r.warnings.length > 0)
+      ? annotated.filter((r) => r.warnings.length > 0 || kept.has(r.key))
       : filter === 'off'
-        ? annotated.filter((r) => !r.include)
+        ? annotated.filter((r) => !r.include || kept.has(r.key))
         : annotated;
   // Dry run of applyImport on exactly what "Nhập" would write (see summarizeImport).
   const targetKey =
@@ -248,8 +256,10 @@ export default function ImportDialog({
     await run({ kind: 'file', name: file.name, bytes }, file.name.replace(/\.[^.]+$/, ''));
   };
 
-  const patchRow = (key: string, patch: Partial<ImportRow>) =>
+  const patchRow = (key: string, patch: Partial<ImportRow>) => {
+    if (filter !== 'all') setKept((k) => (k.has(key) ? k : new Set(k).add(key)));
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  };
 
   const commit = () => {
     const result = applyImport(annotated, target, { paidAsExpenses });
