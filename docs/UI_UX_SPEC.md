@@ -209,7 +209,7 @@ Chỉ là component React + class Tailwind, không thư viện:
 
 ## 4. Lớp 2 — Danh sách chuyến & khởi tạo
 
-**Hiện tại (sau UI-1, `src/features/trips/TripsPage.tsx`) — ✅ đề xuất dưới đã làm:** header dính "Sổ Tay Hành Trình" + `SyncStatus` + avatar; nhóm **Đang đi** (thẻ viền `brand`: Ngày N/M, "Tiếp theo HH:MM · tên" — hoạt động `planned` đầu tiên chưa qua giờ, "Đã chi", nút "Mở Hôm nay →"), **Sắp tới** (dải màu mảnh, "còn N ngày", số hoạt động, hành lý x/y, dự kiến), **Đã qua** (thu gọn, bấm mở; "Đã chi"); menu ⋯ mỗi thẻ (Đổi tên/đổi ngày · Nhân bản — có Hoàn tác · Xuất JSON · Xóa); rỗng dùng `EmptyState` với 2 nút Tạo / Nhập từ Google Sheet / Excel; FAB "+ Chi tiêu" khi có chuyến đang đi. Hộp xóa ghi rõ "bị xóa trên mọi thiết bị".
+**Hiện tại (sau UI-1, `src/features/trips/TripsPage.tsx`) — ✅ đề xuất dưới đã làm:** header dính "Sổ Tay Hành Trình" + `SyncStatus` + avatar; nhóm **Đang đi** (thẻ viền `brand`: Ngày N/M, "Tiếp theo HH:MM · tên" — hoạt động `planned` đầu tiên chưa qua giờ, "Đã chi", nút "Xem lịch hôm nay →" (#12)), **Sắp tới** (dải màu mảnh, "còn N ngày", số hoạt động, hành lý x/y, dự kiến), **Đã qua** (thu gọn, bấm mở; "Đã chi"); menu ⋯ mỗi thẻ (Đổi tên/đổi ngày · Nhân bản — có Hoàn tác · Xuất JSON · Xóa); rỗng dùng `EmptyState` với 2 nút Tạo / Nhập từ Google Sheet / Excel; FAB "+ Chi tiêu" khi có chuyến đang đi. Hộp xóa ghi rõ "bị xóa trên mọi thiết bị".
 
 *Trước UI-1:* lưới thẻ có ảnh gradient, chip Sắp tới / Đang đi, 4 icon trên mỗi thẻ, banner "Đang trong chuyến".
 
@@ -220,7 +220,7 @@ Chuyến đi của tôi                    [Nhập] [+ Tạo]
 ┌─ ĐANG ĐI ─────────────────────────────────────┐
 │ Quy Nhơn 3N2Đ · Ngày 2/3 · Chủ nhật 09/08      │
 │ Tiếp theo 14:00 Eo Gió                         │
-│ [ Mở Hôm nay → ]                 Đã chi 3,2tr  │   thẻ nổi bật, nút to
+│ [ Xem lịch hôm nay → ]               Đã chi 3,2tr  │   thẻ nổi bật, nút to
 └────────────────────────────────────────────────┘
 SẮP TỚI
   Đà Lạt · 16/01 – 18/01/2027 · còn 47 ngày · hành lý 8/20
@@ -228,7 +228,7 @@ SẮP TỚI
   Phú Yên · 04/2026 · 5,4tr
 ```
 
-- **Nhóm theo pha** (dùng `getTripPhase` sẵn có): Đang đi (thẻ nổi bật + lối tắt "Mở Hôm nay"), Sắp tới (đếm ngược, tiến độ hành lý), Đã qua (thu gọn, tổng chi).
+- **Nhóm theo pha** (dùng `getTripPhase` sẵn có): Đang đi (thẻ nổi bật + lối tắt "Xem lịch hôm nay"), Sắp tới (đếm ngược, tiến độ hành lý), Đã qua (thu gọn, tổng chi).
 - Mỗi thẻ: tên · khoảng ngày `dd/mm` · một con số hữu ích nhất theo pha (còn N ngày / ngày N của M / tổng chi). Hành động phụ (sửa, nhân bản, xuất, xóa) vào menu ⋯ của thẻ — không 4 icon trên mỗi thẻ.
 - **Trạng thái rỗng** có 2 lối như nhau: "Tạo chuyến đi" và "Nhập từ Google Sheet / Excel" (người mới thường đã có plan ở Sheet — đúng mục tiêu GĐ 5 "dưới 2 phút").
 - Xóa chuyến: giữ hỏi xác nhận (không đảo ngược được qua sync) và ghi rõ tên chuyến trong hộp thoại.
