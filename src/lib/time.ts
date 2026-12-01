@@ -21,7 +21,11 @@ export function splitTime(value: string): { h: number; m: number } | null {
  * A keystroke that would make the hour > 23 or the minute > 59 is refused: the previous
  * text is returned unchanged ("25" stays "2", "18:7" stays "18:").
  */
-export function maskTime(prev: string, next: string): string {
+export function maskTime(prev: string, next: string, atEnd = true): string {
+  // Editing in the MIDDLE (caret not at the end): re-masking would slide the digits —
+  // deleting the "8" of "18:30" gave "13:0" (review PR #26). Keep the text as typed
+  // (digits and ":" only); leaving the field checks it like any other input.
+  if (!atEnd) return next.replace(/[^\d:]/g, '').slice(0, 5);
   let d = next.replace(/\D/g, '');
   if (d.length > 0 && Number(d[0]) > 2) d = `0${d}`;
   d = d.slice(0, 4);

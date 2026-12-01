@@ -93,7 +93,9 @@ export function TimeInput({
           aria-describedby={bad ? errorId : undefined}
           value={draft}
           onChange={(e) => {
-            setDraft(maskTime(draft, e.target.value));
+            const el = e.target;
+            const atEnd = el.selectionStart === null || el.selectionStart >= el.value.length;
+            setDraft(maskTime(draft, el.value, atEnd));
             setBad(false);
           }}
           onBlur={commit}

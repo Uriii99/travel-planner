@@ -81,3 +81,18 @@ describe('drum + helpers', () => {
     expect(joinDateTime('', '06:30')).toBe('');
   });
 });
+
+describe('maskTime — editing in the middle (review PR #26)', () => {
+  it('deleting a digit inside "18:30" does not slide the others ("1:30", not "13:0")', () => {
+    expect(maskTime('18:30', '1:30', false)).toBe('1:30');
+    expect(maskTime('1:30', '19:30', false)).toBe('19:30'); // then typing 9 in its place
+  });
+  it('keeps only digits and ":" and at most 5 characters', () => {
+    expect(maskTime('18:30', '18h:30', false)).toBe('18:30');
+    expect(maskTime('18:30', '128:30', false)).toBe('128:3');
+  });
+  it('what stays unfinished is caught when leaving the field', () => {
+    expect(parseTime('1:30')).toBe('01:30');
+    expect(parseTime('128:3')).toBeNull();
+  });
+});

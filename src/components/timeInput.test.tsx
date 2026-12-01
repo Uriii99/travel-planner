@@ -209,3 +209,18 @@ describe('an unfinished time blocks saving (review PR #26)', () => {
     expect(onSave.mock.calls[0]![0].startTime).toBe(start.value);
   });
 });
+
+describe('editing in the middle keeps the digits in place (review PR #26)', () => {
+  it('18:30 → delete the 8 → type 9 → 19:30', () => {
+    changes.length = 0;
+    render(<Field initial="18:30" />);
+    const input = screen.getByLabelText('Giờ bắt đầu') as HTMLInputElement;
+    input.setSelectionRange(1, 1);
+    fireEvent.change(input, { target: { value: '1:30', selectionStart: 1, selectionEnd: 1 } });
+    expect(input.value).toBe('1:30');
+    fireEvent.change(input, { target: { value: '19:30', selectionStart: 2, selectionEnd: 2 } });
+    expect(input.value).toBe('19:30');
+    fireEvent.blur(input);
+    expect(changes).toEqual(['19:30']);
+  });
+});
