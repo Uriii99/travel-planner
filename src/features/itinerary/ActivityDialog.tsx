@@ -2,6 +2,7 @@ import { Trash2 } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { ConfirmDialog, Dialog, inputCls, labelCls } from '../../components/Dialog';
 import { TimeInput } from '../../components/TimeInput';
+import { useTimeFields } from '../../lib/useTimeFields';
 import { btnPrimary, btnSecondary } from '../../components/ui';
 import { formatDayMonth, weekdayVi } from '../../lib/dates';
 import { formatVnd, parseVnd } from '../../lib/money';
@@ -38,8 +39,11 @@ export function ActivityDialog({ days, dayId, activity, onClose, onSave, onDelet
 
   const set = (patch: Partial<ActivityFormValues>) => setValues((v) => ({ ...v, ...patch }));
 
+  const times = useTimeFields();
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    if (times.blockSave()) return; // an unfinished time ("18:3") must not save the old one
     const result = fromFormValues(values);
     if (!result.ok) {
       setErrors(result.errors);
@@ -86,6 +90,7 @@ export function ActivityDialog({ days, dayId, activity, onClose, onSave, onDelet
               pickerTitle="Giờ bắt đầu"
               value={values.startTime}
               onChange={(startTime) => set({ startTime })}
+              onValidityChange={times.track('act-start')}
               className={inputCls}
             />
           </Field>
@@ -95,6 +100,7 @@ export function ActivityDialog({ days, dayId, activity, onClose, onSave, onDelet
               pickerTitle="Giờ kết thúc"
               value={values.endTime}
               onChange={(endTime) => set({ endTime })}
+              onValidityChange={times.track('act-end')}
               className={inputCls}
             />
           </Field>

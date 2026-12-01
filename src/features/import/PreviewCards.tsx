@@ -4,6 +4,7 @@ import { Button } from '../../components/Button';
 import { Chip } from '../../components/Chip';
 import { DateInput } from '../../components/DateInput';
 import { TimeInput } from '../../components/TimeInput';
+import { useTimeFields } from '../../lib/useTimeFields';
 import { inputCls, labelCls } from '../../components/Dialog';
 import { MoneyInput } from '../../components/MoneyInput';
 import { Sheet } from '../../components/Sheet';
@@ -194,7 +195,9 @@ function RowSheet({
     }
   };
 
+  const times = useTimeFields();
   const save = () => {
+    if (times.blockSave()) return; // an unfinished time must not save the old one
     // Same cost rules as the table (readCost: "-", "miễn phí" → none; junk → warning).
     const c = readCost(costText);
     // The sheet edits an ANNOTATED row (annotateForTarget): 'duplicate' / 'out-of-range'
@@ -267,6 +270,7 @@ function RowSheet({
             </label>
             <TimeInput
               id="row-start"
+              onValidityChange={times.track('row-start')}
               pickerTitle="Giờ bắt đầu"
               value={draft.startTime ?? ''}
               onChange={(v) =>
@@ -284,6 +288,7 @@ function RowSheet({
             </label>
             <TimeInput
               id="row-end"
+              onValidityChange={times.track('row-end')}
               pickerTitle="Giờ kết thúc"
               value={draft.endTime ?? ''}
               disabled={!draft.startTime}

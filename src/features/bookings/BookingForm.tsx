@@ -4,6 +4,7 @@ import { btnPrimary } from '../../components/ui';
 import { DateInput } from '../../components/DateInput';
 import { MoneyInput } from '../../components/MoneyInput';
 import { TimeInput } from '../../components/TimeInput';
+import { useTimeFields } from '../../lib/useTimeFields';
 import { joinDateTime } from '../../lib/time';
 import type { Booking, Trip } from '../../types/trip';
 import { PlaceField } from '../itinerary/PlaceField';
@@ -49,8 +50,10 @@ export function BookingForm({
     trip.bookings.find((b) => b.place)?.place ??
     null;
 
+  const times = useTimeFields();
   const save = () => {
     setTouched(true);
+    if (times.blockSave()) return; // an unfinished time must not save the old one
     if (error) return;
     onSave(toBookingInput(v));
     onClose();
@@ -112,6 +115,8 @@ export function BookingForm({
             </div>
             <div className="w-28 shrink-0">
               <TimeInput
+                id="bk-start-time"
+                onValidityChange={times.track('bk-start-time')}
                 aria-label={`${v.type === 'hotel' ? 'Nhận phòng' : 'Khởi hành'} — giờ`}
                 pickerTitle={v.type === 'hotel' ? 'Giờ nhận phòng' : 'Giờ khởi hành'}
                 value={v.start.slice(11, 16)}
@@ -143,6 +148,8 @@ export function BookingForm({
             </div>
             <div className="w-28 shrink-0">
               <TimeInput
+                id="bk-end-time"
+                onValidityChange={times.track('bk-end-time')}
                 aria-label={`${v.type === 'hotel' ? 'Trả phòng' : 'Đến nơi'} — giờ`}
                 pickerTitle={v.type === 'hotel' ? 'Giờ trả phòng' : 'Giờ đến nơi'}
                 value={v.end.slice(11, 16)}

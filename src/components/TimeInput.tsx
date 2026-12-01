@@ -22,6 +22,13 @@ type Props = {
   className?: string;
   /** Title of the picker ("Giờ bắt đầu", "Khởi hành"…). */
   pickerTitle?: string;
+  /**
+   * Told whether the field holds a time that can be saved: false after leaving it with an
+   * unfinished / impossible time ("18:3"), true once it is valid again. The form must not
+   * save meanwhile — otherwise the OLD value is saved and the red line vanishes with the
+   * dialog (review PR #26). Use `useTimeFields` (lib/useTimeFields.ts).
+   */
+  onValidityChange?: (valid: boolean) => void;
 };
 
 /**
@@ -39,6 +46,7 @@ export function TimeInput({
   disabled,
   className = '',
   pickerTitle = 'Chọn giờ',
+  onValidityChange,
   ...rest
 }: Props) {
   const [draft, setDraft] = useState(value);
@@ -58,9 +66,11 @@ export function TimeInput({
     const parsed = parseTime(draft);
     if (parsed === null) {
       setBad(true);
+      onValidityChange?.(false);
       return;
     }
     setBad(false);
+    onValidityChange?.(true);
     setDraft(parsed);
     if (parsed !== value) onChange(parsed);
   };
@@ -116,7 +126,11 @@ export function TimeInput({
           value={value}
           onClose={() => setOpen(false)}
           onPick={(v) => {
-            onChange(v);
+            // Reset the text too: picking the SAME time as before would not re-sync it.
+            setDraft(v);
+            setBad(false);
+            if (v !== value) onChange(v);
+            onValidityChange?.(true); // the drum only gives valid times
             setOpen(false);
           }}
         />

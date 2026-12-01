@@ -7,6 +7,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BookingForm } from '../features/bookings/BookingForm';
+import { ActivityDialog } from '../features/itinerary/ActivityDialog';
 import { createTrip } from '../store/tripOps';
 import { stubDialog, stubMatchMedia, stubPointerEvent } from '../test/jsdom';
 import type { Booking } from '../types/trip';
@@ -152,5 +153,59 @@ describe('booking form uses date + 24 h time (no datetime-local)', () => {
     fireEvent.blur(time);
     fireEvent.click(screen.getByRole('button', { name: 'Thêm' }));
     expect(onSave.mock.calls[0]![0].start).toBe('2026-12-18T06:30');
+  });
+});
+
+describe('an unfinished time blocks saving (review PR #26)', () => {
+  it('booking: "06:3" then Thêm → nothing saved, focus on the time; fixed → saved', () => {
+    const trip = createTrip({ name: 'Quy Nhơn', startDate: '2026-12-18', endDate: '2026-12-20' });
+    const onSave = vi.fn<(b: Omit<Booking, 'id'>) => void>();
+    render(<BookingForm trip={trip} onSave={onSave} onClose={() => {}} />);
+    fireEvent.change(screen.getByLabelText(/^Tên/), { target: { value: 'VN1621 UIH → SGN' } });
+    const time = screen.getByLabelText('Khởi hành — giờ');
+    fireEvent.change(time, { target: { value: '06:3' } });
+    fireEvent.blur(time); // leaving the field = pressing the button
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm' }));
+    expect(onSave).not.toHaveBeenCalled(); // the old 08:00 is NOT saved silently
+    expect(document.activeElement).toBe(time);
+    expect(screen.getByText('Giờ 00–23, phút 00–59 (vd 18:30)')).toBeDefined();
+
+    fireEvent.change(time, { target: { value: '06:30' } });
+    fireEvent.blur(time);
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm' }));
+    expect(onSave.mock.calls[0]![0].start).toBe('2026-12-18T06:30');
+  });
+
+  it('activity: "18:3" then Lưu → not saved; picking a time with the drum clears the block', () => {
+    const trip = createTrip({ name: 'Quy Nhơn', startDate: '2026-12-18', endDate: '2026-12-18' });
+    const onSave = vi.fn();
+    render(
+      <ActivityDialog
+        days={trip.days}
+        dayId={trip.days[0]!.id}
+        onClose={() => {}}
+        onSave={onSave}
+        onDelete={() => {}}
+        near={null}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('Tên hoạt động'), { target: { value: 'Eo Gió' } });
+    const start = screen.getByLabelText('Giờ bắt đầu') as HTMLInputElement;
+    fireEvent.change(start, { target: { value: '18:3' } });
+    fireEvent.blur(start);
+    fireEvent.submit(start.closest('form')!);
+    expect(onSave).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(start);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Giờ bắt đầu: mở bảng chọn giờ' }));
+    const sheet = within(screen.getByRole('dialog', { name: 'Giờ bắt đầu' }));
+    fireEvent.click(
+      within(sheet.getByRole('listbox', { name: 'Giờ' })).getByRole('option', { name: '07' }),
+    );
+    fireEvent.click(sheet.getByRole('button', { name: 'Xong' }));
+    expect(start.value).toMatch(/^07:\d\d$/); // the half-typed text is replaced
+    fireEvent.submit(start.closest('form')!);
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onSave.mock.calls[0]![0].startTime).toBe(start.value);
   });
 });
