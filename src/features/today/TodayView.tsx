@@ -28,6 +28,7 @@ import {
   formatCountdown,
   formatLate,
   lateMinutes,
+  moveTargets,
   pickNext,
   sumExpenses,
   todayOrder,
@@ -587,15 +588,13 @@ function TodayCard({
             <option value="" disabled>
               Chọn ngày…
             </option>
-            {trip.days
-              // Moving to the same day does nothing; moving backwards re-plans into the past —
-              // neither is ever what "dời sang ngày khác" means (review phase-3 1.3).
-              .filter((d) => d.id !== currentDayId && d.date >= todayDate)
-              .map((d, i) => (
-                <option key={d.id} value={d.id}>
-                  Ngày {i + 1} · {formatDayMonth(d.date)} {weekdayVi(d.date)}
-                </option>
-              ))}
+            {/* Not the same day, not the past (review phase-3 1.3); numbered by the day's
+                real place in the trip (#19). */}
+            {moveTargets(trip.days, currentDayId, todayDate).map((d) => (
+              <option key={d.id} value={d.id}>
+                Ngày {d.number} · {formatDayMonth(d.date)} {weekdayVi(d.date)}
+              </option>
+            ))}
           </select>
         </div>
       )}
