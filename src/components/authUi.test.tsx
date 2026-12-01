@@ -7,6 +7,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { LoginPage } from '../features/auth/LoginPage';
+import { APP_VERSION } from '../lib/version';
 import { AccountMenu } from './AccountMenu';
 import { useAuth } from '../store/auth';
 import { stubMatchMedia } from '../test/jsdom';
@@ -57,7 +58,7 @@ describe('AccountMenu', () => {
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
-  it('shows the app version as the last line, outside the menu items', () => {
+  it('shows the app version as the last line, outside role="menu"', () => {
     useAuth.setState({
       status: 'authed',
       user: { id: 'u1', username: 'bob' },
@@ -65,7 +66,9 @@ describe('AccountMenu', () => {
     render(<AccountMenu />);
     fireEvent.click(screen.getByRole('button', { name: 'Tài khoản bob' }));
     const menu = screen.getByRole('menu');
-    expect(menu.lastElementChild?.textContent).toBe('Phiên bản dev');
+    // A menu owns menuitems only (review PR #27): the version line follows it in the popover.
+    expect(menu.textContent).not.toContain('Phiên bản');
+    expect(menu.nextElementSibling?.textContent).toBe(`Phiên bản ${APP_VERSION}`);
     expect(screen.getAllByRole('menuitem')).toHaveLength(2);
   });
 });
@@ -74,6 +77,8 @@ describe('version on the login screen', () => {
   it.each([false, true])('is printed next to the photo credit (desktop=%s)', (desktop) => {
     stubMatchMedia(desktop);
     render(<LoginPage />);
-    expect(screen.getByText(/Pexels — Hà Giang · dev$/)).toBeDefined();
+    // Compared with APP_VERSION, not a literal "dev": the deploy job runs these tests with
+    // RELEASE set (review PR #27).
+    expect(screen.getByText(`Ảnh: maxed. RAW · Pexels — Hà Giang · ${APP_VERSION}`)).toBeDefined();
   });
 });

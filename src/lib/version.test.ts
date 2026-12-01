@@ -16,6 +16,10 @@ describe('formatVersion', () => {
     expect(formatVersion('v0.7-rc1')).toBe('dev');
   });
 
+  // Holds because vitest.config.ts does NOT merge vite.config.ts (whose `define` injects
+  // RELEASE). deploy.yml runs `npm run check` with RELEASE set: merging the configs would
+  // turn this red in the deploy job and block the release (review PR #27). UI tests
+  // compare with APP_VERSION instead of a literal "dev".
   it('is "dev" in tests (no RELEASE at build)', () => {
     expect(APP_VERSION).toBe('dev');
   });
