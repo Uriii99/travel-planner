@@ -1,12 +1,20 @@
 import { RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
+import { reloadPage } from '../lib/reload';
 import { Z } from '../lib/z';
 import { Button } from './Button';
 
 /** How often a long-open PWA asks the server for a newer sw.js (browsers alone check
  *  only on navigation / every 24 h). One small request, skipped offline. */
 const CHECK_EVERY_MS = 60 * 60 * 1000;
+/** "Tải lại" normally reloads when the new worker takes control. If that never happens
+ *  (another tab already activated it, or the browser dropped the waiting worker), reload
+ *  anyway after this long instead of spinning forever (review PR #23). */
+const RELOAD_FALLBACK_MS = 5000;
+
+// One hourly check per page, even if registration runs twice (StrictMode in dev).
+let checkTimer: ReturnType<typeof setInterval> | undefined;
 
 /**
  * "Có bản mới" bar (issue #23). The service worker is registered in PROMPT mode: a new
@@ -24,8 +32,8 @@ export function UpdatePrompt() {
     updateServiceWorker,
   } = useRegisterSW({
     onRegisteredSW(_url, registration) {
-      if (!registration) return;
-      setInterval(() => {
+      if (!registration || checkTimer) return;
+      checkTimer = setInterval(() => {
         if (navigator.onLine) void registration.update().catch(() => {});
       }, CHECK_EVERY_MS);
     },
@@ -51,6 +59,7 @@ export function UpdatePrompt() {
           setReloading(true);
           // Activates the waiting worker; the page reloads when it takes control.
           void updateServiceWorker(true);
+          setTimeout(reloadPage, RELOAD_FALLBACK_MS);
         }}
       >
         Tải lại
