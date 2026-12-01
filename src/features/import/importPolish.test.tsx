@@ -80,6 +80,8 @@ describe('B13 · coordinate chip only for a place name or a Maps link', () => {
       <PreviewCards
         startDate="2027-03-10"
         onChange={() => {}}
+        editing={null}
+        onEdit={() => {}}
         rows={[
           row({ key: 'a', title: 'Khách sạn', link: 'https://booking.example/hotel/123' }),
           row({ key: 'b', title: 'Chợ đêm', placeText: 'Chợ đêm Đà Lạt' }),
@@ -168,26 +170,26 @@ describe('B10 · back from ③ keeps the edits, or asks before dropping them', (
   });
 });
 
-describe('B14 · a half-typed cost survives the table ↔ cards switch', () => {
-  /** matchMedia whose answer can flip, notifying subscribers like a real resize. */
-  function resizableMedia(wide: boolean) {
-    const listeners = new Set<() => void>();
-    window.matchMedia = ((media: string) => ({
-      get matches() {
-        return wide;
-      },
-      media,
-      addEventListener: (_: string, fn: () => void) => listeners.add(fn),
-      removeEventListener: (_: string, fn: () => void) => listeners.delete(fn),
-    })) as unknown as typeof window.matchMedia;
-    return (next: boolean) => {
-      wide = next;
-      act(() => {
-        listeners.forEach((fn) => fn());
-      });
-    };
-  }
+/** matchMedia whose answer can flip, notifying subscribers like a real resize. */
+function resizableMedia(wide: boolean) {
+  const listeners = new Set<() => void>();
+  window.matchMedia = ((media: string) => ({
+    get matches() {
+      return wide;
+    },
+    media,
+    addEventListener: (_: string, fn: () => void) => listeners.add(fn),
+    removeEventListener: (_: string, fn: () => void) => listeners.delete(fn),
+  })) as unknown as typeof window.matchMedia;
+  return (next: boolean) => {
+    wide = next;
+    act(() => {
+      listeners.forEach((fn) => fn());
+    });
+  };
+}
 
+describe('B14 · a half-typed cost survives the table ↔ cards switch', () => {
   it('typed in the table (no blur), window narrowed → the card shows the cost', async () => {
     const resize = resizableMedia(true);
     await toPreview();
@@ -248,5 +250,25 @@ describe('B18 · table edits do not pin the target warnings to the row', () => {
     expect(tick('Chợ đêm').checked).toBe(true);
     expect(screen.queryByText('Trùng hoạt động đã có')).toBeNull();
     expect(summary()).toContain('Nhập 2 hoạt động');
+  });
+});
+
+describe('B17 · the edit Sheet and its draft survive crossing lg', () => {
+  it('phone → open a row, type, window widened → Sheet still open with the draft; Lưu → table', async () => {
+    const resize = resizableMedia(false);
+    await toPreview();
+    fireEvent.click(screen.getByRole('button', { name: /Sửa dòng:\s*Hồ Xuân Hương/ }));
+    let sheet = within(screen.getByRole('dialog', { name: 'Sửa dòng' }));
+    fireEvent.change(sheet.getByLabelText('Ghi chú'), { target: { value: 'đi bộ quanh hồ' } });
+
+    resize(true); // rotate the tablet / widen the window
+    sheet = within(screen.getByRole('dialog', { name: 'Sửa dòng' }));
+    expect((sheet.getByLabelText('Ghi chú') as HTMLTextAreaElement).value).toBe('đi bộ quanh hồ');
+    expect(screen.queryByRole('table')).toBeNull(); // cards kept while the Sheet is open
+
+    fireEvent.click(sheet.getByRole('button', { name: 'Lưu dòng' }));
+    expect(screen.getByRole('table')).toBeDefined(); // now the desktop table
+    const notes = screen.getAllByRole('textbox', { name: 'Ghi chú' }) as HTMLTextAreaElement[];
+    expect(notes.map((n) => n.value)).toContain('đi bộ quanh hồ');
   });
 });

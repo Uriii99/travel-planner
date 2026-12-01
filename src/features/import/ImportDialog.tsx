@@ -180,12 +180,17 @@ export default function ImportDialog({
     warn: annotated.filter((r) => r.warnings.length > 0).length,
     off: annotated.filter((r) => !r.include).length,
   };
+  // B17: the row open in the cards' edit Sheet. While it is open the cards stay even past
+  // `lg` (rotating a tablet, widening the window): swapping to the table would close the
+  // Sheet and lose its draft. Closing it brings the table back.
+  const [editingKey, setEditingKey] = useState<string | null>(null);
   const visible =
     filter === 'warn'
       ? annotated.filter((r) => r.warnings.length > 0 || kept.has(r.key))
       : filter === 'off'
         ? annotated.filter((r) => !r.include || kept.has(r.key))
         : annotated;
+  const sheetOpen = editingKey !== null && visible.some((r) => r.key === editingKey);
   // Dry run of applyImport on exactly what "Nhập" would write (see summarizeImport).
   const targetKey =
     target.kind === 'existing'
@@ -585,10 +590,16 @@ export default function ImportDialog({
                   Xem tất cả
                 </button>
               </p>
-            ) : wide ? (
+            ) : wide && !sheetOpen ? (
               <PreviewTable rows={visible} startDate={startForPreview} onChange={patchRow} />
             ) : (
-              <PreviewCards rows={visible} startDate={startForPreview} onChange={patchRow} />
+              <PreviewCards
+                rows={visible}
+                startDate={startForPreview}
+                onChange={patchRow}
+                editing={editingKey}
+                onEdit={setEditingKey}
+              />
             )}
 
             {/* Docked at the bottom of the dialog: what will be written, then the buttons. */}

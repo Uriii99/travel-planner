@@ -31,13 +31,18 @@ export function PreviewCards({
   rows,
   startDate,
   onChange,
+  editing,
+  onEdit,
 }: {
   rows: ImportRow[];
   startDate: string;
   onChange: (key: string, patch: Partial<ImportRow>) => void;
+  /** Key of the row open in the edit Sheet — owned by the dialog, which keeps the cards
+   *  (and so the Sheet and its draft) on screen until it closes, even across `lg` (B17). */
+  editing: string | null;
+  onEdit: (key: string | null) => void;
 }) {
   const [shown, setShown] = useState(PAGE);
-  const [editing, setEditing] = useState<string | null>(null);
   const row = editing ? rows.find((r) => r.key === editing) : undefined;
 
   return (
@@ -45,7 +50,7 @@ export function PreviewCards({
       <ul className="space-y-2" aria-label="Các dòng xem trước">
         {rows.slice(0, shown).map((r) => (
           <li key={r.key}>
-            <RowCard row={r} startDate={startDate} onChange={onChange} onOpen={setEditing} />
+            <RowCard row={r} startDate={startDate} onChange={onChange} onOpen={onEdit} />
           </li>
         ))}
       </ul>
@@ -65,7 +70,7 @@ export function PreviewCards({
           row={row}
           startDate={startDate}
           onSave={(patch) => onChange(row.key, patch)}
-          onClose={() => setEditing(null)}
+          onClose={() => onEdit(null)}
         />
       )}
     </>
