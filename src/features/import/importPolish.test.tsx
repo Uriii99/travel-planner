@@ -15,6 +15,7 @@ import { PreviewCards } from './PreviewCards';
 
 beforeEach(() => {
   stubMatchMedia(false); // phone
+  localStorage.clear(); // remembered column mappings (lib/import/memory.ts)
   stubDialog();
   stubPointerEvent();
   useTrips.setState({ trips: [], hydrated: true });
@@ -69,7 +70,7 @@ describe('B15 · a row changed under a filter stays listed until the filter chan
   });
 });
 
-describe('B13 ·coordinate chip only for a place name or a Maps link', () => {
+describe('B13 · coordinate chip only for a place name or a Maps link', () => {
   const card = (title: string) =>
     screen.getAllByTestId('preview-card').find((c) => c.textContent?.includes(title))!;
 
@@ -94,5 +95,74 @@ describe('B13 ·coordinate chip only for a place name or a Maps link', () => {
     expect(card('Chợ đêm').textContent).toContain('chưa có tọa độ');
     expect(card('Hồ').textContent).toContain('link Maps, chưa tọa độ');
     expect(card('Đồi chè').textContent).toContain('có tọa độ');
+  });
+});
+
+describe('B10 · back from ③ keeps the edits, or asks before dropping them', () => {
+  const steps = () => within(screen.getByRole('list', { name: 'Các bước nhập' }));
+  const confirm = () => screen.queryByRole('dialog', { name: /chỗ đã sửa\?$/ });
+
+  it('same columns: ③ → ② → Xem trước keeps the edit, nothing asked', async () => {
+    await toPreview();
+    fireEvent.click(tick('Hồ Xuân Hương'));
+    fireEvent.click(steps().getByRole('button', { name: 'Quay lại bước Cột' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Xem trước' }));
+    expect(confirm()).toBeNull();
+    expect(tick('Hồ Xuân Hương').checked).toBe(false);
+  });
+
+  it('columns changed: asks "Bỏ 1 chỗ đã sửa?" — Hủy stays on ②, confirming rebuilds', async () => {
+    await toPreview();
+    fireEvent.click(tick('Hồ Xuân Hương'));
+    fireEvent.click(steps().getByRole('button', { name: 'Quay lại bước Cột' }));
+    fireEvent.change(screen.getByLabelText('Cột C'), { target: { value: 'note' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Xem trước' }));
+
+    const dlg = within(confirm()!);
+    expect(dlg.getByRole('heading').textContent).toBe('Bỏ 1 chỗ đã sửa?');
+    fireEvent.click(dlg.getByRole('button', { name: 'Hủy' }));
+    expect(confirm()).toBeNull();
+    expect(screen.getByLabelText('Cột C')).toBeDefined(); // still on ②
+
+    fireEvent.click(screen.getByRole('button', { name: 'Xem trước' }));
+    fireEvent.click(within(confirm()!).getByRole('button', { name: 'Bỏ và xem trước' }));
+    expect(tick('Hồ Xuân Hương').checked).toBe(true); // rebuilt from the source
+  });
+
+  it('putting the columns back as they were keeps the edits again', async () => {
+    await toPreview();
+    fireEvent.click(tick('Hồ Xuân Hương'));
+    fireEvent.click(steps().getByRole('button', { name: 'Quay lại bước Cột' }));
+    fireEvent.change(screen.getByLabelText('Cột C'), { target: { value: 'note' } });
+    fireEvent.change(screen.getByLabelText('Cột C'), { target: { value: 'cost' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Xem trước' }));
+    expect(confirm()).toBeNull();
+    expect(tick('Hồ Xuân Hương').checked).toBe(false);
+  });
+
+  it('no edits: a changed mapping just rebuilds, nothing asked', async () => {
+    await toPreview();
+    fireEvent.click(steps().getByRole('button', { name: 'Quay lại bước Cột' }));
+    fireEvent.change(screen.getByLabelText('Cột C'), { target: { value: 'note' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Xem trước' }));
+    expect(confirm()).toBeNull();
+    expect(screen.getAllByTestId('preview-card')).toHaveLength(3);
+  });
+
+  it('text source: ③ → ① → read the same text again keeps the edit', async () => {
+    render(<ImportDialog onClose={() => {}} />);
+    const read = async () =>
+      act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Đọc nội dung đã dán/ }));
+      });
+    fireEvent.change(screen.getByLabelText('Dán nội dung'), {
+      target: { value: 'Ngày 1\n7h Ăn sáng\n9h30 Tham quan chợ' },
+    });
+    await read();
+    fireEvent.click(tick('Ăn sáng'));
+    fireEvent.click(steps().getByRole('button', { name: 'Quay lại bước Nguồn' }));
+    await read();
+    expect(confirm()).toBeNull();
+    expect(tick('Ăn sáng').checked).toBe(false);
   });
 });
