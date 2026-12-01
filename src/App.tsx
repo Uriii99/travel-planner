@@ -1,6 +1,8 @@
 import { LoaderCircle } from 'lucide-react';
 import { useEffect } from 'react';
+import { Button } from './components/Button';
 import { NotFound } from './components/NotFound';
+import { cachedUserId } from './lib/userKey';
 import { SyncBadge } from './components/SyncBadge';
 import { Toaster } from './components/Toaster';
 import { LoginPage } from './features/auth/LoginPage';
@@ -18,6 +20,7 @@ export default function App() {
   const authStatus = useAuth((s) => s.status);
   const serverError = useAuth((s) => s.serverError);
   const check = useAuth((s) => s.check);
+  const openLocal = useAuth((s) => s.openLocal);
 
   useEffect(() => {
     void check();
@@ -37,22 +40,36 @@ export default function App() {
   }
   // A server-side failure is neither "logged out" nor "offline" (review 1.10): say what
   // happened and offer a retry instead of silently dumping the user onto the login form.
+  // With an account cached on this device, its local data can be opened right away
+  // (T4, spec §3.2: on the road the plan must stay readable).
   if (serverError) {
+    const hasLocal = cachedUserId() !== null;
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-paper px-4 text-center">
         <p className="font-medium text-slate-700">Máy chủ đang gặp sự cố</p>
-        <p className="text-sm text-slate-500">
-          Dữ liệu trên máy này vẫn an toàn. Thử lại sau ít phút.
+        <p className="max-w-sm text-sm text-slate-500">
+          Dữ liệu trên máy này vẫn an toàn.{' '}
+          {hasLocal
+            ? 'Mở dữ liệu trên máy để xem và sửa tiếp — sẽ tự gửi khi máy chủ ổn.'
+            : 'Thử lại sau ít phút.'}
         </p>
-        <button
-          onClick={() => {
-            useAuth.setState({ serverError: false, status: 'unknown' });
-            void check();
-          }}
-          className="rounded-xl bg-brand-600 px-5 py-2.5 font-medium text-white hover:bg-brand-700"
-        >
-          Thử lại
-        </button>
+        <div className="flex flex-wrap justify-center gap-2">
+          {hasLocal && (
+            <Button className="min-h-11 rounded-xl px-5" onClick={openLocal}>
+              Mở dữ liệu trên máy
+            </Button>
+          )}
+          <Button
+            variant={hasLocal ? 'secondary' : 'primary'}
+            className="min-h-11 rounded-xl px-5"
+            onClick={() => {
+              useAuth.setState({ serverError: false, status: 'unknown' });
+              void check();
+            }}
+          >
+            Thử lại
+          </Button>
+        </div>
       </div>
     );
   }
