@@ -10,8 +10,8 @@ export const Z = {
   dockedBar: 30,
   conflictBanner: 40,
   invalidBanner: 45,
-  /** Tiny version in the bottom-right corner (desktop only, under the FAB) — never
-   *  overlaps anything, so it only needs to beat the page content. */
+  /** Tiny version in the bottom-left corner (desktop only) — overlaps no chrome, so it
+   *  only needs to beat the page content scrolling under it. */
   versionStamp: 50,
   stickyBar: 900,
   /** Trip tabs docked at the bottom on phones (GĐ 6 UI-1). */
