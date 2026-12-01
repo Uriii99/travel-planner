@@ -407,8 +407,12 @@ function Features({ compact }: { compact: boolean }) {
       {FEATURES.map(({ icon: Icon, label }) => (
         <li
           key={label}
-          className={`flex items-center rounded-full border border-white/40 bg-white/15 text-white backdrop-blur-sm ${
-            compact ? 'gap-1.5 px-3 py-1.5 text-xs' : 'gap-2 px-4 py-2 text-sm'
+          // Phones: darker glass — the bottom of the photo is dense forest texture that
+          // showed through the light chips and made the labels hard to read.
+          className={`flex items-center rounded-full text-white ${
+            compact
+              ? 'gap-1.5 border border-white/25 bg-black/45 px-3 py-1.5 text-xs backdrop-blur-md'
+              : 'gap-2 border border-white/40 bg-white/15 px-4 py-2 text-sm backdrop-blur-sm'
           }`}
         >
           <Icon size={compact ? 14 : 18} aria-hidden="true" />
@@ -426,8 +430,9 @@ const SECURE_CHIP =
  * "Sổ Tay Hành Trình" entrance, following the owner's mockup (mockup/login_ui.html).
  * - Desktop (lg+): landscape panel on the left, form card on warm paper (GĐ 6 UI-1).
  * - Phones (issue #16, option A): the photo is the BACKGROUND of the whole screen (fixed,
- *   darkened) and everything else floats on it — compass + name + tagline, the form card,
- *   the three feature chips, "Bảo mật & Offline". The earlier 256 px photo strip with the
+ *   darkened) and everything else floats on it — compass + name + tagline, the form card
+ *   with "Bảo mật & Offline" half-sunk into its bottom edge (as on desktop), then the three
+ *   feature chips as a footnote and a small credit in the corner. The earlier 256 px photo strip with the
  *   card overlapping it left no room for the chips; out of the document flow the photo
  *   costs no height at all.
  * The photo is self-hosted (public/img, Pexels licence, credited), decorative (alt=""),
@@ -482,23 +487,26 @@ function Shell({ children }: { children: React.ReactNode }) {
           decoding="async"
           className="h-full w-full object-cover object-[50%_60%]"
         />
-        <div className="absolute inset-0 bg-gradient-to-b from-black/45 via-black/30 to-black/60" />
+        <div className="absolute inset-0 bg-gradient-to-b from-black/45 via-black/30 to-black/70" />
       </div>
-      <main className="flex min-h-dvh flex-col items-center px-4 pt-8 pb-4">
+      <main className="relative flex min-h-dvh flex-col items-center px-4 pt-8 pb-8">
         <header className="mb-5 text-white">
           <Brand large={false} />
         </header>
-        <div className="w-full max-w-md rounded-2xl bg-white/95 p-6 shadow-xl shadow-slate-900/10 backdrop-blur sm:p-8">
+        {/* "Bảo mật & Offline" sits half-sunk into the card's bottom edge, as on desktop —
+            floating as a 4th (white) chip it looked foreign among the glass ones. */}
+        <div className="relative w-full max-w-md rounded-2xl bg-white/95 p-6 pb-9 shadow-xl shadow-slate-900/10 backdrop-blur sm:p-8 sm:pb-11">
           {children}
-        </div>
-        <div className="mt-4 flex w-full max-w-md flex-col items-center gap-3">
-          <Features compact />
-          <span className={SECURE_CHIP}>
+          <span className={`${SECURE_CHIP} absolute -bottom-4 left-1/2 -translate-x-1/2`}>
             <ShieldCheck size={14} aria-hidden="true" />
             Bảo mật & Offline
           </span>
-          <p className="text-[10px] text-white/70">{CREDIT}</p>
         </div>
+        {/* A footnote, not a second block: the 3 feature chips (2 + 1, centred). */}
+        <div className="mt-8 w-full max-w-md">
+          <Features compact />
+        </div>
+        <p className="absolute right-2 bottom-1.5 text-[9px] text-white/55">{CREDIT}</p>
       </main>
     </div>
   );
