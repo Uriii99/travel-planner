@@ -32,6 +32,9 @@ type AuthState = {
   logout: (clearLocal?: boolean) => Promise<void>;
   /** A 401 happened anywhere: the session is gone. Dirty data is NOT touched. */
   expire: () => void;
+  /** The session expired DURING use (not "never logged in", not offline) — the login
+   *  screen says so and that unsynced changes are kept (spec §3.2, T4). */
+  expired: boolean;
   /**
    * Server error on start (T4, spec §3.2): open the data already on this device with the
    * cached account instead of waiting — a traveller must still see the plan. No-op without
@@ -169,8 +172,9 @@ export const useAuth = create<AuthState>()((set, get) => ({
     if (typeof location !== 'undefined') location.reload();
   },
   expire: () => {
-    if (get().status === 'authed') set({ status: 'guest', user: null });
+    if (get().status === 'authed') set({ status: 'guest', user: null, expired: true });
   },
+  expired: false,
   openLocal: () => {
     const id = cachedUserId();
     if (!id) return;

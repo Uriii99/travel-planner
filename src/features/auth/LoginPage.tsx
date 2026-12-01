@@ -106,6 +106,9 @@ export function LoginPage() {
   const login = useAuth((s) => s.login);
   const register = useAuth((s) => s.register);
   const resetPassword = useAuth((s) => s.resetPassword);
+  // T4: here because the session expired while the app was in use — not a first visit,
+  // not "offline" (offline keeps the app open). Unsynced changes stay on this device.
+  const expired = useAuth((s) => s.expired);
   const [mode, setMode] = useState<'login' | 'register' | 'reset'>('login');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -194,6 +197,11 @@ export function LoginPage() {
 
   return (
     <Shell>
+      {expired && mode === 'login' && (
+        <p role="status" className="mb-5 rounded-lg bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
+          Phiên đăng nhập hết hạn — thay đổi chưa đồng bộ vẫn còn, đăng nhập lại để gửi lên.
+        </p>
+      )}
       {mode !== 'reset' ? (
         <div
           role="tablist"
