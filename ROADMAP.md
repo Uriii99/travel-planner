@@ -437,7 +437,7 @@ Ghi lại khi làm UI-1…UI-4 để **không trộn vào đợt đang làm**. K
 - [x] ~~**T5 · Primitive `Sheet`**~~ — xong ở UI-4 (`src/components/Sheet.tsx`, dùng cho "Sửa dòng" ở xem trước nhập trên mobile).
 
 **Bug / nợ kỹ thuật**
-- [ ] **B1 · Test `worker/auth.test.ts` "P2: junk attempts … never lock out a real user" timeout 5 s trên máy dev** (PBKDF2 600k vòng × nhiều lần). Có sẵn trên `main` (đã kiểm khi stash UI-2), không do GĐ 6; làm `npm run check` local đỏ. Hướng sửa: tăng timeout riêng cho test đó (`it(..., 30_000)`) hoặc giảm số lần thử trong test — **không** giảm số vòng PBKDF2 của code thật. PR `fix:` riêng. *Vẫn gặp khi chạy `npm run check` ở UI-3 (1 lỗi / 559 test, cùng test này) — không sửa trong đợt UI.*
+- [ ] **B1 · Test `worker/auth.test.ts` "P2: junk attempts … never lock out a real user" timeout 5 s trên máy dev** (PBKDF2 600k vòng × nhiều lần). Có sẵn trên `main` (đã kiểm khi stash UI-2), không do GĐ 6; làm `npm run check` local đỏ. Hướng sửa: tăng timeout riêng cho test đó (`it(..., 30_000)`) hoặc giảm số lần thử trong test — **không** giảm số vòng PBKDF2 của code thật. PR riêng, tiêu đề **`test: …`** (chỉ test — không ra tag, không deploy; xem "Chia đợt" dưới). *Vẫn gặp khi chạy `npm run check` ở UI-3 (1 lỗi / 559 test, cùng test này) — không sửa trong đợt UI.*
 - [x] ~~**B2 · Giả lập jsdom rải rác trong từng file test**~~ — xong ở UI-3: `src/test/jsdom.ts` (`stubMatchMedia`, `stubDialog`), dùng ở `ui2.test.tsx` và `ui3.test.tsx` (helper gọi trong `beforeEach`, không đổi cấu hình Vitest chung).
 - [ ] **B3 · Bẫy khi viết test với `act()`**: `updateTrip` trả về Promise (ghi IndexedDB) — `act(() => undo())` trả Promise đó ra ngoài làm `act` bị coi là async không await, **mọi render sau trong file thành rỗng**. Luôn viết `act(() => { undo(); })`. Ghi vào tài liệu test (hoặc bọc `updateTrip` để không trả Promise ra UI).
 - [ ] **B4 · Màn Hôm nay pha "trước chuyến" còn gradient sky → indigo** (màu cũ), lệch token `brand` của GĐ 6. Đổi sang `from-brand-600 to-brand-800` như pha "đang đi". (Pha "sau chuyến" slate — giữ.)
@@ -452,8 +452,22 @@ Ghi lại khi làm UI-1…UI-4 để **không trộn vào đợt đang làm**. K
 - [ ] **B13 · Chip "chưa có tọa độ" hiện cho mọi link** (`PreviewCards.tsx`, review PR UI-4), kể cả link không phải Google Maps (trang đặt phòng…), dễ hiểu nhầm là cần tìm tọa độ. Chỉ hiện chip khi có tên địa điểm hoặc link Maps.
 - [ ] **B14 · Đổi cỡ màn qua mốc `lg` khi đang xem trước nhập** (xoay máy, kéo cửa sổ) chuyển bảng ↔ thẻ: số đang gõ dở trong ô Chi phí của bảng (chưa rời ô) bị mất. Ít gặp (review PR UI-4).
 - [ ] **B15 · Bộ lọc "Bỏ chọn": tick lại một dòng thì dòng biến mất ngay khỏi danh sách** — đúng logic lọc nhưng gây bất ngờ (review PR UI-4). Polish: giữ dòng vừa đổi trong danh sách tới khi đổi bộ lọc, hoặc báo "Đã chọn lại · Hoàn tác".
-- [ ] **B16 · `npm audit` đỏ vì `cross-spawn` 7.0.6 (critical, GHSA-ghv9-86vm-4v8m)** — thấy khi làm fix #23 (01/12/2026), không do code: gói gián tiếp của `eslint` và `workbox-build → glob → foreground-child`, chỉ dùng lúc dev/build, không vào bundle production. Bản vá (7.1.2 / 8.0.0) phát hành 29/11/2026 — **chưa đủ 7 ngày** theo quy tắc `--before`. Từ **06/12/2026**: `npm update cross-spawn --before=2026-12-06` (hoặc `overrides`) trong PR `fix:` riêng, kiểm `npm ls cross-spawn` + `npm run check`. Tới lúc đó CI audit đỏ trên mọi nhánh, kể cả `main`.
-- [ ] **Nghiệm thu fix #23 (ở lần deploy SAU bản fix):** mở PWA trên điện thoại + laptop trước khi deploy bản kế tiếp, để nguyên; sau khi bản kế tiếp lên production phải thấy thanh "Có bản mới · Tải lại / Để sau" (không trắng trang); "Để sau" → app cũ vẫn chạy, kể cả khi tắt mạng; "Tải lại" → lên bản mới. Riêng lần deploy bản fix: người dùng đang mở app cần tải lại cứng (đóng hẳn PWA rồi mở lại) **một lần cuối**.
+- [ ] **B16 · `npm audit` đỏ vì `cross-spawn` 7.0.6 (critical, GHSA-ghv9-86vm-4v8m)** — thấy khi làm fix #23 (01/12/2026), không do code: gói gián tiếp của `eslint` và `workbox-build → glob → foreground-child`, chỉ dùng lúc dev/build, không vào bundle production. Bản vá (7.1.2 / 8.0.0) phát hành 29/11/2026 — **chưa đủ 7 ngày** theo quy tắc `--before`. Từ **06/12/2026**: `npm update cross-spawn --before=2026-12-06` (hoặc `overrides`) trong PR riêng tiêu đề **`chore(deps): …`** (gói dev — không ra tag, không deploy), kiểm `npm ls cross-spawn` + `npm run check` + audit. Phải merge **trước** fix #23 (audit đỏ chặn deploy). Tới lúc đó CI audit đỏ trên mọi nhánh, kể cả `main`.
+- [ ] **Nghiệm thu fix #23 (ở lần deploy SAU bản fix):** mở PWA trên điện thoại + laptop trước khi deploy bản kế tiếp, để nguyên; sau khi bản kế tiếp lên production phải thấy thanh "Có bản mới · Tải lại / Để sau" (không trắng trang); "Để sau" → app cũ vẫn chạy, kể cả khi tắt mạng; "Tải lại" → lên bản mới. Riêng lần deploy bản fix: người dùng đang mở app cần tải lại cứng (đóng hẳn PWA rồi mở lại) **một lần cuối**. Lần deploy kiểm chứng này chính là bản polish **v0.6.5** dưới.
+
+**Chia đợt sửa & số phiên bản (chốt 01/12/2026)** — giữ trong dòng `v0.6.x` nếu xong **trước** GĐ 7. Chỉ PR người dùng thấy thay đổi mới ra tag; việc thuần test / gói dev / tài liệu dùng tiền tố không ra bản (`release-tag.sh`: chỉ `phase-N:` / `fix:` / `hotfix:` gắn tag và deploy).
+
+| # | PR (tiêu đề) | Gồm | Tag |
+| :--- | :--- | :--- | :--- |
+| 1 | `chore(deps): bump cross-spawn` — từ 06/12 | B16 | — |
+| 2 | `fix: white screen after deploy - prompt before activating new service worker` | issue #23 | **v0.6.4** |
+| 3 | `test: …` (lúc nào cũng được) | B1, B3 (ghi chú `act()` vào tài liệu test) | — |
+| 4 | `phase-6: polish UI …` (hoặc `fix: …`) | B4, B5, B9, B7, B8 + issue GitHub cùng khu vực (#10, #11, #12, #16, #17, #19, #20 — xếp sau khi đọc nội dung issue) | **v0.6.5** — cũng là lần nghiệm thu fix #23 |
+| 5 | `phase-6: polish import …` (hoặc `fix: …`) | B10, B11, B12, B13, B14, B15, B6 | **v0.6.6** |
+
+- Gộp theo khu vực thay vì mỗi mục một bản: từ sau #23 mỗi lần deploy người dùng thấy thanh "Có bản mới" một lần. Muốn ít bước hơn thì gộp 4 + 5 thành một bản v0.6.5.
+- **Đã có `v0.7` thì không dùng tiêu đề `phase-6:` nữa** — script vẫn gắn `v0.6.N` lên commit mới hơn `v0.7` (số đảo thứ tự). Polish chưa xong khi GĐ 7 đã bắt đầu → `fix: …` → `v0.7.x`, ghi "backlog GĐ 6" trong mô tả PR.
+- Không đổi tên tag cũ (deploy / rollback / message Cloudflare dựa vào tên tag). `v1.0` để dành cho lúc nghiệm thu thật (script hiện chỉ biết `v0.*`).
 
 ---
 
