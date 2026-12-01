@@ -3,6 +3,8 @@ import { useState } from 'react';
 import { Button } from '../../components/Button';
 import { Chip } from '../../components/Chip';
 import { DateInput } from '../../components/DateInput';
+import { TimeInput } from '../../components/TimeInput';
+import { useTimeFields } from '../../lib/useTimeFields';
 import { inputCls, labelCls } from '../../components/Dialog';
 import { MoneyInput } from '../../components/MoneyInput';
 import { Sheet } from '../../components/Sheet';
@@ -30,13 +32,18 @@ export function PreviewCards({
   rows,
   startDate,
   onChange,
+  editing,
+  onEdit,
 }: {
   rows: ImportRow[];
   startDate: string;
   onChange: (key: string, patch: Partial<ImportRow>) => void;
+  /** Key of the row open in the edit Sheet — owned by the dialog, which keeps the cards
+   *  (and so the Sheet and its draft) on screen until it closes, even across `lg` (B17). */
+  editing: string | null;
+  onEdit: (key: string | null) => void;
 }) {
   const [shown, setShown] = useState(PAGE);
-  const [editing, setEditing] = useState<string | null>(null);
   const row = editing ? rows.find((r) => r.key === editing) : undefined;
 
   return (
@@ -44,7 +51,7 @@ export function PreviewCards({
       <ul className="space-y-2" aria-label="Các dòng xem trước">
         {rows.slice(0, shown).map((r) => (
           <li key={r.key}>
-            <RowCard row={r} startDate={startDate} onChange={onChange} onOpen={setEditing} />
+            <RowCard row={r} startDate={startDate} onChange={onChange} onOpen={onEdit} />
           </li>
         ))}
       </ul>
@@ -64,7 +71,7 @@ export function PreviewCards({
           row={row}
           startDate={startDate}
           onSave={(patch) => onChange(row.key, patch)}
-          onClose={() => setEditing(null)}
+          onClose={() => onEdit(null)}
         />
       )}
     </>
@@ -85,6 +92,9 @@ function RowCard({
   const date = rowDate(r, startDate);
   const time = formatTimeRange(r.startTime, r.endTime);
   const placeName = r.place?.name ?? r.placeText;
+  // B13: a booking page or any other non-Maps link is not a place — "chưa có tọa độ" next
+  // to it reads like something to fix. The coordinate chip needs a place name or a Maps link.
+  const mapsLink = !!r.link && isMapsLink(r.link);
   return (
     <article
       data-testid="preview-card"
@@ -114,7 +124,7 @@ function RowCard({
           {date ? `${weekdayVi(date)} ${formatDateVi(date)}` : 'Chưa có ngày'}
           {time && ` · ${time}`}
         </span>
-        {(placeName || r.link) && (
+        {(placeName || mapsLink || r.place) && (
           <span className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
             {placeName && (
               <span className="flex min-w-0 items-center gap-1">
@@ -125,9 +135,7 @@ function RowCard({
             {r.place ? (
               <Chip tone="emerald">có tọa độ</Chip>
             ) : (
-              <Chip tone="amber">
-                {r.link && isMapsLink(r.link) ? 'link Maps, chưa tọa độ' : 'chưa có tọa độ'}
-              </Chip>
+              <Chip tone="amber">{mapsLink ? 'link Maps, chưa tọa độ' : 'chưa có tọa độ'}</Chip>
             )}
           </span>
         )}
@@ -187,7 +195,9 @@ function RowSheet({
     }
   };
 
+  const times = useTimeFields();
   const save = () => {
+    if (times.blockSave()) return; // an unfinished time must not save the old one
     // Same cost rules as the table (readCost: "-", "miễn phí" → none; junk → warning).
     const c = readCost(costText);
     // The sheet edits an ANNOTATED row (annotateForTarget): 'duplicate' / 'out-of-range'
@@ -258,13 +268,14 @@ function RowSheet({
             <label className={labelCls} htmlFor="row-start">
               Giờ bắt đầu
             </label>
-            <input
+            <TimeInput
               id="row-start"
-              type="time"
+              onValidityChange={times.track('row-start')}
+              pickerTitle="Giờ bắt đầu"
               value={draft.startTime ?? ''}
-              onChange={(e) =>
+              onChange={(v) =>
                 set({
-                  startTime: e.target.value || undefined,
+                  startTime: v || undefined,
                   warnings: draft.warnings.filter((w) => w !== 'bad-time'),
                 })
               }
@@ -275,12 +286,13 @@ function RowSheet({
             <label className={labelCls} htmlFor="row-end">
               Giờ kết thúc
             </label>
-            <input
+            <TimeInput
               id="row-end"
-              type="time"
+              onValidityChange={times.track('row-end')}
+              pickerTitle="Giờ kết thúc"
               value={draft.endTime ?? ''}
               disabled={!draft.startTime}
-              onChange={(e) => set({ endTime: e.target.value || undefined })}
+              onChange={(v) => set({ endTime: v || undefined })}
               className={field}
             />
           </div>

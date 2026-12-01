@@ -102,29 +102,33 @@ export function TripPage({ id }: { id: string }) {
         style={{ zIndex: Z.bottomNav }}
       >
         <div className="mx-auto flex max-w-7xl gap-1 px-2 py-1.5 lg:px-4 lg:py-2">
-          {(
-            [
-              ['today', 'Hôm nay', CalendarCheck],
-              ['plan', 'Lịch trình', List],
-              ['bookings', 'Đặt chỗ', Ticket],
-              ['expenses', 'Chi tiêu', Wallet],
-              ['checklist', 'Hành lý', Backpack],
-            ] as const
-          ).map(([key, label, Icon]) => (
-            <button
-              key={key}
-              onClick={() => setScreen(key)}
-              aria-current={screen === key}
-              className={`flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-medium lg:min-h-10 lg:flex-row lg:gap-1 lg:text-sm ${
-                screen === key
-                  ? 'bg-brand-50 text-brand-700 lg:bg-brand-600 lg:text-white'
-                  : 'text-slate-500 hover:bg-slate-100 lg:text-slate-600'
-              }`}
-            >
-              <Icon size={20} className="lg:size-4" strokeWidth={screen === key ? 2.4 : 2} />
-              {label}
-            </button>
-          ))}
+          {
+            // Issue #10: the planner (the trip's base) reads first, left to right; an
+            // ongoing trip still OPENS on Hôm nay (initial screen above) — only the order changes.
+            (
+              [
+                ['plan', 'Lịch trình', List],
+                ['today', 'Hôm nay', CalendarCheck],
+                ['bookings', 'Đặt chỗ', Ticket],
+                ['expenses', 'Chi tiêu', Wallet],
+                ['checklist', 'Hành lý', Backpack],
+              ] as const
+            ).map(([key, label, Icon]) => (
+              <button
+                key={key}
+                onClick={() => setScreen(key)}
+                aria-current={screen === key}
+                className={`flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-medium lg:min-h-10 lg:flex-row lg:gap-1 lg:text-sm ${
+                  screen === key
+                    ? 'bg-brand-50 text-brand-700 lg:bg-brand-600 lg:text-white'
+                    : 'text-slate-500 hover:bg-slate-100 lg:text-slate-600'
+                }`}
+              >
+                <Icon size={20} className="lg:size-4" strokeWidth={screen === key ? 2.4 : 2} />
+                {label}
+              </button>
+            ))
+          }
         </div>
       </nav>
       <main className="mx-auto max-w-7xl px-4 py-4 pb-[calc(9rem+env(safe-area-inset-bottom))] lg:pb-8">
@@ -401,16 +405,21 @@ function Itinerary({
               <button
                 type="button"
                 onClick={openMap}
-                className="mb-2 flex min-h-11 w-full items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-600 lg:hidden"
+                // Short text so it stays one line at 360 px (B5); the full sentence is the
+                // accessible name.
+                aria-label={`Xem bản đồ: ${onMap}/${mappable.length} điểm trên bản đồ${
+                  noCoords.length > 0 ? `, ${noCoords.length} chưa có tọa độ` : ''
+                }`}
+                className="mb-2 flex min-h-11 w-full items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm whitespace-nowrap text-slate-600 lg:hidden"
               >
-                <MapIcon size={16} className="shrink-0 text-brand-600" />
-                <span className="min-w-0 flex-1 text-left">
-                  {onMap}/{mappable.length} điểm trên bản đồ
+                <MapIcon size={16} className="shrink-0 text-brand-600" aria-hidden="true" />
+                <span className="min-w-0 flex-1 truncate text-left" data-testid="map-summary">
+                  {onMap}/{mappable.length} điểm
                   {noCoords.length > 0 && (
-                    <span className="text-amber-700"> · {noCoords.length} chưa có tọa độ</span>
+                    <span className="text-amber-700"> · {noCoords.length} chưa tọa độ</span>
                   )}
                 </span>
-                <span className="font-medium text-brand-600">Xem bản đồ →</span>
+                <span className="shrink-0 font-medium text-brand-600">Xem bản đồ →</span>
               </button>
             )}
             {dayBookings.length > 0 && (

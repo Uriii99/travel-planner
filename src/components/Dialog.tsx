@@ -108,6 +108,7 @@ export function ConfirmDialog({
         <button
           type="button"
           autoFocus
+          data-autofocus
           onClick={() => {
             onConfirm();
             onClose();

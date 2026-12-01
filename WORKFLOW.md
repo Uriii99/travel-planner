@@ -309,7 +309,7 @@ npm run deploy                         # CHỈ khẩn cấp/khôi phục — dep
 | 4 | Tổng kết chi tiêu, đặt chỗ, hành lý (R2 tách nhánh riêng) — `v0.4` | Code xong, chờ nghiệm thu |
 | 5 | Nhập lịch trình: Google Sheet/CSV/Excel, Word/txt/md/json — xử lý ở client — `v0.5` | Code xong, chờ nghiệm thu |
 | 6 | Nâng cấp giao diện (UI/UX) theo `docs/UI_UX_SPEC.md` — `v0.6` | Tiếp theo (sau khi GĐ 5 merge) |
-| 7 | AI & Smart Import — `v0.7` | |
-| 8 | Mở rộng: chia tiền nhóm, chia sẻ, in PDF, đọc chữ từ ảnh (OCR)… | |
+| 7 | Polish giao diện toàn diện (tồn đọng GĐ 6 + issue người dùng) — `v0.7` | Code xong, chờ merge |
+| 8 | AI & Smart Import (GĐ 7 cũ) + Mở rộng: chia tiền nhóm, chia sẻ, in PDF, đọc chữ từ ảnh (OCR)… — `v0.8` | |
 
 Chi tiết từng task và tiêu chí nghiệm thu: [ROADMAP.md](./ROADMAP.md).

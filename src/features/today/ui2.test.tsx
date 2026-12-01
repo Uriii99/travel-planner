@@ -242,7 +242,9 @@ describe('itinerary', () => {
       useTrips.setState({ trips: [trip] });
       render(<TripPage id={trip.id} />);
       expect(
-        screen.getByRole('button', { name: /1\/2 điểm trên bản đồ\s*· 1 chưa có tọa độ/ }),
+        screen.getByRole('button', {
+          name: 'Xem bản đồ: 1/2 điểm trên bản đồ, 1 chưa có tọa độ',
+        }),
       ).toBeDefined();
       expect(screen.getByText('1 điểm chưa có trên bản đồ')).toBeDefined();
       expect(screen.getAllByRole('button', { name: 'Tìm tọa độ' })).toHaveLength(1);

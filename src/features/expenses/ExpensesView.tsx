@@ -13,6 +13,9 @@ import { useTrips } from '../../store/trips';
 import type { Expense, ExpenseCategory, PaymentMethod, Trip } from '../../types/trip';
 import { filterExpenses } from '../../lib/expenseStats';
 
+const filterCls =
+  'min-h-11 w-full min-w-0 truncate rounded-lg border border-slate-300 bg-white px-2 text-xs';
+
 /**
  * Expenses tab: entries grouped by day (newest first) with per-day totals, edit and
  * delete. Offline-safe — everything is a pure trip mutation flowing into the sync queue.
@@ -62,14 +65,16 @@ export function ExpensesView({
       {/* Shown whenever there ARE expenses — keyed on the filtered list, a filter with no
           match used to hide the bar and its own "Xóa lọc" button (no way back). */}
       {trip.expenses.length > 0 && (
-        <div className="flex gap-1.5 overflow-x-auto pb-1">
+        // B9: two equal columns that shrink with the screen (three were cut once text fields are 16 px on touch screens, #11) — the old scrolling row of
+        // auto-width selects overflowed sideways at 360–390 px. Short default labels.
+        <div className="grid grid-cols-2 gap-1.5" data-testid="expense-filters">
           <select
             aria-label="Lọc danh mục"
-            className="min-h-9 rounded-lg border border-slate-300 bg-white px-2 text-xs"
+            className={filterCls}
             value={catFilter}
             onChange={(e) => setCatFilter(e.target.value as ExpenseCategory | '')}
           >
-            <option value="">Mọi danh mục</option>
+            <option value="">Danh mục</option>
             {Object.entries(EXPENSE_CATEGORY_LABEL).map(([k, v]) => (
               <option key={k} value={k}>
                 {v}
@@ -78,11 +83,11 @@ export function ExpensesView({
           </select>
           <select
             aria-label="Lọc thanh toán"
-            className="min-h-9 rounded-lg border border-slate-300 bg-white px-2 text-xs"
+            className={filterCls}
             value={payFilter}
             onChange={(e) => setPayFilter(e.target.value as PaymentMethod | '')}
           >
-            <option value="">Mọi hình thức</option>
+            <option value="">Thanh toán</option>
             {Object.entries(PAYMENT_METHOD_LABEL).map(([k, v]) => (
               <option key={k} value={k}>
                 {v}
@@ -91,11 +96,11 @@ export function ExpensesView({
           </select>
           <select
             aria-label="Lọc theo ngày"
-            className="min-h-9 rounded-lg border border-slate-300 bg-white px-2 text-xs"
+            className={filterCls}
             value={dateFilter}
             onChange={(e) => setDateFilter(e.target.value)}
           >
-            <option value="">Mọi ngày</option>
+            <option value="">Ngày</option>
             {expenseDates.map((d) => (
               <option key={d} value={d}>
                 {weekdayVi(d)} {formatDayMonth(d)}
@@ -104,8 +109,9 @@ export function ExpensesView({
           </select>
           {filtering && (
             <button
+              type="button"
               onClick={clearFilters}
-              className="min-h-9 rounded-lg px-2 text-xs text-brand-600"
+              className="min-h-11 rounded-lg px-2 text-sm font-medium text-brand-600"
             >
               Xóa lọc
             </button>
@@ -146,15 +152,27 @@ export function ExpensesView({
               {items.map((e) => (
                 <li key={e.id} className="flex items-center gap-3 px-4 py-2.5">
                   <span
-                    className={`rounded-lg px-2 py-1 text-xs font-medium ${CATEGORY_CHIP[e.category]}`}
+                    className={`hidden shrink-0 rounded-lg px-2 py-1 text-xs font-medium sm:inline ${CATEGORY_CHIP[e.category]}`}
                   >
                     {EXPENSE_CATEGORY_LABEL[e.category]}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">
+                    {/* B19: at 360 px the chip, amount and buttons left the name ~57 px, cut to
+                        a few letters. Below `sm` the chip moves to the second line and the
+                        name gets up to 3 lines (2 from `sm`). */}
+                    <p
+                      data-testid="expense-title"
+                      className="line-clamp-3 text-sm font-medium break-words sm:line-clamp-2"
+                      title={e.note || undefined}
+                    >
                       {e.note || EXPENSE_CATEGORY_LABEL[e.category]}
                     </p>
-                    <p className="flex items-center gap-1.5 text-xs text-slate-500">
+                    <p className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                      <span
+                        className={`rounded px-1.5 py-px text-[11px] font-medium sm:hidden ${CATEGORY_CHIP[e.category]}`}
+                      >
+                        {EXPENSE_CATEGORY_LABEL[e.category]}
+                      </span>
                       {PAYMENT_METHOD_LABEL[e.paymentMethod]}
                       {e.source === 'import' && (
                         <Chip tone="slate" className="px-1.5 py-0 text-[11px]">
@@ -163,7 +181,9 @@ export function ExpensesView({
                       )}
                     </p>
                   </div>
-                  <span className="text-sm font-semibold tabular-nums">{formatVnd(e.amount)}</span>
+                  <span className="shrink-0 text-sm font-semibold whitespace-nowrap tabular-nums">
+                    {formatVnd(e.amount)}
+                  </span>
                   <button
                     onClick={() => onEdit(e)}
                     aria-label="Sửa khoản chi"

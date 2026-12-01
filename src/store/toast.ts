@@ -2,10 +2,21 @@ import { create } from 'zustand';
 
 export type Toast = { id: number; message: string; undo?: () => void };
 
-type ToastState = { toast: Toast | null };
+type ToastState = {
+  toast: Toast | null;
+  /** A screen with its own docked bar at the bottom (Hành lý's add bar) asks the toast to
+   *  sit above it on desktop instead of on top of it (B8). */
+  raised: boolean;
+};
 
 /** One toast at a time: a newer message replaces the older one (no stacking on a phone). */
-export const useToast = create<ToastState>()(() => ({ toast: null }));
+export const useToast = create<ToastState>()(() => ({ toast: null, raised: false }));
+
+/** While mounted (call from an effect), toasts sit above the screen's docked bottom bar. */
+export function raiseToasts(): () => void {
+  useToast.setState({ raised: true });
+  return () => useToast.setState({ raised: false });
+}
 
 let seq = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;

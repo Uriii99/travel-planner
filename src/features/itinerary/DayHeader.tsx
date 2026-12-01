@@ -175,6 +175,7 @@ function RenameDayDialog({ day, index, onClose, onSave }: RenameProps) {
       <form onSubmit={submit} className="space-y-4">
         <input
           autoFocus
+          data-autofocus
           value={title}
           maxLength={100}
           onChange={(e) => setTitle(e.target.value)}

@@ -15,10 +15,28 @@ type Props = {
 
 const th = 'px-2 py-2 xl:px-3 text-left font-medium whitespace-nowrap text-slate-500';
 
+/**
+ * Desktop itinerary table (T1, spec §5.2): fixed column widths like the GĐ 5 import
+ * preview — with auto layout a long note or place squeezed "Hoạt động" to a sliver. Every
+ * narrow column has a set width; "Hoạt động" takes all that is left, so it is the widest.
+ * Long text wraps inside its column; below the minimum width the table scrolls sideways
+ * inside its box instead of squeezing.
+ */
 export function ActivityTable({ activities, selectedId, onSelect, onEdit }: Props) {
   return (
     <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-      <table className="w-full text-sm">
+      <table className="w-full min-w-[56rem] table-fixed text-sm" data-testid="activity-table">
+        <colgroup>
+          <col className="w-9" />
+          <col className="w-[5.75rem]" />
+          <col />
+          <col className="w-[7.5rem]" />
+          <col className="w-24" />
+          <col className="w-24" />
+          <col className="w-[7.5rem]" />
+          <col className="w-24" />
+          <col className="w-[4.5rem]" />
+        </colgroup>
         <thead className="border-b border-slate-200 bg-slate-50">
           <tr>
             <th className={th}>#</th>
@@ -54,11 +72,11 @@ export function ActivityTable({ activities, selectedId, onSelect, onEdit }: Prop
                   {formatTimeRange(a.startTime, a.endTime)}
                 </td>
                 <td
-                  className={`min-w-32 xl:min-w-36 px-2 py-2 xl:px-3 font-medium ${skipped ? 'line-through' : ''}`}
+                  className={`px-2 py-2 font-medium break-words xl:px-3 ${skipped ? 'line-through' : ''}`}
                 >
                   {a.title}
                 </td>
-                <td className="min-w-28 px-2 py-2 xl:px-3 text-slate-600">
+                <td className="px-2 py-2 break-words text-slate-600 xl:px-3">
                   {a.place?.name ?? '–'}
                 </td>
                 <td className="px-2 py-2 xl:px-3">
@@ -67,7 +85,7 @@ export function ActivityTable({ activities, selectedId, onSelect, onEdit }: Prop
                 <td className="px-2 py-2 xl:px-3 text-right whitespace-nowrap tabular-nums">
                   {a.plannedCost ? formatVnd(a.plannedCost) : '–'}
                 </td>
-                <td className="max-w-48 min-w-20 xl:min-w-24 px-2 py-2 xl:px-3 text-xs whitespace-pre-line text-slate-500">
+                <td className="px-2 py-2 text-xs break-words whitespace-pre-line text-slate-500 xl:px-3">
                   {a.note}
                 </td>
                 <td

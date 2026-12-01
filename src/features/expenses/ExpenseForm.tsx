@@ -162,8 +162,10 @@ export function ExpenseForm({
           ))}
         </div>
 
-        <div className="mt-3 flex gap-2">
-          <div className="flex-1">
+        {/* Issue #11: stacked on phones — the two-column row squeezed the labels into two
+            lines on top of the fields. */}
+        <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:gap-2">
+          <div className="sm:flex-1">
             <label className="text-sm font-medium" htmlFor="exp-date">
               Ngày
             </label>
@@ -177,16 +179,16 @@ export function ExpenseForm({
               <p className="mt-0.5 text-xs font-medium text-red-600">Ngày không hợp lệ</p>
             )}
           </div>
-          <div className="flex-[2]">
+          <div className="sm:flex-[2]">
             <label className="text-sm font-medium" htmlFor="exp-note">
-              Ghi chú <span className="font-normal text-slate-400">(tuỳ chọn)</span>
+              Ghi chú
             </label>
             <input
               id="exp-note"
               value={note}
               maxLength={2000}
               onChange={(e) => setNote(e.target.value)}
-              placeholder="vd bún chả Obama"
+              placeholder="Tuỳ chọn — vd bún chả Obama"
               className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-brand-500"
             />
           </div>

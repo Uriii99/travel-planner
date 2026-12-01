@@ -2,7 +2,7 @@ import { Check, Plus, Save, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { inputCls } from '../../components/Dialog';
 import { Z } from '../../lib/z';
-import { showToast } from '../../store/toast';
+import { raiseToasts, showToast } from '../../store/toast';
 import {
   addChecklistItem,
   applyChecklistTemplate,
@@ -48,6 +48,8 @@ export function ChecklistView({ trip }: { trip: Trip }) {
   useEffect(() => {
     void loadTemplates();
   }, []);
+  // Our add bar is docked at the bottom: toasts sit above it on desktop (B8).
+  useEffect(raiseToasts, []);
 
   const checklist = trip.checklist;
   const groups = useMemo(() => {

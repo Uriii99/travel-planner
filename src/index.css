@@ -30,6 +30,21 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+/*
+ * Issue #11: Safari iOS zooms in on focus when a field's text is smaller than 16 px and
+ * never zooms back — pages "grew and shrank" on phones. On touch screens every text field
+ * is at least 16 px. Unlayered on purpose: it beats the text-sm / text-xs utilities
+ * (Tailwind puts those in a cascade layer) without !important. No maximum-scale in the
+ * viewport: pinch-zoom stays available for people who need it (spec §7).
+ */
+@media (pointer: coarse) {
+  input:not([type='checkbox'], [type='radio'], [type='range'], [type='file']),
+  select,
+  textarea {
+    font-size: max(16px, 1em);
+  }
+}
+
 /* Map markers (MapLibre). Colours via classes: the CSP forbids inline styles. */
 .mk-wrap {
   cursor: pointer;

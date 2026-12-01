@@ -291,7 +291,7 @@ function OngoingCard(props: CardProps) {
           onClick={linkClick(href)}
           className="flex min-h-11 items-center rounded-xl bg-brand-600 px-4 font-semibold text-white hover:bg-brand-700"
         >
-          Mở Hôm nay →
+          Xem lịch hôm nay →
         </a>
         <span className="text-sm text-slate-500">
           Đã chi <b className="text-slate-800 tabular-nums">{formatVndShort(spent(trip))}</b>

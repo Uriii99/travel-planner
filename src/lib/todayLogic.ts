@@ -137,6 +137,21 @@ export function firstOfNextDay(
 }
 
 /**
+ * Days an activity can be moved to ("Chuyển sang ngày…"): not the day it is on, not a day
+ * already past. `number` is the day's REAL position in the trip — numbering the filtered
+ * list showed "Ngày 1" for the trip's third day (issue #19).
+ */
+export function moveTargets(
+  days: { id: string; date: string }[],
+  currentDayId: string,
+  today: string,
+): { id: string; date: string; number: number }[] {
+  return days
+    .map((d, i) => ({ id: d.id, date: d.date, number: i + 1 }))
+    .filter((d) => d.id !== currentDayId && d.date >= today);
+}
+
+/**
  * Insertion index for an activity moved into another day (review: "nối/chèn hợp lý"):
  * timed activities slot in start-time order; untimed ones go after the timed block.
  */

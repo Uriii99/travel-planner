@@ -1,6 +1,6 @@
 import { Check, ClipboardPaste, FileUp, LoaderCircle, Undo2 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
-import { Dialog, inputCls, labelCls } from '../../components/Dialog';
+import { ConfirmDialog, Dialog, inputCls, labelCls } from '../../components/Dialog';
 import { btnPrimary, btnSecondary } from '../../components/ui';
 import { addDays, formatDateRange, todayInVietnam } from '../../lib/dates';
 import {
@@ -30,6 +30,7 @@ import {
   type ColumnField,
   type ColumnMapping,
   type ImportRow,
+  type RowWarning,
   type SourceResult,
 } from '../../lib/import/types';
 import { navigate, tripPath } from '../../lib/router';
@@ -88,6 +89,17 @@ const FIELD_LABEL: Record<ColumnField, string> = {
   ignore: '— Bỏ qua —',
 };
 const FIELDS = Object.keys(FIELD_LABEL) as ColumnField[];
+
+/** Warnings that depend on the import target, not on the row itself (B18). */
+const TARGET_WARNINGS: RowWarning[] = ['duplicate', 'out-of-range'];
+
+// B10. Row keys are fresh on every build, so a rebuild is compared by position and content.
+const content = (r: ImportRow) => JSON.stringify({ ...r, key: '' });
+const sameRows = (a: ImportRow[], b: ImportRow[]) =>
+  a.length > 0 && a.length === b.length && a.every((r, i) => content(r) === content(b[i]!));
+/** Rows changed in ③ (edits, ticks, "Gán ngày") — ③ never adds, drops or reorders rows. */
+const countEdits = (rows: ImportRow[], base: ImportRow[]) =>
+  rows.filter((r, i) => base[i] === undefined || content(r) !== content(base[i])).length;
 const colName = (i: number) =>
   String.fromCharCode(65 + (i % 26)) + (i >= 26 ? Math.floor(i / 26) : '');
 
@@ -113,11 +125,22 @@ export default function ImportDialog({
   const [error, setError] = useState<string | null>(null);
   const [pasted, setPasted] = useState('');
   const [rows, setRows] = useState<ImportRow[]>([]);
+  // B10: the rows as last built, before any edit in ③ — tells edits apart from the source.
+  const [base, setBase] = useState<ImportRow[]>([]);
+  const [discard, setDiscard] = useState<{ rows: ImportRow[]; edits: number } | null>(null);
   const [label, setLabel] = useState('Lịch trình nhập');
   const cancelRef = useRef<() => void>(() => {});
   // The column step of a table source, kept so ③ Xem trước can go back to ② Cột.
   const [mapStep, setMapStep] = useState<MapState | null>(null);
-  const [filter, setFilter] = useState<RowFilter>('all');
+  const [filter, setFilterState] = useState<RowFilter>('all');
+  // B15: a row changed while a filter is on stays listed until the filter changes —
+  // re-ticking a row under "Bỏ chọn" (or fixing one under "Có cảnh báo") must not make it
+  // vanish under the finger. Counts on the filter buttons stay exact.
+  const [kept, setKept] = useState<ReadonlySet<string>>(() => new Set());
+  const setFilter = (f: RowFilter) => {
+    setFilterState(f);
+    setKept(new Set());
+  };
   // Phones get cards + an edit sheet; the 80rem table stays for desktop (spec §5.6).
   const wide = useMediaQuery(LG_QUERY);
 
@@ -157,12 +180,17 @@ export default function ImportDialog({
     warn: annotated.filter((r) => r.warnings.length > 0).length,
     off: annotated.filter((r) => !r.include).length,
   };
+  // B17: the row open in the cards' edit Sheet. While it is open the cards stay even past
+  // `lg` (rotating a tablet, widening the window): swapping to the table would close the
+  // Sheet and lose its draft. Closing it brings the table back.
+  const [editingKey, setEditingKey] = useState<string | null>(null);
   const visible =
     filter === 'warn'
-      ? annotated.filter((r) => r.warnings.length > 0)
+      ? annotated.filter((r) => r.warnings.length > 0 || kept.has(r.key))
       : filter === 'off'
-        ? annotated.filter((r) => !r.include)
+        ? annotated.filter((r) => !r.include || kept.has(r.key))
         : annotated;
+  const sheetOpen = editingKey !== null && visible.some((r) => r.key === editingKey);
   // Dry run of applyImport on exactly what "Nhập" would write (see summarizeImport).
   const targetKey =
     target.kind === 'existing'
@@ -231,7 +259,23 @@ export default function ImportDialog({
       return;
     }
     // "Nhập vào ngày này": the pasted plan starts on the picked day, not the trip's first.
-    const rows = defaultDate ? reanchorRows(built, defaultDate) : built;
+    const next = defaultDate ? reanchorRows(built, defaultDate) : built;
+    // B10: back from ③ to ② / ① and forward again. Same content and the same column
+    // mapping rebuild the very same rows (keys aside) — keep the ③ edits and settings.
+    // Otherwise, with edits made, ask before dropping them.
+    if (sameRows(next, base)) {
+      setStep({ name: 'preview' });
+      return;
+    }
+    const edits = countEdits(rows, base);
+    if (edits > 0) {
+      setDiscard({ rows: next, edits });
+      return;
+    }
+    openPreview(next);
+  };
+  const openPreview = (rows: ImportRow[]) => {
+    setBase(rows);
     setRows(rows);
     setPaidAsExpenses(rows.some((r) => r.paid === true && r.cost));
     setFilter('all');
@@ -248,8 +292,17 @@ export default function ImportDialog({
     await run({ kind: 'file', name: file.name, bytes }, file.name.replace(/\.[^.]+$/, ''));
   };
 
-  const patchRow = (key: string, patch: Partial<ImportRow>) =>
-    setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  const patchRow = (key: string, patch: Partial<ImportRow>) => {
+    if (filter !== 'all') setKept((k) => (k.has(key) ? k : new Set(k).add(key)));
+    // B18: editors see ANNOTATED rows, whose 'duplicate' / 'out-of-range' belong to the
+    // current target and are recomputed every render (annotateForTarget). Written back,
+    // they would pin to the raw row: a duplicate stops being auto-unticked and a later
+    // target change keeps a stale warning. Stripped here, for every editor at once.
+    const clean = patch.warnings
+      ? { ...patch, warnings: patch.warnings.filter((w) => !TARGET_WARNINGS.includes(w)) }
+      : patch;
+    setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...clean } : r)));
+  };
 
   const commit = () => {
     const result = applyImport(annotated, target, { paidAsExpenses });
@@ -537,10 +590,16 @@ export default function ImportDialog({
                   Xem tất cả
                 </button>
               </p>
-            ) : wide ? (
+            ) : wide && !sheetOpen ? (
               <PreviewTable rows={visible} startDate={startForPreview} onChange={patchRow} />
             ) : (
-              <PreviewCards rows={visible} startDate={startForPreview} onChange={patchRow} />
+              <PreviewCards
+                rows={visible}
+                startDate={startForPreview}
+                onChange={patchRow}
+                editing={editingKey}
+                onEdit={setEditingKey}
+              />
             )}
 
             {/* Docked at the bottom of the dialog: what will be written, then the buttons. */}
@@ -574,6 +633,24 @@ export default function ImportDialog({
             </div>
           </>
         )}
+
+        <ConfirmDialog
+          open={discard !== null}
+          title={`Bỏ ${discard?.edits ?? 0} chỗ đã sửa?`}
+          message={
+            <>
+              Cột hoặc nội dung đã đổi nên các dòng được đọc lại từ đầu — {discard?.edits ?? 0} dòng
+              đã sửa ở bước Xem trước sẽ mất. Muốn giữ: bấm Hủy, đặt lại như cũ rồi Xem trước.
+            </>
+          }
+          confirmLabel="Bỏ và xem trước"
+          onConfirm={() => discard && openPreview(discard.rows)}
+          onClose={() => {
+            setDiscard(null);
+            // Asked while reading from ①: back to ①, not a spinner that never ends.
+            setStep((s) => (s.name === 'reading' ? { name: 'source' } : s));
+          }}
+        />
 
         {step.name === 'done' && (
           <div className="space-y-3 py-2">

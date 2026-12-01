@@ -150,11 +150,12 @@ Lớp 3  Chuyến đi      Hôm nay · Lịch trình (Thẻ/Bảng/Bản đồ) 
 │                               │
 │                     ( + Chi ) │  FAB spend — ngay trên thanh tab
 ├───────────────────────────────┤
-│ Hôm nay  Lịch  Đặt chỗ Chi Hành│  bottom nav 56px + safe-area
+│ Lịch  Hôm nay  Đặt chỗ Chi Hành│  bottom nav 56px + safe-area
 │   ●       ▢      ▢      ▢   ▢ │  icon 22px + nhãn 11px
 └───────────────────────────────┘
 ```
 
+- ✅ #10: thứ tự tab **Lịch trình · Hôm nay · Đặt chỗ · Chi tiêu · Hành lý** (lập kế hoạch là nền của chuyến, đọc trái→phải trước; chuyến đang đi vẫn MỞ vào Hôm nay — chỉ đổi thứ tự hiển thị).
 - Thanh tab chuyển xuống đáy (`Z.bottomNav`), icon + nhãn, tab đang chọn tô `brand`. Desktop (`lg+`) giữ thanh tab trên như hiện tại (chuột, màn rộng).
 - FAB "+ Chi tiêu" giữ (đúng nguyên tắc ghi tiền < 10 giây), đặt ngay trên thanh tab, ẩn ở tab Chi tiêu (tab đó có nút thêm riêng) — tránh 2 nút cùng việc. (Dialog mở thì nằm trên FAB theo `Z.modal`, không cần ẩn riêng.)
 - Nội dung có `pb` đủ cho thanh tab + FAB — đã kiểm ảnh chụp 390 px: thẻ cuối không bị che.
@@ -172,6 +173,7 @@ Chỉ là component React + class Tailwind, không thư viện:
 | `Toast` + Hoàn tác | sau thao tác đảo ngược được | `Z.toast`, tự ẩn 5 s, có `role="status"` |
 | `Sheet` (bottom sheet) | chọn nhanh / sửa trên mobile (ngày, loại, menu ⋯, sửa dòng nhập) | ✅ UI-4: `src/components/Sheet.tsx` — `Dialog` neo đáy + tay cầm (khe `top` của `Dialog`, phía trên tiêu đề); kéo tay cầm xuống > 80 px → đóng, ngắn hơn → bật lại; nút ✕ giữ song song; chỉ tay cầm bắt cử chỉ (cuộn nội dung không bị chiếm); độ dời qua CSSOM. Dùng đầu tiên: "Sửa dòng" ở xem trước nhập |
 | `DateInput` | mọi ô ngày | **đã có** — luôn `dd/mm/yyyy` + thứ |
+| `TimeInput` | mọi ô giờ | ✅ polish v0.7 (issue #5): `src/components/TimeInput.tsx` — luôn 24 giờ, không SA/CH; gõ thẳng có mặt nạ `HH:MM` ("1830" → 18:30, "9" → 09, giờ > 23 / phút > 59 bị chặn ngay), sai → viền đỏ + "Giờ 00–23, phút 00–59 (vd 18:30)"; nút đồng hồ mở **trống quay kiểu iOS** (2 cột Giờ 24 / Phút 60, `scroll-snap`, vuốt/lăn/bấm, phím mũi tên/PageUp/Home/End, `listbox`/`option`) — `Sheet` trên mobile, hộp nhỏ trên desktop; "Xóa giờ" + "Xong". Logic thuần ở `lib/time.ts`. Thay mọi `<input type="time">` (hoạt động, đặt chỗ, xem trước nhập) |
 | `MoneyInput` | mọi ô tiền | ✅ UI-3: `src/components/MoneyInput.tsx` — gõ `50k`, `1tr5`, `2m`, `1.500.000` → "= 1.500.000đ" ngay dưới ô (`readMoney` trong `lib/money.ts` = `parseVnd` + trần 10¹²; `positive` coi 0đ là sai); `inputMode="decimal"`, `aria-invalid` + `aria-describedby`. Dùng ở ghi chi, ngân sách chuyến, giá đặt chỗ |
 
 **Trạng thái:** ✅ `Toast` (`src/store/toast.ts` — `showToast(message, undo?)`, một toast một lúc, tự ẩn 5 s; `src/components/Toaster.tsx` gắn trong `App`), ✅ `EmptyState`, ✅ `DateInput`, ✅ class FAB dùng chung (`src/components/ui.ts`), ✅ UI-3: `Button`, `Chip` (`src/components/Chip.tsx`, tông brand/slate/amber/emerald/red, luôn có chữ), `MoneyInput`; ✅ UI-4: `Sheet` (chỉ trang nhập dùng, nên nằm trong chunk lazy `import-*`). Các form cũ (hoạt động, ngày, nhập) vẫn dùng chuỗi `btnPrimary`… — đổi dần khi đụng tới, không đổi hàng loạt.
@@ -188,11 +190,11 @@ Chỉ là component React + class Tailwind, không thư viện:
 
 **Đề xuất → trạng thái:**
 - ✅ Tên app **"Sổ Tay Hành Trình"** (`<title>`, manifest `name`, `short_name` "Sổ Tay"); câu mô tả theo mẫu.
-- ✅ **Chốt (chủ dự án duyệt mẫu, GĐ 6):** bố cục 2 cột — trái là **ảnh phong cảnh** (Hà Giang Loop, Pexels, tác giả maxed. RAW, giấy phép Pexels: dùng trong app được, không bắt buộc ghi nguồn — vẫn ghi ở góc ảnh) phủ lớp tối để chữ trắng đọc rõ, icon la bàn, tên "Sổ Tay Hành Trình", câu mô tả, 3 chip "Lịch trình & Bản đồ · Chi tiêu nhanh VND · Hoạt động Offline"; phải là thẻ form trên nền `paper`, tab gạch chân `brand`, nhãn "Bảo mật & Offline" ở mép dưới thẻ. Mobile: ảnh thành dải trên cao ~256 px, thẻ đè lên mép ảnh. Ảnh tự host `public/img/login-ha-giang.webp` (720×960, ~149 KB), `alt=""` (trang trí), **không** vào precache, nền gradient `brand` là dự phòng khi không tải được. Chỉ màn đăng nhập có ảnh — các màn khác giữ tối giản. Trường đăng nhập chỉ là **tên đăng nhập** (không email — app không lưu email).
+- ✅ **Chốt (chủ dự án duyệt mẫu, GĐ 6):** bố cục 2 cột — trái là **ảnh phong cảnh** (Hà Giang Loop, Pexels, tác giả maxed. RAW, giấy phép Pexels: dùng trong app được, không bắt buộc ghi nguồn — vẫn ghi ở góc ảnh) phủ lớp tối để chữ trắng đọc rõ, icon la bàn, tên "Sổ Tay Hành Trình", câu mô tả, 3 chip "Lịch trình & Bản đồ · Chi tiêu nhanh VND · Hoạt động Offline"; phải là thẻ form trên nền `paper`, tab gạch chân `brand`, nhãn "Bảo mật & Offline" ở mép dưới thẻ. Mobile (✅ issue #16, phương án A): ảnh **phủ toàn màn** (cố định phía sau, lớp tối dần xuống dưới), trên ảnh là tên app nhỏ, thẻ form trắng mờ (`bg-white/95 backdrop-blur`) với nhãn "Bảo mật & Offline" **gắn nửa chìm ở mép dưới thẻ** như desktop (không thả thành chip thứ 4), dưới thẻ 3 chip tính năng như chú thích (2 + 1 căn giữa, nền kính tối `bg-black/45` + `backdrop-blur-md` để đọc được trên nền rừng, đáy ảnh tối hơn `to-black/70`), ghi nguồn ảnh nhỏ ở góc phải dưới; 390×844 vừa một màn, 360×640 cuộn nhẹ. Desktop không đổi. Bố cục chọn bằng `useMediaQuery(LG_QUERY)` — chỉ một bố cục trong DOM. Ảnh tự host `public/img/login-ha-giang.webp` (720×960, ~149 KB), `alt=""` (trang trí), **không** vào precache, nền gradient `brand` là dự phòng khi không tải được. Chỉ màn đăng nhập có ảnh — các màn khác giữ tối giản. Trường đăng nhập chỉ là **tên đăng nhập** (không email — app không lưu email).
 - **Lưu ý khi đổi tên PWA** (`name` "Sổ Tay Hành Trình", `short_name` "Sổ Tay", `theme_color` `#155e75`, icon teal): máy đã cài app **không** đổi tên/icon ngay — Android cập nhật manifest sau khi service worker mới chạy và trình duyệt kiểm lại (có thể vài giờ đến vài ngày), iOS chỉ đổi khi gỡ và **cài lại** từ Safari. Ghi vào nghiệm thu: kiểm trên một máy cài mới; máy cũ chấp nhận tên cũ tới khi cập nhật/cài lại.
 - ✅ Bàn phím đúng: username `autocapitalize="none" autocomplete="username"`, mật khẩu `autocomplete="current-password"` / `new-password` (đã có từ trước, giữ nguyên); ô nhập `text-base` (iOS không tự phóng to).
 - ✅ Bị khóa tạm (429): "Thử quá nhiều lần — tạm khóa khoảng 15 phút, thử lại sau." (`src/store/auth.ts`).
-- ⏳ Tạo tài khoản: đếm ký tự mật khẩu "12/12 ✓" thay cho câu lỗi — chưa làm (hiện vẫn là gợi ý "Tối thiểu 12 ký tự" dưới ô).
+- ✅ (polish v0.7, T3 + issue #17) Tạo tài khoản / Đặt lại: đếm ký tự dưới ô mật khẩu "7/12" → "12/12 ✓" (trên 12: "15 ký tự ✓"); luật duy nhất ≥ 12 ký tự (không ép hoa/số/ký hiệu). Bấm nút mới kiểm (`lib/authValidation.ts`): lỗi hiện **dưới đúng ô** ("Còn thiếu 5 ký tự (tối thiểu 12).", tên đăng nhập 3–32 ký tự a–z 0–9 . _ -), focus ô sai đầu tiên; lỗi 400 của máy chủ (không nói ô nào) cũng được gán về ô sai. Nút chính không bị khóa vì form chưa hợp lệ — bấm là biết thiếu gì.
 - ✅ Quên mật khẩu: "Mã khôi phục do người quản lý app giữ — nếu bạn không có, nhờ họ đặt lại mật khẩu giúp."
 
 ### 3.2. Trạng thái trước khi vào app
@@ -200,16 +202,16 @@ Chỉ là component React + class Tailwind, không thư viện:
 | Tình huống | Hiện tại | Đề xuất |
 | :--- | :--- | :--- |
 | Mở app khi mất mạng, có phiên cache | vào chế độ offline với dữ liệu local + ✅ dải offline (UI-1) | giữ |
-| Máy chủ lỗi | màn riêng + Thử lại | thêm "Mở dữ liệu trên máy" nếu có phiên cache — đi chơi vẫn phải xem được lịch trình |
-| Đang tải lần đầu | spinner | skeleton danh sách chuyến (3 thẻ xám) — đỡ cảm giác treo trên 3G |
-| Phiên hết hạn (401) khi đang dùng | về màn đăng nhập, giữ dữ liệu chờ đồng bộ | thêm câu "Phiên đăng nhập hết hạn — thay đổi chưa đồng bộ vẫn còn, đăng nhập lại để gửi lên" |
+| Máy chủ lỗi | ✅ v0.7 (T4): màn riêng; có tài khoản trên máy → nút chính **"Mở dữ liệu trên máy"** (vào app với dữ liệu local, đồng bộ tự thử lại) + "Thử lại"; không có → chỉ "Thử lại" | — |
+| Đang tải lần đầu | ✅ v0.7 (T4): skeleton danh sách chuyến (`StartSkeleton` — thanh đầu + 3 thẻ xám, `aria-busy`, nhấp nháy chỉ khi không giảm chuyển động) | — |
+| Phiên hết hạn (401) khi đang dùng | ✅ v0.7 (T4): về màn đăng nhập, giữ dữ liệu chờ đồng bộ, trên tab có dòng vàng "Phiên đăng nhập hết hạn — thay đổi chưa đồng bộ vẫn còn, đăng nhập lại để gửi lên." (chỉ khi hết hạn giữa chừng — lần đầu mở app không có) | — |
 | Cài PWA | ✅ UI-1: `src/components/InstallHint.tsx` ở đầu trang danh sách — đúng đề xuất bên phải, ẩn khi đã cài (`display-mode: standalone`) | sau lần mở thứ 2 trên mobile: thẻ nhỏ "Thêm vào màn hình chính để mở nhanh và dùng offline" (Android: `beforeinstallprompt`; iOS: hướng dẫn Chia sẻ → Thêm vào MH chính), đóng vĩnh viễn được |
 
 ---
 
 ## 4. Lớp 2 — Danh sách chuyến & khởi tạo
 
-**Hiện tại (sau UI-1, `src/features/trips/TripsPage.tsx`) — ✅ đề xuất dưới đã làm:** header dính "Sổ Tay Hành Trình" + `SyncStatus` + avatar; nhóm **Đang đi** (thẻ viền `brand`: Ngày N/M, "Tiếp theo HH:MM · tên" — hoạt động `planned` đầu tiên chưa qua giờ, "Đã chi", nút "Mở Hôm nay →"), **Sắp tới** (dải màu mảnh, "còn N ngày", số hoạt động, hành lý x/y, dự kiến), **Đã qua** (thu gọn, bấm mở; "Đã chi"); menu ⋯ mỗi thẻ (Đổi tên/đổi ngày · Nhân bản — có Hoàn tác · Xuất JSON · Xóa); rỗng dùng `EmptyState` với 2 nút Tạo / Nhập từ Google Sheet / Excel; FAB "+ Chi tiêu" khi có chuyến đang đi. Hộp xóa ghi rõ "bị xóa trên mọi thiết bị".
+**Hiện tại (sau UI-1, `src/features/trips/TripsPage.tsx`) — ✅ đề xuất dưới đã làm:** header dính "Sổ Tay Hành Trình" + `SyncStatus` + avatar; nhóm **Đang đi** (thẻ viền `brand`: Ngày N/M, "Tiếp theo HH:MM · tên" — hoạt động `planned` đầu tiên chưa qua giờ, "Đã chi", nút "Xem lịch hôm nay →" (#12)), **Sắp tới** (dải màu mảnh, "còn N ngày", số hoạt động, hành lý x/y, dự kiến), **Đã qua** (thu gọn, bấm mở; "Đã chi"); menu ⋯ mỗi thẻ (Đổi tên/đổi ngày · Nhân bản — có Hoàn tác · Xuất JSON · Xóa); rỗng dùng `EmptyState` với 2 nút Tạo / Nhập từ Google Sheet / Excel; FAB "+ Chi tiêu" khi có chuyến đang đi. Hộp xóa ghi rõ "bị xóa trên mọi thiết bị".
 
 *Trước UI-1:* lưới thẻ có ảnh gradient, chip Sắp tới / Đang đi, 4 icon trên mỗi thẻ, banner "Đang trong chuyến".
 
@@ -220,7 +222,7 @@ Chuyến đi của tôi                    [Nhập] [+ Tạo]
 ┌─ ĐANG ĐI ─────────────────────────────────────┐
 │ Quy Nhơn 3N2Đ · Ngày 2/3 · Chủ nhật 09/08      │
 │ Tiếp theo 14:00 Eo Gió                         │
-│ [ Mở Hôm nay → ]                 Đã chi 3,2tr  │   thẻ nổi bật, nút to
+│ [ Xem lịch hôm nay → ]               Đã chi 3,2tr  │   thẻ nổi bật, nút to
 └────────────────────────────────────────────────┘
 SẮP TỚI
   Đà Lạt · 16/01 – 18/01/2027 · còn 47 ngày · hành lý 8/20
@@ -228,7 +230,7 @@ SẮP TỚI
   Phú Yên · 04/2026 · 5,4tr
 ```
 
-- **Nhóm theo pha** (dùng `getTripPhase` sẵn có): Đang đi (thẻ nổi bật + lối tắt "Mở Hôm nay"), Sắp tới (đếm ngược, tiến độ hành lý), Đã qua (thu gọn, tổng chi).
+- **Nhóm theo pha** (dùng `getTripPhase` sẵn có): Đang đi (thẻ nổi bật + lối tắt "Xem lịch hôm nay"), Sắp tới (đếm ngược, tiến độ hành lý), Đã qua (thu gọn, tổng chi).
 - Mỗi thẻ: tên · khoảng ngày `dd/mm` · một con số hữu ích nhất theo pha (còn N ngày / ngày N của M / tổng chi). Hành động phụ (sửa, nhân bản, xuất, xóa) vào menu ⋯ của thẻ — không 4 icon trên mỗi thẻ.
 - **Trạng thái rỗng** có 2 lối như nhau: "Tạo chuyến đi" và "Nhập từ Google Sheet / Excel" (người mới thường đã có plan ở Sheet — đúng mục tiêu GĐ 5 "dưới 2 phút").
 - Xóa chuyến: giữ hỏi xác nhận (không đảo ngược được qua sync) và ghi rõ tên chuyến trong hộp thoại.
@@ -277,7 +279,8 @@ Còn lại hôm nay (3)  — danh sách gọn, bấm để làm "tiếp theo"
 - ✅ Thay vào đó, ở chế độ Lịch trình trên mobile: một dòng "3/4 điểm trên bản đồ · 1 chưa có tọa độ · Xem bản đồ →" (cao 44 px) — vào bản đồ một chạm mà không nhúng canvas.
 - ✅ Thẻ hoạt động: tay kéo `⋮⋮` 44×44 px bên trái, chỉ kéo được từ tay kéo; trên thẻ: giờ · loại · tên · địa điểm 1 dòng · chi phí; ghi chú/nhật ký **1 dòng**, "Xem thêm" mở hết; thêm nút **"Chi phí"** (mở "Ghi chi tiêu" điền sẵn loại + liên kết hoạt động).
 - ✅ Ngày trống: `EmptyState` "Chưa có hoạt động nào trong ngày này" + [Thêm hoạt động] + [Nhập vào ngày này] (hộp nhập mở với ô "Gán ngày" điền sẵn ngày đó — prop `defaultDate`); nút "Thêm hoạt động" viền đứt ẩn để không trùng.
-- ⏳ Bảng (desktop): cố định cột như bảng Xem trước của GĐ 5 — chưa làm (bảng hiện vẫn dùng được trên desktop; để khi có góp ý).
+- ✅ (polish v0.7, T1) Bảng (desktop): `table-fixed` + `colgroup` như bảng Xem trước GĐ 5, cột "Hoạt động" rộng nhất, chữ dài xuống dòng; 1280/1440 px không cuộn ngang, hẹp hơn 56rem thì cuộn trong khung bảng.
+- ✅ (polish v0.7, B5 + issue #20) Thẻ hoạt động dưới `sm`: nút chỉ icon + `aria-label`/`title` (vùng chạm 44 px), chi phí lên dòng đầu — 360 px không rớt dòng; "Xem thêm" **chỉ hiện khi ghi chú thật sự bị cắt** (đo bằng `ResizeObserver`); dòng tóm tắt bản đồ rút gọn "N/M điểm · X chưa tọa độ" một dòng (tên đầy đủ ở `aria-label`).
 - ✅ Hoạt động không tọa độ: dưới bản đồ (và chú thích) liệt kê "N điểm chưa có trên bản đồ" + [Mở link] (nếu có link) + [Tìm tọa độ] (mở form hoạt động có ô tìm địa điểm). Bản đồ giữ nguyên style Việt Nam (bỏ ranh giới tranh chấp, nhãn tiếng Việt, Hoàng Sa / Trường Sa (Việt Nam)) — **mọi thay đổi style bản đồ phải kiểm lại vùng Biển Đông bằng ảnh chụp** trước khi merge (UI-2 không đổi code bản đồ).
 
 ### 5.3. Đặt chỗ
@@ -294,6 +297,7 @@ Còn lại hôm nay (3)  — danh sách gọn, bấm để làm "tiếp theo"
 - Đầu tab (`BudgetReport.tsx`): **Đã chi** `text-3xl tabular-nums`, rồi **Còn lại** (hoặc "Đã vượt", hoặc "—  Chưa đặt ngân sách") · **Hôm nay** (ghi "Ngoài ngày chuyến đi" khi hôm nay không thuộc chuyến) + thanh ngân sách (vàng 80% / đỏ vượt — `budgetLevel` cũ); dưới đó nút **Ghi chi tiêu** (tab này ẩn FAB — trước UI-3 khi đã có khoản chi thì tab không còn nút thêm).
 - "Xem báo cáo" / "Thu gọn báo cáo" (`aria-expanded`) mở toàn bộ báo cáo GĐ 4 không đổi phép tính: TB/ngày, lớn nhất, sao chép tóm tắt, CSV, theo hình thức / danh mục / ngày, dự kiến vs thực tế, top 5. Mở sẵn khi chuyến đã qua; hiện cả khi mới có chi phí dự kiến.
 - Form ghi chi (`ExpenseForm.tsx`): `MoneyInput` là ô đầu, có focus ngay khi mở (`data-autofocus`, `Dialog` focus sau `showModal` — `autoFocus` của React chạy lúc dialog còn đóng), Enter = lưu; danh mục là lưới nút icon + chữ cao 56 px; nhớ hình thức trả lần trước; nút "Ghi lại" dính đáy sheet; lưu khoản mới → toast "Đã ghi 50.000đ · Hoàn tác" (hoàn tác = xóa khoản vừa ghi). Đo trên Chrome headless: FAB → gõ "50k" → chọn loại → Ghi lại.
+- ✅ v0.7 (B19) Dòng khoản chi dưới `sm`: chip loại xuống dòng phụ cạnh hình thức trả, tên tối đa 3 dòng (2 từ `sm`) — 360 px không còn cắt tên còn vài chữ.
 - Danh sách: khoản tạo từ nhập lịch trình ("đã thanh toán", GĐ 5) có chip **"từ file"** — trường tùy chọn `Expense.source = 'import'` (thêm vào type + `tripSchema`, không migration; dữ liệu cũ không có trường vẫn hợp lệ — có test worker).
 
 *Trước UI-3:* báo cáo đầy đủ luôn mở ở đầu tab (thẻ gradient brand → indigo), danh mục là nút chữ.
@@ -314,9 +318,9 @@ Còn lại hôm nay (3)  — danh sách gọn, bấm để làm "tiếp theo"
 ### 5.6. Nhập lịch trình & Xem trước
 
 **Hiện tại (sau UI-4) — ✅ đề xuất dưới đã làm:**
-- **Thanh bước** `① Nguồn › ② Cột › ③ Xem trước` (`ImportSteps.tsx`): bước đã qua là nút quay lại, bước hiện tại `aria-current="step"`, bước sau chỉ là chữ. "② Cột" chỉ có với nguồn bảng; dán văn bản / Word / .txt đi thẳng ① → ③ (giữ số của luồng đầy đủ để người dùng thấy đã bỏ qua bước cột). Quay lại ② giữ ánh xạ đã chọn; sửa ở ③ được dựng lại khi bấm "Xem trước" lần nữa (ROADMAP B10).
-- **Mobile (< `lg`) — thẻ** (`PreviewCards.tsx`): mỗi dòng một thẻ (ô tick 44 px · tên đậm · thứ + `dd/mm/yyyy` · giờ · địa điểm + chip tọa độ · chi phí + "đã trả" · loại · chip cảnh báo), 200 thẻ một lần + "Hiện thêm"; bấm thẻ → `Sheet` "Sửa dòng" đủ trường (Tìm tọa độ Photon, link Maps, `MoneyInput`), Lưu áp dụng — ✕ / kéo xuống bỏ nháp. **Desktop giữ bảng** `table-fixed` 80rem như GĐ 5. Hai chế độ dùng chung mảng rows và `onChange(key, patch)` của dialog. Đo trên EXAMPLE.xlsx ở 390 px: không cuộn ngang.
-- **Lọc nhanh** "Tất cả N · Có cảnh báo M · Bỏ chọn K" (`Button` + `aria-pressed`) cho cả thẻ lẫn bảng.
+- **Thanh bước** `① Nguồn › ② Cột › ③ Xem trước` (`ImportSteps.tsx`): bước đã qua là nút quay lại, bước hiện tại `aria-current="step"`, bước sau chỉ là chữ. "② Cột" chỉ có với nguồn bảng; dán văn bản / Word / .txt đi thẳng ① → ③ (giữ số của luồng đầy đủ để người dùng thấy đã bỏ qua bước cột). Quay lại ② giữ ánh xạ đã chọn. ✅ v0.7 (B10): quay lại ②/① rồi đi tiếp mà **nguồn + ánh xạ không đổi** → giữ nguyên mọi sửa ở ③ (cả bộ lọc, tùy chọn); đã đổi mà có sửa → hỏi "Bỏ N chỗ đã sửa?" [Hủy · Bỏ và xem trước] — Hủy ở lại bước hiện tại, đặt lại như cũ là lấy lại sửa.
+- **Mobile (< `lg`) — thẻ** (`PreviewCards.tsx`): mỗi dòng một thẻ (ô tick 44 px · tên đậm · thứ + `dd/mm/yyyy` · giờ · địa điểm + chip tọa độ (✅ v0.7, B13: chỉ khi có tên địa điểm hoặc link Maps — link trang đặt phòng không hiện "chưa có tọa độ") · chi phí + "đã trả" · loại · chip cảnh báo), 200 thẻ một lần + "Hiện thêm"; bấm thẻ → `Sheet` "Sửa dòng" đủ trường (Tìm tọa độ Photon, link Maps, `MoneyInput`), Lưu áp dụng — ✕ / kéo xuống bỏ nháp. **Desktop giữ bảng** `table-fixed` 80rem như GĐ 5. Hai chế độ dùng chung mảng rows và `onChange(key, patch)` của dialog; ✅ v0.7 (B14): ô Chi phí đang gõ dở trong bảng được ghi khi bảng đổi sang thẻ (qua mốc `lg`); (B17) Sheet "Sửa dòng" đang mở thì giữ thẻ kể cả khi màn rộng ra — đóng Sheet mới đổi sang bảng, nháp không mất. Đo trên EXAMPLE.xlsx ở 390 px: không cuộn ngang.
+- **Lọc nhanh** "Tất cả N · Có cảnh báo M · Bỏ chọn K" (`Button` + `aria-pressed`) cho cả thẻ lẫn bảng. ✅ v0.7 (B15): dòng vừa đổi khi đang lọc (tick lại ở "Bỏ chọn", sửa hết cảnh báo ở "Có cảnh báo") **ở lại danh sách tới khi đổi bộ lọc**; số trên nút luôn đúng.
 - **Tóm tắt trước khi lưu**, dính đáy dialog cùng nút "Nhập N hoạt động": "Nhập 27 hoạt động vào 3 ngày · 24 khoản chi 5.055.000đ · 2 điểm có tọa độ" (+ "bỏ qua N dòng trùng/đầy ngày") — tính bằng chạy thử chính `applyImport` (`summary.ts`) trên đúng rows/đích/tùy chọn nên khớp tuyệt đối với kết quả ghi; không ghi được thì hiện lý do, nút khóa.
 - Giữ nguyên từ GĐ 5: Gán ngày hàng loạt, trùng → bỏ tick, ghi khoản đã trả vào Chi tiêu (nhãn "từ file" từ UI-3), khôi phục JSON, Hoàn tác lần nhập, gộp + nới ngày, "Nhập vào ngày này" (`reanchorRows`). Parser `src/lib/import/` không đổi.
 
@@ -378,7 +382,7 @@ Gộp còn **4 đợt** để đỡ mở lại ngữ cảnh và chạy `npm run 
 
 ### 9.1. Quy ước nhánh, tiêu đề PR, tag (theo `scripts/release-tag.sh`)
 
-Các đợt UI là **Giai đoạn 6 — Nâng cấp giao diện (enhance)** trong ROADMAP (AI lùi sang GĐ 7, Mở rộng/OCR sang GĐ 8):
+Các đợt UI là **Giai đoạn 6 — Nâng cấp giao diện (enhance)** trong ROADMAP (polish toàn diện sau UI-4 là GĐ 7 — `v0.7`; AI, Mở rộng, OCR ở GĐ 8):
 
 | Việc | Quy ước |
 | :--- | :--- |
@@ -400,5 +404,6 @@ Các đợt UI là **Giai đoạn 6 — Nâng cấp giao diện (enhance)** tron
 | ✅ **UI-2 · Hôm nay + Lịch trình & Bản đồ** (`v0.6.1`) — xong trên `phase-6-ui2` (trừ bảng desktop cố định cột ⏳ và ảnh chụp Biển Đông: nghiệm thu tay) | Thẻ "Tiếp theo", nút trong vùng ngón cái, Hoàn tác, ghi chi phí từ hoạt động, hết ngày; thanh ngày (chấm hôm nay, tự cuộn, "Trống"), tay kéo ⋮⋮ ≥ 44 px, ngày trống, dòng "N điểm trên bản đồ", danh sách điểm chưa có tọa độ. **Giữ công tắc Lịch trình ↔ Bản đồ** (không bản đồ thu gọn) | Kịch bản trước/đang/sau chuyến (ROADMAP GĐ 3); kéo thả không nhầm khi cuộn; ảnh chụp vùng Biển Đông không đổi (Hoàng Sa / Trường Sa, không ranh giới tranh chấp) |
 | ✅ **UI-3 · Chi tiêu + Đặt chỗ + Hành lý** (`v0.6.2`) — xong trên `phase-6-ui3` (kèm primitives `Button`/`Chip`/`MoneyInput` dời từ UI-1; `Sheet` vẫn ⏳; nghiệm thu tay trên điện thoại còn mở) | 3 con số đầu tab + báo cáo thu gọn; form ghi chi nhanh + Hoàn tác + nhãn "từ file"; đặt chỗ dạng cuống vé (Sắp tới / Đã qua); hành lý: tiến độ dính đầu, ô thêm dính đáy, áp mẫu báo "Thêm N món, M món đã có" | Ghi 1 khoản < 10 giây; số liệu khớp GĐ 4; chép mã đặt chỗ được trên điện thoại |
 | ✅ **UI-4 · Nhập lịch trình trên mobile** (`v0.6.3`) — xong trên `phase-6-ui4` (kèm primitive `Sheet`; nghiệm thu tay trên điện thoại còn mở) | Thanh 3 bước; xem trước dạng thẻ trên mobile (desktop giữ bảng); lọc nhanh Tất cả / Có cảnh báo / Bỏ chọn; tóm tắt trước khi lưu | Nhập file EXAMPLE trên điện thoại không cần cuộn ngang; số liệu nhập giống bản desktop |
+| ✅ **Polish toàn diện — GĐ 7** (`v0.7`, tiêu đề PR `phase-7: …`) — nhánh `polish-ui-gd6`, một PR | Đăng nhập mobile ảnh toàn màn (#16) + đếm mật khẩu / lỗi đúng ô (#17, T3); `TimeInput` 24 giờ (#5); thứ tự tab (#10); không phóng to iOS (#11); câu chữ (#12); số ngày khi dời (#19); "Xem thêm" khi bị cắt (#20); ô tìm địa điểm ẩn sau khi chọn (#4); token brand ở Hôm nay (B4); không tràn 360–390 (B5, B9); focus hộp thoại (B7); toast trên ô Hành lý (B8); bảng desktop cố định cột (T1); trạng thái trước khi vào app (T4); nhập: B10, B13, B14, B15, B17, B18; tên khoản chi 360 px (B19) | Chrome headless 360/390/desktop (đo `scrollWidth`, focus, trống quay giờ); nghiệm thu tay + **nghiệm thu fix #23** (thanh "Có bản mới") ở lần deploy này |
 
 Thứ tự: UI-1 là nền và đổi bố cục khung — làm trước; UI-2 là phần dùng nhiều nhất khi đi; UI-3, UI-4 đánh bóng theo tần suất dùng. UI-1 lớn nhất → trong PR tách commit theo 3 phần (nền · shell · cửa ngõ & danh sách) để review dễ.

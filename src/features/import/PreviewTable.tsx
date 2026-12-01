@@ -1,6 +1,7 @@
 import { Link2, LoaderCircle, MapPin, Search, TriangleAlert, X } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { DateInput } from '../../components/DateInput';
+import { TimeInput } from '../../components/TimeInput';
 import { placeFromMapsLink, searchPlaces } from '../../lib/geo';
 import { cleanUrl, isMapsLink, isShortMapsLink, placeFromLink } from '../../lib/import/links';
 import { rowDate } from '../../lib/import/apply';
@@ -11,6 +12,13 @@ import type { ActivityCategory, Place } from '../../types/trip';
 import { CATEGORIES } from '../itinerary/categories';
 
 const PAGE = 200;
+
+/** "Chi phí" text → patch (readCost: "-", "miễn phí" → none; junk → a warning). */
+function costPatch(r: ImportRow, text: string): Partial<ImportRow> {
+  const c = readCost(text);
+  const warnings = r.warnings.filter((w) => w !== 'bad-cost');
+  return { cost: c.cost, warnings: c.warning ? [...warnings, c.warning] : warnings };
+}
 const cell = 'w-full rounded-md border border-slate-200 bg-white px-1.5 py-1 text-sm';
 
 /**
@@ -48,16 +56,32 @@ export function PreviewTable({
     }
   };
 
+  /** Cost texts typed but not committed yet (B14, below). */
+  const pending = useRef(new Map<string, string>());
   const commitCost = (r: ImportRow) => {
     const draft = costDraft[r.key];
     if (draft === undefined) return;
-    const c = readCost(draft);
-    const warnings = r.warnings.filter((w) => w !== 'bad-cost');
-    onChange(r.key, {
-      cost: c.cost,
-      warnings: c.warning ? [...warnings, c.warning] : warnings,
-    });
+    pending.current.delete(r.key);
+    onChange(r.key, costPatch(r, draft));
   };
+
+  // B14: a cost typed but not committed yet (no blur) is written when the table goes away —
+  // crossing the `lg` breakpoint (rotating a tablet, resizing) swaps it for the cards, and
+  // the half-typed number used to vanish. Same rules as a blur.
+  const latest = useRef({ rows, onChange });
+  useEffect(() => {
+    latest.current = { rows, onChange };
+  });
+  useEffect(() => {
+    const typed = pending.current;
+    return () => {
+      const { rows, onChange } = latest.current;
+      for (const [key, text] of typed) {
+        const r = rows.find((x) => x.key === key);
+        if (r) onChange(key, costPatch(r, text));
+      }
+    };
+  }, []);
 
   return (
     <div className="overflow-x-auto rounded-xl border border-slate-200">
@@ -149,25 +173,25 @@ export function PreviewTable({
                 </td>
                 <td className="px-1 py-1.5">
                   <div className="flex flex-col gap-1">
-                    <input
-                      type="time"
+                    <TimeInput
                       aria-label="Giờ bắt đầu"
+                      pickerTitle="Giờ bắt đầu"
                       value={r.startTime ?? ''}
-                      onChange={(e) =>
+                      onChange={(v) =>
                         onChange(r.key, {
-                          startTime: e.target.value || undefined,
-                          endTime: e.target.value ? r.endTime : undefined,
+                          startTime: v || undefined,
+                          endTime: v ? r.endTime : undefined,
                           warnings: r.warnings.filter((w) => w !== 'bad-time'),
                         })
                       }
                       className={cell}
                     />
-                    <input
-                      type="time"
+                    <TimeInput
                       aria-label="Giờ kết thúc"
+                      pickerTitle="Giờ kết thúc"
                       value={r.endTime ?? ''}
                       disabled={!r.startTime}
-                      onChange={(e) => onChange(r.key, { endTime: e.target.value || undefined })}
+                      onChange={(v) => onChange(r.key, { endTime: v || undefined })}
                       className={cell}
                     />
                   </div>
@@ -257,7 +281,10 @@ export function PreviewTable({
                     inputMode="decimal"
                     value={costText}
                     placeholder="vd 150k"
-                    onChange={(e) => setCostDraft((d) => ({ ...d, [r.key]: e.target.value }))}
+                    onChange={(e) => {
+                      pending.current.set(r.key, e.target.value);
+                      setCostDraft((d) => ({ ...d, [r.key]: e.target.value }));
+                    }}
                     onBlur={() => commitCost(r)}
                     className={cell}
                   />

@@ -1,0 +1,274 @@
+// @vitest-environment jsdom
+/**
+ * Polish GĐ 6 (v0.6.5): trip page, itinerary cards and Hôm nay fixes — issues #10, #19,
+ * #20, #4 and backlog items. All data invented.
+ */
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { Toaster } from '../../components/Toaster';
+import { dismissToast, showToast } from '../../store/toast';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { hasHiddenMore } from '../../lib/clamp';
+import { addDays, todayInVietnam } from '../../lib/dates';
+import { moveTargets } from '../../lib/todayLogic';
+import { useAuth } from '../../store/auth';
+import { createTrip } from '../../store/tripOps';
+import { useTrips } from '../../store/trips';
+import { stubDialog, stubMatchMedia } from '../../test/jsdom';
+import type { Activity, Trip } from '../../types/trip';
+import { TripFormDialog } from '../trips/TripFormDialog';
+import { ActivityCard } from './ActivityCard';
+import { ActivityTable } from './ActivityTable';
+import { TripPage } from './TripPage';
+
+// Hành lý loads checklist templates from IndexedDB / the server — neither exists in jsdom.
+vi.mock('../../store/templates', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../store/templates')>()),
+  loadTemplates: async () => {},
+}));
+
+beforeEach(() => {
+  stubMatchMedia(false);
+  stubDialog();
+  useAuth.setState({ user: { id: 'u', username: 'an' }, status: 'authed' } as never);
+});
+afterEach(cleanup);
+
+function seed(offsetDays: number): Trip {
+  const t = todayInVietnam();
+  const trip = createTrip({
+    name: 'Quy Nhơn',
+    startDate: addDays(t, offsetDays),
+    endDate: addDays(t, offsetDays + 2),
+  });
+  useTrips.setState({ trips: [trip], hydrated: true });
+  return trip;
+}
+
+const nav = () => within(screen.getByRole('navigation', { name: 'Chế độ xem chuyến đi' }));
+const tabs = () =>
+  within(screen.getByRole('navigation', { name: 'Chế độ xem chuyến đi' }))
+    .getAllByRole('button')
+    .map((b) => b.textContent);
+
+describe('"Chuyển sang ngày…" numbering (#19)', () => {
+  // The issue's case: 4-day trip 29/11–02/12, today is day 2 (30/11).
+  const days = [
+    { id: 'd1', date: '2026-11-29' },
+    { id: 'd2', date: '2026-11-30' },
+    { id: 'd3', date: '2026-12-01' },
+    { id: 'd4', date: '2026-12-02' },
+  ];
+
+  it('past and current days are left out but the rest keep their real "Ngày N"', () => {
+    expect(moveTargets(days, 'd2', '2026-11-30')).toEqual([
+      { id: 'd3', date: '2026-12-01', number: 3 },
+      { id: 'd4', date: '2026-12-02', number: 4 },
+    ]);
+  });
+
+  it('the dropdown on Hôm nay shows "Ngày 3" / "Ngày 4", not "Ngày 1" / "Ngày 2"', () => {
+    const trip = seed(-1); // today = day 2 of a 3-day trip
+    trip.days[1]!.activities.push({
+      id: 'a',
+      title: 'Eo Gió',
+      category: 'sight',
+      status: 'skipped',
+    });
+    useTrips.setState({ trips: [trip] });
+    render(<TripPage id={trip.id} />);
+    fireEvent.click(screen.getByRole('button', { name: /Đã xong/ })); // skipped items fold here
+    fireEvent.click(screen.getByRole('button', { name: /Dời/ }));
+    const options = within(screen.getByRole('combobox', { name: 'Chọn ngày đích' })).getAllByRole(
+      'option',
+    );
+    expect(options.slice(1).map((o) => o.textContent)).toEqual([
+      expect.stringMatching(/^Ngày 3 · /),
+    ]);
+  });
+});
+
+describe('"Xem thêm" only when something is hidden (#20)', () => {
+  const card = (over: Partial<Activity>) =>
+    render(
+      <ActivityCard
+        activity={{
+          id: 'a',
+          title: 'Xe đón sân bay',
+          category: 'move',
+          status: 'planned',
+          ...over,
+        }}
+        index={0}
+        selected={false}
+        onSelect={() => {}}
+        onEdit={() => {}}
+      />,
+    );
+  /** jsdom has no layout: make the preview report whether its text is cut. */
+  function previewIsCut(cut: boolean) {
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(cut ? 32 : 16);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(16);
+  }
+  afterEach(() => vi.restoreAllMocks());
+
+  it('logic: preview cut, or a journal the preview does not show', () => {
+    expect(hasHiddenMore({}, true)).toBe(false);
+    expect(hasHiddenMore({ note: 'đã cọc 500000' }, false)).toBe(false);
+    expect(hasHiddenMore({ note: 'dài…' }, true)).toBe(true);
+    expect(hasHiddenMore({ note: 'a', journal: 'b' }, false)).toBe(true);
+  });
+
+  it('a short note that fits: no button', () => {
+    previewIsCut(false);
+    card({ note: 'đã cọc 500000' });
+    expect(screen.getByTestId('note-preview').textContent).toBe('đã cọc 500000');
+    expect(screen.queryByRole('button', { name: /Xem thêm/ })).toBeNull();
+  });
+
+  it('the issue case: a two-line imported note that fits on one line → no button', () => {
+    previewIsCut(false);
+    card({ note: '250k/chiều\nĐịa điểm: Phu Cat Airport' });
+    expect(screen.queryByRole('button', { name: /Xem thêm/ })).toBeNull();
+  });
+
+  it('a long note that is cut: button, opens the full text, then "Thu gọn"', () => {
+    previewIsCut(true);
+    card({ note: 'Rất dài '.repeat(30) });
+    fireEvent.click(screen.getByRole('button', { name: /Xem thêm/ }));
+    expect(screen.getByRole('button', { name: /Thu gọn/ })).toBeDefined();
+  });
+});
+
+describe('card actions fit one line on phones (B5)', () => {
+  it('icon-only on phones but every action keeps its name; the note toggle sits with the note', () => {
+    render(
+      <ActivityCard
+        activity={{
+          id: 'a',
+          title: 'Eo Gió',
+          category: 'sight',
+          status: 'planned',
+          place: { name: 'Eo Gió', lat: 13.89, lng: 109.3 },
+          link: 'https://example.com/eo-gio',
+          note: 'a',
+          journal: 'b',
+          plannedCost: 50000,
+        }}
+        index={0}
+        selected={false}
+        onSelect={() => {}}
+        onEdit={() => {}}
+        onLogExpense={() => {}}
+      />,
+    );
+    for (const name of ['Google Maps', 'Chỉ đường', 'Link', 'Chi phí', 'Sửa']) {
+      const el = screen.getByRole(name === 'Chi phí' || name === 'Sửa' ? 'button' : 'link', {
+        name,
+      });
+      expect(el.className).toContain('min-h-11 min-w-11');
+      expect(el.querySelector('span')!.className).toBe('hidden sm:inline');
+    }
+    // "Xem thêm" is no longer one more item of the action row.
+    const more = screen.getByRole('button', { name: /Xem thêm/ });
+    expect(more.parentElement!.contains(screen.getByTestId('note-preview'))).toBe(true);
+    // Cost: on the first line on phones, its own column from sm up.
+    expect(screen.getAllByText('50k').map((e) => e.className.includes('sm:hidden'))).toEqual([
+      true,
+      false,
+    ]);
+  });
+});
+
+describe('desktop itinerary table has fixed columns (T1)', () => {
+  it('table-fixed with set widths; only "Hoạt động" is left flexible, so it is the widest', () => {
+    render(
+      <ActivityTable
+        activities={[{ id: 'a', title: 'Ăn sáng', category: 'food', status: 'planned' }]}
+        selectedId={null}
+        onSelect={() => {}}
+        onEdit={() => {}}
+      />,
+    );
+    const table = screen.getByTestId('activity-table');
+    expect(table.className).toContain('table-fixed');
+    const heads = [...table.querySelectorAll('th')].map((h) => h.textContent);
+    const cols = [...table.querySelectorAll('col')].map((c) => c.className);
+    expect(cols).toHaveLength(heads.length);
+    expect(cols[heads.indexOf('Hoạt động')]).toBe('');
+    expect(cols.filter((c) => c === '')).toHaveLength(1);
+  });
+});
+
+describe('Hôm nay before the trip uses the brand tokens (B4)', () => {
+  it('no sky / indigo left: header gradient and the bookings icon are brand', () => {
+    const trip = seed(5);
+    render(<TripPage id={trip.id} />);
+    fireEvent.click(nav().getByRole('button', { name: 'Hôm nay' }));
+    const html = document.querySelector('main')!.innerHTML;
+    expect(html).not.toMatch(/\b(from|to|text|bg)-(sky|indigo)-/);
+    expect(html).toContain('from-brand-600 to-brand-800');
+  });
+});
+
+describe('dialogs put the keyboard on their first field (B7)', () => {
+  it('"Chuyến đi mới" focuses the trip name once the dialog is open', () => {
+    render(<TripFormDialog onClose={() => {}} onSubmit={() => {}} />);
+    expect(document.activeElement).toBe(screen.getByLabelText('Tên chuyến đi'));
+  });
+
+  it('"Thêm hoạt động" focuses the activity name (editing does not steal focus)', () => {
+    const trip = seed(5);
+    render(<TripPage id={trip.id} />);
+    fireEvent.click(screen.getAllByRole('button', { name: /Thêm hoạt động/ })[0]!);
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement?.getAttribute('data-autofocus')).toBe('true');
+  });
+});
+
+describe('toast does not cover Hành lý add bar on desktop (B8)', () => {
+  it('raised while the Hành lý tab is open, back to normal when leaving it', () => {
+    const trip = seed(5);
+    render(
+      <>
+        <TripPage id={trip.id} />
+        <Toaster />
+      </>,
+    );
+    act(() => {
+      showToast('Thêm 2 món, 1 món đã có');
+    });
+    expect(screen.getByText('Thêm 2 món, 1 món đã có').parentElement!.className).toContain(
+      'lg:bottom-6',
+    );
+    fireEvent.click(nav().getByRole('button', { name: 'Hành lý' }));
+    const toast = screen.getByText('Thêm 2 món, 1 món đã có').parentElement!;
+    expect(toast.className).toContain('lg:bottom-24');
+    expect(toast.className).not.toContain('lg:bottom-6');
+    fireEvent.click(nav().getByRole('button', { name: 'Lịch trình' }));
+    expect(screen.getByText('Thêm 2 món, 1 món đã có').parentElement!.className).toContain(
+      'lg:bottom-6',
+    );
+    act(() => dismissToast());
+  });
+});
+
+describe('trip tabs (#10)', () => {
+  it('Lịch trình comes first; an upcoming trip opens on it', () => {
+    const trip = seed(5);
+    render(<TripPage id={trip.id} />);
+    expect(tabs()).toEqual(['Lịch trình', 'Hôm nay', 'Đặt chỗ', 'Chi tiêu', 'Hành lý']);
+    expect(nav().getByRole('button', { name: 'Lịch trình' }).getAttribute('aria-current')).toBe(
+      'true',
+    );
+  });
+
+  it('an ongoing trip still opens on Hôm nay — only the order changed', () => {
+    const trip = seed(-1);
+    render(<TripPage id={trip.id} />);
+    expect(tabs()[0]).toBe('Lịch trình');
+    expect(nav().getByRole('button', { name: 'Hôm nay' }).getAttribute('aria-current')).toBe(
+      'true',
+    );
+  });
+});

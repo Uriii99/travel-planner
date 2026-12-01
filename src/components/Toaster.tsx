@@ -2,18 +2,27 @@ import { X } from 'lucide-react';
 import { Z } from '../lib/z';
 import { dismissToast, useToast } from '../store/toast';
 
+const TOAST_DESKTOP = 'lg:bottom-6';
+/** Clears the Hành lý add bar (sticky bottom-0, ~62 px tall) with a 1.5 rem gap. */
+const TOAST_RAISED_DESKTOP = 'lg:bottom-24';
+
 /**
  * The single toast slot. Sits above the bottom nav + FAB on phones, bottom-centre on
  * desktop; `role="status"` so screen readers announce it.
  */
 export function Toaster() {
   const toast = useToast((s) => s.toast);
+  const raised = useToast((s) => s.raised);
   if (!toast) return null;
   return (
     <div
       role="status"
+      data-raised={raised || undefined}
       style={{ zIndex: Z.toast }}
-      className="fixed inset-x-3 bottom-[calc(8.5rem+env(safe-area-inset-bottom))] mx-auto flex max-w-md items-center gap-3 rounded-xl bg-slate-900 px-4 py-3 text-sm text-white shadow-lg lg:bottom-6"
+      className={`fixed inset-x-3 bottom-[calc(8.5rem+env(safe-area-inset-bottom))] mx-auto flex max-w-md items-center gap-3 rounded-xl bg-slate-900 px-4 py-3 text-sm text-white shadow-lg ${
+        // Desktop: above Hành lý's sticky add bar (~62 px) instead of covering it (B8).
+        raised ? TOAST_RAISED_DESKTOP : TOAST_DESKTOP
+      }`}
     >
       <span className="min-w-0 flex-1">{toast.message}</span>
       {toast.undo && (

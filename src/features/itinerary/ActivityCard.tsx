@@ -9,7 +9,8 @@ import {
   Pencil,
   Wallet,
 } from 'lucide-react';
-import { useState, type HTMLAttributes, type Ref } from 'react';
+import { useLayoutEffect, useRef, useState, type HTMLAttributes, type Ref } from 'react';
+import { hasHiddenMore, isClamped } from '../../lib/clamp';
 import { formatTimeRange } from '../../lib/dates';
 import { directionsUrl, googleMapsUrl } from '../../lib/maps';
 import { formatVndShort } from '../../lib/money';
@@ -48,8 +49,11 @@ export function NumberBadge({
   );
 }
 
+/** Card actions: icon-only 44 px targets on phones (B5 — the labelled row ran onto two
+ *  lines at 360–390 px), icon + label from `sm` up. The label is the accessible name. */
 const actionCls =
-  'inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs whitespace-nowrap text-slate-600 hover:bg-slate-100';
+  'inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-md px-1.5 text-xs whitespace-nowrap text-slate-600 hover:bg-slate-100 sm:min-h-0 sm:min-w-0 sm:py-1';
+const actionLabelCls = 'hidden sm:inline';
 
 function ActivityLinks({ activity }: { activity: Activity }) {
   const { place } = activity;
@@ -58,20 +62,41 @@ function ActivityLinks({ activity }: { activity: Activity }) {
     <>
       {place && (
         <>
-          <a href={googleMapsUrl(place)} target="_blank" rel="noopener" className={actionCls}>
-            <ExternalLink size={14} />
-            Google Maps
+          <a
+            href={googleMapsUrl(place)}
+            target="_blank"
+            rel="noopener"
+            aria-label="Google Maps"
+            title="Google Maps"
+            className={actionCls}
+          >
+            <ExternalLink size={16} aria-hidden="true" />
+            <span className={actionLabelCls}>Google Maps</span>
           </a>
-          <a href={directionsUrl(place)} target="_blank" rel="noopener" className={actionCls}>
-            <Navigation size={14} />
-            Chỉ đường
+          <a
+            href={directionsUrl(place)}
+            target="_blank"
+            rel="noopener"
+            aria-label="Chỉ đường"
+            title="Chỉ đường"
+            className={actionCls}
+          >
+            <Navigation size={16} aria-hidden="true" />
+            <span className={actionLabelCls}>Chỉ đường</span>
           </a>
         </>
       )}
       {link && (
-        <a href={link} target="_blank" rel="noopener" className={actionCls}>
-          <Link2 size={14} />
-          Link
+        <a
+          href={link}
+          target="_blank"
+          rel="noopener"
+          aria-label="Link"
+          title="Link"
+          className={actionCls}
+        >
+          <Link2 size={16} aria-hidden="true" />
+          <span className={actionLabelCls}>Link</span>
         </a>
       )}
     </>
@@ -110,6 +135,24 @@ export function ActivityCard({
   const skipped = a.status === 'skipped';
   const [expanded, setExpanded] = useState(false);
   const extra = !!(a.note || a.journal);
+  // Issue #20: "Xem thêm" only when something is really hidden — the one-line preview is
+  // cut (measured), or a journal exists that the preview does not show. The preview keeps
+  // newlines flattened (option 1 in the issue), so a short two-line note that fits on one
+  // line needs no button. Re-measured on resize / rotation.
+  const previewRef = useRef<HTMLDivElement>(null);
+  const [cut, setCut] = useState(false);
+  const preview = a.note ?? a.journal;
+  useLayoutEffect(() => {
+    const el = previewRef.current;
+    if (!el) return;
+    const measure = () => setCut(isClamped(el));
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [preview, expanded]);
+  const hiddenMore = hasHiddenMore(a, cut);
   return (
     <div
       ref={containerRef}
@@ -151,6 +194,13 @@ export function ActivityCard({
               Bỏ qua
             </span>
           )}
+          {/* Phones: the planned cost joins this line, so the action row below gets the
+              card's full width (B5: five 44 px actions did not fit next to a cost column). */}
+          {a.plannedCost ? (
+            <span className="ml-auto text-sm font-medium whitespace-nowrap text-slate-700 tabular-nums sm:hidden">
+              {formatVndShort(a.plannedCost)}
+            </span>
+          ) : null}
         </div>
         <div
           className={`mt-0.5 font-medium break-words ${skipped ? 'text-slate-400 line-through' : ''}`}
@@ -163,18 +213,45 @@ export function ActivityCard({
             <span className="truncate">{a.place.name}</span>
           </div>
         )}
-        {extra && !expanded && (
-          <div className="mt-1 line-clamp-1 text-xs text-slate-500 italic">
-            {a.note ?? a.journal}
-          </div>
-        )}
-        {expanded && (
-          <div className="mt-1 space-y-1 text-xs whitespace-pre-line text-slate-600">
-            {a.note && <p className="italic">{a.note}</p>}
-            {a.journal && (
-              <p>
-                <b>Nhật ký:</b> {a.journal}
-              </p>
+        {(extra || expanded) && (
+          // The "Xem thêm / Thu gọn" toggle sits with the note it opens (B5: it used to be
+          // one more item in the action row, which then wrapped on phones).
+          <div className="mt-1 flex items-start gap-2">
+            {expanded ? (
+              <div className="min-w-0 flex-1 space-y-1 text-xs whitespace-pre-line text-slate-600">
+                {a.note && <p className="italic">{a.note}</p>}
+                {a.journal && (
+                  <p>
+                    <b>Nhật ký:</b> {a.journal}
+                  </p>
+                )}
+              </div>
+            ) : (
+              <div
+                ref={previewRef}
+                data-testid="note-preview"
+                className="line-clamp-1 min-w-0 flex-1 text-xs text-slate-500 italic"
+              >
+                {preview}
+              </div>
+            )}
+            {(hiddenMore || expanded) && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setExpanded((v) => !v);
+                }}
+                aria-expanded={expanded}
+                className="-my-3 inline-flex min-h-11 shrink-0 items-center gap-0.5 px-1 text-xs font-medium text-brand-700"
+              >
+                {expanded ? 'Thu gọn' : 'Xem thêm'}
+                <ChevronDown
+                  size={14}
+                  className={expanded ? 'rotate-180' : ''}
+                  aria-hidden="true"
+                />
+              </button>
             )}
           </div>
         )}
@@ -183,30 +260,25 @@ export function ActivityCard({
           onClick={(e) => e.stopPropagation()}
         >
           <ActivityLinks activity={a} />
-          {extra && (
+          {onLogExpense && (
             <button
               type="button"
-              onClick={() => setExpanded((v) => !v)}
-              aria-expanded={expanded}
+              onClick={onLogExpense}
+              aria-label="Chi phí"
+              title="Chi phí"
               className={actionCls}
             >
-              <ChevronDown size={14} className={expanded ? 'rotate-180' : ''} />
-              {expanded ? 'Thu gọn' : 'Xem thêm'}
+              <Wallet size={16} aria-hidden="true" />
+              <span className={actionLabelCls}>Chi phí</span>
             </button>
           )}
-          {onLogExpense && (
-            <button type="button" onClick={onLogExpense} className={actionCls}>
-              <Wallet size={14} />
-              Chi phí
-            </button>
-          )}
-          <button type="button" onClick={onEdit} className={actionCls}>
-            <Pencil size={14} />
-            Sửa
+          <button type="button" onClick={onEdit} aria-label="Sửa" title="Sửa" className={actionCls}>
+            <Pencil size={16} aria-hidden="true" />
+            <span className={actionLabelCls}>Sửa</span>
           </button>
         </div>
       </div>
-      <div className="text-sm font-medium whitespace-nowrap text-slate-700">
+      <div className="hidden text-sm font-medium whitespace-nowrap text-slate-700 tabular-nums sm:block">
         {a.plannedCost ? formatVndShort(a.plannedCost) : ''}
       </div>
     </div>

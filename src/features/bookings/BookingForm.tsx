@@ -1,7 +1,11 @@
 import { useState } from 'react';
 import { Dialog, inputCls, labelCls } from '../../components/Dialog';
 import { btnPrimary } from '../../components/ui';
+import { DateInput } from '../../components/DateInput';
 import { MoneyInput } from '../../components/MoneyInput';
+import { TimeInput } from '../../components/TimeInput';
+import { useTimeFields } from '../../lib/useTimeFields';
+import { joinDateTime } from '../../lib/time';
 import type { Booking, Trip } from '../../types/trip';
 import { PlaceField } from '../itinerary/PlaceField';
 import {
@@ -46,8 +50,10 @@ export function BookingForm({
     trip.bookings.find((b) => b.place)?.place ??
     null;
 
+  const times = useTimeFields();
   const save = () => {
     setTouched(true);
+    if (times.blockSave()) return; // an unfinished time must not save the old one
     if (error) return;
     onSave(toBookingInput(v));
     onClose();
@@ -81,6 +87,7 @@ export function BookingForm({
           <input
             id="bk-title"
             autoFocus
+            data-autofocus
             className={inputCls}
             value={v.title}
             maxLength={500}
@@ -88,32 +95,73 @@ export function BookingForm({
           />
         </div>
 
-        <div className="flex gap-2">
-          <div className="min-w-0 flex-1">
-            <label className={labelCls} htmlFor="bk-start">
-              {v.type === 'hotel' ? 'Nhận phòng' : 'Khởi hành'}
-            </label>
-            <input
-              id="bk-start"
-              type="datetime-local"
-              className={inputCls}
-              value={v.start}
-              onChange={(e) => set({ start: e.target.value })}
-            />
+        {/* Issue #5: date (dd/mm/yyyy) + 24 h time instead of datetime-local, whose time
+            part follows the browser locale (6:30 AM/PM) — a flight time is exactly where
+            an AM/PM slip costs the most. Stored value unchanged: "YYYY-MM-DDTHH:MM". */}
+        <div>
+          <span className={labelCls} id="bk-start-label">
+            {v.type === 'hotel' ? 'Nhận phòng' : 'Khởi hành'}
+          </span>
+          <div className="flex gap-2">
+            <div className="min-w-0 flex-1">
+              <DateInput
+                id="bk-start"
+                aria-label={`${v.type === 'hotel' ? 'Nhận phòng' : 'Khởi hành'} — ngày`}
+                value={v.start.slice(0, 10)}
+                onChange={(d) => set({ start: joinDateTime(d, v.start.slice(11, 16)) })}
+                showWeekday
+                className={inputCls}
+              />
+            </div>
+            <div className="w-28 shrink-0">
+              <TimeInput
+                id="bk-start-time"
+                onValidityChange={times.track('bk-start-time')}
+                aria-label={`${v.type === 'hotel' ? 'Nhận phòng' : 'Khởi hành'} — giờ`}
+                pickerTitle={v.type === 'hotel' ? 'Giờ nhận phòng' : 'Giờ khởi hành'}
+                value={v.start.slice(11, 16)}
+                onChange={(t) =>
+                  set({ start: joinDateTime(v.start.slice(0, 10) || trip.startDate, t) })
+                }
+                className={inputCls}
+              />
+            </div>
           </div>
-          <div className="min-w-0 flex-1">
-            <label className={labelCls} htmlFor="bk-end">
-              {v.type === 'hotel' ? 'Trả phòng' : 'Đến nơi'}{' '}
-              <span className="font-normal text-slate-400">(tuỳ chọn)</span>
-            </label>
-            <input
-              id="bk-end"
-              type="datetime-local"
-              className={inputCls}
-              value={v.end}
-              min={v.start || undefined}
-              onChange={(e) => set({ end: e.target.value })}
-            />
+        </div>
+        <div>
+          <span className={labelCls}>
+            {v.type === 'hotel' ? 'Trả phòng' : 'Đến nơi'}{' '}
+            <span className="font-normal text-slate-400">(tuỳ chọn)</span>
+          </span>
+          <div className="flex gap-2">
+            <div className="min-w-0 flex-1">
+              <DateInput
+                id="bk-end"
+                aria-label={`${v.type === 'hotel' ? 'Trả phòng' : 'Đến nơi'} — ngày`}
+                value={v.end.slice(0, 10)}
+                min={v.start.slice(0, 10) || undefined}
+                allowEmpty
+                onChange={(d) => set({ end: joinDateTime(d, v.end.slice(11, 16)) })}
+                showWeekday
+                className={inputCls}
+              />
+            </div>
+            <div className="w-28 shrink-0">
+              <TimeInput
+                id="bk-end-time"
+                onValidityChange={times.track('bk-end-time')}
+                aria-label={`${v.type === 'hotel' ? 'Trả phòng' : 'Đến nơi'} — giờ`}
+                pickerTitle={v.type === 'hotel' ? 'Giờ trả phòng' : 'Giờ đến nơi'}
+                value={v.end.slice(11, 16)}
+                onChange={(t) =>
+                  set({
+                    // A time with no date yet lands on the departure day.
+                    end: t ? joinDateTime(v.end.slice(0, 10) || v.start.slice(0, 10), t) : '',
+                  })
+                }
+                className={inputCls}
+              />
+            </div>
           </div>
         </div>
 

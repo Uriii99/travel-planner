@@ -13,6 +13,7 @@ import { useSync } from '../store/sync';
 import { dismissToast, showToast, TOAST_MS, useToast } from '../store/toast';
 import { createTrip } from '../store/tripOps';
 import { useTrips } from '../store/trips';
+import { stubMatchMedia } from '../test/jsdom';
 import { InstallHint } from './InstallHint';
 import { OfflineBar, SyncStatus } from './SyncStatus';
 import { Toaster } from './Toaster';
@@ -104,12 +105,12 @@ describe('trips list grouped by phase', () => {
     });
   });
 
-  it('ongoing card first with day N/M and "Mở Hôm nay"; past collapsed', () => {
+  it('ongoing card first with day N/M and "Xem lịch hôm nay" (#12); past collapsed', () => {
     render(<TripsPage />);
     const ongoing = screen.getByRole('region', { name: 'Đang đi' });
     expect(within(ongoing).getByText('Đà Lạt')).toBeDefined();
     expect(within(ongoing).getByText(/Ngày 2\/3/)).toBeDefined();
-    expect(within(ongoing).getByRole('link', { name: 'Mở Hôm nay →' })).toBeDefined();
+    expect(within(ongoing).getByRole('link', { name: 'Xem lịch hôm nay →' })).toBeDefined();
     const upcoming = screen.getByRole('region', { name: 'Sắp tới' });
     expect(within(upcoming).getByText('còn 10 ngày')).toBeDefined();
     expect(screen.queryByText('Huế')).toBeNull();
@@ -138,6 +139,9 @@ describe('trips list grouped by phase', () => {
 });
 
 describe('login — Sổ Tay Hành Trình', () => {
+  // Phone layout (issue #16): photo full-screen behind the card.
+  beforeEach(() => stubMatchMedia(false));
+
   it('brand, decorative photo with credit, tabs and the switch link', () => {
     render(<LoginPage />);
     expect(screen.getByRole('heading', { name: 'Sổ Tay Hành Trình' })).toBeDefined();

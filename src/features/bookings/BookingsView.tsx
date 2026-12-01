@@ -105,7 +105,7 @@ export function BookingsView({ trip }: { trip: Trip }) {
         <EmptyState
           icon={Ticket}
           title="Chưa có đặt chỗ nào"
-          hint="Lưu vé xe/tàu/máy bay, khách sạn ở đây để xem đúng ngày trên lịch trình và màn Hôm nay."
+          hint="Lưu vé xe/tàu/máy bay, khách sạn ở đây để thấy đúng ngày ở Lịch trình và Hôm nay."
         />
       )}
 

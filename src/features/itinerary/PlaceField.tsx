@@ -35,6 +35,11 @@ export function PlaceField({ value, onChange, fallbackName, near }: Props) {
   const [query, setQuery] = useState('');
   const [lookup, setLookup] = useState<Lookup>({ status: 'idle' });
   const [picking, setPicking] = useState(false);
+  // Issue #4: once a place is chosen the search box is hidden — it read as a stray second
+  // empty field. It comes back after ✕ (no place) or "Đổi địa điểm" on the place card.
+  const [changing, setChanging] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const showSearch = !value || changing;
   const reverseAbort = useRef<AbortController | null>(null);
   const latest = useRef(value);
   // Read at the moment a link resolves (after the debounce), so always the newest values.
@@ -57,6 +62,7 @@ export function PlaceField({ value, onChange, fallbackName, near }: Props) {
           live.current.onChange(place);
           setQuery('');
           setLookup({ status: 'idle' });
+          setChanging(false); // a pasted link is a choice too (#4)
         } else {
           setLookup({ status: 'results', places: await searchPlaces(q, controller.signal) });
         }
@@ -81,7 +87,19 @@ export function PlaceField({ value, onChange, fallbackName, near }: Props) {
     onChange(place);
     setQuery('');
     setLookup({ status: 'idle' });
+    setChanging(false);
   };
+
+  const stopChanging = () => {
+    setChanging(false);
+    setQuery('');
+    setLookup({ status: 'idle' });
+  };
+
+  // "Đổi địa điểm": the search box appears and gets the keyboard.
+  useEffect(() => {
+    if (changing) searchRef.current?.focus();
+  }, [changing]);
 
   const pickOnMap = (lat: number, lng: number) => {
     const name = value && !value.mapsUrl ? value.name : fallbackName;
@@ -122,6 +140,15 @@ export function PlaceField({ value, onChange, fallbackName, near }: Props) {
               {value.lat.toFixed(5)}, {value.lng.toFixed(5)}
               {value.mapsUrl ? ' · từ link Google Maps' : ''}
             </div>
+            {!changing && (
+              <button
+                type="button"
+                onClick={() => setChanging(true)}
+                className="mt-1 inline-flex min-h-9 items-center rounded-md px-1.5 text-xs font-medium text-brand-700 hover:bg-white"
+              >
+                Đổi địa điểm
+              </button>
+            )}
           </div>
           <a
             href={googleMapsUrl(value)}
@@ -134,7 +161,10 @@ export function PlaceField({ value, onChange, fallbackName, near }: Props) {
           </a>
           <button
             type="button"
-            onClick={() => onChange(null)}
+            onClick={() => {
+              onChange(null);
+              stopChanging();
+            }}
             className="rounded-md p-1.5 text-slate-500 hover:bg-white hover:text-red-600"
             title="Xóa địa điểm"
             aria-label="Xóa địa điểm"
@@ -144,59 +174,76 @@ export function PlaceField({ value, onChange, fallbackName, near }: Props) {
         </div>
       )}
 
-      <div className="relative">
-        <Search size={16} className="pointer-events-none absolute top-2.5 left-3 text-slate-400" />
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            // Old results no longer match: Enter must not pick one before the new search.
-            setLookup({ status: e.target.value.trim().length < 2 ? 'idle' : 'loading' });
-          }}
-          onKeyDown={(e) => {
-            if (e.key !== 'Enter') return;
-            e.preventDefault(); // don't submit the activity form
-            if (lookup.status === 'results' && lookup.places[0]) choose(lookup.places[0]);
-          }}
-          placeholder={
-            value ? 'Đổi địa điểm: tìm hoặc dán link' : 'Tìm địa điểm hoặc dán link Google Maps'
-          }
-          aria-label="Tìm địa điểm"
-          autoComplete="off"
-          className={`${inputCls} pl-9`}
-        />
-        {showDropdown && (
-          <div className="absolute inset-x-0 top-full z-10 mt-1 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg">
-            {lookup.status === 'loading' && (
-              <p className="flex items-center gap-2 px-3 py-2 text-sm text-slate-500">
-                <LoaderCircle size={14} className="animate-spin" />
-                {looksLikeUrl(query) ? 'Đang đọc link…' : 'Đang tìm…'}
-              </p>
-            )}
-            {lookup.status === 'error' && (
-              <p className="px-3 py-2 text-sm text-red-600">{lookup.message}</p>
-            )}
-            {lookup.status === 'results' && lookup.places.length === 0 && (
-              <p className="px-3 py-2 text-sm text-slate-500">
-                Không thấy kết quả. Thử tên khác, dán link Google Maps hoặc chọn trên bản đồ.
-              </p>
-            )}
-            {lookup.status === 'results' &&
-              lookup.places.map((p) => (
-                <button
-                  key={`${p.name}|${p.lat}|${p.lng}`}
-                  type="button"
-                  onClick={() => choose(p)}
-                  className="block w-full border-b border-slate-100 px-3 py-2 text-left last:border-0 hover:bg-brand-50"
-                >
-                  <div className="text-sm font-medium">{p.name}</div>
-                  {p.address && <div className="truncate text-xs text-slate-500">{p.address}</div>}
-                </button>
-              ))}
-          </div>
-        )}
-      </div>
+      {showSearch && (
+        <div className="relative">
+          <Search
+            size={16}
+            className="pointer-events-none absolute top-2.5 left-3 text-slate-400"
+          />
+          <input
+            ref={searchRef}
+            type="search"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              // Old results no longer match: Enter must not pick one before the new search.
+              setLookup({ status: e.target.value.trim().length < 2 ? 'idle' : 'loading' });
+            }}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter') return;
+              e.preventDefault(); // don't submit the activity form
+              if (lookup.status === 'results' && lookup.places[0]) choose(lookup.places[0]);
+            }}
+            placeholder={
+              value ? 'Đổi địa điểm: tìm hoặc dán link' : 'Tìm địa điểm hoặc dán link Google Maps'
+            }
+            aria-label="Tìm địa điểm"
+            autoComplete="off"
+            className={`${inputCls} pl-9`}
+          />
+          {showDropdown && (
+            <div className="absolute inset-x-0 top-full z-10 mt-1 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg">
+              {lookup.status === 'loading' && (
+                <p className="flex items-center gap-2 px-3 py-2 text-sm text-slate-500">
+                  <LoaderCircle size={14} className="animate-spin" />
+                  {looksLikeUrl(query) ? 'Đang đọc link…' : 'Đang tìm…'}
+                </p>
+              )}
+              {lookup.status === 'error' && (
+                <p className="px-3 py-2 text-sm text-red-600">{lookup.message}</p>
+              )}
+              {lookup.status === 'results' && lookup.places.length === 0 && (
+                <p className="px-3 py-2 text-sm text-slate-500">
+                  Không thấy kết quả. Thử tên khác, dán link Google Maps hoặc chọn trên bản đồ.
+                </p>
+              )}
+              {lookup.status === 'results' &&
+                lookup.places.map((p) => (
+                  <button
+                    key={`${p.name}|${p.lat}|${p.lng}`}
+                    type="button"
+                    onClick={() => choose(p)}
+                    className="block w-full border-b border-slate-100 px-3 py-2 text-left last:border-0 hover:bg-brand-50"
+                  >
+                    <div className="text-sm font-medium">{p.name}</div>
+                    {p.address && (
+                      <div className="truncate text-xs text-slate-500">{p.address}</div>
+                    )}
+                  </button>
+                ))}
+            </div>
+          )}
+        </div>
+      )}
+      {changing && value && (
+        <button
+          type="button"
+          onClick={stopChanging}
+          className="mt-1 inline-flex min-h-9 items-center rounded-md px-1.5 text-xs text-slate-500 hover:bg-slate-100"
+        >
+          Thôi, giữ “{value.name}”
+        </button>
+      )}
 
       <button
         type="button"
