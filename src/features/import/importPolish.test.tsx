@@ -166,3 +166,50 @@ describe('B10 · back from ③ keeps the edits, or asks before dropping them', (
     expect(tick('Ăn sáng').checked).toBe(false);
   });
 });
+
+describe('B14 · a half-typed cost survives the table ↔ cards switch', () => {
+  /** matchMedia whose answer can flip, notifying subscribers like a real resize. */
+  function resizableMedia(wide: boolean) {
+    const listeners = new Set<() => void>();
+    window.matchMedia = ((media: string) => ({
+      get matches() {
+        return wide;
+      },
+      media,
+      addEventListener: (_: string, fn: () => void) => listeners.add(fn),
+      removeEventListener: (_: string, fn: () => void) => listeners.delete(fn),
+    })) as unknown as typeof window.matchMedia;
+    return (next: boolean) => {
+      wide = next;
+      act(() => {
+        listeners.forEach((fn) => fn());
+      });
+    };
+  }
+
+  it('typed in the table (no blur), window narrowed → the card shows the cost', async () => {
+    const resize = resizableMedia(true);
+    await toPreview();
+    const cost = screen.getAllByRole('textbox', { name: 'Chi phí' })[1] as HTMLInputElement;
+    fireEvent.change(cost, { target: { value: '120k' } }); // Hồ Xuân Hương, no blur
+    resize(false);
+    const card = screen
+      .getAllByTestId('preview-card')
+      .find((c) => c.textContent?.includes('Hồ Xuân Hương'))!;
+    expect(card.textContent).toMatch(/120\.000/);
+  });
+
+  it('junk typed is kept as a warning, like a blur would', async () => {
+    const resize = resizableMedia(true);
+    await toPreview();
+    const cost = screen.getAllByRole('textbox', { name: 'Chi phí' })[1] as HTMLInputElement;
+    fireEvent.change(cost, { target: { value: 'abc' } });
+    resize(false);
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Lọc dòng' })).getByRole('button', {
+        name: /^Có cảnh báo 1$/,
+      }),
+    );
+    expect(screen.getAllByTestId('preview-card')[0]!.textContent).toContain('Hồ Xuân Hương');
+  });
+});
