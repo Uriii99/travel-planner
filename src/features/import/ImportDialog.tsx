@@ -30,6 +30,7 @@ import {
   type ColumnField,
   type ColumnMapping,
   type ImportRow,
+  type RowWarning,
   type SourceResult,
 } from '../../lib/import/types';
 import { navigate, tripPath } from '../../lib/router';
@@ -88,6 +89,9 @@ const FIELD_LABEL: Record<ColumnField, string> = {
   ignore: '— Bỏ qua —',
 };
 const FIELDS = Object.keys(FIELD_LABEL) as ColumnField[];
+
+/** Warnings that depend on the import target, not on the row itself (B18). */
+const TARGET_WARNINGS: RowWarning[] = ['duplicate', 'out-of-range'];
 
 // B10. Row keys are fresh on every build, so a rebuild is compared by position and content.
 const content = (r: ImportRow) => JSON.stringify({ ...r, key: '' });
@@ -285,7 +289,14 @@ export default function ImportDialog({
 
   const patchRow = (key: string, patch: Partial<ImportRow>) => {
     if (filter !== 'all') setKept((k) => (k.has(key) ? k : new Set(k).add(key)));
-    setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+    // B18: editors see ANNOTATED rows, whose 'duplicate' / 'out-of-range' belong to the
+    // current target and are recomputed every render (annotateForTarget). Written back,
+    // they would pin to the raw row: a duplicate stops being auto-unticked and a later
+    // target change keeps a stale warning. Stripped here, for every editor at once.
+    const clean = patch.warnings
+      ? { ...patch, warnings: patch.warnings.filter((w) => !TARGET_WARNINGS.includes(w)) }
+      : patch;
+    setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...clean } : r)));
   };
 
   const commit = () => {

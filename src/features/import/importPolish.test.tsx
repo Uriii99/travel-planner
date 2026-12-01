@@ -8,6 +8,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ImportRow } from '../../lib/import/types';
+import { createTrip } from '../../store/tripOps';
 import { useTrips } from '../../store/trips';
 import { stubDialog, stubMatchMedia, stubPointerEvent } from '../../test/jsdom';
 import ImportDialog from './ImportDialog';
@@ -211,5 +212,41 @@ describe('B14 · a half-typed cost survives the table ↔ cards switch', () => {
       }),
     );
     expect(screen.getAllByTestId('preview-card')[0]!.textContent).toContain('Hồ Xuân Hương');
+  });
+});
+
+describe('B18 · table edits do not pin the target warnings to the row', () => {
+  it('a duplicate whose cost is edited in the table stays a plain duplicate', async () => {
+    stubMatchMedia(true); // desktop table
+    const trip = createTrip({ name: 'Đà Lạt', startDate: '2027-03-10', endDate: '2027-03-11' });
+    trip.days[0]!.activities.push({
+      id: 'o',
+      title: 'Chợ đêm',
+      category: 'food',
+      status: 'planned',
+    });
+    useTrips.setState({ trips: [trip], hydrated: true });
+    render(<ImportDialog trip={trip} onClose={() => {}} />);
+    fireEvent.change(screen.getByLabelText('Dán nội dung'), {
+      target: { value: 'Ngày 1\nChợ đêm\nĂn tối' },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Đọc nội dung đã dán/ }));
+    });
+    const summary = () => screen.getByTestId('import-summary').textContent;
+    const before = summary();
+    expect(tick('Chợ đêm').checked).toBe(false); // auto-unticked duplicate
+
+    const cost = screen.getAllByRole('textbox', { name: 'Chi phí' })[0]!;
+    fireEvent.change(cost, { target: { value: '50k' } });
+    fireEvent.blur(cost);
+    expect(tick('Chợ đêm').checked).toBe(false);
+    expect(summary()).toBe(before); // still "bỏ chọn", not "bỏ qua dòng trùng"
+
+    // New trip: nothing to duplicate any more → ticked, no stale warning.
+    fireEvent.click(screen.getByRole('radio', { name: /Tạo chuyến đi mới/ }));
+    expect(tick('Chợ đêm').checked).toBe(true);
+    expect(screen.queryByText('Trùng hoạt động đã có')).toBeNull();
+    expect(summary()).toContain('Nhập 2 hoạt động');
   });
 });
