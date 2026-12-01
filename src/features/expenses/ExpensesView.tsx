@@ -13,6 +13,9 @@ import { useTrips } from '../../store/trips';
 import type { Expense, ExpenseCategory, PaymentMethod, Trip } from '../../types/trip';
 import { filterExpenses } from '../../lib/expenseStats';
 
+const filterCls =
+  'min-h-11 w-full min-w-0 truncate rounded-lg border border-slate-300 bg-white px-2 text-xs';
+
 /**
  * Expenses tab: entries grouped by day (newest first) with per-day totals, edit and
  * delete. Offline-safe — everything is a pure trip mutation flowing into the sync queue.
@@ -62,14 +65,16 @@ export function ExpensesView({
       {/* Shown whenever there ARE expenses — keyed on the filtered list, a filter with no
           match used to hide the bar and its own "Xóa lọc" button (no way back). */}
       {trip.expenses.length > 0 && (
-        <div className="flex gap-1.5 overflow-x-auto pb-1">
+        // B9: two equal columns that shrink with the screen (three were cut once text fields are 16 px on touch screens, #11) — the old scrolling row of
+        // auto-width selects overflowed sideways at 360–390 px. Short default labels.
+        <div className="grid grid-cols-2 gap-1.5" data-testid="expense-filters">
           <select
             aria-label="Lọc danh mục"
-            className="min-h-9 rounded-lg border border-slate-300 bg-white px-2 text-xs"
+            className={filterCls}
             value={catFilter}
             onChange={(e) => setCatFilter(e.target.value as ExpenseCategory | '')}
           >
-            <option value="">Mọi danh mục</option>
+            <option value="">Danh mục</option>
             {Object.entries(EXPENSE_CATEGORY_LABEL).map(([k, v]) => (
               <option key={k} value={k}>
                 {v}
@@ -78,11 +83,11 @@ export function ExpensesView({
           </select>
           <select
             aria-label="Lọc thanh toán"
-            className="min-h-9 rounded-lg border border-slate-300 bg-white px-2 text-xs"
+            className={filterCls}
             value={payFilter}
             onChange={(e) => setPayFilter(e.target.value as PaymentMethod | '')}
           >
-            <option value="">Mọi hình thức</option>
+            <option value="">Thanh toán</option>
             {Object.entries(PAYMENT_METHOD_LABEL).map(([k, v]) => (
               <option key={k} value={k}>
                 {v}
@@ -91,11 +96,11 @@ export function ExpensesView({
           </select>
           <select
             aria-label="Lọc theo ngày"
-            className="min-h-9 rounded-lg border border-slate-300 bg-white px-2 text-xs"
+            className={filterCls}
             value={dateFilter}
             onChange={(e) => setDateFilter(e.target.value)}
           >
-            <option value="">Mọi ngày</option>
+            <option value="">Ngày</option>
             {expenseDates.map((d) => (
               <option key={d} value={d}>
                 {weekdayVi(d)} {formatDayMonth(d)}
@@ -104,8 +109,9 @@ export function ExpensesView({
           </select>
           {filtering && (
             <button
+              type="button"
               onClick={clearFilters}
-              className="min-h-9 rounded-lg px-2 text-xs text-brand-600"
+              className="min-h-11 rounded-lg px-2 text-sm font-medium text-brand-600"
             >
               Xóa lọc
             </button>

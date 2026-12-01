@@ -138,6 +138,46 @@ describe('"Xem thêm" only when something is hidden (#20)', () => {
   });
 });
 
+describe('card actions fit one line on phones (B5)', () => {
+  it('icon-only on phones but every action keeps its name; the note toggle sits with the note', () => {
+    render(
+      <ActivityCard
+        activity={{
+          id: 'a',
+          title: 'Eo Gió',
+          category: 'sight',
+          status: 'planned',
+          place: { name: 'Eo Gió', lat: 13.89, lng: 109.3 },
+          link: 'https://example.com/eo-gio',
+          note: 'a',
+          journal: 'b',
+          plannedCost: 50000,
+        }}
+        index={0}
+        selected={false}
+        onSelect={() => {}}
+        onEdit={() => {}}
+        onLogExpense={() => {}}
+      />,
+    );
+    for (const name of ['Google Maps', 'Chỉ đường', 'Link', 'Chi phí', 'Sửa']) {
+      const el = screen.getByRole(name === 'Chi phí' || name === 'Sửa' ? 'button' : 'link', {
+        name,
+      });
+      expect(el.className).toContain('min-h-11 min-w-11');
+      expect(el.querySelector('span')!.className).toBe('hidden sm:inline');
+    }
+    // "Xem thêm" is no longer one more item of the action row.
+    const more = screen.getByRole('button', { name: /Xem thêm/ });
+    expect(more.parentElement!.contains(screen.getByTestId('note-preview'))).toBe(true);
+    // Cost: on the first line on phones, its own column from sm up.
+    expect(screen.getAllByText('50k').map((e) => e.className.includes('sm:hidden'))).toEqual([
+      true,
+      false,
+    ]);
+  });
+});
+
 describe('Hôm nay before the trip uses the brand tokens (B4)', () => {
   it('no sky / indigo left: header gradient and the bookings icon are brand', () => {
     const trip = seed(5);
