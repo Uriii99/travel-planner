@@ -13,6 +13,7 @@ import { useSync } from '../store/sync';
 import { dismissToast, showToast, TOAST_MS, useToast } from '../store/toast';
 import { createTrip } from '../store/tripOps';
 import { useTrips } from '../store/trips';
+import { stubMatchMedia } from '../test/jsdom';
 import { InstallHint } from './InstallHint';
 import { OfflineBar, SyncStatus } from './SyncStatus';
 import { Toaster } from './Toaster';
@@ -138,6 +139,9 @@ describe('trips list grouped by phase', () => {
 });
 
 describe('login — Sổ Tay Hành Trình', () => {
+  // Phone layout (issue #16): photo full-screen behind the card.
+  beforeEach(() => stubMatchMedia(false));
+
   it('brand, decorative photo with credit, tabs and the switch link', () => {
     render(<LoginPage />);
     expect(screen.getByRole('heading', { name: 'Sổ Tay Hành Trình' })).toBeDefined();

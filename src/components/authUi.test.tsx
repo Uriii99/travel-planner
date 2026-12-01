@@ -5,12 +5,14 @@
  * happens because we never submit forms or click the logout actions.
  */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { LoginPage } from '../features/auth/LoginPage';
 import { AccountMenu } from './AccountMenu';
 import { useAuth } from '../store/auth';
+import { stubMatchMedia } from '../test/jsdom';
 
 afterEach(cleanup);
+beforeEach(() => stubMatchMedia(false)); // LoginPage picks its layout by media query
 
 describe('password eye toggle', () => {
   it('switches the input type and aria-label both ways', () => {

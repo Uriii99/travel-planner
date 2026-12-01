@@ -9,6 +9,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { LG_QUERY, useMediaQuery } from '../../lib/useMediaQuery';
 import { useAuth } from '../../store/auth';
 
 const inputCls =
@@ -278,62 +279,131 @@ const FEATURES = [
   { icon: FileSpreadsheet, label: 'Nhập từ Excel/Sheets' },
 ] as const;
 
+const PHOTO = '/img/login-ha-giang.webp';
+const CREDIT = 'Ảnh: maxed. RAW · Pexels — Hà Giang';
+
+function Brand({ large }: { large: boolean }) {
+  return (
+    <div className="flex flex-col items-center gap-3 text-center lg:gap-4">
+      <span
+        className={`flex shrink-0 items-center justify-center rounded-full border-2 border-white/90 bg-white/10 backdrop-blur-sm ${large ? 'h-20 w-20' : 'h-14 w-14'}`}
+      >
+        <Compass className={large ? 'h-11 w-11' : 'h-8 w-8'} strokeWidth={1.6} />
+      </span>
+      <div>
+        <h1 className={`font-bold tracking-tight drop-shadow ${large ? 'text-5xl' : 'text-3xl'}`}>
+          Sổ Tay Hành Trình
+        </h1>
+        <p
+          className={`mx-auto max-w-md text-white/90 drop-shadow ${large ? 'mt-4 text-lg' : 'mt-1.5 text-sm'}`}
+        >
+          Khám phá, sắp xếp và quản lý mọi hành trình của bạn một cách dễ dàng.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function Features({ compact }: { compact: boolean }) {
+  return (
+    <ul
+      aria-label="Tính năng"
+      className={`flex flex-wrap justify-center ${compact ? 'gap-2' : 'mt-8 gap-3'}`}
+    >
+      {FEATURES.map(({ icon: Icon, label }) => (
+        <li
+          key={label}
+          className={`flex items-center rounded-full border border-white/40 bg-white/15 text-white backdrop-blur-sm ${
+            compact ? 'gap-1.5 px-3 py-1.5 text-xs' : 'gap-2 px-4 py-2 text-sm'
+          }`}
+        >
+          <Icon size={compact ? 14 : 18} aria-hidden="true" />
+          {label}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const SECURE_CHIP =
+  'flex items-center gap-1.5 rounded-full border border-slate-200 bg-paper px-3 py-1.5 text-xs whitespace-nowrap text-slate-600 shadow-sm';
+
 /**
- * "Sổ Tay Hành Trình" entrance (GĐ 6 UI-1, owner's mockup): a landscape panel on the left
- * (top banner on phones) and the form card on warm paper. The photo is self-hosted
- * (public/img, Pexels licence, credited below), decorative (alt=""), not precached —
- * when it cannot load, the teal gradient behind it is the fallback.
+ * "Sổ Tay Hành Trình" entrance, following the owner's mockup (mockup/login_ui.html).
+ * - Desktop (lg+): landscape panel on the left, form card on warm paper (GĐ 6 UI-1).
+ * - Phones (issue #16, option A): the photo is the BACKGROUND of the whole screen (fixed,
+ *   darkened) and everything else floats on it — compass + name + tagline, the form card,
+ *   the three feature chips, "Bảo mật & Offline". The earlier 256 px photo strip with the
+ *   card overlapping it left no room for the chips; out of the document flow the photo
+ *   costs no height at all.
+ * The photo is self-hosted (public/img, Pexels licence, credited), decorative (alt=""),
+ * not precached — when it cannot load, the teal gradient behind it is the fallback.
  */
 function Shell({ children }: { children: React.ReactNode }) {
+  // One layout in the DOM at a time (not two copies hidden by CSS): a single heading /
+  // photo / chip list for screen readers, and the photo element is not duplicated.
+  const desktop = useMediaQuery(LG_QUERY);
+
+  if (desktop) {
+    return (
+      <div className="grid min-h-dvh grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] bg-paper">
+        <section className="relative isolate flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-gradient-to-br from-brand-700 to-brand-900 px-12 text-white">
+          <img
+            src={PHOTO}
+            alt=""
+            decoding="async"
+            className="absolute inset-0 -z-10 h-full w-full object-cover object-[50%_30%]"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 -z-10 bg-gradient-to-b from-black/25 via-black/30 to-black/55"
+          />
+          <Brand large />
+          <Features compact={false} />
+          <p className="absolute right-3 bottom-2 text-[10px] text-white/70">{CREDIT}</p>
+        </section>
+        <main className="flex items-center justify-center px-10">
+          <div className="relative w-full max-w-md rounded-2xl bg-white p-8 pb-12 shadow-xl shadow-slate-900/5">
+            {children}
+            <span className={`${SECURE_CHIP} absolute -bottom-4 left-1/2 -translate-x-1/2`}>
+              <ShieldCheck size={14} aria-hidden="true" />
+              Bảo mật & Offline
+            </span>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
   return (
-    <div className="min-h-dvh bg-paper lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-      <section className="relative isolate flex h-64 flex-col justify-end overflow-hidden bg-gradient-to-br from-brand-700 to-brand-900 px-6 pb-12 text-white sm:h-72 lg:h-auto lg:min-h-dvh lg:items-center lg:justify-center lg:px-12 lg:pb-0">
+    <div className="relative isolate min-h-dvh">
+      {/* Full-screen photo behind everything (fixed: it never takes layout height). */}
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 -z-10 bg-gradient-to-br from-brand-700 to-brand-900"
+      >
         <img
-          src="/img/login-ha-giang.webp"
+          src={PHOTO}
           alt=""
           decoding="async"
-          className="absolute inset-0 -z-10 h-full w-full object-cover object-[50%_65%] lg:object-[50%_30%]"
+          className="h-full w-full object-cover object-[50%_60%]"
         />
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 -z-10 bg-gradient-to-b from-black/10 via-black/25 to-black/65 lg:from-black/25 lg:via-black/30 lg:to-black/55"
-        />
-        <div className="flex items-center gap-3 lg:flex-col lg:gap-4 lg:text-center">
-          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-white/90 bg-white/10 backdrop-blur-sm lg:h-20 lg:w-20">
-            <Compass className="h-7 w-7 lg:h-11 lg:w-11" strokeWidth={1.6} />
-          </span>
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight drop-shadow lg:text-5xl">
-              Sổ Tay Hành Trình
-            </h1>
-            <p className="mt-1 max-w-md text-sm text-white/90 drop-shadow lg:mt-4 lg:text-lg">
-              Khám phá, sắp xếp và quản lý mọi hành trình của bạn một cách dễ dàng.
-            </p>
-          </div>
-        </div>
-        <ul className="mt-8 hidden flex-wrap justify-center gap-3 lg:flex">
-          {FEATURES.map(({ icon: Icon, label }) => (
-            <li
-              key={label}
-              className="flex items-center gap-2 rounded-full border border-white/40 bg-white/15 px-4 py-2 text-sm backdrop-blur-sm"
-            >
-              <Icon size={18} aria-hidden="true" />
-              {label}
-            </li>
-          ))}
-        </ul>
-        <p className="absolute top-2 right-3 text-[10px] text-white/70 lg:top-auto lg:bottom-2">
-          Ảnh: maxed. RAW · Pexels — Hà Giang
-        </p>
-      </section>
-
-      <main className="relative -mt-8 flex justify-center px-4 pb-10 lg:mt-0 lg:items-center lg:px-10 lg:pb-0">
-        <div className="relative w-full max-w-md rounded-2xl bg-white p-6 pb-10 shadow-xl shadow-slate-900/5 sm:p-8 sm:pb-12">
+        <div className="absolute inset-0 bg-gradient-to-b from-black/45 via-black/30 to-black/60" />
+      </div>
+      <main className="flex min-h-dvh flex-col items-center px-4 pt-8 pb-4">
+        <header className="mb-5 text-white">
+          <Brand large={false} />
+        </header>
+        <div className="w-full max-w-md rounded-2xl bg-white/95 p-6 shadow-xl shadow-slate-900/10 backdrop-blur sm:p-8">
           {children}
-          <span className="absolute -bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-slate-200 bg-paper px-3 py-1.5 text-xs whitespace-nowrap text-slate-600 shadow-sm">
+        </div>
+        <div className="mt-4 flex w-full max-w-md flex-col items-center gap-3">
+          <Features compact />
+          <span className={SECURE_CHIP}>
             <ShieldCheck size={14} aria-hidden="true" />
             Bảo mật & Offline
           </span>
+          <p className="text-[10px] text-white/70">{CREDIT}</p>
         </div>
       </main>
     </div>
