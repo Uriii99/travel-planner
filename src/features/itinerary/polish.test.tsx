@@ -17,6 +17,7 @@ import { stubDialog, stubMatchMedia } from '../../test/jsdom';
 import type { Activity, Trip } from '../../types/trip';
 import { TripFormDialog } from '../trips/TripFormDialog';
 import { ActivityCard } from './ActivityCard';
+import { ActivityTable } from './ActivityTable';
 import { TripPage } from './TripPage';
 
 // Hành lý loads checklist templates from IndexedDB / the server — neither exists in jsdom.
@@ -175,6 +176,26 @@ describe('card actions fit one line on phones (B5)', () => {
       true,
       false,
     ]);
+  });
+});
+
+describe('desktop itinerary table has fixed columns (T1)', () => {
+  it('table-fixed with set widths; only "Hoạt động" is left flexible, so it is the widest', () => {
+    render(
+      <ActivityTable
+        activities={[{ id: 'a', title: 'Ăn sáng', category: 'food', status: 'planned' }]}
+        selectedId={null}
+        onSelect={() => {}}
+        onEdit={() => {}}
+      />,
+    );
+    const table = screen.getByTestId('activity-table');
+    expect(table.className).toContain('table-fixed');
+    const heads = [...table.querySelectorAll('th')].map((h) => h.textContent);
+    const cols = [...table.querySelectorAll('col')].map((c) => c.className);
+    expect(cols).toHaveLength(heads.length);
+    expect(cols[heads.indexOf('Hoạt động')]).toBe('');
+    expect(cols.filter((c) => c === '')).toHaveLength(1);
   });
 });
 
