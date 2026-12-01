@@ -3,7 +3,9 @@
  * Polish GĐ 6 (v0.6.5): trip page, itinerary cards and Hôm nay fixes — issues #10, #19,
  * #20, #4 and backlog items. All data invented.
  */
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { Toaster } from '../../components/Toaster';
+import { dismissToast, showToast } from '../../store/toast';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hasHiddenMore } from '../../lib/clamp';
 import { addDays, todayInVietnam } from '../../lib/dates';
@@ -16,6 +18,12 @@ import type { Activity, Trip } from '../../types/trip';
 import { TripFormDialog } from '../trips/TripFormDialog';
 import { ActivityCard } from './ActivityCard';
 import { TripPage } from './TripPage';
+
+// Hành lý loads checklist templates from IndexedDB / the server — neither exists in jsdom.
+vi.mock('../../store/templates', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../store/templates')>()),
+  loadTemplates: async () => {},
+}));
 
 beforeEach(() => {
   stubMatchMedia(false);
@@ -154,6 +162,33 @@ describe('dialogs put the keyboard on their first field (B7)', () => {
     const dialog = screen.getByRole('dialog');
     expect(dialog.contains(document.activeElement)).toBe(true);
     expect(document.activeElement?.getAttribute('data-autofocus')).toBe('true');
+  });
+});
+
+describe('toast does not cover Hành lý add bar on desktop (B8)', () => {
+  it('raised while the Hành lý tab is open, back to normal when leaving it', () => {
+    const trip = seed(5);
+    render(
+      <>
+        <TripPage id={trip.id} />
+        <Toaster />
+      </>,
+    );
+    act(() => {
+      showToast('Thêm 2 món, 1 món đã có');
+    });
+    expect(screen.getByText('Thêm 2 món, 1 món đã có').parentElement!.className).toContain(
+      'lg:bottom-6',
+    );
+    fireEvent.click(nav().getByRole('button', { name: 'Hành lý' }));
+    const toast = screen.getByText('Thêm 2 món, 1 món đã có').parentElement!;
+    expect(toast.className).toContain('lg:bottom-24');
+    expect(toast.className).not.toContain('lg:bottom-6');
+    fireEvent.click(nav().getByRole('button', { name: 'Lịch trình' }));
+    expect(screen.getByText('Thêm 2 món, 1 món đã có').parentElement!.className).toContain(
+      'lg:bottom-6',
+    );
+    act(() => dismissToast());
   });
 });
 
