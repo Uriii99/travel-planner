@@ -67,7 +67,7 @@ Phạm vi: **dùng cá nhân, du lịch trong nước** (tiền tệ VND, múi g
 
 ### Giai đoạn sau
 - **GĐ 6 — Nâng cấp giao diện:** bản sắc "Sổ Tay Hành Trình", thanh tab đáy dùng một tay, màn Hôm nay và trạng thái đồng bộ rõ hơn — thiết kế ở [docs/UI_UX_SPEC.md](./docs/UI_UX_SPEC.md).
-- *(GĐ 7)* AI gợi ý lịch trình và **Smart Import** bằng AI cho văn bản/ảnh không có cấu trúc (dùng chung màn xem trước của Giai đoạn 5).
+- *(GĐ 8)* AI gợi ý lịch trình và **Smart Import** bằng AI cho văn bản/ảnh không có cấu trúc (dùng chung màn xem trước của Giai đoạn 5).
 - Link chia sẻ chỉ-xem, in/xuất PDF, đường đi thực tế + thời gian di chuyển.
 - Đính kèm file vé/voucher (Cloudflare R2): **làm trên nhánh riêng**, không thuộc Giai đoạn 4 — GĐ4 không dùng R2 và không thêm binding nào ngoài D1.
 
@@ -209,7 +209,7 @@ CREATE TABLE checklist_templates (
 | Test | Vitest (ưu tiên các hàm thuần: `parseVnd`, tính tổng kết) |
 | Tìm địa điểm | Photon (autocomplete), parse link Google Maps; Nominatim chỉ là phương án dự phòng (≤ 1 req/s, chưa dùng) |
 | *(GĐ 5)* Nhập lịch trình | Chạy trên trình duyệt, trong Web Worker, chỉ tải khi dùng: `papaparse` (CSV/TSV/dán), `fflate` (giải nén `.xlsx`/`.docx`, đồng bộ, có trần) + `saxen` (đọc XML trong worker) — bộ đọc `.xlsx`/`.docx` là code của dự án. *(GĐ 8)* `tesseract.js` tự host cho OCR ảnh. Không dùng SheetJS (bản trên npm có lỗ hổng high) hay `read-excel-file` (tạo worker `blob:` mà CSP chặn) |
-| *(GĐ 7)* AI | Gemini API — tên model đặt trong biến môi trường, không hard-code |
+| *(GĐ 8)* AI | Gemini API — tên model đặt trong biến môi trường, không hard-code |
 
 ---
 
@@ -250,7 +250,7 @@ Dựa trên OWASP ASVS / OWASP Top 10, áp dụng ở mức phù hợp cho app c
 | Bí mật | API key chỉ nằm trong Worker secrets (`wrangler secret put`) và `.dev.vars` local (đã gitignore); không bao giờ gửi xuống trình duyệt hay ghi log. |
 | Lỗi & log | Trả thông báo lỗi chung chung, chi tiết chỉ ghi log phía server; không log dữ liệu chuyến đi hay token. |
 | Chia sẻ *(sau)* | Token ngẫu nhiên ≥ 128 bit, chỉ-xem, thu hồi được, `noindex`. |
-| AI *(GĐ 7)* | Nội dung gửi AI coi là dữ liệu không tin cậy; output AI validate bằng Zod trước khi dùng; giới hạn kích thước file và số lần gọi. |
+| AI *(GĐ 8)* | Nội dung gửi AI coi là dữ liệu không tin cậy; output AI validate bằng Zod trước khi dùng; giới hạn kích thước file và số lần gọi. |
 | Phụ thuộc | Chỉ cài bản phát hành ≥ 7 ngày; `npm audit` trước mỗi lần deploy; Dependabot (cooldown 7 ngày); chỉ cho phép install script của gói đã duyệt (`allowScripts`). |
 | Mã nguồn | Repo GitHub Private; bật secret scanning + push protection; không commit `.env`, `.dev.vars`, token. |
 | Sao lưu | Xuất JSON trước mỗi migration; D1 Time Travel cho phép khôi phục về thời điểm trước. |
