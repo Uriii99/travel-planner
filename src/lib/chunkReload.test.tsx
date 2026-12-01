@@ -61,8 +61,18 @@ describe('recoverFromChunkError', () => {
   it('two failures in the same load reload only once', async () => {
     const m = await fresh();
     const { deps: d } = deps();
-    await Promise.all([m.recoverFromChunkError(d), m.recoverFromChunkError(d)]);
+    const results = await Promise.all([m.recoverFromChunkError(d), m.recoverFromChunkError(d)]);
     expect(d.reload).toHaveBeenCalledTimes(1);
+    // The second one is part of the same recovery — not "the reload did not help"
+    // (review PR #23: it used to report 'gave-up' → a wrong "Tải không được" toast).
+    expect(results).toEqual(['reloading', 'reloading']);
+  });
+
+  it('no storage that survives a reload (private mode): never reloads, explains instead', async () => {
+    const m = await fresh();
+    const { deps: d } = deps({ persistent: false });
+    expect(await m.recoverFromChunkError(d)).toBe('gave-up');
+    expect(d.reload).not.toHaveBeenCalled();
   });
 
   it('offline: no reload and no flag (the reload could not fetch anything newer)', async () => {

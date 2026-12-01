@@ -16,6 +16,8 @@ export const STABLE_MS = 15_000;
 
 export type RecoverDeps = {
   storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+  /** false when `storage` is only in memory (lost on reload). Default true. */
+  persistent?: boolean;
   online: () => boolean;
   reload: () => void;
   /** Activate a waiting service worker, resolving once it controls the page (or gives up). */
@@ -33,8 +35,14 @@ export async function recoverFromChunkError(
 ): Promise<RecoverResult> {
   // Offline a reload cannot fetch anything newer — it would only blank the page.
   if (!deps.online()) return 'offline';
-  if (deps.storage.getItem(RELOAD_FLAG)) return 'gave-up';
+  // A second failure in the same load while the reload is already on its way: that is
+  // NOT "the reload did not help" — checked before the flag this call itself just set
+  // (review PR #23: it showed "Tải không được" right before reloading).
   if (recovering) return 'reloading';
+  if (deps.storage.getItem(RELOAD_FLAG)) return 'gave-up';
+  // No storage that survives a reload (private mode): a reload could not tell it had
+  // already happened and might loop — explain instead of reloading.
+  if (deps.persistent === false) return 'gave-up';
   recovering = true;
   deps.storage.setItem(RELOAD_FLAG, String(Date.now()));
   await deps.activateWaiting();
@@ -56,24 +64,31 @@ export function isChunkError(err: unknown): boolean {
 }
 
 const memory = new Map<string, string>();
-/** sessionStorage, or an in-memory fallback (private mode can throw on access). */
-function safeSession(): RecoverDeps['storage'] {
+const memoryStorage: RecoverDeps['storage'] = {
+  getItem: (k) => memory.get(k) ?? null,
+  setItem: (k, v) => void memory.set(k, v),
+  removeItem: (k) => void memory.delete(k),
+};
+
+/** sessionStorage if it can really be written (private modes may throw), else memory. */
+function probeSession(): { storage: RecoverDeps['storage']; persistent: boolean } {
   try {
     const s = window.sessionStorage;
-    s.getItem(RELOAD_FLAG);
-    return s;
+    s.setItem(`${RELOAD_FLAG}:probe`, '1');
+    s.removeItem(`${RELOAD_FLAG}:probe`);
+    return { storage: s, persistent: true };
   } catch {
-    return {
-      getItem: (k) => memory.get(k) ?? null,
-      setItem: (k, v) => void memory.set(k, v),
-      removeItem: (k) => void memory.delete(k),
-    };
+    return { storage: memoryStorage, persistent: false };
   }
+}
+
+function safeSession(): RecoverDeps['storage'] {
+  return probeSession().storage;
 }
 
 function defaultDeps(): RecoverDeps {
   return {
-    storage: safeSession(),
+    ...probeSession(),
     online: () => navigator.onLine,
     reload: () => window.location.reload(),
     activateWaiting: async () => {

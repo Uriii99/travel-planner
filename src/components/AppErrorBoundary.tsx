@@ -1,6 +1,7 @@
 import { LoaderCircle } from 'lucide-react';
 import { Component, type ReactNode } from 'react';
 import { isChunkError, isRecovering, markBootOk, RELOAD_FLAG, STABLE_MS } from '../lib/chunkReload';
+import { reloadPage } from '../lib/reload';
 
 type State = { error: unknown };
 
@@ -57,7 +58,7 @@ export class AppErrorBoundary extends Component<{ children: ReactNode }, State> 
             } catch {
               /* private mode */
             }
-            window.location.reload();
+            reloadPage();
           }}
           className="min-h-11 rounded-xl bg-brand-600 px-5 font-medium text-white hover:bg-brand-700"
         >
