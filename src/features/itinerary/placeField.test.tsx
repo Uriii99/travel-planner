@@ -67,6 +67,19 @@ describe('<PlaceField> (#4)', () => {
     expect(search()).toBeNull();
   });
 
+  it('pasting a Google Maps link while changing also hides the box again', async () => {
+    render(<Field initial={KY_CO} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Đổi địa điểm' }));
+    fireEvent.change(search()!, {
+      target: { value: 'https://www.google.com/maps/@13.7765,109.2236,15z' },
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(400);
+    });
+    expect(search()).toBeNull();
+    expect(screen.getByText(/13\.77650, 109\.22360/)).toBeDefined();
+  });
+
   it('✕ removes the place and the search box is back', () => {
     render(<Field initial={KY_CO} />);
     fireEvent.click(screen.getByRole('button', { name: 'Xóa địa điểm' }));

@@ -62,6 +62,7 @@ export function PlaceField({ value, onChange, fallbackName, near }: Props) {
           live.current.onChange(place);
           setQuery('');
           setLookup({ status: 'idle' });
+          setChanging(false); // a pasted link is a choice too (#4)
         } else {
           setLookup({ status: 'results', places: await searchPlaces(q, controller.signal) });
         }
