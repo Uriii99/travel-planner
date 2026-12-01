@@ -152,15 +152,27 @@ export function ExpensesView({
               {items.map((e) => (
                 <li key={e.id} className="flex items-center gap-3 px-4 py-2.5">
                   <span
-                    className={`rounded-lg px-2 py-1 text-xs font-medium ${CATEGORY_CHIP[e.category]}`}
+                    className={`hidden shrink-0 rounded-lg px-2 py-1 text-xs font-medium sm:inline ${CATEGORY_CHIP[e.category]}`}
                   >
                     {EXPENSE_CATEGORY_LABEL[e.category]}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">
+                    {/* B19: at 360 px the chip, amount and buttons left the name ~57 px, cut to
+                        a few letters. Below `sm` the chip moves to the second line and the
+                        name gets up to 3 lines (2 from `sm`). */}
+                    <p
+                      data-testid="expense-title"
+                      className="line-clamp-3 text-sm font-medium break-words sm:line-clamp-2"
+                      title={e.note || undefined}
+                    >
                       {e.note || EXPENSE_CATEGORY_LABEL[e.category]}
                     </p>
-                    <p className="flex items-center gap-1.5 text-xs text-slate-500">
+                    <p className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                      <span
+                        className={`rounded px-1.5 py-px text-[11px] font-medium sm:hidden ${CATEGORY_CHIP[e.category]}`}
+                      >
+                        {EXPENSE_CATEGORY_LABEL[e.category]}
+                      </span>
                       {PAYMENT_METHOD_LABEL[e.paymentMethod]}
                       {e.source === 'import' && (
                         <Chip tone="slate" className="px-1.5 py-0 text-[11px]">
@@ -169,7 +181,9 @@ export function ExpensesView({
                       )}
                     </p>
                   </div>
-                  <span className="text-sm font-semibold tabular-nums">{formatVnd(e.amount)}</span>
+                  <span className="shrink-0 text-sm font-semibold whitespace-nowrap tabular-nums">
+                    {formatVnd(e.amount)}
+                  </span>
                   <button
                     onClick={() => onEdit(e)}
                     aria-label="Sửa khoản chi"
