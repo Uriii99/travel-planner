@@ -92,7 +92,7 @@ function Before({ trip, daysUntil }: { trip: Trip; daysUntil: number }) {
 
   return (
     <div className="space-y-4">
-      <section className="rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 p-5 text-white">
+      <section className="rounded-2xl bg-gradient-to-br from-brand-600 to-brand-800 p-5 text-white">
         <p className="text-sm opacity-90">{trip.name}</p>
         <p className="mt-1 text-3xl font-bold">
           {daysUntil === 1 ? 'Ngày mai khởi hành!' : `Còn ${daysUntil} ngày`}
@@ -122,7 +122,7 @@ function Before({ trip, daysUntil }: { trip: Trip; daysUntil: number }) {
       {upcoming.length > 0 && (
         <section className="rounded-2xl border bg-white p-4">
           <h2 className="flex items-center gap-2 font-medium">
-            <CalendarClock size={17} className="text-sky-600" /> Đặt chỗ sắp tới
+            <CalendarClock size={17} className="text-brand-600" /> Đặt chỗ sắp tới
           </h2>
           <ul className="mt-2 space-y-2">
             {upcoming.map((b) => (
