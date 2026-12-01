@@ -56,4 +56,24 @@ describe('AccountMenu', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('menu')).toBeNull();
   });
+
+  it('shows the app version as the last line, outside the menu items', () => {
+    useAuth.setState({
+      status: 'authed',
+      user: { id: 'u1', username: 'bob' },
+    } as never);
+    render(<AccountMenu />);
+    fireEvent.click(screen.getByRole('button', { name: 'Tài khoản bob' }));
+    const menu = screen.getByRole('menu');
+    expect(menu.lastElementChild?.textContent).toBe('Phiên bản dev');
+    expect(screen.getAllByRole('menuitem')).toHaveLength(2);
+  });
+});
+
+describe('version on the login screen', () => {
+  it.each([false, true])('is printed next to the photo credit (desktop=%s)', (desktop) => {
+    stubMatchMedia(desktop);
+    render(<LoginPage />);
+    expect(screen.getByText(/Pexels — Hà Giang · dev$/)).toBeDefined();
+  });
 });

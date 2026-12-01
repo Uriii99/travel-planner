@@ -5,6 +5,7 @@ import { StartSkeleton } from './components/StartSkeleton';
 import { cachedUserId } from './lib/userKey';
 import { SyncBadge } from './components/SyncBadge';
 import { Toaster } from './components/Toaster';
+import { VersionStamp } from './components/VersionStamp';
 import { LoginPage } from './features/auth/LoginPage';
 import { TripPage } from './features/itinerary/TripPage';
 import { TripsPage } from './features/trips/TripsPage';
@@ -85,6 +86,7 @@ export default function App() {
       )}
       <SyncBadge />
       <Toaster />
+      <VersionStamp />
     </>
   );
 }

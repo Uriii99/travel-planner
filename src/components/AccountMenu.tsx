@@ -1,5 +1,6 @@
 import { LogOut, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { APP_VERSION } from '../lib/version';
 import { useAuth } from '../store/auth';
 import { useSync } from '../store/sync';
 
@@ -107,6 +108,9 @@ export function AccountMenu() {
               <span className="block text-xs text-slate-400">dùng cho máy dùng chung</span>
             </span>
           </button>
+          <p className="mt-1 border-t border-slate-100 px-3 pt-2 pb-1 text-[11px] text-slate-400">
+            Phiên bản {APP_VERSION}
+          </p>
         </div>
       )}
     </div>
