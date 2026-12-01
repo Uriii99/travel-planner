@@ -460,9 +460,11 @@ function Shell({ children }: { children: React.ReactNode }) {
           />
           <Brand large />
           <Features compact={false} />
-          <p className="absolute right-3 bottom-2 text-[10px] text-white/70">
-            {CREDIT} · {APP_VERSION}
-          </p>
+          <p className="absolute right-3 bottom-2 text-[10px] text-white/70">{CREDIT}</p>
+          {/* Version mirrors the credit in the opposite corner — appending it to the credit
+              line made an over-long string cramped in the corner (review v0.7.1). Same spot
+              as the in-app stamp (bottom-left), so the eye learns one place. */}
+          <p className="absolute bottom-2 left-3 text-[10px] text-white/70">{APP_VERSION}</p>
         </section>
         <main className="flex items-center justify-center px-10">
           <div className="relative w-full max-w-md rounded-2xl bg-white p-8 pb-12 shadow-xl shadow-slate-900/5">
@@ -509,9 +511,8 @@ function Shell({ children }: { children: React.ReactNode }) {
         <div className="mt-8 w-full max-w-md">
           <Features compact />
         </div>
-        <p className="absolute right-2 bottom-1.5 text-[9px] text-white/55">
-          {CREDIT} · {APP_VERSION}
-        </p>
+        <p className="absolute right-2 bottom-1.5 text-[9px] text-white/55">{CREDIT}</p>
+        <p className="absolute bottom-1.5 left-2 text-[9px] text-white/55">{APP_VERSION}</p>
       </main>
     </div>
   );
