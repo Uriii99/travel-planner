@@ -5,6 +5,11 @@ import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
+  // Version shown in the UI (src/lib/version.ts): deploy.yml sets RELEASE to the tag it
+  // deploys — also when called from release.yml, where GITHUB_REF_NAME would be "main".
+  define: {
+    'import.meta.env.VITE_APP_VERSION': JSON.stringify(process.env.RELEASE ?? ''),
+  },
   plugins: [
     react(),
     tailwindcss(),
