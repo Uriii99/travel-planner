@@ -62,6 +62,7 @@ export function ActivityDialog({ days, dayId, activity, onClose, onSave, onDelet
           <input
             id="act-title"
             autoFocus={!activity}
+            data-autofocus={!activity || undefined}
             value={values.title}
             maxLength={TITLE_MAX}
             onChange={(e) => set({ title: e.target.value })}

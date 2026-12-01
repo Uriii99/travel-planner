@@ -90,6 +90,7 @@ export function TripFormDialog({ trip, onClose, onSubmit }: Props) {
           <input
             id="trip-name"
             autoFocus
+            data-autofocus
             value={values.name}
             maxLength={MAX_NAME_LENGTH}
             onChange={(e) => set({ name: e.target.value })}

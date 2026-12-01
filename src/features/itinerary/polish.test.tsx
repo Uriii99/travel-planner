@@ -13,6 +13,7 @@ import { createTrip } from '../../store/tripOps';
 import { useTrips } from '../../store/trips';
 import { stubDialog, stubMatchMedia } from '../../test/jsdom';
 import type { Activity, Trip } from '../../types/trip';
+import { TripFormDialog } from '../trips/TripFormDialog';
 import { ActivityCard } from './ActivityCard';
 import { TripPage } from './TripPage';
 
@@ -137,6 +138,22 @@ describe('Hôm nay before the trip uses the brand tokens (B4)', () => {
     const html = document.querySelector('main')!.innerHTML;
     expect(html).not.toMatch(/\b(from|to|text|bg)-(sky|indigo)-/);
     expect(html).toContain('from-brand-600 to-brand-800');
+  });
+});
+
+describe('dialogs put the keyboard on their first field (B7)', () => {
+  it('"Chuyến đi mới" focuses the trip name once the dialog is open', () => {
+    render(<TripFormDialog onClose={() => {}} onSubmit={() => {}} />);
+    expect(document.activeElement).toBe(screen.getByLabelText('Tên chuyến đi'));
+  });
+
+  it('"Thêm hoạt động" focuses the activity name (editing does not steal focus)', () => {
+    const trip = seed(5);
+    render(<TripPage id={trip.id} />);
+    fireEvent.click(screen.getAllByRole('button', { name: /Thêm hoạt động/ })[0]!);
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement?.getAttribute('data-autofocus')).toBe('true');
   });
 });
 

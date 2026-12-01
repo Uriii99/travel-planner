@@ -81,6 +81,7 @@ export function BookingForm({
           <input
             id="bk-title"
             autoFocus
+            data-autofocus
             className={inputCls}
             value={v.title}
             maxLength={500}
