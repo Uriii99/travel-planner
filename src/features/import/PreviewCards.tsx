@@ -86,6 +86,9 @@ function RowCard({
   const date = rowDate(r, startDate);
   const time = formatTimeRange(r.startTime, r.endTime);
   const placeName = r.place?.name ?? r.placeText;
+  // B13: a booking page or any other non-Maps link is not a place — "chưa có tọa độ" next
+  // to it reads like something to fix. The coordinate chip needs a place name or a Maps link.
+  const mapsLink = !!r.link && isMapsLink(r.link);
   return (
     <article
       data-testid="preview-card"
@@ -115,7 +118,7 @@ function RowCard({
           {date ? `${weekdayVi(date)} ${formatDateVi(date)}` : 'Chưa có ngày'}
           {time && ` · ${time}`}
         </span>
-        {(placeName || r.link) && (
+        {(placeName || mapsLink || r.place) && (
           <span className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
             {placeName && (
               <span className="flex min-w-0 items-center gap-1">
@@ -126,9 +129,7 @@ function RowCard({
             {r.place ? (
               <Chip tone="emerald">có tọa độ</Chip>
             ) : (
-              <Chip tone="amber">
-                {r.link && isMapsLink(r.link) ? 'link Maps, chưa tọa độ' : 'chưa có tọa độ'}
-              </Chip>
+              <Chip tone="amber">{mapsLink ? 'link Maps, chưa tọa độ' : 'chưa có tọa độ'}</Chip>
             )}
           </span>
         )}
