@@ -46,13 +46,17 @@ function enterSession(user: AuthUser): null {
   return null;
 }
 
+/** The server's 400 ("Invalid body") does not say which field — the login screen turns
+ *  this into a message on the offending field (issue #17, lib/authValidation.ts). */
+export const INVALID_INPUT = 'Thông tin nhập chưa hợp lệ';
+
 function errorMessage(err: unknown, kind: 'login' | 'register'): string {
   if (err instanceof ApiError) {
     if (err.status === 401) return 'Sai tên đăng nhập hoặc mật khẩu';
     if (err.status === 403 && kind === 'register') return 'Mã mời không đúng';
     if (err.status === 409) return 'Tên đăng nhập đã có người dùng';
     if (err.status === 429) return 'Thử quá nhiều lần — tạm khóa khoảng 15 phút, thử lại sau.';
-    if (err.status === 400) return 'Thông tin nhập chưa hợp lệ';
+    if (err.status === 400) return INVALID_INPUT;
     return 'Lỗi máy chủ, thử lại sau';
   }
   return 'Không kết nối được máy chủ';
@@ -127,7 +131,7 @@ export const useAuth = create<AuthState>()((set, get) => ({
       if (err instanceof ApiError) {
         if (err.status === 403) return 'Mã khôi phục hoặc tên đăng nhập không đúng';
         if (err.status === 429) return 'Thử quá nhiều lần — tạm khóa khoảng 15 phút, thử lại sau.';
-        if (err.status === 400) return 'Thông tin nhập chưa hợp lệ';
+        if (err.status === 400) return INVALID_INPUT;
         return 'Lỗi máy chủ, thử lại sau';
       }
       return 'Không kết nối được máy chủ';
