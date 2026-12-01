@@ -1,5 +1,6 @@
 import { ExternalLink, LoaderCircle, LocateFixed, MapPin, Search, X } from 'lucide-react';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { SectionBoundary } from '../../components/SectionBoundary';
 import { inputCls, labelCls } from '../../components/Dialog';
 import {
   GeoError,
@@ -208,9 +209,11 @@ export function PlaceField({ value, onChange, fallbackName, near }: Props) {
       </button>
       {picking && (
         <div className="mt-1">
-          <Suspense fallback={<div className="h-60 rounded-lg bg-slate-100" />}>
-            <PickMap value={value} near={near} onPick={pickOnMap} />
-          </Suspense>
+          <SectionBoundary label="bản đồ chọn điểm">
+            <Suspense fallback={<div className="h-60 rounded-lg bg-slate-100" />}>
+              <PickMap value={value} near={near} onPick={pickOnMap} />
+            </Suspense>
+          </SectionBoundary>
           <p className="mt-1 text-xs text-slate-500">Bấm vào bản đồ để đặt điểm.</p>
         </div>
       )}

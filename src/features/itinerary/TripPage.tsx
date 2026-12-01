@@ -27,6 +27,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { lazy, Suspense, useEffect, useState } from 'react';
+import { SectionBoundary } from '../../components/SectionBoundary';
 import { Z } from '../../lib/z';
 import { LG_QUERY, useMediaQuery } from '../../lib/useMediaQuery';
 import { useSync } from '../../store/sync';
@@ -489,15 +490,17 @@ function Itinerary({
             <div className="lg:sticky lg:top-18">
               <div className="isolate h-[calc(100dvh-250px)] min-h-72 overflow-hidden rounded-xl border border-slate-200 bg-slate-200 lg:h-[calc(100dvh-160px)]">
                 {loadMap && (
-                  <Suspense fallback={null}>
-                    <TripMap
-                      dayId={day.id}
-                      activities={day.activities}
-                      selectedId={selectedId}
-                      selectTick={selectTick}
-                      onSelect={select}
-                    />
-                  </Suspense>
+                  <SectionBoundary label="bản đồ">
+                    <Suspense fallback={null}>
+                      <TripMap
+                        dayId={day.id}
+                        activities={day.activities}
+                        selectedId={selectedId}
+                        selectTick={selectTick}
+                        onSelect={select}
+                      />
+                    </Suspense>
+                  </SectionBoundary>
                 )}
               </div>
               <MapLegend />

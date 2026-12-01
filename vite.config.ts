@@ -10,7 +10,12 @@ export default defineConfig({
     tailwindcss(),
     cloudflare(),
     VitePWA({
-      registerType: 'autoUpdate',
+      // Issue #23: 'autoUpdate' (skipWaiting + clientsClaim) activated a new worker in the
+      // middle of a session and cleanupOutdatedCaches then deleted the chunks the running
+      // index.html still referenced → white screen. 'prompt': the new worker waits until
+      // the user taps "Tải lại" (src/components/UpdatePrompt.tsx, useRegisterSW — which
+      // also registers the worker, so no registerSW.js is injected any more).
+      registerType: 'prompt',
       includeAssets: ['icons/*.png'],
       manifest: {
         name: 'Sổ Tay Hành Trình',
@@ -41,6 +46,12 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // 'prompt' turns off both skipWaiting and clientsClaim. Keeping skipWaiting off is
+        // the #23 fix; clientsClaim only takes pages that have NO worker yet — i.e. the
+        // very first install — so the first session is controlled at once (tiles and the
+        // import chunk get cached, offline works without a reload). Updates still wait
+        // for "Tải lại" or for every tab to close (review PR #23).
+        clientsClaim: true,
         // GĐ5: the import feature (dialog chunks + parser worker, see build/worker below)
         // is rarely used — keep it OUT of the precache so the app shell does not grow;
         // it is cached at runtime the first time it is used (CacheFirst: hashed names).
