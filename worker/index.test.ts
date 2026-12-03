@@ -53,7 +53,10 @@ describe('GET /api/geo/resolve', () => {
     const res = await resolve('https://maps.app.goo.gl/abc');
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ url: target });
-    expect(fetchMock).toHaveBeenCalledWith('https://maps.app.goo.gl/abc', { redirect: 'manual' });
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://maps.app.goo.gl/abc',
+      expect.objectContaining({ redirect: 'manual', signal: expect.any(AbortSignal) }),
+    );
   });
 
   it.each([
@@ -83,6 +86,186 @@ describe('GET /api/geo/resolve', () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
     fetchMock.mockResolvedValue(new Response('nope', { status: 404 }));
     expect((await resolve('https://maps.app.goo.gl/abc')).status).toBe(422);
+  });
+});
+
+describe('GET /api/geo/resolve — link that only names the place (issue #2)', () => {
+  // The issue's real link resolves to this: a name + text address, no coordinates.
+  const SHORT = 'https://maps.app.goo.gl/KJrQpAmNJKuUjdC29';
+  const RESOLVED =
+    'https://maps.google.com/?q=Win+Villa+Coffee,+5+Khe+Sanh,+Xu%C3%A2n+H%C6%B0%C6%A1ng+-+%C4%90%C3%A0+L%E1%BA%A1t,+L%C3%A2m+%C4%90%E1%BB%93ng&ftid=0x3171136107aad9ad:0x8ee88fa558b8064d';
+  const feature = (props: Record<string, string>, lat: number, lng: number) => ({
+    geometry: { coordinates: [lng, lat] },
+    properties: { countrycode: 'VN', ...props },
+  });
+  // What Photon really returns for "Win Villa Coffee" (checked 03/12/2026): the building on
+  // Khe Sanh, Đà Lạt — without its name.
+  const UNNAMED_ON_KHE_SANH = feature(
+    { street: 'Khe Sanh', city: 'Đà Lạt', state: 'Lâm Đồng', osm_value: 'guest_house' },
+    11.93801,
+    108.45976,
+  );
+  const ROY_VILLA = feature(
+    { name: 'ROY Villa - Coffee', street: 'Trần Bình Trọng', city: 'Đà Lạt', state: 'Lâm Đồng' },
+    11.94568,
+    108.42901,
+  );
+
+  /** fetch double: the short link redirects, Photon answers `photon(query)`. */
+  function network(photon: (q: string) => unknown[]) {
+    return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (url.startsWith('https://maps.app.goo.gl/'))
+        return new Response(null, { status: 302, headers: { location: RESOLVED } });
+      if (url.startsWith('https://photon.komoot.io/api/')) {
+        const q = new URL(url).searchParams.get('q') ?? '';
+        return Response.json({ features: photon(q) });
+      }
+      throw new Error(`unexpected fetch ${url}`);
+    });
+  }
+  const photonQueries = (m: ReturnType<typeof network>) =>
+    m.mock.calls
+      .map(([i]) => String(i))
+      .filter((u) => u.startsWith('https://photon'))
+      .map((u) => new URL(u).searchParams.get('q'));
+  const resolve = async (url: string) =>
+    app.request(
+      `/api/geo/resolve?url=${encodeURIComponent(url)}`,
+      { headers: { cookie: await authCookie() } },
+      okEnv(),
+    );
+
+  it('locates it by name in ONE call: place with the link name + address, Photon point', async () => {
+    const m = network(() => [UNNAMED_ON_KHE_SANH]);
+    const res = await resolve(SHORT);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      url: RESOLVED,
+      query: 'Win Villa Coffee',
+      place: {
+        name: 'Win Villa Coffee',
+        lat: 11.93801,
+        lng: 108.45976,
+        address: '5 Khe Sanh, Xuân Hương - Đà Lạt, Lâm Đồng',
+      },
+    });
+    expect(photonQueries(m)).toEqual(['Win Villa Coffee Đà Lạt']); // stops at the sure hit
+  });
+
+  it('unsure (only other places) → candidates to choose, no place', async () => {
+    network((q) => (q.startsWith('Win Villa Coffee') ? [ROY_VILLA] : []));
+    const body = (await (await resolve(SHORT)).json()) as Record<string, unknown>;
+    expect(body.place).toBeUndefined();
+    expect(body.query).toBe('Win Villa Coffee');
+    expect(body.candidates).toEqual([
+      expect.objectContaining({ name: 'ROY Villa - Coffee', lat: 11.94568, lng: 108.42901 }),
+    ]);
+  });
+
+  it('Photon finds nothing → 200 with empty candidates (no dead error), all 3 queries tried', async () => {
+    const m = network(() => []);
+    const res = await resolve(SHORT);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ url: RESOLVED, query: 'Win Villa Coffee', candidates: [] });
+    expect(photonQueries(m)).toEqual([
+      'Win Villa Coffee Đà Lạt',
+      'Win Villa Coffee',
+      'Khe Sanh, Đà Lạt',
+    ]);
+  });
+
+  it('a street-only hit is a suggestion, never "sure" (it is just the street)', async () => {
+    const street = feature(
+      { name: 'Khe Sanh', city: 'Đà Lạt', osm_value: 'trunk' },
+      11.9365,
+      108.4586,
+    );
+    network((q) => (q === 'Khe Sanh, Đà Lạt' ? [street] : []));
+    const body = (await (await resolve(SHORT)).json()) as Record<string, unknown>;
+    expect(body.place).toBeUndefined();
+    expect(body.candidates).toHaveLength(1);
+  });
+
+  it('a chain store: same name in other cities is only a suggestion, never filled in (review PR #31)', async () => {
+    // Photon's real top hits for "Highlands Coffee Đà Lạt" / "Highlands Coffee" (03/12/2026).
+    const HIGHLANDS_LINK =
+      'https://maps.google.com/?q=Highlands+Coffee,+12+Ba+Th%C3%A1ng+Hai,+Ph%C6%B0%E1%BB%9Dng+1+-+%C4%90%C3%A0+L%E1%BA%A1t,+L%C3%A2m+%C4%90%E1%BB%93ng';
+    const hn = feature({ name: 'Highlands Coffee', city: 'Hà Nội' }, 21.03, 105.85);
+    const bn = feature(
+      { name: 'Highlands Coffee', city: 'Bắc Ninh', state: 'Bac Ninh' },
+      21.18,
+      106.07,
+    );
+    network(() => [hn, bn]);
+    const body = (await (await resolve(HIGHLANDS_LINK)).json()) as Record<string, unknown>;
+    expect(body.place).toBeUndefined();
+    expect(body.query).toBe('Highlands Coffee');
+    expect((body.candidates as unknown[]).length).toBe(2); // offered, the user decides
+  });
+
+  it('every outgoing call has a time limit; a redirect that times out is a 422, not a 500', async () => {
+    const m = network(() => []);
+    await resolve(SHORT);
+    for (const [, init] of m.mock.calls)
+      expect((init as RequestInit).signal).toBeInstanceOf(AbortSignal);
+    m.mockImplementation(async () => {
+      throw new DOMException('The operation timed out', 'TimeoutError');
+    });
+    expect((await resolve('https://maps.app.goo.gl/other')).status).toBe(422);
+  });
+
+  it('a long Google Maps link with ?q= is accepted directly — no redirect fetch', async () => {
+    const m = network(() => [UNNAMED_ON_KHE_SANH]);
+    const body = (await (await resolve(RESOLVED)).json()) as Record<string, unknown>;
+    expect(body.place).toMatchObject({ name: 'Win Villa Coffee', lat: 11.93801 });
+    expect(m.mock.calls.some(([i]) => String(i).includes('goo.gl'))).toBe(false);
+  });
+
+  it('a link WITH coordinates: no geocoding at all', async () => {
+    const m = network(() => [UNNAMED_ON_KHE_SANH]);
+    const withPin = 'https://www.google.com/maps/place/X/@11.9,108.4,15z';
+    expect(await (await resolve(withPin)).json()).toEqual({ url: withPin });
+    expect(m).not.toHaveBeenCalled();
+  });
+
+  it('Photon down (network error) → empty candidates, not a 500', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input).startsWith('https://maps.app.goo.gl/'))
+        return new Response(null, { status: 302, headers: { location: RESOLVED } });
+      throw new TypeError('fetch failed');
+    });
+    const res = await resolve(SHORT);
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { candidates: unknown[] }).candidates).toEqual([]);
+  });
+
+  it('answers are cached per link (short links never change): second call fetches nothing', async () => {
+    const store = new Map<string, Response>();
+    vi.stubGlobal('caches', {
+      default: {
+        match: async (req: Request) => store.get(req.url)?.clone(),
+        put: async (req: Request, res: Response) => void store.set(req.url, res),
+      },
+    });
+    try {
+      const m = network(() => [UNNAMED_ON_KHE_SANH]);
+      const first = await (await resolve(SHORT)).json();
+      const calls = m.mock.calls.length;
+      expect(await (await resolve(SHORT)).json()).toEqual(first);
+      expect(m.mock.calls.length).toBe(calls);
+      // A Photon outage (no candidates) is NOT cached: retried next time.
+      store.clear();
+      m.mockImplementation(async (input) =>
+        String(input).startsWith('https://maps.app.goo.gl/')
+          ? new Response(null, { status: 302, headers: { location: RESOLVED } })
+          : Response.json({ features: [] }),
+      );
+      await resolve(SHORT);
+      expect(store.size).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

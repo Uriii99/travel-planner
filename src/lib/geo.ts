@@ -120,23 +120,45 @@ export async function reversePlace(
   return placesFromPhoton(await res.json())[0] ?? null;
 }
 
-/** Turn a pasted Google Maps link (long or maps.app.goo.gl) into a Place. Throws a Vietnamese message. */
+/**
+ * What a pasted Google Maps link gives: the place, or — for a link that only NAMES the
+ * place (issue #2: `?q=<name, address>`, no coordinates) and no sure match — places to
+ * choose from (maybe none) plus the name to search for. Every Place carries the link the
+ * user pasted as `mapsUrl`, so "Google Maps" / "Chỉ đường" open exactly that place.
+ */
+export type MapsLinkResult = { place: Place } | { candidates: Place[]; query: string };
+
+/** Turn a pasted Google Maps link (long or maps.app.goo.gl) into a Place or suggestions.
+ *  Throws a Vietnamese GeoError only when the link itself cannot be used. */
 export async function placeFromMapsLink(
   input: string,
   fallbackName: string,
   signal: AbortSignal,
-): Promise<Place> {
+): Promise<MapsLinkResult> {
   const url = input.trim();
   if (isGoogleMapsUrl(url)) {
+    // Coordinates in the link: no network at all.
     const place = placeFromMapsUrl(url, url, fallbackName);
-    if (place) return place;
-    throw new GeoError('Link này không có tọa độ. Mở địa điểm trên Google Maps rồi bấm Chia sẻ.');
+    if (place) return { place };
+  } else if (!isShortMapsUrl(url)) {
+    throw new GeoError('Không phải link Google Maps');
   }
-  if (!isShortMapsUrl(url)) throw new GeoError('Không phải link Google Maps');
+  // A short link to follow, or a long one that only names the place: one call — the
+  // Worker follows the redirect and looks the name up (cached per link).
   const res = await fetch(`/api/geo/resolve?url=${encodeURIComponent(url)}`, { signal });
   const data = (await res.json().catch(() => null)) as GeoResolveResponse | null;
-  if (!res.ok || !data || !('url' in data)) throw new GeoError('Không mở được link rút gọn này');
-  const place = placeFromMapsUrl(data.url, url, fallbackName);
-  if (!place) throw new GeoError('Link này không có tọa độ');
-  return place;
+  if (!res.ok || !data || !('url' in data)) throw new GeoError('Không mở được link này');
+  const fromUrl = placeFromMapsUrl(data.url, url, fallbackName);
+  if (fromUrl) return { place: fromUrl };
+  if (data.place) return { place: { ...data.place, mapsUrl: url } };
+  // No coordinates AND no place name in the link (e.g. https://www.google.com/maps): there
+  // is nothing to look for — say so instead of searching the activity's own title.
+  if (!data.candidates || !data.query)
+    throw new GeoError(
+      'Link này không có tên hay tọa độ của địa điểm — mở địa điểm trên Google Maps rồi bấm Chia sẻ.',
+    );
+  return {
+    candidates: data.candidates.map((p) => ({ ...p, mapsUrl: url })),
+    query: data.query,
+  };
 }

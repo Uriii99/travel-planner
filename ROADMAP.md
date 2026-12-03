@@ -116,6 +116,7 @@ Mục tiêu: lên được một lịch trình hoàn chỉnh có bản đồ, d�
 **Địa điểm & bản đồ**
 - [x] Ô tìm địa điểm: Photon autocomplete (debounce ~300ms, ưu tiên khu vực Việt Nam)
 - [x] Dán link Google Maps → lấy tọa độ (link dài parse ở client; link rút gọn `maps.app.goo.gl` resolve qua `/api/geo/resolve`)
+  - [x] **Issue #2 (03/12/2026):** link chia sẻ định dạng mới giải ra `?q=<tên, địa chỉ>&ftid=…`, không còn tọa độ → `/api/geo/resolve` tìm theo tên qua Photon ngay trong Worker (tên + thị xã → tên → đường + thị xã, dừng ở kết quả chắc chắn — `src/lib/mapsQuery.ts`), cache theo link 30 ngày; chắc → điền luôn, không chắc → gợi ý để chọn (ô Địa điểm và ô link ở xem trước nhập), không còn lỗi "Link này không có tọa độ". Link gốc luôn giữ trong `mapsUrl`. Link dài chỉ có `?q=` đi cùng đường.
 - [x] Chọn điểm bằng cách click trên bản đồ
 - [x] Bản đồ: marker đánh số theo ngày đang chọn, polyline nối các điểm, tự fit bounds
 - [x] Click thẻ ↔ highlight marker và ngược lại

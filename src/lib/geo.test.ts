@@ -1,12 +1,23 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  GeoError,
   looksLikeUrl,
+  placeFromMapsLink,
   photonAddress,
   photonReverseUrl,
   photonSearchUrl,
   placeFromMapsUrl,
   placesFromPhoton,
 } from './geo';
+import {
+  confidentMatch,
+  fold,
+  hasWords,
+  linkTowns,
+  mapsTextQuery,
+  queryVariants,
+  splitMapsQuery,
+} from './mapsQuery';
 
 const feature = (props: Record<string, unknown>, coords: unknown = [108.4487, 11.9451]) => ({
   type: 'Feature',
@@ -169,5 +180,210 @@ describe('looksLikeUrl', () => {
   it('detects pasted links', () => {
     expect(looksLikeUrl(' https://maps.app.goo.gl/x')).toBe(true);
     expect(looksLikeUrl('Hồ Gươm')).toBe(false);
+  });
+});
+
+// ---------- Issue #2: links that only NAME the place (?q=<name, address>&ftid=…) ----------
+
+// What https://maps.app.goo.gl/KJrQpAmNJKuUjdC29 (the issue's link) resolves to.
+const ISSUE_URL =
+  'https://maps.google.com/?q=Win+Villa+Coffee,+5+Khe+Sanh,+Xu%C3%A2n+H%C6%B0%C6%A1ng+-+%C4%90%C3%A0+L%E1%BA%A1t,+L%C3%A2m+%C4%90%E1%BB%93ng&ftid=0x3171136107aad9ad:0x8ee88fa558b8064d&entry=gps';
+
+describe('mapsTextQuery / splitMapsQuery', () => {
+  it('extracts the ?q= text of the new share format (ftid ignored)', () => {
+    expect(mapsTextQuery(ISSUE_URL)).toBe(
+      'Win Villa Coffee, 5 Khe Sanh, Xuân Hương - Đà Lạt, Lâm Đồng',
+    );
+  });
+
+  it('not for coordinates, other params or other sites', () => {
+    expect(mapsTextQuery('https://www.google.com/maps?q=11.94,108.43')).toBeNull();
+    expect(mapsTextQuery('https://www.google.com/maps/place/X/@11.9,108.4,15z')).toBeNull();
+    expect(mapsTextQuery('https://evil.example/maps?q=Win+Villa')).toBeNull();
+  });
+
+  it('splits name · street (no house number) · towns', () => {
+    expect(splitMapsQuery('Win Villa Coffee, 5 Khe Sanh, Xuân Hương - Đà Lạt, Lâm Đồng')).toEqual({
+      name: 'Win Villa Coffee',
+      address: '5 Khe Sanh, Xuân Hương - Đà Lạt, Lâm Đồng',
+      street: 'Khe Sanh',
+      localities: ['Xuân Hương', 'Đà Lạt', 'Lâm Đồng'],
+    });
+    expect(splitMapsQuery('Chợ Bến Thành')).toEqual({
+      name: 'Chợ Bến Thành',
+      address: '',
+      street: undefined,
+      localities: [],
+    });
+  });
+
+  it('query variants: name + town, name, street + town (the full string finds nothing)', () => {
+    const q = splitMapsQuery(mapsTextQuery(ISSUE_URL)!);
+    expect(queryVariants(q)).toEqual([
+      { text: 'Win Villa Coffee Đà Lạt', kind: 'name' },
+      { text: 'Win Villa Coffee', kind: 'name' },
+      { text: 'Khe Sanh, Đà Lạt', kind: 'street' },
+    ]);
+  });
+});
+
+describe('confidentMatch — fill in only when sure', () => {
+  const q = splitMapsQuery('Win Villa Coffee, 5 Khe Sanh, Xuân Hương - Đà Lạt, Lâm Đồng');
+  const at = (name: string, address?: string) => ({ name, lat: 11.9, lng: 108.4, address });
+
+  it('sure: same name (any case / diacritics) IN the link town', () => {
+    expect(
+      confidentMatch(q, [at('WIN VILLA COFFEE', 'Khe Sanh, Phường Xuân Hương, Lâm Đồng')]),
+    ).not.toBeNull();
+    expect(fold('Đà Lạt')).toBe('da lat');
+  });
+  it('sure: the unnamed building on the link street, in the link town (the issue case)', () => {
+    const unnamed = at('Khe Sanh', 'Khe Sanh, Đà Lạt, Lâm Đồng');
+    expect(confidentMatch(q, [unnamed])).toBe(unnamed);
+  });
+  it('unsure: another place in the same town; a lone generic word', () => {
+    expect(confidentMatch(q, [at('ROY Villa - Coffee', 'Trần Bình Trọng, Đà Lạt')])).toBeNull();
+    expect(confidentMatch(splitMapsQuery('Cafe Tùng, Đà Lạt'), [at('Cafe')])).toBeNull();
+    expect(confidentMatch(q, [at('Khe Sanh', 'Khe Sanh, Nha Trang')])).toBeNull(); // other town
+  });
+
+  // Review PR #31 — Photon's real top hits for "Highlands Coffee Đà Lạt" (03/12/2026).
+  it('chains: the same name in another city is NOT sure (would land 1 000 km away)', () => {
+    const chain = splitMapsQuery('Highlands Coffee, 12 Ba Tháng Hai, Phường 1 - Đà Lạt, Lâm Đồng');
+    const elsewhere = [
+      at('Highlands Coffee', 'Hà Nội'),
+      at('Highlands Coffee', 'Bắc Ninh'),
+      at('Highlands Coffee', 'Thành phố Hồ Chí Minh'),
+    ];
+    expect(confidentMatch(chain, elsewhere)).toBeNull();
+    // Real second try: a Đà Lạt branch on ANOTHER street — still another branch.
+    const otherStreet = at(
+      'Highlands Coffee',
+      '01 03 Hai Bà Trưng, Phường Cam Ly - Đà Lạt, Lâm Đồng',
+    );
+    expect(confidentMatch(chain, [...elsewhere, otherStreet])).toBeNull();
+    const here = at('Highlands Coffee', 'Ba Tháng Hai, Đà Lạt, Lâm Đồng');
+    expect(confidentMatch(chain, [...elsewhere, otherStreet, here])).toBe(here);
+  });
+
+  it('no street in the link: the same name in the link town is enough', () => {
+    const noStreet = splitMapsQuery('Thiền viện Trúc Lâm, Đà Lạt, Lâm Đồng');
+    const found = at('Thiền viện Trúc Lâm', 'Phường 3 - Đà Lạt, Lâm Đồng');
+    expect(confidentMatch(noStreet, [found])).toBe(found);
+  });
+
+  it('the province alone does not confirm: Khe Sanh in Bảo Lộc is not Khe Sanh in Đà Lạt', () => {
+    expect(linkTowns(q)).toEqual(['xuan huong', 'da lat']);
+    expect(confidentMatch(q, [at('Khe Sanh', 'Khe Sanh, Bảo Lộc, Lâm Đồng')])).toBeNull();
+    // A link naming only a province still uses it.
+    expect(linkTowns(splitMapsQuery('Hồ Tuyền Lâm, Lâm Đồng'))).toEqual(['lam dong']);
+  });
+
+  // Second review of PR #31: "phuong 10" contains "phuong 1" as a substring.
+  it('"Phường 1 - Đà Lạt" is not confirmed by a branch in Phường 10, Quận 3, TP.HCM', () => {
+    const p1 = splitMapsQuery('Highlands Coffee, Phường 1 - Đà Lạt, Lâm Đồng');
+    expect(linkTowns(p1)).toEqual(['da lat']); // numbered units prove nothing
+    const hcm = at('Highlands Coffee', 'Võ Văn Tần, Phường 10, Quận 3, Thành phố Hồ Chí Minh');
+    expect(confidentMatch(p1, [hcm])).toBeNull();
+    const dalat = at('Highlands Coffee', 'Phường 1 - Đà Lạt, Lâm Đồng');
+    expect(confidentMatch(p1, [hcm, dalat])).toBe(dalat);
+  });
+
+  it('two branches in the link town and no street to tell them apart → suggestions', () => {
+    const p1 = splitMapsQuery('Highlands Coffee, Phường 1 - Đà Lạt, Lâm Đồng');
+    const camLy = at('Highlands Coffee', 'Hai Bà Trưng, Phường Cam Ly - Đà Lạt, Lâm Đồng');
+    const other = { ...at('Highlands Coffee', 'Ba Tháng Hai, Đà Lạt, Lâm Đồng'), lat: 11.95 };
+    expect(confidentMatch(p1, [camLy, other])).toBeNull();
+    expect(confidentMatch(p1, [camLy, { ...camLy }])).toBe(camLy); // same point twice = one place
+  });
+
+  it('whole words only', () => {
+    expect(hasWords('phuong 10 quan 3', 'phuong 1')).toBe(false);
+    expect(hasWords('khe sanh da lat', 'da lat')).toBe(true);
+    expect(hasWords('lac duong', 'lac')).toBe(true);
+    expect(hasWords('dalat', 'da lat')).toBe(false);
+  });
+
+  it('a link with no place-name cannot be confirmed: suggestions only', () => {
+    expect(
+      confidentMatch(splitMapsQuery('Win Villa Coffee'), [at('Win Villa Coffee', 'Đà Lạt')]),
+    ).toBeNull();
+  });
+});
+
+describe('placeFromMapsLink — no more dead "Link này không có tọa độ"', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const signal = new AbortController().signal;
+  const SHORT = 'https://maps.app.goo.gl/KJrQpAmNJKuUjdC29';
+  const api = (body: unknown, status = 200) =>
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json(body, { status }));
+
+  it('coordinates in the link: no network, the pasted link kept', async () => {
+    const m = vi.spyOn(globalThis, 'fetch');
+    const url = 'https://www.google.com/maps/place/Ho/@11.94,108.43,15z';
+    expect(await placeFromMapsLink(url, 'x', signal)).toEqual({
+      place: { name: 'Ho', lat: 11.94, lng: 108.43, mapsUrl: url },
+    });
+    expect(m).not.toHaveBeenCalled();
+  });
+
+  it('located by the Worker → the place, with the SHORT link the user pasted as mapsUrl', async () => {
+    api({
+      url: ISSUE_URL,
+      query: 'Win Villa Coffee',
+      place: { name: 'Win Villa Coffee', lat: 11.93801, lng: 108.45976, address: '5 Khe Sanh' },
+    });
+    expect(await placeFromMapsLink(SHORT, 'x', signal)).toEqual({
+      place: {
+        name: 'Win Villa Coffee',
+        lat: 11.93801,
+        lng: 108.45976,
+        address: '5 Khe Sanh',
+        mapsUrl: SHORT,
+      },
+    });
+  });
+
+  it('unsure → candidates (each keeps the link) + the name, instead of throwing', async () => {
+    api({
+      url: ISSUE_URL,
+      query: 'Win Villa Coffee',
+      candidates: [{ name: 'ROY Villa - Coffee', lat: 11.94568, lng: 108.42901 }],
+    });
+    expect(await placeFromMapsLink(SHORT, 'x', signal)).toEqual({
+      query: 'Win Villa Coffee',
+      candidates: [{ name: 'ROY Villa - Coffee', lat: 11.94568, lng: 108.42901, mapsUrl: SHORT }],
+    });
+  });
+
+  it('nothing found → empty candidates, still no throw', async () => {
+    api({ url: ISSUE_URL, query: 'Win Villa Coffee', candidates: [] });
+    expect(await placeFromMapsLink(SHORT, 'x', signal)).toEqual({
+      query: 'Win Villa Coffee',
+      candidates: [],
+    });
+  });
+
+  it('a long ?q= link (no coordinates) goes to the Worker too', async () => {
+    const m = api({ url: ISSUE_URL, query: 'Win Villa Coffee', candidates: [] });
+    await placeFromMapsLink(ISSUE_URL, 'x', signal);
+    expect(String(m.mock.calls[0]![0])).toBe(
+      `/api/geo/resolve?url=${encodeURIComponent(ISSUE_URL)}`,
+    );
+  });
+
+  it('a link with neither coordinates nor a name: says so instead of searching the activity title', async () => {
+    api({ url: 'https://www.google.com/maps' });
+    await expect(
+      placeFromMapsLink('https://www.google.com/maps', 'Ăn sáng', signal),
+    ).rejects.toThrow('Link này không có tên hay tọa độ của địa điểm');
+  });
+
+  it('only an unusable link is an error', async () => {
+    await expect(placeFromMapsLink('https://evil.example/x', 'x', signal)).rejects.toBeInstanceOf(
+      GeoError,
+    );
+    api({ error: 'Could not resolve link' }, 422);
+    await expect(placeFromMapsLink(SHORT, 'x', signal)).rejects.toThrow('Không mở được link này');
   });
 });

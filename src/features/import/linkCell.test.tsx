@@ -1,0 +1,93 @@
+// @vitest-environment jsdom
+/**
+ * Issue #2 in the import preview (LinkCell — the table and the "Sửa dòng" sheet): a Maps
+ * link that only names the place gets "Tìm vị trí" / "Lấy tọa độ"; unsure → choose among
+ * suggestions right there; nothing → a pointer to the name search. Never a dead error.
+ */
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ImportRow } from '../../lib/import/types';
+import { LinkCell } from './PreviewTable';
+
+const SHORT = 'https://maps.app.goo.gl/KJrQpAmNJKuUjdC29';
+const LONG = 'https://maps.google.com/?q=Win+Villa+Coffee,+5+Khe+Sanh&ftid=0x1:0x2';
+
+function Cell({ link, placeText }: { link: string; placeText?: string }) {
+  const [row, setRow] = useState<ImportRow>({
+    key: 'r1',
+    title: 'Cà phê sáng',
+    include: true,
+    category: 'food',
+    warnings: [],
+    link,
+    placeText,
+  });
+  return (
+    <>
+      <LinkCell row={row} onChange={(_k, patch) => setRow((r) => ({ ...r, ...patch }))} />
+      <output data-testid="place">{row.place ? JSON.stringify(row.place) : ''}</output>
+    </>
+  );
+}
+const resolveReturns = (body: unknown) =>
+  vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json(body));
+const place = () => {
+  const t = screen.getByTestId('place').textContent;
+  return t ? (JSON.parse(t) as Record<string, unknown>) : null;
+};
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+describe('LinkCell — links without coordinates (issue #2)', () => {
+  it('long ?q= link: "Tìm vị trí" → located → coordinates, sheet name kept, link kept', async () => {
+    resolveReturns({
+      url: LONG,
+      query: 'Win Villa Coffee',
+      place: { name: 'Win Villa Coffee', lat: 11.93801, lng: 108.45976 },
+    });
+    render(<Cell link={LONG} placeText="Win Villa (quán quen)" />);
+    expect(screen.getByText(/link chỉ có tên, chưa có tọa độ/)).toBeDefined();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Tìm vị trí' }));
+    });
+    expect(place()).toEqual({
+      name: 'Win Villa (quán quen)',
+      lat: 11.93801,
+      lng: 108.45976,
+      mapsUrl: LONG,
+    });
+  });
+
+  it('short link, unsure → suggestions to pick from, right in the cell', async () => {
+    resolveReturns({
+      url: LONG,
+      query: 'Win Villa Coffee',
+      candidates: [
+        { name: 'ROY Villa - Coffee', lat: 11.94568, lng: 108.42901, address: 'Đà Lạt' },
+      ],
+    });
+    render(<Cell link={SHORT} />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Lấy tọa độ' }));
+    });
+    expect(screen.getByText('Link chỉ có tên “Win Villa Coffee” — chọn đúng nơi:')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: /ROY Villa/ }));
+    expect(place()).toMatchObject({ name: 'ROY Villa - Coffee', lat: 11.94568, mapsUrl: SHORT });
+    expect(screen.queryByTestId('link-choices')).toBeNull();
+  });
+
+  it('nothing found → a pointer to the name search, not an error', async () => {
+    resolveReturns({ url: LONG, query: 'Win Villa Coffee', candidates: [] });
+    render(<Cell link={SHORT} />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Lấy tọa độ' }));
+    });
+    expect(screen.getByText(/Chưa tìm thấy “Win Villa Coffee” trên bản đồ/)).toBeDefined();
+    expect(screen.queryByText(/không lấy được/)).toBeNull();
+    expect(place()).toBeNull();
+  });
+});

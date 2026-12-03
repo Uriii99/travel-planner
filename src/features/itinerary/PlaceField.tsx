@@ -10,6 +10,7 @@ import {
   searchPlaces,
 } from '../../lib/geo';
 import { googleMapsUrl } from '../../lib/maps';
+import { fold } from '../../lib/mapsQuery';
 import type { Place } from '../../types/trip';
 
 const PickMap = lazy(() => import('../map/PickMap'));
@@ -28,7 +29,7 @@ type Props = {
 type Lookup =
   | { status: 'idle' }
   | { status: 'loading' }
-  | { status: 'results'; places: Place[] }
+  | { status: 'results'; places: Place[]; note?: string }
   | { status: 'error'; message: string };
 
 export function PlaceField({ value, onChange, fallbackName, near }: Props) {
@@ -42,6 +43,12 @@ export function PlaceField({ value, onChange, fallbackName, near }: Props) {
   const showSearch = !value || changing;
   const reverseAbort = useRef<AbortController | null>(null);
   const latest = useRef(value);
+  // Issue #2: a link that only names the place (no coordinates, no sure match). The user
+  // then chooses among suggestions or searches by that name — and the chosen place keeps
+  // the pasted link (mapsUrl), so "Google Maps" opens exactly what was shared.
+  // `name` = the place name read from the link: typing on keeps the link only while the
+  // text still holds that name ("… Đà Lạt" yes, another place no — review PR #31).
+  const pendingLink = useRef<{ url: string; name: string } | null>(null);
   // Read at the moment a link resolves (after the debounce), so always the newest values.
   const live = useRef({ onChange, fallbackName });
   useEffect(() => {
@@ -58,13 +65,34 @@ export function PlaceField({ value, onChange, fallbackName, near }: Props) {
       setLookup({ status: 'loading' });
       try {
         if (looksLikeUrl(q)) {
-          const place = await placeFromMapsLink(q, live.current.fallbackName, controller.signal);
-          live.current.onChange(place);
-          setQuery('');
-          setLookup({ status: 'idle' });
-          setChanging(false); // a pasted link is a choice too (#4)
+          const found = await placeFromMapsLink(q, live.current.fallbackName, controller.signal);
+          if ('place' in found) {
+            pendingLink.current = null;
+            live.current.onChange(found.place);
+            setQuery('');
+            setLookup({ status: 'idle' });
+            setChanging(false); // a pasted link is a choice too (#4)
+          } else {
+            pendingLink.current = { url: q, name: found.query };
+            if (found.candidates.length > 0) {
+              setLookup({
+                status: 'results',
+                places: found.candidates,
+                note: `Link chỉ có tên “${found.query}” — chọn đúng địa điểm:`,
+              });
+            } else {
+              // Nothing found from the link's text: search by its name, editable.
+              setQuery(found.query);
+            }
+          }
         } else {
-          setLookup({ status: 'results', places: await searchPlaces(q, controller.signal) });
+          setLookup({
+            status: 'results',
+            places: await searchPlaces(q, controller.signal),
+            ...(pendingLink.current
+              ? { note: 'Tìm theo tên trong link — chọn đúng địa điểm (vẫn giữ link):' }
+              : {}),
+          });
         }
       } catch (e) {
         if (controller.signal.aborted) return;
@@ -84,13 +112,16 @@ export function PlaceField({ value, onChange, fallbackName, near }: Props) {
   useEffect(() => () => reverseAbort.current?.abort(), []);
 
   const choose = (place: Place) => {
-    onChange(place);
+    const link = pendingLink.current?.url;
+    pendingLink.current = null;
+    onChange(link && !place.mapsUrl ? { ...place, mapsUrl: link } : place);
     setQuery('');
     setLookup({ status: 'idle' });
     setChanging(false);
   };
 
   const stopChanging = () => {
+    pendingLink.current = null;
     setChanging(false);
     setQuery('');
     setLookup({ status: 'idle' });
@@ -186,6 +217,9 @@ export function PlaceField({ value, onChange, fallbackName, near }: Props) {
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
+              const pending = pendingLink.current;
+              if (pending && !fold(e.target.value).includes(fold(pending.name)))
+                pendingLink.current = null; // searching for something else now
               // Old results no longer match: Enter must not pick one before the new search.
               setLookup({ status: e.target.value.trim().length < 2 ? 'idle' : 'loading' });
             }}
@@ -211,6 +245,9 @@ export function PlaceField({ value, onChange, fallbackName, near }: Props) {
               )}
               {lookup.status === 'error' && (
                 <p className="px-3 py-2 text-sm text-red-600">{lookup.message}</p>
+              )}
+              {lookup.status === 'results' && lookup.note && lookup.places.length > 0 && (
+                <p className="bg-amber-50 px-3 py-2 text-xs text-amber-900">{lookup.note}</p>
               )}
               {lookup.status === 'results' && lookup.places.length === 0 && (
                 <p className="px-3 py-2 text-sm text-slate-500">

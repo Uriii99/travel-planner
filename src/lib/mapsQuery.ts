@@ -1,0 +1,137 @@
+import type { Place } from '../types/trip';
+import { isGoogleMapsUrl } from './maps';
+
+/**
+ * Issue #2: Google's share links now resolve to `maps.google.com/?q=<name, address>&ftid=…`
+ * — a name and a text address, no coordinates (no `!3d!4d`, no `@lat,lng`). The text is
+ * all there is to locate the place by (`ftid` is an internal id with no public API, and
+ * the page HTML carries no coordinates of the place: its `staticmap?center=` is the
+ * VIEWER's IP location). Pure helpers, shared by the Worker (/api/geo/resolve) and tests.
+ */
+
+/** The `?q=` / `query=` text of a Google Maps link when it is a name/address, not "lat,lng". */
+export function mapsTextQuery(input: string): string | null {
+  if (!isGoogleMapsUrl(input)) return null;
+  const url = new URL(input.trim());
+  for (const key of ['q', 'query']) {
+    const v = url.searchParams.get(key)?.replace(/\s+/g, ' ').trim();
+    if (v && !/^-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?$/.test(v)) return v.slice(0, 300);
+  }
+  return null;
+}
+
+export type MapsQuery = {
+  /** The place's own name: the first comma part ("Win Villa Coffee"). */
+  name: string;
+  /** The rest, as typed by Google ("5 Khe Sanh, Xuân Hương - Đà Lạt, Lâm Đồng"). */
+  address: string;
+  /** Street part without the house number ("Khe Sanh"), when the address starts with one. */
+  street?: string;
+  /** Place-name words of the address ("Xuân Hương", "Đà Lạt", "Lâm Đồng"). */
+  localities: string[];
+};
+
+export function splitMapsQuery(q: string): MapsQuery {
+  const parts = q
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const name = parts[0] ?? q.trim();
+  const rest = parts.slice(1);
+  const streetPart = rest[0] && /^\d+[a-z]?(\/\d+)?\s+\S/i.test(rest[0]) ? rest[0] : undefined;
+  const street = streetPart?.replace(/^\d+[a-z]?(\/\d+)?\s+/i, '').trim();
+  // "Xuân Hương - Đà Lạt" is commune - city in Google's Vietnamese addresses.
+  const localities = (streetPart ? rest.slice(1) : rest)
+    .flatMap((p) => p.split(/\s+-\s+/))
+    .map((p) => p.trim())
+    .filter((p) => p && !/^\d+$/.test(p) && !/^(việt nam|vietnam)$/i.test(p));
+  return { name, address: rest.join(', '), street, localities };
+}
+
+/**
+ * Photon queries to try, most specific first. The whole Google string returns nothing
+ * (Photon does not take a full Vietnamese address); name + town and name alone usually
+ * find the place; the street address is the last resort. Duplicates dropped.
+ */
+export function queryVariants(q: MapsQuery): { text: string; kind: 'name' | 'street' }[] {
+  const town = q.localities.at(-2) ?? q.localities.at(-1); // "Đà Lạt" before the province
+  const list: { text: string | undefined; kind: 'name' | 'street' }[] = [
+    { text: town ? `${q.name} ${town}` : undefined, kind: 'name' },
+    { text: q.name, kind: 'name' },
+    { text: q.street && town ? `${q.street}, ${town}` : undefined, kind: 'street' },
+  ];
+  const seen = new Set<string>();
+  return list.filter((v): v is { text: string; kind: 'name' | 'street' } => {
+    if (!v.text || v.text.length < 2 || seen.has(v.text)) return false;
+    seen.add(v.text);
+    return true;
+  });
+}
+
+/** Lower-case, no Vietnamese diacritics, single spaces — for loose comparisons. */
+export function fold(s: string): string {
+  return s
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/đ/gi, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+/** Numbered units ("Phường 1", "Quận 3", "Xã 2"…) exist in many provinces: no proof of where. */
+const NUMBERED_UNIT = /^(phuong|quan|xa|huyen|thi tran|khu pho|to|ap)\s+\d+[a-z]?$/;
+
+/**
+ * Towns that pin the link down: commune and city, NOT the province — "Lâm Đồng" would
+ * accept a Khe Sanh street in Bảo Lộc as if in Đà Lạt (review PR #31). The province is
+ * used only when it is the one place-name there is. Numbered units are dropped: "Phường 1"
+ * is in Đà Lạt and in a dozen other cities (second review of PR #31).
+ */
+export function linkTowns(q: MapsQuery): string[] {
+  const list = q.localities.length >= 2 ? q.localities.slice(0, -1) : q.localities;
+  return list.map(fold).filter((t) => t.length >= 3 && !NUMBERED_UNIT.test(t));
+}
+
+/** Whole-word containment on folded text: "phuong 10" does NOT contain "phuong 1". */
+export function hasWords(haystack: string, needle: string): boolean {
+  return ` ${haystack} `.includes(` ${needle} `);
+}
+
+/**
+ * The candidate that is clearly the linked place, or null when unsure (→ suggestions).
+ * Sure = it lies in one of the link's towns (linkTowns), on the link's street when the link
+ * names one, AND either
+ *   - its name holds the link's name (or the reverse, for a 2+ word name), or
+ *   - the link has a street and this is on it (OSM often has the building without its name
+ *     — the issue's own example: "Win Villa Coffee" is an unnamed feature on Khe Sanh).
+ * A same name ELSEWHERE is never sure: chains (review PR #31, real Photon data 03/12/2026) —
+ * "Highlands Coffee Đà Lạt" gave branches in Hà Nội / Bắc Ninh / TP.HCM, and on another
+ * try a Đà Lạt branch on ANOTHER street (Hai Bà Trưng for a link on Ba Tháng Hai). A link
+ * without any place-name cannot be confirmed at all → suggestions only. Neither can two
+ * different candidates that both fit (two branches in one town, no street to choose by).
+ * Pass only results of NAME queries: a street-only search finds the street itself, which
+ * would pass the street rule while being no more than "somewhere on Khe Sanh".
+ */
+export function confidentMatch(q: MapsQuery, candidates: readonly Place[]): Place | null {
+  const name = fold(q.name);
+  const street = q.street ? fold(q.street) : undefined;
+  const towns = linkTowns(q);
+  if (towns.length === 0) return null;
+  const matches = candidates.filter((c) => {
+    const where = fold(`${c.name} ${c.address ?? ''}`);
+    if (!towns.some((t) => hasWords(where, t))) return false; // same name elsewhere ≠ this place
+    // The link names a street: another street is another branch of the same chain.
+    if (street && !hasWords(where, street)) return false;
+    const cName = fold(c.name);
+    // Photon's name holding the link's whole name; or the reverse only for a 2+ word name
+    // (a lone "cafe" inside "Cafe Tùng" proves nothing).
+    if (name.length >= 3 && cName.includes(name)) return true;
+    if (cName.includes(' ') && name.includes(cName)) return true;
+    return !!street; // on the link's street (checked above), name or not
+  });
+  // Two different places fit (two branches in the same town, no street to tell them
+  // apart): not sure — the user picks (second review of PR #31).
+  const distinct = new Set(matches.map((c) => `${c.lat.toFixed(4)},${c.lng.toFixed(4)}`));
+  return distinct.size === 1 ? matches[0]! : null;
+}
