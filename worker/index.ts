@@ -41,7 +41,12 @@ const usernameSchema = z
   .transform((s) => s.toLowerCase())
   .pipe(z.string().regex(/^[a-z0-9._-]+$/));
 const passwordSchema = z.string().min(12).max(200);
-const loginBody = z.object({ username: usernameSchema, password: z.string().min(1).max(200) });
+// `remember` only on login (S2): credentialsBody below is shared with reset-password.
+const loginBody = z.object({
+  username: usernameSchema,
+  password: z.string().min(1).max(200),
+  remember: z.boolean().optional(),
+});
 // Register and reset share the exact same shape; `code` is the invite for register,
 // the admin reset code for reset-password.
 const credentialsBody = z.object({
@@ -137,10 +142,12 @@ app.use(async (c, next) => {
   const pinnedUser = c.req.header('x-user-id');
   if (pinnedUser && pinnedUser !== user.userId) return c.json({ error: 'Unauthorized' }, 401);
   c.set('user', user);
-  // Sliding renewal: active users never hit the 30-day wall mid-trip.
+  // Sliding renewal: active users never hit the 30-day wall mid-trip. The renewed cookie
+  // keeps the session's `rm` — otherwise a "not remembered" session would turn into a
+  // 30-day cookie at its first renewal (S2).
   if (user.exp !== undefined && user.exp - Date.now() < RENEW_WITHIN_MS) {
     const fresh = await createSessionToken(c.env.SESSION_SECRET, user);
-    c.header('Set-Cookie', sessionCookie(fresh));
+    c.header('Set-Cookie', sessionCookie(fresh, user.rm !== false));
   }
   await next();
 });
@@ -157,8 +164,13 @@ app.get('/health', async (c) => {
 
 // ---------- Auth ----------
 
-function sessionCookie(token: string): string {
-  return `${SESSION_COOKIE}=${token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`;
+/**
+ * The session cookie. Not remembered (S2, shared machine): no Max-Age — a browser-session
+ * cookie, gone when the browser closes. The token inside still expires after 30 days.
+ */
+function sessionCookie(token: string, remember = true): string {
+  const base = `${SESSION_COOKIE}=${token}; HttpOnly; Secure; SameSite=Strict; Path=/`;
+  return remember ? `${base}; Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}` : base;
 }
 
 function codeMatches(given: string, secret: string): boolean {
@@ -247,12 +259,14 @@ app.post('/auth/login', async (c) => {
   const ok = await verifyPassword(body.password, row?.password_hash ?? DUMMY_HASH);
   if (!row || !ok) return c.json({ error: 'Invalid credentials' }, 401);
   await clearAuthKeys(c.env.DB, ip, body.username);
+  const remember = body.remember !== false;
   const token = await createSessionToken(c.env.SESSION_SECRET, {
     userId: row.id,
     username: body.username,
     tv: row.token_version,
+    rm: remember,
   });
-  c.header('Set-Cookie', sessionCookie(token));
+  c.header('Set-Cookie', sessionCookie(token, remember));
   return c.json({ user: { id: row.id, username: body.username } });
 });
 
@@ -297,6 +311,27 @@ app.post('/auth/logout', (c) => {
     'Set-Cookie',
     `${SESSION_COOKIE}=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0`,
   );
+  return c.json({ ok: true });
+});
+
+/**
+ * "Thoát trên các thiết bị khác" (S1): bump token_version — every other session dies at
+ * its next request (the middleware compares `tv`) — and re-issue THIS session's cookie with
+ * the new version, keeping its remember choice, so the device in hand stays signed in.
+ * Needs a session (not an open path). c.header replaces the renewal cookie the middleware
+ * may have set: exactly one Set-Cookie leaves.
+ */
+app.post('/auth/logout-others', async (c) => {
+  const user = c.get('user');
+  if (!c.env.SESSION_SECRET) return c.json({ error: 'Unauthorized' }, 401);
+  const row = await c.env.DB.prepare(
+    'UPDATE users SET token_version = token_version + 1 WHERE id = ? RETURNING token_version',
+  )
+    .bind(user.userId)
+    .first<{ token_version: number }>();
+  if (!row) return c.json({ error: 'Unauthorized' }, 401);
+  const token = await createSessionToken(c.env.SESSION_SECRET, { ...user, tv: row.token_version });
+  c.header('Set-Cookie', sessionCookie(token, user.rm !== false));
   return c.json({ ok: true });
 });
 

@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { Button } from './components/Button';
 import { NotFound } from './components/NotFound';
 import { StartSkeleton } from './components/StartSkeleton';
-import { cachedUserId } from './lib/userKey';
+import { cachedUserId, isEphemeralUser } from './lib/userKey';
 import { SyncBadge } from './components/SyncBadge';
 import { Toaster } from './components/Toaster';
 import { VersionStamp } from './components/VersionStamp';
@@ -10,6 +10,7 @@ import { LoginPage } from './features/auth/LoginPage';
 import { TripPage } from './features/itinerary/TripPage';
 import { TripsPage } from './features/trips/TripsPage';
 import { matchRoute, usePathname } from './lib/router';
+import { useFreshStart } from './lib/useFreshStart';
 import { useAuth } from './store/auth';
 import { startSync } from './store/sync';
 import { useTrips } from './store/trips';
@@ -27,6 +28,9 @@ export default function App() {
     void check();
   }, [check]);
 
+  // S3: back after a long absence → the page that makes sense now (not one left days ago).
+  useFreshStart(hydrated && authStatus === 'authed');
+
   // Sync starts once both the local data and the session are ready.
   useEffect(() => {
     if (hydrated && authStatus === 'authed') startSync();
@@ -38,7 +42,8 @@ export default function App() {
   // With an account cached on this device, its local data can be opened right away
   // (T4, spec §3.2: on the road the plan must stay readable).
   if (serverError) {
-    const hasLocal = cachedUserId() !== null;
+    // Not on a device signed in without "Ghi nhớ trên máy này" (S2, shared machine).
+    const hasLocal = cachedUserId() !== null && !isEphemeralUser();
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-paper px-4 text-center">
         <p className="font-medium text-slate-700">Máy chủ đang gặp sự cố</p>

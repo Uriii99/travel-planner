@@ -3,13 +3,23 @@ import { b64encode, constantTimeEqual } from './password';
 /**
  * Stateless session tokens: `<b64(payload-json)>.<hmac-b64>`, signed with SESSION_SECRET.
  * The payload carries { userId, username, tv, exp } — tv is the user's token_version,
- * checked against D1 on every request so a password change kills all sessions instantly.
+ * checked against D1 on every request so a password change (or "Thoát trên các thiết bị
+ * khác") kills all sessions instantly — plus `rm: false` for a session the user chose NOT
+ * to remember on this device (S2): its cookie has no Max-Age, and every renewal must keep
+ * it that way. Tokens without `rm` (all issued before S2) count as remembered.
  * Sessions live only in the cookie, so rotating SESSION_SECRET revokes every session
  * at once — that is the documented break-glass procedure.
  */
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
-export type SessionUser = { userId: string; username: string; tv: number; exp?: number };
+export type SessionUser = {
+  userId: string;
+  username: string;
+  tv: number;
+  exp?: number;
+  /** false = "Ghi nhớ trên máy này" was unticked (S2). Absent / true = remembered. */
+  rm?: boolean;
+};
 
 const b64encodeText = (text: string): string => b64encode(new TextEncoder().encode(text));
 
@@ -44,6 +54,8 @@ export async function createSessionToken(
       username: user.username,
       tv: user.tv,
       exp: now + SESSION_TTL_MS,
+      // Only the non-default is written: remembered tokens stay byte-identical to before.
+      ...(user.rm === false ? { rm: false } : {}),
     }),
   );
   return `${payload}.${await sign(payload, secret)}`;
@@ -79,7 +91,7 @@ export async function verifySessionToken(
       p.exp < now
     )
       return null;
-    return { userId: p.userId, username: p.username, tv: p.tv, exp: p.exp };
+    return { userId: p.userId, username: p.username, tv: p.tv, exp: p.exp, rm: p.rm !== false };
   } catch {
     return null;
   }

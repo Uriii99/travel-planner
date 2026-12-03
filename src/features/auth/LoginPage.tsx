@@ -8,7 +8,7 @@ import {
   Map as MapIcon,
   ShieldCheck,
 } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   credentialErrors,
   PASSWORD_MIN,
@@ -110,6 +110,25 @@ export function LoginPage() {
   // T4: here because the session expired while the app was in use — not a first visit,
   // not "offline" (offline keeps the app open). Unsynced changes stay on this device.
   const expired = useAuth((s) => s.expired);
+  // On the login screen while offline: signing in needs the server. (A device signed in
+  // WITHOUT "Ghi nhớ" lands here offline on purpose — S2.)
+  const unreachable = useAuth((s) => s.unreachable);
+  // `unreachable` is only set at start-up: once the signal is back the line would lie
+  // (review PR #29). Sync is not running here, so follow the browser's own events.
+  const [backOnline, setBackOnline] = useState(false);
+  useEffect(() => {
+    const on = () => setBackOnline(true);
+    const off = () => setBackOnline(false);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', off);
+    };
+  }, []);
+  const offline = unreachable && !backOnline;
+  // S2: ticked by default (personal phone); untick on a shared machine.
+  const [remember, setRemember] = useState(true);
   const [mode, setMode] = useState<'login' | 'register' | 'reset'>('login');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -148,7 +167,7 @@ export function LoginPage() {
     const uname = username.trim().toLowerCase();
     const err =
       mode === 'login'
-        ? await login(uname, password)
+        ? await login(uname, password, remember)
         : mode === 'register'
           ? await register(uname, password, inviteCode)
           : await resetPassword(uname, password, inviteCode);
@@ -201,6 +220,11 @@ export function LoginPage() {
       {expired && mode === 'login' && (
         <p role="status" className="mb-5 rounded-lg bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
           Phiên đăng nhập hết hạn — thay đổi chưa đồng bộ vẫn còn, đăng nhập lại để gửi lên.
+        </p>
+      )}
+      {offline && mode === 'login' && !expired && (
+        <p role="status" className="mb-5 rounded-lg bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
+          Đang không có mạng — cần mạng để đăng nhập.
         </p>
       )}
       {mode !== 'reset' ? (
@@ -317,13 +341,26 @@ export function LoginPage() {
         )}
 
         {mode === 'login' && (
-          <button
-            type="button"
-            onClick={() => switchMode('reset')}
-            className="text-sm font-medium text-brand-600 hover:underline"
-          >
-            Quên mật khẩu?
-          </button>
+          <div className="flex flex-wrap items-center justify-between gap-x-3">
+            {/* S2: shared machine → untick: the session ends with the browser and this
+                device never opens the data offline. A <label> = the whole line is the target. */}
+            <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-slate-600">
+              <input
+                type="checkbox"
+                checked={remember}
+                onChange={(e) => setRemember(e.target.checked)}
+                className="h-4 w-4 accent-brand-600"
+              />
+              Ghi nhớ trên máy này
+            </label>
+            <button
+              type="button"
+              onClick={() => switchMode('reset')}
+              className="min-h-11 text-sm font-medium text-brand-600 hover:underline"
+            >
+              Quên mật khẩu?
+            </button>
+          </div>
         )}
         {mode === 'reset' && (
           <p className="text-xs text-slate-500">

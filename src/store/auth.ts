@@ -4,6 +4,7 @@ import {
   cachedUserId,
   cachedUsername,
   clearCachedUser,
+  isEphemeralUser,
   setCachedUser,
   UID_KEY,
 } from '../lib/userKey';
@@ -19,8 +20,9 @@ type AuthState = {
   serverError: boolean;
   /** Ask the server whether the session cookie is valid. */
   check: () => Promise<void>;
-  /** Returns an error message to show, or null on success (which reloads the page). */
-  login: (username: string, password: string) => Promise<string | null>;
+  /** Returns an error message to show, or null on success (which reloads the page).
+   *  remember=false (S2): shared machine — no offline entry until the server confirms. */
+  login: (username: string, password: string, remember?: boolean) => Promise<string | null>;
   /** Returns an error message to show, or null on success (which reloads the page). */
   register: (username: string, password: string, inviteCode: string) => Promise<string | null>;
   /** Reset password via the admin reset code. Returns an error message, or null on success. */
@@ -30,8 +32,17 @@ type AuthState = {
    * -machine option. Dirty unpushed data triggers a confirm upstream, before this is called.
    */
   logout: (clearLocal?: boolean) => Promise<void>;
+  /** S1 "Thoát trên các thiết bị khác": returns an error message, or null on success.
+   *  This device stays signed in; nothing local is touched. */
+  logoutOthers: () => Promise<string | null>;
   /** A 401 happened anywhere: the session is gone. Dirty data is NOT touched. */
   expire: () => void;
+  /**
+   * A 401 on a request that may have left with a cookie another tab just replaced
+   * ("Thoát trên các thiết bị khác" re-issues it, review PR #29): ask /me once with the
+   * current cookie. Still 401 → expire() and true; fine (or no network) → false.
+   */
+  expireUnlessRotated: () => Promise<boolean>;
   /** The session expired DURING use (not "never logged in", not offline) — the login
    *  screen says so and that unsynced changes are kept (spec §3.2, T4). */
   expired: boolean;
@@ -48,8 +59,8 @@ type AuthState = {
  * namespace their IndexedDB keys by the cached user id read at page load, so a fresh load is
  * the simplest correct way to switch namespaces (see lib/userKey.ts).
  */
-function enterSession(user: AuthUser): null {
-  setCachedUser(user.id, user.username);
+function enterSession(user: AuthUser, remember = true): null {
+  setCachedUser(user.id, user.username, !remember);
   useAuth.setState({ status: 'authed', user, unreachable: false });
   if (typeof location !== 'undefined') location.reload();
   return null;
@@ -91,14 +102,20 @@ export const useAuth = create<AuthState>()((set, get) => ({
       setCachedUser(user.id, user.username);
       set({ status: 'authed', user, unreachable: false, serverError: false });
     } catch (err) {
-      if (err instanceof ApiError && err.status === 401)
+      if (err instanceof ApiError && err.status === 401) {
+        // Not remembered (S2): the browser-session cookie is gone — forget the account pin
+        // too. IndexedDB is NOT wiped: unsynced work must survive until the next sign-in
+        // sends it ("Thoát và xóa dữ liệu" is the explicit wipe).
+        if (isEphemeralUser()) clearCachedUser();
         set({ status: 'guest', user: null, unreachable: false, serverError: false });
-      else if (isNetworkError(err)) {
+      } else if (isNetworkError(err)) {
         // Offline-open (review 1.4): the whole point of the app is working without signal.
         // With a cached user, enter an offline-authed session — local IndexedDB data is
         // fully usable, sync simply waits for the network. Without one, nothing local
         // belongs to anybody, so the login screen is correct.
-        const id = cachedUserId();
+        // Not remembered (S2): never open the device data without the server's word —
+        // the login screen, which says a connection is needed.
+        const id = isEphemeralUser() ? null : cachedUserId();
         if (id && get().status !== 'authed') {
           set({
             status: 'authed',
@@ -107,7 +124,9 @@ export const useAuth = create<AuthState>()((set, get) => ({
             serverError: false,
           });
         } else {
-          set({ unreachable: true, serverError: false, ...(id ? {} : { status: 'guest' }) });
+          // Already inside the app: a network blip never signs anybody out.
+          const keep = id || get().status === 'authed';
+          set({ unreachable: true, serverError: false, ...(keep ? {} : { status: 'guest' }) });
         }
       } else {
         // 5xx or anything unexpected (review 1.10): say so and offer a retry instead of
@@ -116,10 +135,10 @@ export const useAuth = create<AuthState>()((set, get) => ({
       }
     }
   },
-  login: async (username, password) => {
+  login: async (username, password, remember = true) => {
     try {
-      const { user } = await api.login(username, password);
-      return enterSession(user);
+      const { user } = await api.login(username, password, remember);
+      return enterSession(user, remember);
     } catch (err) {
       return errorMessage(err, 'login');
     }
@@ -171,12 +190,39 @@ export const useAuth = create<AuthState>()((set, get) => ({
     // or the next account's session on a shared browser.
     if (typeof location !== 'undefined') location.reload();
   },
+  logoutOthers: async () => {
+    try {
+      await api.logoutOthers();
+      return null;
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        get().expire();
+        return 'Phiên đăng nhập hết hạn — đăng nhập lại rồi thử lại.';
+      }
+      return isNetworkError(err)
+        ? 'Không kết nối được máy chủ — thử lại khi có mạng.'
+        : 'Máy chủ đang gặp sự cố — thử lại sau.';
+    }
+  },
+  expireUnlessRotated: async () => {
+    if (get().status !== 'authed') return false;
+    try {
+      await api.me();
+      return false;
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        get().expire();
+        return true;
+      }
+      return false;
+    }
+  },
   expire: () => {
     if (get().status === 'authed') set({ status: 'guest', user: null, expired: true });
   },
   expired: false,
   openLocal: () => {
-    const id = cachedUserId();
+    const id = isEphemeralUser() ? null : cachedUserId(); // S2: not on a shared machine
     if (!id) return;
     set({
       status: 'authed',
