@@ -243,7 +243,8 @@ npm install -D <tên> --before=<ngày cách đây 7 ngày>    # thư viện dev
 
 | Tình huống | Làm gì |
 | :--- | :--- |
-| CI xanh, bản minor/patch | **Tự merge** bởi workflow *Dependabot auto-merge* (squash, có comment ghi lý do) khi: tác giả là app Dependabot, base `main`, CI xanh đúng commit đầu PR, mọi commit của Dependabot, không có bản major. Không thỏa một điều kiện → PR chờ người; log của lần chạy ghi lý do. Sau đó `git pull` trên máy |
+| CI xanh, bản minor/patch **gói npm** | **Tự merge** bởi workflow *Dependabot auto-merge* (squash, có comment ghi lý do) khi: tác giả là app Dependabot, PR từ chính repo, base `main`, CI xanh đúng commit đầu PR, mọi commit của Dependabot, đọc được phiên bản của **đủ** mọi gói PR nêu ("with N updates"; nội dung bị cắt thì thôi) và không gói nào lên major. Không thỏa một điều kiện → PR chờ người; log của lần chạy ghi lý do. Sau đó `git pull` trên máy. Lưu ý: merge bằng `GITHUB_TOKEN` không chạy lại CI trên `main` — CI đã xanh trên PR, và `deploy.yml` luôn kiểm lại trước khi lên production |
+| PR nâng **GitHub Actions** (`dependabot/github_actions/…`) | **Luôn để người duyệt** (không tự merge): action chạy cạnh secret deploy Cloudflare. Xem changelog, kiểm SHA mới khớp tag, CI xanh → Merge |
 | CI đỏ | Mở log trong tab Actions; không merge. Gửi log cho Devin nếu không rõ |
 | Bản **major** | Không merge vội — đọc hướng dẫn nâng cấp, làm riêng trên nhánh, kiểm tra kỹ |
 | Không tương thích (vd TypeScript 7 với typescript-eslint) | Close PR + thêm `ignore` vào `.github/dependabot.yml` kèm lý do |
