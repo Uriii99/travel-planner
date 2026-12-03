@@ -477,6 +477,18 @@ Ghi lại khi làm UI-1…UI-4 để **không trộn vào đợt đang làm**. K
 
 ---
 
+### Kiểm soát phiên đăng nhập (chốt 03/12/2026 — một PR `fix: …`, ra v0.7.x)
+
+Xuất phát từ quan sát của chủ dự án: lâu không vào app vẫn thấy đúng chỗ cũ, cảm giác "không bao giờ thoát". Phân tích: phiên 30 ngày **tự gia hạn khi còn dưới 7 ngày** (`RENEW_WITHIN_MS`) nên người dùng thường xuyên không bao giờ hết hạn — chỉ ai **30 ngày liền không mở app lúc có mạng** mới bị đưa về đăng nhập. Nguyên tắc then chốt của offline-first: **không bao giờ khóa dữ liệu local** — "hết phiên" chỉ nghĩa là ngừng đồng bộ, dữ liệu trên máy vẫn mở được (T4). Lớp khóa thật của máy cá nhân là khóa màn hình hệ điều hành.
+
+- [ ] **S1 · "Thoát trên các thiết bị khác"** trong menu tài khoản — ca nguy hiểm nhất: mất máy / quên thoát trên máy lạ. Tăng `token_version` (cơ chế sẵn có của đặt lại mật khẩu) và cấp lại cookie mang `tv` mới cho **chính phiên đang bấm** — máy đang dùng không bị đá. Máy khác về màn đăng nhập ở lần đồng bộ kế tiếp (máy đang offline: khi có mạng lại), dữ liệu chưa đồng bộ của chúng không mất (T4).
+- [ ] **S2 · Ô "Ghi nhớ trên máy này"** ở form Đăng nhập, mặc định bật. Tắt (máy dùng chung): cookie không `Max-Age` (hết khi đóng trình duyệt), cờ `rm` trong token để **gia hạn trượt không biến phiên thành 30 ngày**, và tài khoản trên máy được đánh dấu "không ghi nhớ" → **không bao giờ mở offline / "Mở dữ liệu trên máy"** nếu chưa được máy chủ xác nhận phiên. Pin tài khoản vẫn ở `localStorage` (không dùng `sessionStorage`: theo từng tab, tab mới sẽ chạy namespace `anon` trong khi đã đăng nhập).
+- [ ] **S3 · Quay lại sau lâu thì về trang phù hợp** — vắng mặt > 12 giờ mà đang ở `/trip/…`: đúng một chuyến đang diễn ra → mở chuyến đó (TripPage đã tự chọn tab Hôm nay cho chuyến đang đi), còn lại → danh sách chuyến. Áp dụng cả khi **tải lại** lẫn khi **PWA quay lại từ nền** (trường hợp hay gặp nhất trên điện thoại); bỏ qua nếu đang mở hộp thoại. Mở PWA từ icon vốn đã vào `/` (`start_url`).
+- [ ] **S4 (tùy chọn, chưa làm) · Trần tuyệt đối của phiên** — ví dụ 90 ngày kể từ lần đăng nhập dù vẫn gia hạn đều, để phiên không sống vô hạn. Chỉ làm khi chủ dự án muốn chặt hơn sau khi có S1–S3.
+- ✖ **Không làm: tự khóa app sau X phút không dùng** — offline sẽ không mở được lịch trình, phá lý do app tồn tại. Nếu sau này thật sự cần thì cân nhắc khóa PIN local kiểu Zalo ở GĐ 8.
+
+---
+
 ## Giai đoạn 8 (phần A) — AI & Smart Import *(GĐ 7 cũ, gộp vào GĐ 8 ngày 01/12/2026 — số 7 đã dùng cho bản polish giao diện `v0.7`)*
 
 Dùng lại toàn bộ pipeline của GĐ 5 (đọc nguồn → `ImportRow` → Xem trước → `applyImport`); AI chỉ thay bước *chuẩn hóa* cho văn bản/ảnh không có cấu trúc mà parser thường không hiểu.
