@@ -164,7 +164,8 @@ export function LoginPage() {
     setBusy(true);
     setError(null);
     setFieldErrors({});
-    const uname = username.trim().toLowerCase();
+    // Exactly as typed — usernames are case-sensitive (issue #34).
+    const uname = username.trim();
     const err =
       mode === 'login'
         ? await login(uname, password, remember)
@@ -292,9 +293,11 @@ export function LoginPage() {
           {fieldErrors.username ? (
             <FieldError id="username-error" text={fieldErrors.username} />
           ) : (
-            mode !== 'login' && (
-              <p className="mt-1 text-xs text-slate-500">3–32 ký tự: chữ thường, số và . _ -</p>
-            )
+            <p className="mt-1 text-xs text-slate-500">
+              {mode === 'login'
+                ? 'Phân biệt chữ hoa/thường — gõ đúng như lúc tạo tài khoản.'
+                : '3–32 ký tự: chữ không dấu, số và . _ - (phân biệt chữ hoa/thường)'}
+            </p>
           )}
         </div>
 
