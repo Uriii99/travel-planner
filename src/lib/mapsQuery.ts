@@ -1,0 +1,104 @@
+import type { Place } from '../types/trip';
+import { isGoogleMapsUrl } from './maps';
+
+/**
+ * Issue #2: Google's share links now resolve to `maps.google.com/?q=<name, address>&ftid=…`
+ * — a name and a text address, no coordinates (no `!3d!4d`, no `@lat,lng`). The text is
+ * all there is to locate the place by (`ftid` is an internal id with no public API, and
+ * the page HTML carries no coordinates of the place: its `staticmap?center=` is the
+ * VIEWER's IP location). Pure helpers, shared by the Worker (/api/geo/resolve) and tests.
+ */
+
+/** The `?q=` / `query=` text of a Google Maps link when it is a name/address, not "lat,lng". */
+export function mapsTextQuery(input: string): string | null {
+  if (!isGoogleMapsUrl(input)) return null;
+  const url = new URL(input.trim());
+  for (const key of ['q', 'query']) {
+    const v = url.searchParams.get(key)?.replace(/\s+/g, ' ').trim();
+    if (v && !/^-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?$/.test(v)) return v.slice(0, 300);
+  }
+  return null;
+}
+
+export type MapsQuery = {
+  /** The place's own name: the first comma part ("Win Villa Coffee"). */
+  name: string;
+  /** The rest, as typed by Google ("5 Khe Sanh, Xuân Hương - Đà Lạt, Lâm Đồng"). */
+  address: string;
+  /** Street part without the house number ("Khe Sanh"), when the address starts with one. */
+  street?: string;
+  /** Place-name words of the address ("Xuân Hương", "Đà Lạt", "Lâm Đồng"). */
+  localities: string[];
+};
+
+export function splitMapsQuery(q: string): MapsQuery {
+  const parts = q
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const name = parts[0] ?? q.trim();
+  const rest = parts.slice(1);
+  const streetPart = rest[0] && /^\d+[a-z]?(\/\d+)?\s+\S/i.test(rest[0]) ? rest[0] : undefined;
+  const street = streetPart?.replace(/^\d+[a-z]?(\/\d+)?\s+/i, '').trim();
+  // "Xuân Hương - Đà Lạt" is commune - city in Google's Vietnamese addresses.
+  const localities = (streetPart ? rest.slice(1) : rest)
+    .flatMap((p) => p.split(/\s+-\s+/))
+    .map((p) => p.trim())
+    .filter((p) => p && !/^\d+$/.test(p) && !/^(việt nam|vietnam)$/i.test(p));
+  return { name, address: rest.join(', '), street, localities };
+}
+
+/**
+ * Photon queries to try, most specific first. The whole Google string returns nothing
+ * (Photon does not take a full Vietnamese address); name + town and name alone usually
+ * find the place; the street address is the last resort. Duplicates dropped.
+ */
+export function queryVariants(q: MapsQuery): { text: string; kind: 'name' | 'street' }[] {
+  const town = q.localities.at(-2) ?? q.localities.at(-1); // "Đà Lạt" before the province
+  const list: { text: string | undefined; kind: 'name' | 'street' }[] = [
+    { text: town ? `${q.name} ${town}` : undefined, kind: 'name' },
+    { text: q.name, kind: 'name' },
+    { text: q.street && town ? `${q.street}, ${town}` : undefined, kind: 'street' },
+  ];
+  const seen = new Set<string>();
+  return list.filter((v): v is { text: string; kind: 'name' | 'street' } => {
+    if (!v.text || v.text.length < 2 || seen.has(v.text)) return false;
+    seen.add(v.text);
+    return true;
+  });
+}
+
+/** Lower-case, no Vietnamese diacritics, single spaces — for loose comparisons. */
+export function fold(s: string): string {
+  return s
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/đ/gi, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+/**
+ * The candidate that is clearly the linked place, or null when unsure (→ suggestions).
+ * Sure = Photon's name contains the link's name (or vice versa), or the candidate lies on
+ * the link's street in one of its towns (OSM often has the building without its name —
+ * the issue's own example: "Win Villa Coffee" is an unnamed feature on Khe Sanh, Đà Lạt).
+ * Pass only results of NAME queries: a street-only search finds the street itself, which
+ * would pass the street rule while being no more than "somewhere on Khe Sanh".
+ */
+export function confidentMatch(q: MapsQuery, candidates: readonly Place[]): Place | null {
+  const name = fold(q.name);
+  const street = q.street ? fold(q.street) : undefined;
+  const towns = q.localities.map(fold).filter((t) => t.length >= 3);
+  for (const c of candidates) {
+    const cName = fold(c.name);
+    // Photon's name holding the link's whole name; or the reverse only for a 2+ word name
+    // (a lone "cafe" inside "Cafe Tùng" proves nothing).
+    if (name.length >= 3 && cName.includes(name)) return c;
+    if (cName.includes(' ') && name.includes(cName)) return c;
+    const where = fold(`${c.name} ${c.address ?? ''}`);
+    if (street && where.includes(street) && towns.some((t) => where.includes(t))) return c;
+  }
+  return null;
+}

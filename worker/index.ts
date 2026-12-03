@@ -1,8 +1,11 @@
 import { Hono } from 'hono';
 import { secureHeaders } from 'hono/secure-headers';
 import { z } from 'zod';
-import { isGoogleMapsUrl, isShortMapsUrl } from '../src/lib/maps';
+import { placesFromPhoton, photonSearchUrl } from '../src/lib/geo';
+import { isGoogleMapsUrl, isShortMapsUrl, parseGoogleMapsUrl } from '../src/lib/maps';
+import { confidentMatch, mapsTextQuery, queryVariants, splitMapsQuery } from '../src/lib/mapsQuery';
 import type { GeoResolveResponse, HealthResponse } from '../src/types/api';
+import type { Place } from '../src/types/trip';
 import { tripSchema } from '../src/types/tripSchema';
 import { templateSchema } from '../src/types/templateSchema';
 import { constantTimeEqual, hashPassword, verifyPassword } from './auth/password';
@@ -33,7 +36,14 @@ type Bindings = Env & {
 };
 type Variables = { user: SessionUser };
 
-const resolveQuery = z.object({ url: z.string().max(500).refine(isShortMapsUrl) });
+// Short links are followed; a full Google Maps link that only names the place (issue #2)
+// comes here too, to be located by name.
+const resolveQuery = z.object({
+  url: z
+    .string()
+    .max(2000)
+    .refine((u) => isShortMapsUrl(u) || isGoogleMapsUrl(u)),
+});
 const usernameSchema = z
   .string()
   .min(3)
@@ -507,21 +517,106 @@ app.delete('/trips/:id', async (c) => {
  * Only short-link hosts are fetched and only a Google Maps URL is returned, so this can't
  * be used as a generic proxy.
  */
-app.get('/geo/resolve', async (c) => {
-  const parsed = resolveQuery.safeParse({ url: c.req.query('url') });
-  if (!parsed.success) return c.json<GeoResolveResponse>({ error: 'Invalid short link' }, 400);
-  let url = parsed.data.url;
+/** Follow a maps.app.goo.gl link to the Google Maps URL behind it (no body is read). */
+async function followShortLink(start: string): Promise<string | null> {
+  let url = start;
   for (let hop = 0; hop < MAX_REDIRECTS; hop++) {
     const res = await fetch(url, { redirect: 'manual' });
     await res.body?.cancel();
     const location = res.headers.get('location');
-    if (res.status < 300 || res.status >= 400 || !location) break;
+    if (res.status < 300 || res.status >= 400 || !location) return null;
     const next = new URL(location, url).toString();
-    if (isGoogleMapsUrl(next)) return c.json<GeoResolveResponse>({ url: next });
-    if (!isShortMapsUrl(next)) break;
+    if (isGoogleMapsUrl(next)) return next;
+    if (!isShortMapsUrl(next)) return null;
     url = next;
   }
-  return c.json<GeoResolveResponse>({ error: 'Could not resolve link' }, 422);
+  return null;
+}
+
+/** Photon search from the Worker; any failure is "no results" (the client offers a search). */
+async function photonPlaces(query: string): Promise<Place[]> {
+  try {
+    const res = await fetch(photonSearchUrl(query), { signal: AbortSignal.timeout(5000) });
+    if (!res.ok) return [];
+    return placesFromPhoton(await res.json());
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Issue #2: a Google Maps URL with a name/address but no coordinates. Photon is asked
+ * name + town, then name, then street + town, stopping at the first confident hit
+ * (mapsQuery.ts). Confident → `place` (Google's name and address, Photon's point);
+ * otherwise every result as `candidates` for the user to choose. Coordinates in the URL
+ * → nothing to do here (the client parses them).
+ */
+async function locateByText(
+  url: string,
+): Promise<Omit<Extract<GeoResolveResponse, { url: string }>, 'url'>> {
+  if (parseGoogleMapsUrl(url)) return {};
+  const text = mapsTextQuery(url);
+  if (!text) return {};
+  const q = splitMapsQuery(text);
+  const byName: Place[] = [];
+  const byStreet: Place[] = [];
+  for (const v of queryVariants(q)) {
+    const found = await photonPlaces(v.text);
+    (v.kind === 'name' ? byName : byStreet).push(...found);
+    const sure = v.kind === 'name' ? confidentMatch(q, found) : null;
+    if (sure) {
+      return {
+        query: q.name,
+        place: { name: q.name, lat: sure.lat, lng: sure.lng, address: q.address || sure.address },
+      };
+    }
+  }
+  const seen = new Set<string>();
+  const candidates = [...byName, ...byStreet].filter((p) => {
+    const key = `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  return { query: q.name, candidates: candidates.slice(0, 5) };
+}
+
+/** A link's answer never changes (a short link points at one place): cached for 30 days. */
+const RESOLVE_CACHE_TTL_S = 30 * 24 * 60 * 60;
+const resolveCacheKey = (url: string) =>
+  new Request(`https://geo-resolve.invalid/v1?u=${encodeURIComponent(url)}`);
+
+app.get('/geo/resolve', async (c) => {
+  const parsed = resolveQuery.safeParse({ url: c.req.query('url') });
+  if (!parsed.success) return c.json<GeoResolveResponse>({ error: 'Invalid short link' }, 400);
+  const input = parsed.data.url;
+  const cache = typeof caches === 'undefined' ? undefined : caches.default;
+  const key = resolveCacheKey(input);
+  const hit = await cache?.match(key);
+  if (hit) return c.json<GeoResolveResponse>(await hit.json());
+
+  const url = isGoogleMapsUrl(input) ? input : await followShortLink(input);
+  if (!url) return c.json<GeoResolveResponse>({ error: 'Could not resolve link' }, 422);
+  const body: GeoResolveResponse = { url, ...(await locateByText(url)) };
+  // Only answers worth keeping: a Photon outage (no candidates) is retried next time.
+  const keep = !('candidates' in body) || (body.candidates?.length ?? 0) > 0;
+  if (cache && keep) {
+    const put = cache.put(
+      key,
+      new Response(JSON.stringify(body), {
+        headers: {
+          'content-type': 'application/json',
+          'cache-control': `public, max-age=${RESOLVE_CACHE_TTL_S}`,
+        },
+      }),
+    );
+    try {
+      c.executionCtx.waitUntil(put);
+    } catch {
+      await put; // no execution context (tests)
+    }
+  }
+  return c.json<GeoResolveResponse>(body);
 });
 
 app.notFound((c) => c.json({ error: 'Not found' }, 404));
