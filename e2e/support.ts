@@ -44,5 +44,20 @@ export function e2eUser(): { username: string; password: string } {
   return JSON.parse(readFileSync(USER_FILE, 'utf8')) as { username: string; password: string };
 }
 
+/**
+ * Click something that makes the app reload the whole page (sign in, sign out, register)
+ * and wait for that reload to finish. The app renders the destination screen once on the
+ * OLD page before `location.reload()` runs (`enterSession`/`logout` set the store first),
+ * so a test that only waits for destination elements can race ahead of the navigation —
+ * and the next `page.evaluate` hits an execution context the reload just destroyed
+ * (the CI flake in login.spec.ts). `waitForNavigation` is registered BEFORE the click:
+ * the reload cannot start before it, so it is always the navigation being awaited.
+ */
+export async function clickAndReload(page: Page, click: () => Promise<void>): Promise<void> {
+  const reloaded = page.waitForNavigation();
+  await click();
+  await reloaded;
+}
+
 /** Short random suffix for names that must not collide between runs. */
 export const uniq = () => Math.random().toString(36).slice(2, 8);
