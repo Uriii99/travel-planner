@@ -211,7 +211,7 @@ migrations/0002_xxx.sql ───┤  đánh số thứ tự, KHÔNG sửa file 
           → hash PBKDF2-SHA256 600k (chained: 6 đoạn 100k nối tiếp — workerd giới hạn
             cứng 100k vòng/lần deriveBits trên production, local miniflare KHÔNG giới hạn
             nên test local không bao giờ phát hiện — nhớ khi nâng số vòng), lưu vào users
-Đăng nhập: users theo username (lowercase) → verify constant-time
+Đăng nhập: users theo username (phân biệt hoa/thường, khớp đúng như lúc tạo — issue #34; không có 2 tài khoản chỉ khác hoa/thường: unique index `lower(username)`) → verify constant-time
           → user không tồn tại vẫn băm giả (DUMMY_HASH) chống timing attack
           → rate-limit: 5 lần/15 phút mỗi IP và mỗi username, 20 lần/giờ toàn hệ thống
 Phiên:    cookie __Host-session = b64({userId, username, tv, exp}) + chữ ký HMAC — tv là token_version của user, kiểm tra với D1 mỗi request nên đổi/đặt lại mật khẩu vô hiệu mọi phiên cũ ngay lập tức; phiên tự gia hạn khi còn dưới 7 ngày
