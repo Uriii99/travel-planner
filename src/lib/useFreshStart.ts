@@ -23,11 +23,23 @@ function writeLastActive(key: string): void {
 }
 
 /**
+ * Text typed but not saved in a field that is NOT in a dialog (e.g. Hành lý's docked add
+ * bar): coming back to the app keeps the focus there — never navigate it away (review PR #29).
+ */
+function typingSomething(): boolean {
+  const el = document.activeElement;
+  return (
+    (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && el.value.trim() !== ''
+  );
+}
+
+/**
  * S3: after a long absence, land on the page that makes sense now (lib/freshStart.ts).
  * Runs at start-up (a reload) and whenever the app comes back to the foreground — on
  * phones the PWA is usually resumed from the background, not reloaded. The last-active
  * time is written when the app is hidden or closed; at start-up the OLD value is read
- * before it is overwritten. Coming back with a dialog open: stay — never lose a draft.
+ * before it is overwritten. Coming back with a dialog open or half-typed text: stay —
+ * never lose a draft.
  */
 export function useFreshStart(active: boolean): void {
   useEffect(() => {
@@ -48,7 +60,7 @@ export function useFreshStart(active: boolean): void {
         leave();
         return;
       }
-      if (!document.querySelector('dialog[open]')) apply();
+      if (!document.querySelector('dialog[open]') && !typingSomething()) apply();
       writeLastActive(key);
     };
 

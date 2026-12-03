@@ -121,6 +121,24 @@ describe('useFreshStart (hook in App)', () => {
     expect(location.pathname).toBe('/trip/now');
   });
 
+  it('half-typed text outside a dialog (Hành lý add bar) → stays (review PR #29)', () => {
+    render(<Harness active />);
+    const input = document.createElement('input');
+    document.body.append(input);
+    input.value = 'Kem chống nắng';
+    input.focus();
+    localStorage.setItem(key(), String(Date.now() - 13 * H));
+    act(() => setVisibility('visible'));
+    expect(location.pathname).toBe('/trip/old');
+
+    // An empty focused field is no draft: the fresh start goes ahead.
+    input.value = '';
+    localStorage.setItem(key(), String(Date.now() - 13 * H));
+    act(() => setVisibility('visible'));
+    expect(location.pathname).toBe('/trip/now');
+    input.remove();
+  });
+
   it('back after 2 h → stays where it was', () => {
     render(<Harness active />);
     localStorage.setItem(key(), String(Date.now() - 2 * H));
