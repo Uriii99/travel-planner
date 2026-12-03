@@ -12,6 +12,7 @@ import {
 import {
   confidentMatch,
   fold,
+  hasWords,
   linkTowns,
   mapsTextQuery,
   queryVariants,
@@ -278,6 +279,31 @@ describe('confidentMatch — fill in only when sure', () => {
     expect(linkTowns(splitMapsQuery('Hồ Tuyền Lâm, Lâm Đồng'))).toEqual(['lam dong']);
   });
 
+  // Second review of PR #31: "phuong 10" contains "phuong 1" as a substring.
+  it('"Phường 1 - Đà Lạt" is not confirmed by a branch in Phường 10, Quận 3, TP.HCM', () => {
+    const p1 = splitMapsQuery('Highlands Coffee, Phường 1 - Đà Lạt, Lâm Đồng');
+    expect(linkTowns(p1)).toEqual(['da lat']); // numbered units prove nothing
+    const hcm = at('Highlands Coffee', 'Võ Văn Tần, Phường 10, Quận 3, Thành phố Hồ Chí Minh');
+    expect(confidentMatch(p1, [hcm])).toBeNull();
+    const dalat = at('Highlands Coffee', 'Phường 1 - Đà Lạt, Lâm Đồng');
+    expect(confidentMatch(p1, [hcm, dalat])).toBe(dalat);
+  });
+
+  it('two branches in the link town and no street to tell them apart → suggestions', () => {
+    const p1 = splitMapsQuery('Highlands Coffee, Phường 1 - Đà Lạt, Lâm Đồng');
+    const camLy = at('Highlands Coffee', 'Hai Bà Trưng, Phường Cam Ly - Đà Lạt, Lâm Đồng');
+    const other = { ...at('Highlands Coffee', 'Ba Tháng Hai, Đà Lạt, Lâm Đồng'), lat: 11.95 };
+    expect(confidentMatch(p1, [camLy, other])).toBeNull();
+    expect(confidentMatch(p1, [camLy, { ...camLy }])).toBe(camLy); // same point twice = one place
+  });
+
+  it('whole words only', () => {
+    expect(hasWords('phuong 10 quan 3', 'phuong 1')).toBe(false);
+    expect(hasWords('khe sanh da lat', 'da lat')).toBe(true);
+    expect(hasWords('lac duong', 'lac')).toBe(true);
+    expect(hasWords('dalat', 'da lat')).toBe(false);
+  });
+
   it('a link with no place-name cannot be confirmed: suggestions only', () => {
     expect(
       confidentMatch(splitMapsQuery('Win Villa Coffee'), [at('Win Villa Coffee', 'Đà Lạt')]),
@@ -344,6 +370,13 @@ describe('placeFromMapsLink — no more dead "Link này không có tọa độ"'
     expect(String(m.mock.calls[0]![0])).toBe(
       `/api/geo/resolve?url=${encodeURIComponent(ISSUE_URL)}`,
     );
+  });
+
+  it('a link with neither coordinates nor a name: says so instead of searching the activity title', async () => {
+    api({ url: 'https://www.google.com/maps' });
+    await expect(
+      placeFromMapsLink('https://www.google.com/maps', 'Ăn sáng', signal),
+    ).rejects.toThrow('Link này không có tên hay tọa độ của địa điểm');
   });
 
   it('only an unusable link is an error', async () => {

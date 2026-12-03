@@ -79,14 +79,23 @@ export function fold(s: string): string {
     .trim();
 }
 
+/** Numbered units ("Phường 1", "Quận 3", "Xã 2"…) exist in many provinces: no proof of where. */
+const NUMBERED_UNIT = /^(phuong|quan|xa|huyen|thi tran|khu pho|to|ap)\s+\d+[a-z]?$/;
+
 /**
  * Towns that pin the link down: commune and city, NOT the province — "Lâm Đồng" would
  * accept a Khe Sanh street in Bảo Lộc as if in Đà Lạt (review PR #31). The province is
- * used only when it is the one place-name there is.
+ * used only when it is the one place-name there is. Numbered units are dropped: "Phường 1"
+ * is in Đà Lạt and in a dozen other cities (second review of PR #31).
  */
 export function linkTowns(q: MapsQuery): string[] {
   const list = q.localities.length >= 2 ? q.localities.slice(0, -1) : q.localities;
-  return list.map(fold).filter((t) => t.length >= 3);
+  return list.map(fold).filter((t) => t.length >= 3 && !NUMBERED_UNIT.test(t));
+}
+
+/** Whole-word containment on folded text: "phuong 10" does NOT contain "phuong 1". */
+export function hasWords(haystack: string, needle: string): boolean {
+  return ` ${haystack} `.includes(` ${needle} `);
 }
 
 /**
@@ -99,7 +108,8 @@ export function linkTowns(q: MapsQuery): string[] {
  * A same name ELSEWHERE is never sure: chains (review PR #31, real Photon data 03/12/2026) —
  * "Highlands Coffee Đà Lạt" gave branches in Hà Nội / Bắc Ninh / TP.HCM, and on another
  * try a Đà Lạt branch on ANOTHER street (Hai Bà Trưng for a link on Ba Tháng Hai). A link
- * without any place-name cannot be confirmed at all → suggestions only.
+ * without any place-name cannot be confirmed at all → suggestions only. Neither can two
+ * different candidates that both fit (two branches in one town, no street to choose by).
  * Pass only results of NAME queries: a street-only search finds the street itself, which
  * would pass the street rule while being no more than "somewhere on Khe Sanh".
  */
@@ -108,17 +118,20 @@ export function confidentMatch(q: MapsQuery, candidates: readonly Place[]): Plac
   const street = q.street ? fold(q.street) : undefined;
   const towns = linkTowns(q);
   if (towns.length === 0) return null;
-  for (const c of candidates) {
+  const matches = candidates.filter((c) => {
     const where = fold(`${c.name} ${c.address ?? ''}`);
-    if (!towns.some((t) => where.includes(t))) continue; // same name elsewhere ≠ this place
+    if (!towns.some((t) => hasWords(where, t))) return false; // same name elsewhere ≠ this place
     // The link names a street: another street is another branch of the same chain.
-    if (street && !where.includes(street)) continue;
+    if (street && !hasWords(where, street)) return false;
     const cName = fold(c.name);
     // Photon's name holding the link's whole name; or the reverse only for a 2+ word name
     // (a lone "cafe" inside "Cafe Tùng" proves nothing).
-    if (name.length >= 3 && cName.includes(name)) return c;
-    if (cName.includes(' ') && name.includes(cName)) return c;
-    if (street && where.includes(street)) return c;
-  }
-  return null;
+    if (name.length >= 3 && cName.includes(name)) return true;
+    if (cName.includes(' ') && name.includes(cName)) return true;
+    return !!street; // on the link's street (checked above), name or not
+  });
+  // Two different places fit (two branches in the same town, no street to tell them
+  // apart): not sure — the user picks (second review of PR #31).
+  const distinct = new Set(matches.map((c) => `${c.lat.toFixed(4)},${c.lng.toFixed(4)}`));
+  return distinct.size === 1 ? matches[0]! : null;
 }

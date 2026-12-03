@@ -151,8 +151,14 @@ export async function placeFromMapsLink(
   const fromUrl = placeFromMapsUrl(data.url, url, fallbackName);
   if (fromUrl) return { place: fromUrl };
   if (data.place) return { place: { ...data.place, mapsUrl: url } };
+  // No coordinates AND no place name in the link (e.g. https://www.google.com/maps): there
+  // is nothing to look for — say so instead of searching the activity's own title.
+  if (!data.candidates || !data.query)
+    throw new GeoError(
+      'Link này không có tên hay tọa độ của địa điểm — mở địa điểm trên Google Maps rồi bấm Chia sẻ.',
+    );
   return {
-    candidates: (data.candidates ?? []).map((p) => ({ ...p, mapsUrl: url })),
-    query: data.query ?? fallbackName,
+    candidates: data.candidates.map((p) => ({ ...p, mapsUrl: url })),
+    query: data.query,
   };
 }
