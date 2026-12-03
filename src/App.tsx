@@ -10,6 +10,7 @@ import { LoginPage } from './features/auth/LoginPage';
 import { TripPage } from './features/itinerary/TripPage';
 import { TripsPage } from './features/trips/TripsPage';
 import { matchRoute, usePathname } from './lib/router';
+import { useFreshStart } from './lib/useFreshStart';
 import { useAuth } from './store/auth';
 import { startSync } from './store/sync';
 import { useTrips } from './store/trips';
@@ -26,6 +27,9 @@ export default function App() {
   useEffect(() => {
     void check();
   }, [check]);
+
+  // S3: back after a long absence → the page that makes sense now (not one left days ago).
+  useFreshStart(hydrated && authStatus === 'authed');
 
   // Sync starts once both the local data and the session are ready.
   useEffect(() => {
