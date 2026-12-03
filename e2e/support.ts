@@ -50,13 +50,12 @@ export function e2eUser(): { username: string; password: string } {
  * OLD page before `location.reload()` runs (`enterSession`/`logout` set the store first),
  * so a test that only waits for destination elements can race ahead of the navigation —
  * and the next `page.evaluate` hits an execution context the reload just destroyed
- * (the CI flake in login.spec.ts). `waitForNavigation` is registered BEFORE the click:
- * the reload cannot start before it, so it is always the navigation being awaited.
+ * (the CI flake in login.spec.ts). `waitForEvent('load')` is non-deprecated and wrapped in
+ * `Promise.all` before the click so the reload cannot race past it and a failed click does
+ * not leave a dangling listener promise.
  */
 export async function clickAndReload(page: Page, click: () => Promise<void>): Promise<void> {
-  const reloaded = page.waitForNavigation();
-  await click();
-  await reloaded;
+  await Promise.all([page.waitForEvent('load'), click()]);
 }
 
 /** Short random suffix for names that must not collide between runs. */
