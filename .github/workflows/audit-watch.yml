@@ -1,0 +1,68 @@
+name: Audit watch
+
+# A new advisory can turn `npm audit --audit-level=high` red without anybody pushing —
+# then the next deploy stops at its audit step by surprise (ws, 03/12/2026). This runs the
+# SAME check every morning and keeps ONE issue labelled "security-audit" in sync:
+#   - high/critical found, no open issue  → open it (GitHub notifies the owner)
+#   - found, issue open, list changed     → update its body + a short comment
+#   - clean, issue open                   → close it with a comment
+# No install needed: npm audit reads package-lock.json. No new packages (gh is on the runner).
+on:
+  schedule:
+    - cron: '0 1 * * *' # 08:00 giờ Việt Nam
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: audit-watch
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+
+      - name: npm audit (same level as deploy.yml)
+        id: audit
+        run: |
+          # npm audit exits 1 when it finds anything — the report decides, not the exit code.
+          npm audit --json > audit.json || true
+          node scripts/audit-report.mjs audit.json > report.md
+          echo "blocking=$(node scripts/audit-report.mjs audit.json --count)" >> "$GITHUB_OUTPUT"
+
+      - name: Open, update or close the security-audit issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BLOCKING: ${{ steps.audit.outputs.blocking }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          label=security-audit
+          gh label create "$label" --color B60205 \
+            --description 'npm audit high/critical — blocks deploy' 2>/dev/null || true
+          number=$(gh issue list --label "$label" --state open --limit 1 --json number -q '.[0].number')
+          title="🔴 npm audit: ${BLOCKING} gói high/critical chặn deploy"
+          if [ "$BLOCKING" -gt 0 ]; then
+            if [ -z "$number" ]; then
+              gh issue create --title "$title" --label "$label" --body-file report.md
+            elif [ "$(gh issue view "$number" --json body -q .body)" != "$(cat report.md)" ]; then
+              gh issue edit "$number" --title "$title" --body-file report.md
+              gh issue comment "$number" --body "Danh sách lỗ hổng thay đổi — nội dung issue đã cập nhật ([lần chạy]($RUN_URL))."
+            else
+              echo "Issue #$number already up to date."
+            fi
+          elif [ -n "$number" ]; then
+            gh issue close "$number" --comment "✅ \`npm audit --audit-level=high\` đã sạch — deploy không còn bị chặn ([lần chạy]($RUN_URL))."
+          else
+            echo "Audit clean, no open issue."
+          fi
