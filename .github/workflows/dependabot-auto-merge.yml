@@ -8,18 +8,23 @@ name: Dependabot auto-merge
 # Safety:
 #   - Runs on workflow_run → always the version of this file on main, never PR code. No
 #     checkout at all: only PR metadata is read through the API.
-#   - Only for a successful CI run of a pull_request event on a dependabot/ branch.
+#   - Only for a successful CI run of a pull_request event, from this repository (not a
+#     fork), on a dependabot/npm_and_yarn/ branch: npm packages only — GitHub Actions bumps
+#     always get a human review (they run next to the deploy secrets).
 #   - PR author is the Dependabot app (REST user.login + type Bot), base is main, open,
 #     not draft, mergeable.
 #   - The PR head is EXACTLY the commit CI just passed (and --match-head-commit enforces it
 #     again at merge time): nothing pushed after the green run gets merged.
 #   - Every commit is authored by dependabot[bot]: a human commit (e.g. "Update branch",
 #     a manual fix) means a human merges.
-#   - No major version change in any "from X to Y" of the title/body (0.x: a minor change
-#     counts as major). No version found at all → not merged (cannot prove minor/patch).
+#   - A version pair for EVERY update the PR announces ("with N updates"; "Updates `x`
+#     from A to B" lines and/or the From/To table; a truncated body is refused), and none
+#     is a major change (0.x: a minor change counts as major).
 #   - Leaves a comment with the reasons before merging (audit trail).
-# Merges made with GITHUB_TOKEN do not trigger other workflows (CI / Release on main):
-# Dependabot titles ("Bump …") never release anyway (scripts/release-tag.sh).
+# Merges made with GITHUB_TOKEN do not trigger other workflows: CI does not run again on
+# main after the merge (CI already passed on the PR, and deploy.yml re-runs check + audit +
+# build before anything reaches production); Dependabot titles ("Bump …") never release
+# (scripts/release-tag.sh).
 on:
   workflow_run:
     # Must be the exact `name:` of .github/workflows/ci.yml — a wrong name never triggers
@@ -37,10 +42,14 @@ concurrency:
 
 jobs:
   merge:
+    # npm only (owner's choice, review of PR #33): a GitHub Actions bump changes code that
+    # runs next to the Cloudflare deploy secret — those PRs always get a human review.
+    # The PR must come from this repository, not a fork.
     if: >-
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'pull_request' &&
-      startsWith(github.event.workflow_run.head_branch, 'dependabot/')
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.head_branch, 'dependabot/npm_and_yarn/')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -80,21 +89,38 @@ jobs:
             --jq '.[] | select((.author.login // "") != "dependabot[bot]") | .sha')
           [ -z "$others" ] || skip "commits not authored by Dependabot: $others"
 
-          # Every "from X to Y" in the title and body (grouped PRs list each update).
-          bumps=$(jq -r '.title + "\n" + (.body // "")' <<<"$pr" |
-            grep -oE 'from v?[0-9]+(\.[0-9]+)* to v?[0-9]+(\.[0-9]+)*' | sort -u || true)
-          [ -n "$bumps" ] || skip "no 'from X to Y' version found — cannot prove a minor/patch bump"
-          while read -r _ old _ new; do
-            old=${old#v}; new=${new#v}
+          # The version change of EVERY package in the PR (review of PR #33). A grouped PR
+          # lists "Updates `x` from A to B" lines, a "| Package | From | To |" table, or
+          # both, and GitHub cuts a long body: not merged unless each of the N updates it
+          # announces ("with N updates", else 1) has a version pair we can check — a major
+          # hidden by a cut-off body must never slip through.
+          title=$(jq -r '.title' <<<"$pr")
+          body=$(jq -r '.body // ""' <<<"$pr")
+          if grep -qi 'truncated' <<<"$body"; then
+            skip "the PR body is truncated — cannot see every update"
+          fi
+          ver='v?([0-9][0-9.]*)'
+          bumps=$( {
+            sed -nE "s/.*Updates \`([^\`]+)\` from $ver to $ver.*/\1 \2 \3/p" <<<"$body"
+            sed -nE "s/^Bump ([^ ]+) from $ver to $ver( .*)?$/\1 \2 \3/p" <<<"$title"
+            sed -nE "s/^\| *\[?([^]|\`(]+)\]?(\([^)]*\))? *\| *\`$ver\` *\| *\`$ver\` *\|.*/\1 \3 \4/p" <<<"$body"
+          } | sed -E 's/\.( |$)/\1/g' | sort -u -k1,1 || true)
+          expected=$(printf '%s\n%s\n' "$title" "$body" | grep -oE 'with [0-9]+ updates?' |
+            head -n1 | grep -oE '[0-9]+' || true)
+          expected=${expected:-1}
+          found=$(grep -c . <<<"$bumps" || true)
+          if [ -z "$bumps" ] || [ "$found" -lt "$expected" ]; then
+            skip "versions found for $found of $expected update(s) — cannot prove every one is minor/patch"
+          fi
+          while read -r pkg old new; do
             om=${old%%.*}; nm=${new%%.*}
-            if [ "$om" != "$nm" ]; then skip "major bump $old -> $new"; fi
-            if [ "$om" = 0 ]; then
-              [ "$(cut -d. -f2 <<<"$old")" = "$(cut -d. -f2 <<<"$new")" ] ||
-                skip "0.x minor bump $old -> $new (breaking under semver)"
+            if [ "$om" != "$nm" ]; then skip "$pkg: major bump $old -> $new"; fi
+            if [ "$om" = 0 ] && [ "$(cut -d. -f2 <<<"$old")" != "$(cut -d. -f2 <<<"$new")" ]; then
+              skip "$pkg: 0.x minor bump $old -> $new (breaking under semver)"
             fi
           done <<<"$bumps"
 
-          gh pr comment "$number" --body "Auto-merge (workflow **Dependabot auto-merge**): CI passed on exactly this commit \`$HEAD_SHA\` ($RUN_URL); author is the Dependabot app; base \`main\`; mergeable; every commit by dependabot[bot]; no major version change:
+          gh pr comment "$number" --body "Auto-merge (workflow **Dependabot auto-merge**): CI passed on exactly this commit \`$HEAD_SHA\` ($RUN_URL); author is the Dependabot app; base \`main\`; mergeable; every commit by dependabot[bot]; $found of $expected update(s) checked, none major (package, from, to):
           \`\`\`
           $bumps
           \`\`\`
