@@ -251,6 +251,18 @@ npm install -D <tên> --before=<ngày cách đây 7 ngày>    # thư viện dev
 
 Không bao giờ dùng `--force` / `--legacy-peer-deps` để "chữa" lỗi phụ thuộc.
 
+### Issue `security-audit` (workflow Audit watch)
+
+Advisory mới có thể làm `npm audit --audit-level=high` đỏ mà không ai push gì — deploy sau
+đó dừng ở bước audit. Workflow **Audit watch** chạy đúng lệnh đó mỗi sáng 08:00 (chạy tay:
+Actions → Audit watch → Run workflow) và giữ **một** issue nhãn `security-audit`:
+
+| Thấy | Làm gì |
+| :--- | :--- |
+| Issue `🔴 npm audit: N gói high/critical chặn deploy` | Đọc bảng trong issue → PR riêng `chore(deps): …`: gói gián tiếp bị ghim → `overrides` lên bản đã vá; cài với `--before` (7 ngày, mục trên) |
+| Cột "Bản sửa" ghi "đổi major" | Đó là gợi ý của `npm audit fix --force` (thường là **hạ** gói) — đừng chạy; dùng `overrides` |
+| Issue tự đóng "đã sạch" | Không cần làm gì |
+
 ---
 
 ## 8. Deploy & quay lại bản cũ
