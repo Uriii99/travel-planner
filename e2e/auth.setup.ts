@@ -11,7 +11,9 @@ setup('register the E2E user', async ({ page }) => {
   const username = `e2e${uniq()}`; // 3–32 chars, a–z 0–9 (server rules)
   const password = `e2e-${uniq()}-${uniq()}-pw`; // ≥ 12 chars
   mkdirSync('e2e/.auth', { recursive: true });
-  writeFileSync(USER_FILE, JSON.stringify({ username }));
+  // Kept for login.spec.ts (sign in again) and the cleanup; e2e/.auth/ is gitignored and
+  // the file is deleted by the teardown. A throwaway local account.
+  writeFileSync(USER_FILE, JSON.stringify({ username, password }));
 
   await page.goto('/');
   await page.getByRole('tab', { name: 'Tạo tài khoản' }).click();

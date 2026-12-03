@@ -39,5 +39,10 @@ export function collectConsoleErrors(page: Page): string[] {
   return errors;
 }
 
+/** The E2E user written by auth.setup.ts. */
+export function e2eUser(): { username: string; password: string } {
+  return JSON.parse(readFileSync(USER_FILE, 'utf8')) as { username: string; password: string };
+}
+
 /** Short random suffix for names that must not collide between runs. */
 export const uniq = () => Math.random().toString(36).slice(2, 8);

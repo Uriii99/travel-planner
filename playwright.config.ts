@@ -25,7 +25,11 @@ export default defineConfig({
     baseURL,
     locale: 'vi-VN',
     timezoneId: 'Asia/Ho_Chi_Minh',
-    trace: 'retain-on-failure',
+    // A trace records every typed value — the invite code from .dev.vars included. In CI
+    // that code is random per run (harmless); locally it is the developer's own, so no
+    // trace by default there (turn on with `npx playwright test --trace on` when needed;
+    // test-results/ is gitignored — never share it).
+    trace: process.env.CI ? 'retain-on-failure' : 'off',
     screenshot: 'only-on-failure',
   },
   projects: [
@@ -39,8 +43,11 @@ export default defineConfig({
     },
   ],
   webServer: {
-    // Local secrets if missing (never printed), migrations, then the normal dev server.
-    command: `node scripts/gen-dev-vars.mjs && npm run db:migrate:local && npm run dev -- --port ${DEV_PORT} --strictPort`,
+    // Locally: secrets if missing (never printed) + migrations, then the dev server. CI does
+    // those two in their own steps (ci.yml) — not twice.
+    command: process.env.CI
+      ? `npm run dev -- --port ${DEV_PORT} --strictPort`
+      : `node scripts/gen-dev-vars.mjs && npm run db:migrate:local && npm run dev -- --port ${DEV_PORT} --strictPort`,
     url: baseURL,
     // Locally an already running `npm run dev` is reused; CI always starts its own.
     reuseExistingServer: !process.env.CI,
