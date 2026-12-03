@@ -45,14 +45,14 @@ describe('AccountMenu', () => {
     expect(document.activeElement).toBe(first);
 
     fireEvent.keyDown(document, { key: 'ArrowDown' });
-    const second = screen.getByRole('menuitem', { name: /xóa dữ liệu/ });
+    const second = screen.getByRole('menuitem', { name: /thiết bị khác/ });
     expect(document.activeElement).toBe(second);
 
     fireEvent.keyDown(document, { key: 'ArrowUp' });
     expect(document.activeElement).toBe(first);
 
     fireEvent.keyDown(document, { key: 'End' });
-    expect(document.activeElement).toBe(second);
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: /xóa dữ liệu/ }));
 
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('menu')).toBeNull();
@@ -69,7 +69,7 @@ describe('AccountMenu', () => {
     // A menu owns menuitems only (review PR #27): the version line follows it in the popover.
     expect(menu.textContent).not.toContain('Phiên bản');
     expect(menu.nextElementSibling?.textContent).toBe(`Phiên bản ${APP_VERSION}`);
-    expect(screen.getAllByRole('menuitem')).toHaveLength(2);
+    expect(screen.getAllByRole('menuitem')).toHaveLength(3);
   });
 });
 

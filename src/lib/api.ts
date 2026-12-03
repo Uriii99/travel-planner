@@ -56,10 +56,11 @@ export type TripMeta = {
 };
 
 export const api = {
-  login: (username: string, password: string) =>
+  /** remember=false: "Ghi nhớ trên máy này" unticked — a browser-session cookie (S2). */
+  login: (username: string, password: string, remember = true) =>
     req<{ user: AuthUser }>('/api/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify({ username, password, remember }),
     }),
   register: (username: string, password: string, inviteCode: string) =>
     req<{ user: AuthUser }>('/api/auth/register', {
@@ -67,6 +68,8 @@ export const api = {
       body: JSON.stringify({ username, password, code: inviteCode }),
     }),
   logout: () => req<{ ok: true }>('/api/auth/logout', { method: 'POST' }),
+  /** S1: end every OTHER session of this account; this one gets a fresh cookie. */
+  logoutOthers: () => req<{ ok: true }>('/api/auth/logout-others', { method: 'POST' }),
   resetPassword: (username: string, password: string, resetCode: string) =>
     req<{ ok: true }>('/api/auth/reset-password', {
       method: 'POST',

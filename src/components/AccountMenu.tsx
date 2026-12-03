@@ -1,8 +1,9 @@
-import { LogOut, Trash2 } from 'lucide-react';
+import { LogOut, MonitorSmartphone, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { APP_VERSION } from '../lib/version';
 import { useAuth } from '../store/auth';
 import { useSync } from '../store/sync';
+import { showToast } from '../store/toast';
 
 /**
  * Circular account button for the page header: first letter of the username, opening a
@@ -11,6 +12,9 @@ import { useSync } from '../store/sync';
 export function AccountMenu() {
   const username = useAuth((s) => s.user?.username);
   const logout = useAuth((s) => s.logout);
+  const logoutOthers = useAuth((s) => s.logoutOthers);
+  // Offline: the server cannot be told — the action needs it (S1).
+  const offline = useAuth((s) => s.unreachable);
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const firstItemRef = useRef<HTMLButtonElement>(null);
@@ -52,6 +56,23 @@ export function AccountMenu() {
 
   if (!username) return null;
 
+  /**
+   * S1 — lost phone / forgot to sign out somewhere: every OTHER device of this account is
+   * signed out at its next sync; this one stays in. Nothing local is touched anywhere.
+   */
+  const signOutOthers = async () => {
+    const ok = window.confirm(
+      'Thoát tài khoản trên mọi thiết bị khác?\n\n' +
+        'Các máy đó phải đăng nhập lại ở lần đồng bộ tới (máy đang mất mạng: khi có mạng lại). ' +
+        'Dữ liệu chưa đồng bộ trên các máy đó không mất — đăng nhập lại là gửi lên. ' +
+        'Máy này vẫn giữ đăng nhập.',
+    );
+    if (!ok) return;
+    setOpen(false);
+    const err = await logoutOthers();
+    showToast(err ?? 'Đã thoát trên các thiết bị khác.');
+  };
+
   const wipeAndLogout = () => {
     // Shared-machine wipe (review 2.9): unpushed work would be destroyed, so warn first.
     const dirtyCount = Object.values(useSync.getState().meta).filter(
@@ -92,6 +113,21 @@ export function AccountMenu() {
             >
               <LogOut size={16} />
               Thoát
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => void signOutOthers()}
+              disabled={offline}
+              className="flex w-full items-start gap-2 rounded-lg px-3 py-2.5 text-left text-sm text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+            >
+              <MonitorSmartphone size={16} className="mt-0.5 shrink-0" />
+              <span>
+                Thoát trên các thiết bị khác
+                <span className="block text-xs text-slate-400">
+                  {offline ? 'Cần mạng để làm việc này' : 'khi mất máy hoặc quên thoát'}
+                </span>
+              </span>
             </button>
             <button
               type="button"
