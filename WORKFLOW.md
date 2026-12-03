@@ -168,7 +168,7 @@ Thứ tự kết thúc giai đoạn:
 | `npm run dev` | Chạy app trên máy (giao diện + API + D1 local) |
 | `npm run check` | Typecheck + lint + format + test — chạy trước mỗi commit |
 | `npm test` / `npm run test:watch` | Chạy test một lần / chạy liên tục khi sửa code |
-| `npm run test:e2e` | E2E bằng Playwright (`e2e/`): tự tạo `.dev.vars` ngẫu nhiên nếu chưa có, migrate D1 local, chạy dev server (hoặc dùng lại cái đang chạy), đăng ký một user E2E qua UI, chạy luồng chính, xoá user đó khi xong. Lần đầu cần `npx playwright install chromium` |
+| `npm run test:e2e` | E2E bằng Playwright (`e2e/`): tự tạo `.dev.vars` ngẫu nhiên nếu chưa có, migrate D1 local, chạy dev server (hoặc dùng lại cái đang chạy), đăng ký một user E2E qua UI, chạy luồng chính, xoá user đó khi xong. Lần đầu cần `npx playwright install chromium`. Trên máy không lưu trace/screenshot (chúng ghi lại mã mời local); cần thì `$env:E2E_DEBUG=1; npm run test:e2e` (PowerShell) và đừng chia sẻ `test-results/` |
 | `npm run format` | Tự format code |
 | `npm run build` | Build vào `dist/` |
 | `npm run deploy` | Kiểm tra + build + deploy lên Cloudflare |

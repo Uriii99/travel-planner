@@ -12,6 +12,13 @@ import { DEV_PORT } from './vite.config';
  * Vitest never runs these: vitest.config.ts only includes src/ and worker/.
  */
 const baseURL = `http://localhost:${DEV_PORT}`;
+/**
+ * Failure artifacts record what was typed or shown — the invite code from .dev.vars
+ * included. In CI that code is random per run (harmless); locally it is the developer's
+ * own, so traces and screenshots are off there unless asked for: `E2E_DEBUG=1 npm run
+ * test:e2e` (test-results/ is gitignored — never share it).
+ */
+const keepArtifacts = !!process.env.CI || !!process.env.E2E_DEBUG;
 
 export default defineConfig({
   testDir: './e2e',
@@ -20,17 +27,16 @@ export default defineConfig({
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
+  // A test that fails and then passes on the retry is flaky: CI goes red (and uploads the
+  // report) instead of hiding it behind a green run.
+  failOnFlakyTests: !!process.env.CI,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL,
     locale: 'vi-VN',
     timezoneId: 'Asia/Ho_Chi_Minh',
-    // A trace records every typed value — the invite code from .dev.vars included. In CI
-    // that code is random per run (harmless); locally it is the developer's own, so no
-    // trace by default there (turn on with `npx playwright test --trace on` when needed;
-    // test-results/ is gitignored — never share it).
-    trace: process.env.CI ? 'retain-on-failure' : 'off',
-    screenshot: 'only-on-failure',
+    trace: keepArtifacts ? 'retain-on-failure' : 'off',
+    screenshot: keepArtifacts ? 'only-on-failure' : 'off',
   },
   projects: [
     { name: 'setup', testMatch: /auth\.setup\.ts/, teardown: 'cleanup' },
