@@ -30,11 +30,29 @@ jobs:
       - run: bash scripts/release-plan.test.sh # release tagging rules (release.yml)
       - run: npm run check
 
+      - run: npm audit --audit-level=high
+      - run: npm run build
+
       # E2E (Playwright, e2e/) against the real dev stack: Vite + Worker + local D1.
+      # Last, so a failing E2E still leaves the audit and build results of this run.
       - name: Local secrets for the dev server (random, values never printed)
         run: node scripts/gen-dev-vars.mjs
-      - run: npx playwright install --with-deps chromium
       - run: npm run db:migrate:local
+      - name: Playwright version (browser cache key)
+        id: pw
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Cache the Playwright browser
+        id: pw-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
+      - name: Install Chromium (+ system libraries)
+        if: steps.pw-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+      - name: System libraries only (Chromium came from the cache)
+        if: steps.pw-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
       - run: npm run test:e2e
       - name: Upload the Playwright report (traces, screenshots) on failure
         if: failure()
@@ -46,6 +64,3 @@ jobs:
             test-results/
           retention-days: 7
           if-no-files-found: ignore
-
-      - run: npm audit --audit-level=high
-      - run: npm run build
