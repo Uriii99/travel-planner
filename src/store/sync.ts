@@ -243,7 +243,13 @@ async function drainQueue() {
         dropMeta(id);
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) {
-          useAuth.getState().expire();
+          // Re-checked first: the cookie may just have been rotated by another tab (S1).
+          void useAuth
+            .getState()
+            .expireUnlessRotated()
+            .then((expired) => {
+              if (!expired) schedulePush();
+            });
           break; // keep everything dirty; resume after the user logs back in
         }
         if (err instanceof ApiError && err.status === 409 && !m.pendingDelete) {
@@ -336,7 +342,8 @@ async function initialSync() {
       }
       useSync.setState({ lastError: false });
     } catch (err) {
-      if (err instanceof ApiError && err.status === 401) useAuth.getState().expire();
+      if (err instanceof ApiError && err.status === 401)
+        void useAuth.getState().expireUnlessRotated(); // see drainQueue
       else useSync.setState({ lastError: true });
       return;
     }

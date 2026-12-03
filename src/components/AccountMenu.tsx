@@ -13,8 +13,10 @@ export function AccountMenu() {
   const username = useAuth((s) => s.user?.username);
   const logout = useAuth((s) => s.logout);
   const logoutOthers = useAuth((s) => s.logoutOthers);
-  // Offline: the server cannot be told — the action needs it (S1).
-  const offline = useAuth((s) => s.unreachable);
+  // Offline: the server cannot be told — the action needs it (S1). The live network state
+  // (online/offline events, as SyncStatus) — not auth's `unreachable`, which is only set at
+  // start-up and never cleared when the signal returns (review PR #29).
+  const offline = !useSync((s) => s.online);
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const firstItemRef = useRef<HTMLButtonElement>(null);

@@ -8,7 +8,7 @@ import {
   Map as MapIcon,
   ShieldCheck,
 } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   credentialErrors,
   PASSWORD_MIN,
@@ -112,7 +112,21 @@ export function LoginPage() {
   const expired = useAuth((s) => s.expired);
   // On the login screen while offline: signing in needs the server. (A device signed in
   // WITHOUT "Ghi nhớ" lands here offline on purpose — S2.)
-  const offline = useAuth((s) => s.unreachable);
+  const unreachable = useAuth((s) => s.unreachable);
+  // `unreachable` is only set at start-up: once the signal is back the line would lie
+  // (review PR #29). Sync is not running here, so follow the browser's own events.
+  const [backOnline, setBackOnline] = useState(false);
+  useEffect(() => {
+    const on = () => setBackOnline(true);
+    const off = () => setBackOnline(false);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', off);
+    };
+  }, []);
+  const offline = unreachable && !backOnline;
   // S2: ticked by default (personal phone); untick on a shared machine.
   const [remember, setRemember] = useState(true);
   const [mode, setMode] = useState<'login' | 'register' | 'reset'>('login');

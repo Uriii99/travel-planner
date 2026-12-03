@@ -10,6 +10,7 @@ import { LoginPage } from '../features/auth/LoginPage';
 import { api, ApiError } from '../lib/api';
 import { cachedUserId, clearCachedUser, isEphemeralUser, setCachedUser } from '../lib/userKey';
 import { useAuth } from '../store/auth';
+import { useSync } from '../store/sync';
 import { useToast } from '../store/toast';
 import { stubMatchMedia } from '../test/jsdom';
 import { AccountMenu } from './AccountMenu';
@@ -18,6 +19,7 @@ beforeEach(() => {
   stubMatchMedia(false);
   clearCachedUser();
   useToast.setState({ toast: null });
+  useSync.setState({ online: true });
   useAuth.setState({
     status: 'authed',
     user: { id: 'u1', username: 'bob' },
@@ -87,11 +89,54 @@ describe('S1 · Thoát trên các thiết bị khác', () => {
     expect(useAuth.getState().status).toBe('authed');
   });
 
-  it('offline: disabled, with the reason', () => {
+  it('follows the LIVE network state (review PR #29): opened offline, signal back → enabled', () => {
+    // Opened without signal: auth's start-up flag says unreachable — and nothing clears it.
     useAuth.setState({ unreachable: true });
+    useSync.setState({ online: false });
     const item = openMenu() as HTMLButtonElement;
     expect(item.disabled).toBe(true);
     expect(item.textContent).toContain('Cần mạng để làm việc này');
+
+    act(() => {
+      useSync.setState({ online: true }); // the 'online' event (store/sync.ts)
+    });
+    expect(item.disabled).toBe(false);
+    expect(item.textContent).not.toContain('Cần mạng');
+
+    act(() => {
+      useSync.setState({ online: false }); // lost again mid-session → disabled again
+    });
+    expect(item.disabled).toBe(true);
+  });
+});
+
+describe('a 401 is re-checked before signing out (review PR #29)', () => {
+  it('cookie meanwhile replaced by another tab (S1): /me is fine → stays signed in', async () => {
+    vi.spyOn(api, 'me').mockResolvedValue({ user: { id: 'u1', username: 'bob' } });
+    let expired: boolean | undefined;
+    await act(async () => {
+      expired = await useAuth.getState().expireUnlessRotated();
+    });
+    expect(expired).toBe(false);
+    expect(useAuth.getState().status).toBe('authed');
+  });
+
+  it('really gone: /me also 401 → expired, with the login line', async () => {
+    vi.spyOn(api, 'me').mockRejectedValue(new ApiError(401, 'Unauthorized'));
+    let expired: boolean | undefined;
+    await act(async () => {
+      expired = await useAuth.getState().expireUnlessRotated();
+    });
+    expect(expired).toBe(true);
+    expect(useAuth.getState()).toMatchObject({ status: 'guest', expired: true });
+  });
+
+  it('no network for the re-check → not signed out (sync retries later)', async () => {
+    vi.spyOn(api, 'me').mockRejectedValue(new TypeError('Failed to fetch'));
+    await act(async () => {
+      await useAuth.getState().expireUnlessRotated();
+    });
+    expect(useAuth.getState().status).toBe('authed');
   });
 });
 
@@ -165,6 +210,11 @@ describe('S2 · Ghi nhớ trên máy này', () => {
       expect(screen.getByRole('status').textContent).toBe(
         'Đang không có mạng — cần mạng để đăng nhập.',
       );
+      // Signal back (review PR #29): the line goes instead of staying wrong.
+      act(() => {
+        window.dispatchEvent(new Event('online'));
+      });
+      expect(screen.queryByText(/Đang không có mạng/)).toBeNull();
     });
 
     it('NOT remembered + 401 (browser was closed) → account pin forgotten', async () => {

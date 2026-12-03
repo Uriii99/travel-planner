@@ -37,6 +37,12 @@ type AuthState = {
   logoutOthers: () => Promise<string | null>;
   /** A 401 happened anywhere: the session is gone. Dirty data is NOT touched. */
   expire: () => void;
+  /**
+   * A 401 on a request that may have left with a cookie another tab just replaced
+   * ("Thoát trên các thiết bị khác" re-issues it, review PR #29): ask /me once with the
+   * current cookie. Still 401 → expire() and true; fine (or no network) → false.
+   */
+  expireUnlessRotated: () => Promise<boolean>;
   /** The session expired DURING use (not "never logged in", not offline) — the login
    *  screen says so and that unsynced changes are kept (spec §3.2, T4). */
   expired: boolean;
@@ -196,6 +202,19 @@ export const useAuth = create<AuthState>()((set, get) => ({
       return isNetworkError(err)
         ? 'Không kết nối được máy chủ — thử lại khi có mạng.'
         : 'Máy chủ đang gặp sự cố — thử lại sau.';
+    }
+  },
+  expireUnlessRotated: async () => {
+    if (get().status !== 'authed') return false;
+    try {
+      await api.me();
+      return false;
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        get().expire();
+        return true;
+      }
+      return false;
     }
   },
   expire: () => {
