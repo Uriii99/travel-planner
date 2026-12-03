@@ -80,25 +80,45 @@ export function fold(s: string): string {
 }
 
 /**
+ * Towns that pin the link down: commune and city, NOT the province — "Lâm Đồng" would
+ * accept a Khe Sanh street in Bảo Lộc as if in Đà Lạt (review PR #31). The province is
+ * used only when it is the one place-name there is.
+ */
+export function linkTowns(q: MapsQuery): string[] {
+  const list = q.localities.length >= 2 ? q.localities.slice(0, -1) : q.localities;
+  return list.map(fold).filter((t) => t.length >= 3);
+}
+
+/**
  * The candidate that is clearly the linked place, or null when unsure (→ suggestions).
- * Sure = Photon's name contains the link's name (or vice versa), or the candidate lies on
- * the link's street in one of its towns (OSM often has the building without its name —
- * the issue's own example: "Win Villa Coffee" is an unnamed feature on Khe Sanh, Đà Lạt).
+ * Sure = it lies in one of the link's towns (linkTowns), on the link's street when the link
+ * names one, AND either
+ *   - its name holds the link's name (or the reverse, for a 2+ word name), or
+ *   - the link has a street and this is on it (OSM often has the building without its name
+ *     — the issue's own example: "Win Villa Coffee" is an unnamed feature on Khe Sanh).
+ * A same name ELSEWHERE is never sure: chains (review PR #31, real Photon data 03/12/2026) —
+ * "Highlands Coffee Đà Lạt" gave branches in Hà Nội / Bắc Ninh / TP.HCM, and on another
+ * try a Đà Lạt branch on ANOTHER street (Hai Bà Trưng for a link on Ba Tháng Hai). A link
+ * without any place-name cannot be confirmed at all → suggestions only.
  * Pass only results of NAME queries: a street-only search finds the street itself, which
  * would pass the street rule while being no more than "somewhere on Khe Sanh".
  */
 export function confidentMatch(q: MapsQuery, candidates: readonly Place[]): Place | null {
   const name = fold(q.name);
   const street = q.street ? fold(q.street) : undefined;
-  const towns = q.localities.map(fold).filter((t) => t.length >= 3);
+  const towns = linkTowns(q);
+  if (towns.length === 0) return null;
   for (const c of candidates) {
+    const where = fold(`${c.name} ${c.address ?? ''}`);
+    if (!towns.some((t) => where.includes(t))) continue; // same name elsewhere ≠ this place
+    // The link names a street: another street is another branch of the same chain.
+    if (street && !where.includes(street)) continue;
     const cName = fold(c.name);
     // Photon's name holding the link's whole name; or the reverse only for a 2+ word name
     // (a lone "cafe" inside "Cafe Tùng" proves nothing).
     if (name.length >= 3 && cName.includes(name)) return c;
     if (cName.includes(' ') && name.includes(cName)) return c;
-    const where = fold(`${c.name} ${c.address ?? ''}`);
-    if (street && where.includes(street) && towns.some((t) => where.includes(t))) return c;
+    if (street && where.includes(street)) return c;
   }
   return null;
 }

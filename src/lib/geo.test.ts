@@ -9,7 +9,14 @@ import {
   placeFromMapsUrl,
   placesFromPhoton,
 } from './geo';
-import { confidentMatch, fold, mapsTextQuery, queryVariants, splitMapsQuery } from './mapsQuery';
+import {
+  confidentMatch,
+  fold,
+  linkTowns,
+  mapsTextQuery,
+  queryVariants,
+  splitMapsQuery,
+} from './mapsQuery';
 
 const feature = (props: Record<string, unknown>, coords: unknown = [108.4487, 11.9451]) => ({
   type: 'Feature',
@@ -223,8 +230,10 @@ describe('confidentMatch — fill in only when sure', () => {
   const q = splitMapsQuery('Win Villa Coffee, 5 Khe Sanh, Xuân Hương - Đà Lạt, Lâm Đồng');
   const at = (name: string, address?: string) => ({ name, lat: 11.9, lng: 108.4, address });
 
-  it('sure: same name (any case / diacritics)', () => {
-    expect(confidentMatch(q, [at('WIN VILLA COFFEE')])).not.toBeNull();
+  it('sure: same name (any case / diacritics) IN the link town', () => {
+    expect(
+      confidentMatch(q, [at('WIN VILLA COFFEE', 'Khe Sanh, Phường Xuân Hương, Lâm Đồng')]),
+    ).not.toBeNull();
     expect(fold('Đà Lạt')).toBe('da lat');
   });
   it('sure: the unnamed building on the link street, in the link town (the issue case)', () => {
@@ -235,6 +244,44 @@ describe('confidentMatch — fill in only when sure', () => {
     expect(confidentMatch(q, [at('ROY Villa - Coffee', 'Trần Bình Trọng, Đà Lạt')])).toBeNull();
     expect(confidentMatch(splitMapsQuery('Cafe Tùng, Đà Lạt'), [at('Cafe')])).toBeNull();
     expect(confidentMatch(q, [at('Khe Sanh', 'Khe Sanh, Nha Trang')])).toBeNull(); // other town
+  });
+
+  // Review PR #31 — Photon's real top hits for "Highlands Coffee Đà Lạt" (03/12/2026).
+  it('chains: the same name in another city is NOT sure (would land 1 000 km away)', () => {
+    const chain = splitMapsQuery('Highlands Coffee, 12 Ba Tháng Hai, Phường 1 - Đà Lạt, Lâm Đồng');
+    const elsewhere = [
+      at('Highlands Coffee', 'Hà Nội'),
+      at('Highlands Coffee', 'Bắc Ninh'),
+      at('Highlands Coffee', 'Thành phố Hồ Chí Minh'),
+    ];
+    expect(confidentMatch(chain, elsewhere)).toBeNull();
+    // Real second try: a Đà Lạt branch on ANOTHER street — still another branch.
+    const otherStreet = at(
+      'Highlands Coffee',
+      '01 03 Hai Bà Trưng, Phường Cam Ly - Đà Lạt, Lâm Đồng',
+    );
+    expect(confidentMatch(chain, [...elsewhere, otherStreet])).toBeNull();
+    const here = at('Highlands Coffee', 'Ba Tháng Hai, Đà Lạt, Lâm Đồng');
+    expect(confidentMatch(chain, [...elsewhere, otherStreet, here])).toBe(here);
+  });
+
+  it('no street in the link: the same name in the link town is enough', () => {
+    const noStreet = splitMapsQuery('Thiền viện Trúc Lâm, Đà Lạt, Lâm Đồng');
+    const found = at('Thiền viện Trúc Lâm', 'Phường 3 - Đà Lạt, Lâm Đồng');
+    expect(confidentMatch(noStreet, [found])).toBe(found);
+  });
+
+  it('the province alone does not confirm: Khe Sanh in Bảo Lộc is not Khe Sanh in Đà Lạt', () => {
+    expect(linkTowns(q)).toEqual(['xuan huong', 'da lat']);
+    expect(confidentMatch(q, [at('Khe Sanh', 'Khe Sanh, Bảo Lộc, Lâm Đồng')])).toBeNull();
+    // A link naming only a province still uses it.
+    expect(linkTowns(splitMapsQuery('Hồ Tuyền Lâm, Lâm Đồng'))).toEqual(['lam dong']);
+  });
+
+  it('a link with no place-name cannot be confirmed: suggestions only', () => {
+    expect(
+      confidentMatch(splitMapsQuery('Win Villa Coffee'), [at('Win Villa Coffee', 'Đà Lạt')]),
+    ).toBeNull();
   });
 });
 

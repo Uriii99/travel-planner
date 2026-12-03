@@ -184,6 +184,23 @@ describe('GET /api/geo/resolve — link that only names the place (issue #2)', (
     expect(body.candidates).toHaveLength(1);
   });
 
+  it('a chain store: same name in other cities is only a suggestion, never filled in (review PR #31)', async () => {
+    // Photon's real top hits for "Highlands Coffee Đà Lạt" / "Highlands Coffee" (03/12/2026).
+    const HIGHLANDS_LINK =
+      'https://maps.google.com/?q=Highlands+Coffee,+12+Ba+Th%C3%A1ng+Hai,+Ph%C6%B0%E1%BB%9Dng+1+-+%C4%90%C3%A0+L%E1%BA%A1t,+L%C3%A2m+%C4%90%E1%BB%93ng';
+    const hn = feature({ name: 'Highlands Coffee', city: 'Hà Nội' }, 21.03, 105.85);
+    const bn = feature(
+      { name: 'Highlands Coffee', city: 'Bắc Ninh', state: 'Bac Ninh' },
+      21.18,
+      106.07,
+    );
+    network(() => [hn, bn]);
+    const body = (await (await resolve(HIGHLANDS_LINK)).json()) as Record<string, unknown>;
+    expect(body.place).toBeUndefined();
+    expect(body.query).toBe('Highlands Coffee');
+    expect((body.candidates as unknown[]).length).toBe(2); // offered, the user decides
+  });
+
   it('a long Google Maps link with ?q= is accepted directly — no redirect fetch', async () => {
     const m = network(() => [UNNAMED_ON_KHE_SANH]);
     const body = (await (await resolve(RESOLVED)).json()) as Record<string, unknown>;
