@@ -518,10 +518,14 @@ app.delete('/trips/:id', async (c) => {
  * be used as a generic proxy.
  */
 /** Follow a maps.app.goo.gl link to the Google Maps URL behind it (no body is read). */
-async function followShortLink(start: string): Promise<string | null> {
+async function followShortLink(start: string, deadline: Deadline): Promise<string | null> {
   let url = start;
   for (let hop = 0; hop < MAX_REDIRECTS; hop++) {
-    const res = await fetch(url, { redirect: 'manual' });
+    const signal = deadline.signal();
+    if (!signal) return null;
+    // Timed out / network error: the link cannot be resolved now (422), never a 500.
+    const res = await fetch(url, { redirect: 'manual', signal }).catch(() => null);
+    if (!res) return null;
     await res.body?.cancel();
     const location = res.headers.get('location');
     if (res.status < 300 || res.status >= 400 || !location) return null;
@@ -533,10 +537,33 @@ async function followShortLink(start: string): Promise<string | null> {
   return null;
 }
 
+/**
+ * One time budget for a whole /geo/resolve (redirect + up to 3 Photon calls), kept under
+ * the client's wait — the import preview gives up after 10 s, so a slow Photon must not
+ * turn an answer that is nearly there into "không lấy được" (second review of PR #31).
+ */
+const RESOLVE_BUDGET_MS = 8000;
+/** Each Photon call gets at most this much of the budget. */
+const PHOTON_TIMEOUT_MS = 2500;
+
+type Deadline = { signal: (capMs?: number) => AbortSignal | null };
+function deadline(ms: number): Deadline {
+  const end = Date.now() + ms;
+  return {
+    /** A signal for what is left (capped), or null when the budget is spent. */
+    signal: (capMs = Infinity) => {
+      const left = Math.min(end - Date.now(), capMs);
+      return left < 200 ? null : AbortSignal.timeout(left);
+    },
+  };
+}
+
 /** Photon search from the Worker; any failure is "no results" (the client offers a search). */
-async function photonPlaces(query: string): Promise<Place[]> {
+async function photonPlaces(query: string, budget: Deadline): Promise<Place[]> {
+  const signal = budget.signal(PHOTON_TIMEOUT_MS);
+  if (!signal) return [];
   try {
-    const res = await fetch(photonSearchUrl(query), { signal: AbortSignal.timeout(5000) });
+    const res = await fetch(photonSearchUrl(query), { signal });
     if (!res.ok) return [];
     return placesFromPhoton(await res.json());
   } catch {
@@ -553,6 +580,7 @@ async function photonPlaces(query: string): Promise<Place[]> {
  */
 async function locateByText(
   url: string,
+  budget: Deadline,
 ): Promise<Omit<Extract<GeoResolveResponse, { url: string }>, 'url'>> {
   if (parseGoogleMapsUrl(url)) return {};
   const text = mapsTextQuery(url);
@@ -561,7 +589,7 @@ async function locateByText(
   const byName: Place[] = [];
   const byStreet: Place[] = [];
   for (const v of queryVariants(q)) {
-    const found = await photonPlaces(v.text);
+    const found = await photonPlaces(v.text, budget);
     (v.kind === 'name' ? byName : byStreet).push(...found);
     const sure = v.kind === 'name' ? confidentMatch(q, found) : null;
     if (sure) {
@@ -583,8 +611,14 @@ async function locateByText(
 
 /** A link's answer never changes (a short link points at one place): cached for 30 days. */
 const RESOLVE_CACHE_TTL_S = 30 * 24 * 60 * 60;
+/**
+ * BUMP THIS whenever the matching rules change (mapsQuery.ts, locateByText): answers are
+ * kept 30 days, and an old — possibly wrong — "sure" place would otherwise keep coming
+ * back after the fix is deployed (second review of PR #31).
+ */
+const RESOLVE_CACHE_VERSION = 'v2';
 const resolveCacheKey = (url: string) =>
-  new Request(`https://geo-resolve.invalid/v1?u=${encodeURIComponent(url)}`);
+  new Request(`https://geo-resolve.invalid/${RESOLVE_CACHE_VERSION}?u=${encodeURIComponent(url)}`);
 
 app.get('/geo/resolve', async (c) => {
   const parsed = resolveQuery.safeParse({ url: c.req.query('url') });
@@ -595,9 +629,10 @@ app.get('/geo/resolve', async (c) => {
   const hit = await cache?.match(key);
   if (hit) return c.json<GeoResolveResponse>(await hit.json());
 
-  const url = isGoogleMapsUrl(input) ? input : await followShortLink(input);
+  const budget = deadline(RESOLVE_BUDGET_MS);
+  const url = isGoogleMapsUrl(input) ? input : await followShortLink(input, budget);
   if (!url) return c.json<GeoResolveResponse>({ error: 'Could not resolve link' }, 422);
-  const body: GeoResolveResponse = { url, ...(await locateByText(url)) };
+  const body: GeoResolveResponse = { url, ...(await locateByText(url, budget)) };
   // Only answers worth keeping: a Photon outage (no candidates) is retried next time.
   const keep = !('candidates' in body) || (body.candidates?.length ?? 0) > 0;
   if (cache && keep) {

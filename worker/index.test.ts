@@ -53,7 +53,10 @@ describe('GET /api/geo/resolve', () => {
     const res = await resolve('https://maps.app.goo.gl/abc');
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ url: target });
-    expect(fetchMock).toHaveBeenCalledWith('https://maps.app.goo.gl/abc', { redirect: 'manual' });
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://maps.app.goo.gl/abc',
+      expect.objectContaining({ redirect: 'manual', signal: expect.any(AbortSignal) }),
+    );
   });
 
   it.each([
@@ -199,6 +202,17 @@ describe('GET /api/geo/resolve — link that only names the place (issue #2)', (
     expect(body.place).toBeUndefined();
     expect(body.query).toBe('Highlands Coffee');
     expect((body.candidates as unknown[]).length).toBe(2); // offered, the user decides
+  });
+
+  it('every outgoing call has a time limit; a redirect that times out is a 422, not a 500', async () => {
+    const m = network(() => []);
+    await resolve(SHORT);
+    for (const [, init] of m.mock.calls)
+      expect((init as RequestInit).signal).toBeInstanceOf(AbortSignal);
+    m.mockImplementation(async () => {
+      throw new DOMException('The operation timed out', 'TimeoutError');
+    });
+    expect((await resolve('https://maps.app.goo.gl/other')).status).toBe(422);
   });
 
   it('a long Google Maps link with ?q= is accepted directly — no redirect fetch', async () => {
