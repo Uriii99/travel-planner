@@ -95,11 +95,11 @@ describe('register', () => {
     expect(row!.password_hash).not.toContain(PASSWORD);
   });
 
-  it('normalizes uppercase usernames to lowercase', async () => {
+  it('keeps the username exactly as typed (case-sensitive, issue #34)', async () => {
     const e = env();
     const res = await register(e, { username: 'Alice', password: PASSWORD, code: INVITE });
     expect(res.status).toBe(201);
-    expect(((await res.json()) as { user: { username: string } }).user.username).toBe('alice');
+    expect(((await res.json()) as { user: { username: string } }).user.username).toBe('Alice');
   });
 
   it('rejects a wrong invite code with 403', async () => {

@@ -155,7 +155,7 @@ Mục tiêu: sửa trên laptop, mở điện thoại thấy ngay.
 - [x] Chỉ cho phép request cùng origin (không bật CORS); `POST`/`PUT`/`DELETE` kiểm tra header `Origin`
 
 **Đăng nhập (làm đầu tiên, trước API dữ liệu)**
-- [x] Đăng ký đa người dùng: username (3–32 ký tự `[a-z0-9._-]`, lowercase) + mật khẩu ≥ 12 ký tự + mã mời `INVITE_CODE` so constant-time; hash PBKDF2-SHA256 (≥ 600k vòng, salt 16 byte) lưu trong D1; trùng username → `409`; username không tồn tại vẫn băm giả chống timing attack
+- [x] Đăng ký đa người dùng: username (3–32 ký tự `[A-Za-z0-9._-]`; từ issue #34 **phân biệt hoa/thường**, không cho 2 tài khoản chỉ khác hoa/thường — trước đó lưu lowercase) + mật khẩu ≥ 12 ký tự + mã mời `INVITE_CODE` so constant-time; hash PBKDF2-SHA256 (≥ 600k vòng, salt 16 byte) lưu trong D1; trùng username → `409`; username không tồn tại vẫn băm giả chống timing attack
 - [x] Secrets: `INVITE_CODE` (mã mời đăng ký, sinh ngẫu nhiên ≥ 20 ký tự), `RESET_CODE` (mã khôi phục — chỉ chủ sở hữu biết), `SESSION_SECRET` (≥ 32 byte ngẫu nhiên) qua `wrangler secret put` (script `npm run auth:setup`); local dùng `.dev.vars` (đã gitignore)
 - [x] `POST /api/auth/register` + `POST /api/auth/login` → cookie `__Host-session` chứa `{ userId, username, tv, exp }` (HMAC-SHA256, `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`, 30 ngày); mọi query trips lọc `user_id` của phiên (chống IDOR); IndexedDB client namespaced theo userId
 - [x] `POST /api/auth/logout` xóa cookie; `GET /api/auth/me` cho frontend biết đã đăng nhập chưa

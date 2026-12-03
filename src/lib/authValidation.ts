@@ -9,18 +9,19 @@ export const PASSWORD_MIN = 12;
 export const PASSWORD_MAX = 200;
 export const USERNAME_MIN = 3;
 export const USERNAME_MAX = 32;
-const USERNAME_RE = /^[a-z0-9._-]+$/;
+// Case-SENSITIVE (issue #34): letters of either case, kept exactly as typed.
+const USERNAME_RE = /^[A-Za-z0-9._-]+$/;
 
 export type AuthMode = 'login' | 'register' | 'reset';
 export type CredentialField = 'username' | 'password' | 'code';
 export type CredentialErrors = Partial<Record<CredentialField, string>>;
 
 export function usernameError(raw: string): string | undefined {
-  const u = raw.trim().toLowerCase();
+  const u = raw.trim();
   if (!u) return 'Nhập tên đăng nhập.';
   if (u.length < USERNAME_MIN) return `Tên đăng nhập cần ít nhất ${USERNAME_MIN} ký tự.`;
   if (u.length > USERNAME_MAX) return `Tên đăng nhập tối đa ${USERNAME_MAX} ký tự.`;
-  if (!USERNAME_RE.test(u)) return 'Chỉ dùng chữ thường không dấu, số và . _ -';
+  if (!USERNAME_RE.test(u)) return 'Chỉ dùng chữ không dấu, số và . _ -';
   return undefined;
 }
 
