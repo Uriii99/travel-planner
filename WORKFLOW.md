@@ -243,7 +243,7 @@ npm install -D <tên> --before=<ngày cách đây 7 ngày>    # thư viện dev
 
 | Tình huống | Làm gì |
 | :--- | :--- |
-| CI xanh, bản minor/patch | Đọc nhanh changelog → **Merge** → `git pull` trên máy |
+| CI xanh, bản minor/patch | **Tự merge** bởi workflow *Dependabot auto-merge* (squash, có comment ghi lý do) khi: tác giả là app Dependabot, base `main`, CI xanh đúng commit đầu PR, mọi commit của Dependabot, không có bản major. Không thỏa một điều kiện → PR chờ người; log của lần chạy ghi lý do. Sau đó `git pull` trên máy |
 | CI đỏ | Mở log trong tab Actions; không merge. Gửi log cho Devin nếu không rõ |
 | Bản **major** | Không merge vội — đọc hướng dẫn nâng cấp, làm riêng trên nhánh, kiểm tra kỹ |
 | Không tương thích (vd TypeScript 7 với typescript-eslint) | Close PR + thêm `ignore` vào `.github/dependabot.yml` kèm lý do |
