@@ -1,0 +1,103 @@
+name: Dependabot auto-merge
+
+# Merges a Dependabot PR after CI passed on it, when it is a plain minor/patch bump.
+# The repo is private on a free plan, so GitHub's own "auto-merge" is not available: this
+# merges directly, after its own checks. Every check that fails says why and stops (exit 0
+# — a skipped merge is not an error; the PR simply waits for a human).
+#
+# Safety:
+#   - Runs on workflow_run → always the version of this file on main, never PR code. No
+#     checkout at all: only PR metadata is read through the API.
+#   - Only for a successful CI run of a pull_request event on a dependabot/ branch.
+#   - PR author is the Dependabot app (REST user.login + type Bot), base is main, open,
+#     not draft, mergeable.
+#   - The PR head is EXACTLY the commit CI just passed (and --match-head-commit enforces it
+#     again at merge time): nothing pushed after the green run gets merged.
+#   - Every commit is authored by dependabot[bot]: a human commit (e.g. "Update branch",
+#     a manual fix) means a human merges.
+#   - No major version change in any "from X to Y" of the title/body (0.x: a minor change
+#     counts as major). No version found at all → not merged (cannot prove minor/patch).
+#   - Leaves a comment with the reasons before merging (audit trail).
+# Merges made with GITHUB_TOKEN do not trigger other workflows (CI / Release on main):
+# Dependabot titles ("Bump …") never release anyway (scripts/release-tag.sh).
+on:
+  workflow_run:
+    # Must be the exact `name:` of .github/workflows/ci.yml — a wrong name never triggers
+    # and reports nothing.
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: dependabot-auto-merge-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      startsWith(github.event.workflow_run.head_branch, 'dependabot/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the PR, then comment and squash-merge
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+        run: |
+          set -euo pipefail
+          skip() { echo "Not merging: $1"; exit 0; }
+
+          # The PR whose head is the commit CI just passed (branch names are untrusted
+          # input: only ever used through env vars, never interpolated into the script).
+          number=$(gh pr list --head "$HEAD_BRANCH" --state open --json number,headRefOid \
+            --jq "map(select(.headRefOid == \"$HEAD_SHA\")) | .[0].number // empty")
+          [ -n "$number" ] || skip "no open PR from $HEAD_BRANCH at $HEAD_SHA (pushed again since CI?)"
+
+          # mergeable is computed lazily by GitHub: UNKNOWN for a few seconds is normal.
+          for attempt in 1 2 3 4 5 6; do
+            pr=$(gh pr view "$number" --json state,isDraft,baseRefName,headRefOid,mergeable,title,body)
+            [ "$(jq -r .mergeable <<<"$pr")" != UNKNOWN ] && break
+            sleep 5
+          done
+
+          author=$(gh api "repos/$GH_REPO/pulls/$number" --jq '.user.login + " " + .user.type')
+          [ "$author" = "dependabot[bot] Bot" ] || skip "author is '$author', not the Dependabot app"
+          [ "$(jq -r .state <<<"$pr")" = OPEN ] || skip "PR is not open"
+          [ "$(jq -r .isDraft <<<"$pr")" = false ] || skip "PR is a draft"
+          [ "$(jq -r .baseRefName <<<"$pr")" = main ] || skip "base is not main"
+          [ "$(jq -r .headRefOid <<<"$pr")" = "$HEAD_SHA" ] || skip "head moved after the CI run"
+          [ "$(jq -r .mergeable <<<"$pr")" = MERGEABLE ] || skip "mergeable is $(jq -r .mergeable <<<"$pr")"
+
+          others=$(gh api "repos/$GH_REPO/pulls/$number/commits" --paginate \
+            --jq '.[] | select((.author.login // "") != "dependabot[bot]") | .sha')
+          [ -z "$others" ] || skip "commits not authored by Dependabot: $others"
+
+          # Every "from X to Y" in the title and body (grouped PRs list each update).
+          bumps=$(jq -r '.title + "\n" + (.body // "")' <<<"$pr" |
+            grep -oE 'from v?[0-9]+(\.[0-9]+)* to v?[0-9]+(\.[0-9]+)*' | sort -u || true)
+          [ -n "$bumps" ] || skip "no 'from X to Y' version found — cannot prove a minor/patch bump"
+          while read -r _ old _ new; do
+            old=${old#v}; new=${new#v}
+            om=${old%%.*}; nm=${new%%.*}
+            if [ "$om" != "$nm" ]; then skip "major bump $old -> $new"; fi
+            if [ "$om" = 0 ]; then
+              [ "$(cut -d. -f2 <<<"$old")" = "$(cut -d. -f2 <<<"$new")" ] ||
+                skip "0.x minor bump $old -> $new (breaking under semver)"
+            fi
+          done <<<"$bumps"
+
+          gh pr comment "$number" --body "Auto-merge (workflow **Dependabot auto-merge**): CI passed on exactly this commit \`$HEAD_SHA\` ($RUN_URL); author is the Dependabot app; base \`main\`; mergeable; every commit by dependabot[bot]; no major version change:
+          \`\`\`
+          $bumps
+          \`\`\`
+          Squash-merging now."
+          gh pr merge "$number" --squash --match-head-commit "$HEAD_SHA"
+          echo "Merged #$number"
