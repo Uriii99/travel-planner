@@ -4,7 +4,11 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+/** Dev server port — also the E2E base URL (playwright.config.ts reads it from here). */
+export const DEV_PORT = 5173;
+
 export default defineConfig({
+  server: { port: DEV_PORT },
   // Version shown in the UI (src/lib/version.ts): deploy.yml sets RELEASE to the tag it
   // deploys — also when called from release.yml, where GITHUB_REF_NAME would be "main".
   define: {

@@ -25,6 +25,12 @@ yarn-debug.log*
 # Test & coverage
 coverage/
 
+# Playwright (E2E): reports, traces, the signed-in state of the E2E user
+playwright-report/
+blob-report/
+test-results/
+e2e/.auth/
+
 # Database backups (personal data)
 backups/
 
