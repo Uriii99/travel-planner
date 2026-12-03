@@ -49,6 +49,13 @@ export async function hit(db: D1Like, key: string, windowMs: number, now: number
 export const withinLimit = (count: number, limit: number): boolean => count <= limit;
 
 /**
+ * Per-username budget key, case-INSENSITIVE on purpose: usernames are case-sensitive
+ * (issue #34), but "Alice", "alice", "ALICE" must share one budget — otherwise changing
+ * the case would buy 5 more guesses each time.
+ */
+const userKey = (username: string) => `user:${username.toLowerCase()}`;
+
+/**
  * Count one auth attempt against both the IP and username budgets.
  * Returns true when either budget is exhausted (caller responds 429).
  * Also sweeps rows whose window has expired so the table can't grow forever.
@@ -61,7 +68,7 @@ export async function hitAuthKeys(
 ): Promise<boolean> {
   const [ipCount, userCount] = await Promise.all([
     hit(db, `ip:${ip}`, IP_WINDOW_MS, now),
-    hit(db, `user:${username}`, USER_WINDOW_MS, now),
+    hit(db, userKey(username), USER_WINDOW_MS, now),
     sweepExpired(db, now),
   ]);
   return !(withinLimit(ipCount, IP_LIMIT) && withinLimit(userCount, USER_LIMIT));
@@ -79,6 +86,6 @@ export async function sweepExpired(db: D1Like, now: number): Promise<void> {
 export async function clearAuthKeys(db: D1Like, ip: string, username: string): Promise<void> {
   await db
     .prepare('DELETE FROM login_attempts WHERE key IN (?, ?)')
-    .bind(`ip:${ip}`, `user:${username}`)
+    .bind(`ip:${ip}`, userKey(username))
     .run();
 }

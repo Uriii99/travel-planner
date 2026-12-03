@@ -44,12 +44,18 @@ const resolveQuery = z.object({
     .max(2000)
     .refine((u) => isShortMapsUrl(u) || isGoogleMapsUrl(u)),
 });
+/**
+ * Usernames are case-SENSITIVE (issue #34): stored and compared exactly as typed —
+ * "TestUser" must log in as "TestUser". Two accounts differing only in case are refused
+ * by a unique index on lower(username) (migrations/0005). The per-username rate limit is
+ * keyed case-insensitively (auth/rateLimit.ts), so changing case gains no extra attempts.
+ * Every account created before #34 was stored lowercase.
+ */
 const usernameSchema = z
   .string()
   .min(3)
   .max(32)
-  .transform((s) => s.toLowerCase())
-  .pipe(z.string().regex(/^[a-z0-9._-]+$/));
+  .regex(/^[A-Za-z0-9._-]+$/);
 const passwordSchema = z.string().min(12).max(200);
 // `remember` only on login (S2): credentialsBody below is shared with reset-password.
 const loginBody = z.object({
@@ -225,7 +231,7 @@ app.post('/auth/register', async (c) => {
   }
   // Legacy rows (user_id = '') go only to the designated owner, never to whoever happens
   // to register first — otherwise a relative registering before the owner inherits everything.
-  if (c.env.LEGACY_OWNER_USERNAME && body.username === c.env.LEGACY_OWNER_USERNAME.toLowerCase()) {
+  if (c.env.LEGACY_OWNER_USERNAME && body.username === c.env.LEGACY_OWNER_USERNAME) {
     await c.env.DB.prepare("UPDATE trips SET user_id = ? WHERE user_id = ''").bind(id).run();
     await c.env.DB.prepare("UPDATE checklist_templates SET user_id = ? WHERE user_id = ''")
       .bind(id)
