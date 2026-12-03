@@ -104,11 +104,13 @@ jobs:
             sed -nE "s/.*Updates \`([^\`]+)\` from $ver to $ver.*/\1 \2 \3/p" <<<"$body"
             sed -nE "s/^Bump ([^ ]+) from $ver to $ver( .*)?$/\1 \2 \3/p" <<<"$title"
             sed -nE "s/^\| *\[?([^]|\`(]+)\]?(\([^)]*\))? *\| *\`$ver\` *\| *\`$ver\` *\|.*/\1 \3 \4/p" <<<"$body"
-          } | sed -E 's/\.( |$)/\1/g' | sort -u -k1,1 || true)
+          } | sed -E 's/\.( |$)/\1/g' | sort -u || true)
+          # Whole-line dedupe: the same package listed twice (several directories) is checked
+          # twice — one entry never hides the other. Counted below by distinct name.
           expected=$(printf '%s\n%s\n' "$title" "$body" | grep -oE 'with [0-9]+ updates?' |
             head -n1 | grep -oE '[0-9]+' || true)
           expected=${expected:-1}
-          found=$(grep -c . <<<"$bumps" || true)
+          found=$(cut -d" " -f1 <<<"$bumps" | sed "/^$/d" | sort -u | grep -c . || true)
           if [ -z "$bumps" ] || [ "$found" -lt "$expected" ]; then
             skip "versions found for $found of $expected update(s) — cannot prove every one is minor/patch"
           fi
@@ -120,10 +122,17 @@ jobs:
             fi
           done <<<"$bumps"
 
+          # A Dependabot-triggered run may get a read-only token: say so plainly if GitHub
+          # refuses — nothing is merged then, the PR waits for a human.
+          denied() {
+            echo "::error::$1 (if HTTP 403: the token of this Dependabot-triggered run has no write access). Nothing merged — merge #$number by hand."
+            exit 1
+          }
           gh pr comment "$number" --body "Auto-merge (workflow **Dependabot auto-merge**): CI passed on exactly this commit \`$HEAD_SHA\` ($RUN_URL); author is the Dependabot app; base \`main\`; mergeable; every commit by dependabot[bot]; $found of $expected update(s) checked, none major (package, from, to):
           \`\`\`
           $bumps
           \`\`\`
-          Squash-merging now."
-          gh pr merge "$number" --squash --match-head-commit "$HEAD_SHA"
+          Squash-merging now." || denied "could not comment on #$number"
+          gh pr merge "$number" --squash --match-head-commit "$HEAD_SHA" ||
+            denied "could not merge #$number"
           echo "Merged #$number"
