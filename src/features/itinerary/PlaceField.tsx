@@ -10,6 +10,7 @@ import {
   searchPlaces,
 } from '../../lib/geo';
 import { googleMapsUrl } from '../../lib/maps';
+import { fold } from '../../lib/mapsQuery';
 import type { Place } from '../../types/trip';
 
 const PickMap = lazy(() => import('../map/PickMap'));
@@ -45,7 +46,9 @@ export function PlaceField({ value, onChange, fallbackName, near }: Props) {
   // Issue #2: a link that only names the place (no coordinates, no sure match). The user
   // then chooses among suggestions or searches by that name — and the chosen place keeps
   // the pasted link (mapsUrl), so "Google Maps" opens exactly what was shared.
-  const pendingLink = useRef<string | null>(null);
+  // `name` = the place name read from the link: typing on keeps the link only while the
+  // text still holds that name ("… Đà Lạt" yes, another place no — review PR #31).
+  const pendingLink = useRef<{ url: string; name: string } | null>(null);
   // Read at the moment a link resolves (after the debounce), so always the newest values.
   const live = useRef({ onChange, fallbackName });
   useEffect(() => {
@@ -70,7 +73,7 @@ export function PlaceField({ value, onChange, fallbackName, near }: Props) {
             setLookup({ status: 'idle' });
             setChanging(false); // a pasted link is a choice too (#4)
           } else {
-            pendingLink.current = q;
+            pendingLink.current = { url: q, name: found.query };
             if (found.candidates.length > 0) {
               setLookup({
                 status: 'results',
@@ -109,7 +112,7 @@ export function PlaceField({ value, onChange, fallbackName, near }: Props) {
   useEffect(() => () => reverseAbort.current?.abort(), []);
 
   const choose = (place: Place) => {
-    const link = pendingLink.current;
+    const link = pendingLink.current?.url;
     pendingLink.current = null;
     onChange(link && !place.mapsUrl ? { ...place, mapsUrl: link } : place);
     setQuery('');
@@ -214,7 +217,9 @@ export function PlaceField({ value, onChange, fallbackName, near }: Props) {
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
-              if (!e.target.value.trim()) pendingLink.current = null;
+              const pending = pendingLink.current;
+              if (pending && !fold(e.target.value).includes(fold(pending.name)))
+                pendingLink.current = null; // searching for something else now
               // Old results no longer match: Enter must not pick one before the new search.
               setLookup({ status: e.target.value.trim().length < 2 ? 'idle' : 'loading' });
             }}

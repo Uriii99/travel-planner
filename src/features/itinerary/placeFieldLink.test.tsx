@@ -91,4 +91,17 @@ describe('<PlaceField> pasting a link without coordinates (issue #2)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Win Villa Coffee/ }));
     expect(mapsHref()).toBe(SHORT); // searchPlaces' result had no mapsUrl: the link is attached
   });
+
+  it('refining the name keeps the link; searching something else drops it (review PR #31)', async () => {
+    resolveReturns({ url: RESOLVED, query: 'Win Villa Coffee', candidates: [] });
+    render(<Field />);
+    await paste(SHORT);
+    await paste('Win Villa Coffee Đà Lạt'); // still that place → link kept
+    expect(screen.getByText(/vẫn giữ link/)).toBeDefined();
+    await paste('Hồ Xuân Hương'); // another place entirely
+    expect(screen.queryByText(/vẫn giữ link/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Win Villa Coffee/ })); // the mocked result
+    // Chosen by a search that is no longer about the link: no wrong Google Maps target.
+    expect(mapsHref()).not.toBe(SHORT);
+  });
 });
