@@ -365,6 +365,8 @@ export function LinkCell({
   const [draft, setDraft] = useState<string | null>(null);
   const [bad, setBad] = useState(false);
   const [resolving, setResolving] = useState<'idle' | 'loading' | 'error'>('idle');
+  // Issue #2: a link that only names the place and no sure match → choose here.
+  const [choices, setChoices] = useState<{ places: Place[]; query: string } | null>(null);
   const placeFromOldLink = !!r.place && r.place.mapsUrl === r.link;
 
   const commit = () => {
@@ -399,9 +401,14 @@ export function LinkCell({
     if (!r.link) return;
     setResolving('loading');
     try {
-      const p = await placeFromMapsLink(r.link, r.title, AbortSignal.timeout(10_000));
-      onChange(r.key, { place: { ...p, name: r.placeText || p.name } });
+      const found = await placeFromMapsLink(r.link, r.title, AbortSignal.timeout(10_000));
       setResolving('idle');
+      if ('place' in found) {
+        setChoices(null);
+        onChange(r.key, { place: { ...found.place, name: r.placeText || found.place.name } });
+      } else {
+        setChoices({ places: found.candidates, query: found.query });
+      }
     } catch {
       setResolving('error');
     }
@@ -459,7 +466,49 @@ export function LinkCell({
         </p>
       )}
       {!bad && maps && !r.place && !isShortMapsLink(link) && (
-        <p className="text-[11px] text-amber-700">Google Maps · link không chứa tọa độ</p>
+        // Issue #2: a link that only names the place — located by name on request.
+        <p className="flex flex-wrap items-center gap-1 text-[11px] text-amber-700">
+          Google Maps · link chỉ có tên, chưa có tọa độ
+          <button
+            type="button"
+            onClick={() => void resolve()}
+            disabled={resolving === 'loading'}
+            className="font-medium text-brand-600 disabled:opacity-50"
+          >
+            {resolving === 'loading' ? 'Đang tìm…' : 'Tìm vị trí'}
+          </button>
+          {resolving === 'error' && <span className="text-red-600">· không lấy được</span>}
+        </p>
+      )}
+      {!bad && maps && !r.place && choices && (
+        <div className="mt-0.5 text-[11px]" data-testid="link-choices">
+          {choices.places.length > 0 ? (
+            <>
+              <p className="text-amber-700">Link chỉ có tên “{choices.query}” — chọn đúng nơi:</p>
+              <ul className="mt-0.5 space-y-0.5">
+                {choices.places.map((p) => (
+                  <li key={`${p.lat}|${p.lng}`}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setChoices(null);
+                        onChange(r.key, { place: { ...p, name: r.placeText || p.name } });
+                      }}
+                      className="w-full rounded border border-slate-200 px-1.5 py-1 text-left hover:bg-brand-50"
+                    >
+                      <span className="font-medium">{p.name}</span>
+                      {p.address && <span className="text-slate-500"> · {p.address}</span>}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p className="text-amber-700">
+              Chưa tìm thấy “{choices.query}” trên bản đồ — tìm theo tên ở ô Địa điểm (nút 🔍).
+            </p>
+          )}
+        </div>
       )}
     </div>
   );

@@ -1,12 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  GeoError,
   looksLikeUrl,
+  placeFromMapsLink,
   photonAddress,
   photonReverseUrl,
   photonSearchUrl,
   placeFromMapsUrl,
   placesFromPhoton,
 } from './geo';
+import { confidentMatch, fold, mapsTextQuery, queryVariants, splitMapsQuery } from './mapsQuery';
 
 const feature = (props: Record<string, unknown>, coords: unknown = [108.4487, 11.9451]) => ({
   type: 'Feature',
@@ -169,5 +172,138 @@ describe('looksLikeUrl', () => {
   it('detects pasted links', () => {
     expect(looksLikeUrl(' https://maps.app.goo.gl/x')).toBe(true);
     expect(looksLikeUrl('Hồ Gươm')).toBe(false);
+  });
+});
+
+// ---------- Issue #2: links that only NAME the place (?q=<name, address>&ftid=…) ----------
+
+// What https://maps.app.goo.gl/KJrQpAmNJKuUjdC29 (the issue's link) resolves to.
+const ISSUE_URL =
+  'https://maps.google.com/?q=Win+Villa+Coffee,+5+Khe+Sanh,+Xu%C3%A2n+H%C6%B0%C6%A1ng+-+%C4%90%C3%A0+L%E1%BA%A1t,+L%C3%A2m+%C4%90%E1%BB%93ng&ftid=0x3171136107aad9ad:0x8ee88fa558b8064d&entry=gps';
+
+describe('mapsTextQuery / splitMapsQuery', () => {
+  it('extracts the ?q= text of the new share format (ftid ignored)', () => {
+    expect(mapsTextQuery(ISSUE_URL)).toBe(
+      'Win Villa Coffee, 5 Khe Sanh, Xuân Hương - Đà Lạt, Lâm Đồng',
+    );
+  });
+
+  it('not for coordinates, other params or other sites', () => {
+    expect(mapsTextQuery('https://www.google.com/maps?q=11.94,108.43')).toBeNull();
+    expect(mapsTextQuery('https://www.google.com/maps/place/X/@11.9,108.4,15z')).toBeNull();
+    expect(mapsTextQuery('https://evil.example/maps?q=Win+Villa')).toBeNull();
+  });
+
+  it('splits name · street (no house number) · towns', () => {
+    expect(splitMapsQuery('Win Villa Coffee, 5 Khe Sanh, Xuân Hương - Đà Lạt, Lâm Đồng')).toEqual({
+      name: 'Win Villa Coffee',
+      address: '5 Khe Sanh, Xuân Hương - Đà Lạt, Lâm Đồng',
+      street: 'Khe Sanh',
+      localities: ['Xuân Hương', 'Đà Lạt', 'Lâm Đồng'],
+    });
+    expect(splitMapsQuery('Chợ Bến Thành')).toEqual({
+      name: 'Chợ Bến Thành',
+      address: '',
+      street: undefined,
+      localities: [],
+    });
+  });
+
+  it('query variants: name + town, name, street + town (the full string finds nothing)', () => {
+    const q = splitMapsQuery(mapsTextQuery(ISSUE_URL)!);
+    expect(queryVariants(q)).toEqual([
+      { text: 'Win Villa Coffee Đà Lạt', kind: 'name' },
+      { text: 'Win Villa Coffee', kind: 'name' },
+      { text: 'Khe Sanh, Đà Lạt', kind: 'street' },
+    ]);
+  });
+});
+
+describe('confidentMatch — fill in only when sure', () => {
+  const q = splitMapsQuery('Win Villa Coffee, 5 Khe Sanh, Xuân Hương - Đà Lạt, Lâm Đồng');
+  const at = (name: string, address?: string) => ({ name, lat: 11.9, lng: 108.4, address });
+
+  it('sure: same name (any case / diacritics)', () => {
+    expect(confidentMatch(q, [at('WIN VILLA COFFEE')])).not.toBeNull();
+    expect(fold('Đà Lạt')).toBe('da lat');
+  });
+  it('sure: the unnamed building on the link street, in the link town (the issue case)', () => {
+    const unnamed = at('Khe Sanh', 'Khe Sanh, Đà Lạt, Lâm Đồng');
+    expect(confidentMatch(q, [unnamed])).toBe(unnamed);
+  });
+  it('unsure: another place in the same town; a lone generic word', () => {
+    expect(confidentMatch(q, [at('ROY Villa - Coffee', 'Trần Bình Trọng, Đà Lạt')])).toBeNull();
+    expect(confidentMatch(splitMapsQuery('Cafe Tùng, Đà Lạt'), [at('Cafe')])).toBeNull();
+    expect(confidentMatch(q, [at('Khe Sanh', 'Khe Sanh, Nha Trang')])).toBeNull(); // other town
+  });
+});
+
+describe('placeFromMapsLink — no more dead "Link này không có tọa độ"', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const signal = new AbortController().signal;
+  const SHORT = 'https://maps.app.goo.gl/KJrQpAmNJKuUjdC29';
+  const api = (body: unknown, status = 200) =>
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json(body, { status }));
+
+  it('coordinates in the link: no network, the pasted link kept', async () => {
+    const m = vi.spyOn(globalThis, 'fetch');
+    const url = 'https://www.google.com/maps/place/Ho/@11.94,108.43,15z';
+    expect(await placeFromMapsLink(url, 'x', signal)).toEqual({
+      place: { name: 'Ho', lat: 11.94, lng: 108.43, mapsUrl: url },
+    });
+    expect(m).not.toHaveBeenCalled();
+  });
+
+  it('located by the Worker → the place, with the SHORT link the user pasted as mapsUrl', async () => {
+    api({
+      url: ISSUE_URL,
+      query: 'Win Villa Coffee',
+      place: { name: 'Win Villa Coffee', lat: 11.93801, lng: 108.45976, address: '5 Khe Sanh' },
+    });
+    expect(await placeFromMapsLink(SHORT, 'x', signal)).toEqual({
+      place: {
+        name: 'Win Villa Coffee',
+        lat: 11.93801,
+        lng: 108.45976,
+        address: '5 Khe Sanh',
+        mapsUrl: SHORT,
+      },
+    });
+  });
+
+  it('unsure → candidates (each keeps the link) + the name, instead of throwing', async () => {
+    api({
+      url: ISSUE_URL,
+      query: 'Win Villa Coffee',
+      candidates: [{ name: 'ROY Villa - Coffee', lat: 11.94568, lng: 108.42901 }],
+    });
+    expect(await placeFromMapsLink(SHORT, 'x', signal)).toEqual({
+      query: 'Win Villa Coffee',
+      candidates: [{ name: 'ROY Villa - Coffee', lat: 11.94568, lng: 108.42901, mapsUrl: SHORT }],
+    });
+  });
+
+  it('nothing found → empty candidates, still no throw', async () => {
+    api({ url: ISSUE_URL, query: 'Win Villa Coffee', candidates: [] });
+    expect(await placeFromMapsLink(SHORT, 'x', signal)).toEqual({
+      query: 'Win Villa Coffee',
+      candidates: [],
+    });
+  });
+
+  it('a long ?q= link (no coordinates) goes to the Worker too', async () => {
+    const m = api({ url: ISSUE_URL, query: 'Win Villa Coffee', candidates: [] });
+    await placeFromMapsLink(ISSUE_URL, 'x', signal);
+    expect(String(m.mock.calls[0]![0])).toBe(
+      `/api/geo/resolve?url=${encodeURIComponent(ISSUE_URL)}`,
+    );
+  });
+
+  it('only an unusable link is an error', async () => {
+    await expect(placeFromMapsLink('https://evil.example/x', 'x', signal)).rejects.toBeInstanceOf(
+      GeoError,
+    );
+    api({ error: 'Could not resolve link' }, 422);
+    await expect(placeFromMapsLink(SHORT, 'x', signal)).rejects.toThrow('Không mở được link này');
   });
 });
