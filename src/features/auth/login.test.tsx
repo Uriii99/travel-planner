@@ -54,7 +54,7 @@ describe('authValidation (client copy of the Worker rules)', () => {
 
   it('username follows the server regex; errors come per field', () => {
     expect(usernameError('an')).toMatch(/ít nhất 3/);
-    expect(usernameError('Bé Na')).toBe('Chỉ dùng chữ thường không dấu, số và . _ -');
+    expect(usernameError('Bé Na')).toBe('Chỉ dùng chữ không dấu, số và . _ -');
     expect(usernameError(' An.Le ')).toBeUndefined(); // trimmed + lower-cased like the server
     expect(credentialErrors({ username: 'an', password: 'ngan', code: '' }, 'register')).toEqual({
       username: 'Tên đăng nhập cần ít nhất 3 ký tự.',
@@ -137,7 +137,21 @@ describe('Tạo tài khoản / Đặt lại mật khẩu (issue #17, T3)', () =>
     type('Mật khẩu', 'x');
     await submit(/^Đăng nhập$/);
     expect(login).not.toHaveBeenCalled();
-    expect(screen.getByText('Chỉ dùng chữ thường không dấu, số và . _ -')).toBeDefined();
+    expect(screen.getByText('Chỉ dùng chữ không dấu, số và . _ -')).toBeDefined();
+  });
+
+  // Issue #34: usernames are case-sensitive — sent exactly as typed, never lowercased.
+  it('capitals are valid and sent exactly as typed; the screen says case matters', async () => {
+    expect(usernameError('TestUser')).toBeUndefined();
+    expect(usernameError('Tran.Nhut_99')).toBeUndefined();
+    render(<LoginPage />);
+    expect(
+      screen.getByText('Phân biệt chữ hoa/thường — gõ đúng như lúc tạo tài khoản.'),
+    ).toBeDefined();
+    type('Tên đăng nhập', '  TestUser ');
+    type('Mật khẩu', 'mot-mat-khau');
+    await submit(/^Đăng nhập$/);
+    expect(login).toHaveBeenCalledWith('TestUser', 'mot-mat-khau', true);
   });
 });
 
