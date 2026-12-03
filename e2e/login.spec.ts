@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { collectConsoleErrors, e2eUser } from './support';
+import { clickAndReload, collectConsoleErrors, e2eUser } from './support';
 
 /**
  * Sign out and sign in again with the E2E user — the login form, and "Ghi nhớ trên máy
@@ -17,7 +17,10 @@ async function signIn(page: Page, remember: boolean) {
   const box = page.getByRole('checkbox', { name: 'Ghi nhớ trên máy này' });
   await expect(box).toBeChecked(); // ticked by default
   if (!remember) await box.uncheck();
-  await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+  // Signing in reloads the page — wait for the reload, not just the destination render.
+  await clickAndReload(page, () =>
+    page.getByRole('button', { name: 'Đăng nhập', exact: true }).click(),
+  );
   await expect(page.getByRole('heading', { name: 'Chuyến đi của tôi' })).toBeVisible();
 }
 
@@ -32,7 +35,10 @@ test('sign out from the account menu, then sign in again WITHOUT "Ghi nhớ"', a
   expect(errors, 'console errors while signed in').toEqual([]);
 
   await page.getByRole('button', { name: `Tài khoản ${username}` }).click();
-  await page.getByRole('menuitem', { name: 'Thoát', exact: true }).click();
+  // Signing out reloads the page too — same race, same wait.
+  await clickAndReload(page, () =>
+    page.getByRole('menuitem', { name: 'Thoát', exact: true }).click(),
+  );
   await expect(page.getByRole('tab', { name: 'Đăng nhập' })).toBeVisible();
   expect(await sessionCookie(context)).toBeUndefined();
   // Signing out drops the cookie and reloads: a background request (sync, templates) that
