@@ -134,7 +134,8 @@ export function ActivityTable({ activities, selectedId, onSelect, onEdit, onDele
                     <button
                       type="button"
                       onClick={() => onDelete(a)}
-                      className="rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                      data-delete-for={a.id}
+                      className="rounded-md p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-700"
                       title="Xóa hoạt động"
                       aria-label={`Xóa ${a.title}`}
                     >

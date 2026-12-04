@@ -5,7 +5,7 @@
  * notes, "Chi phí" from a card, map summary, points without coordinates, empty day).
  */
 import { DndContext } from '@dnd-kit/core';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addDays, todayInVietnam } from '../../lib/dates';
 import { directionsUrl } from '../../lib/maps';
@@ -316,7 +316,7 @@ describe('"Xóa" right on an activity card (undo instead of a confirm)', () => {
     useAuth.setState({ user: { id: 'u', username: 'an' }, status: 'authed' } as never);
   });
 
-  it('deletes at once; "Hoàn tác" puts it back in place with its expense re-linked', () => {
+  it('deletes at once; "Hoàn tác" puts it back in place with its expense re-linked', async () => {
     const t = todayInVietnam();
     const trip = createTrip({ name: 'Huế', startDate: addDays(t, 5), endDate: addDays(t, 6) });
     trip.days[0]!.activities = [
@@ -341,6 +341,10 @@ describe('"Xóa" right on an activity card (undo instead of a confirm)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Xóa Bún bò' }));
     expect(titles()).toEqual(['Đại Nội', 'Sông Hương']);
+    // Keyboard focus goes to the next activity's "Xóa", not back to <body> (review PR #38).
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Xóa Sông Hương' })),
+    );
     expect(useTrips.getState().trips[0]!.expenses[0]!.activityId).toBeUndefined();
     expect(useToast.getState().toast?.message).toBe('Đã xóa “Bún bò”');
 

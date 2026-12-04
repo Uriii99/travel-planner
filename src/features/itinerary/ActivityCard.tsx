@@ -281,14 +281,16 @@ export function ActivityCard({
             <span className={actionLabelCls}>Sửa</span>
           </button>
           {onDelete && (
-            // Pushed to the far end, away from "Sửa" (no mis-taps), quiet until hovered;
-            // the undo toast is the safety net instead of a confirm on every delete.
+            // Pushed to the far end, away from "Sửa" (no mis-taps), quieter than "Sửa" but
+            // still 4.76:1 (slate-500; review PR #38: slate-400 was 2.56:1); red-700 on hover.
+            // The undo toast is the safety net instead of a confirm on every delete.
             <button
               type="button"
               onClick={onDelete}
               aria-label={`Xóa ${a.title}`}
               title="Xóa hoạt động"
-              className={`${actionCls} ml-auto text-slate-400 hover:bg-red-50 hover:text-red-600`}
+              data-delete-for={a.id}
+              className={`${actionCls} ml-auto text-slate-500! hover:bg-red-50! hover:text-red-700!`}
             >
               <Trash2 size={16} aria-hidden="true" />
               <span className={actionLabelCls}>Xóa</span>

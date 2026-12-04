@@ -236,6 +236,18 @@ function TripHeader({ trip }: { trip: Trip }) {
 }
 
 const TripMap = lazy(() => import('../map/TripMap'));
+
+/** After a card/table delete: focus the neighbour's visible "Xóa" (cards and table both
+ *  render one; CSS hides one of them), else the first visible "Thêm hoạt động". */
+function focusAfterDelete(neighbourId: string | undefined) {
+  const visible = (el: HTMLElement) => (el.checkVisibility ? el.checkVisibility() : true);
+  const pick = (selector: string) =>
+    [...document.querySelectorAll<HTMLElement>(selector)].find(visible);
+  const target =
+    (neighbourId && pick(`[data-delete-for="${CSS.escape(neighbourId)}"]`)) ||
+    pick('[data-add-activity]');
+  target?.focus();
+}
 // Lazy: the import feature (and its worker) is not part of the app shell (GĐ5).
 import ImportDialog from '../../components/LazyImportDialog';
 
@@ -313,8 +325,13 @@ function Itinerary({
     const at = findActivity(trip, a.id);
     if (!at) return;
     const linked = trip.expenses.filter((e) => e.activityId === a.id).map((e) => e.id);
+    // Keyboard focus would fall to <body> with the removed button: hand it to the next
+    // activity's "Xóa" (then the previous one, then "Thêm hoạt động") — review PR #38.
+    const acts = at.day.activities;
+    const neighbour = acts[at.index + 1] ?? acts[at.index - 1];
     update((t) => deleteActivity(t, a.id));
     if (selectedId === a.id) setSelectedId(null);
+    setTimeout(() => focusAfterDelete(neighbour?.id));
     showToast(`Đã xóa “${a.title}”`, () =>
       update((t) => restoreActivity(t, at.day.id, at.index, a, linked)),
     );
@@ -476,7 +493,12 @@ function Itinerary({
                 hint="Thêm từng hoạt động, hoặc dán/nhập lịch trình — ô “Gán ngày” điền sẵn ngày này cho các dòng chưa có ngày."
                 actions={
                   <>
-                    <button type="button" className={btnPrimary} onClick={() => setEditing({})}>
+                    <button
+                      type="button"
+                      data-add-activity=""
+                      className={btnPrimary}
+                      onClick={() => setEditing({})}
+                    >
                       <Plus size={16} /> Thêm hoạt động
                     </button>
                     <button
@@ -505,6 +527,7 @@ function Itinerary({
             {day.activities.length > 0 && (
               <button
                 type="button"
+                data-add-activity=""
                 onClick={() => setEditing({})}
                 className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-slate-300 py-3 text-sm font-medium text-slate-500 hover:border-brand-400 hover:text-brand-600"
               >

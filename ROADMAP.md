@@ -512,6 +512,7 @@ Soát mọi màn sau đăng nhập theo skill UI/UX (ảnh chụp từng tab, de
 - [x] Menu tài khoản: "Thoát" trung tính, chỉ "Thoát và xóa dữ liệu" màu đỏ; không rớt dòng; `z-[1200]` → `Z.accountMenu` (**phần polish nút Thoát đi kèm S5 — xong**).
 - [x] Hôm nay: ngày đặt chỗ "Thứ 6 11/12 · 08:00" (không còn ISO thô); danh sách ngày đầu bỏ cột "—" khi chưa có giờ. Chi tiêu: không lặp danh mục khi không có ghi chú; nút sửa/xóa 36 px.
 - [x] Tab chuyến trên desktop gạch chân (không còn khối đặc); ngày chưa có điểm nào có tọa độ hiện thẻ gợi ý thay bản đồ trống (không tải maplibre).
+- [x] **Xóa hoạt động ngay trên thẻ** (và ở chế độ Bảng): xóa ngay + toast "Hoàn tác" (về đúng vị trí, nối lại khoản chi), không hỏi xác nhận; focus bàn phím chuyển sang nút "Xóa" kế tiếp. Hộp thoại Sửa vẫn có xóa kèm xác nhận.
 - [x] Cả app nói **"kế hoạch"** thay "chuyến đi" (trừ từ khóa nhập `chuyến bay`).
 - [x] **Bảng màu "Mực & giấy"** (chủ dự án chọn): xanh mực (brand), đỏ cà chua, vàng mù tạt (accent, FAB), xanh xô thơm trên giấy kem; khối phẳng thay gradient; logo + icon PWA đổi theo.
 - [ ] Còn lại: tab "Hành lý" vẫn mang nghĩa du lịch — đổi tên (vd "Chuẩn bị") là quyết định riêng.
