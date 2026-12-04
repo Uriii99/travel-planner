@@ -17,7 +17,7 @@ Chia theo giai đoạn, mỗi giai đoạn kết thúc bằng một bản **dùn
 - [ ] **Đi thử thực tế** — dùng app cho một chuyến thật, ghi lại góp ý *(bạn)*
 - [ ] **GĐ 4. Chi tiêu & tiện ích** — tổng kết, báo cáo, đặt chỗ, hành lý → tag `v0.4`
 - [ ] **GĐ 5. Nhập lịch trình** — Google Sheet / CSV / Excel, Word / txt / md / json — xử lý hoàn toàn trên trình duyệt → tag `v0.5` *(đọc ảnh/OCR: GĐ 8)*
-- [ ] **GĐ 6. Nâng cấp giao diện (enhance)** — bản sắc "Sổ Tay Hành Trình", thao tác một tay trên mobile, Hôm nay, trạng thái đồng bộ rõ; 4 đợt UI-1…UI-4 theo [docs/UI_UX_SPEC.md](./docs/UI_UX_SPEC.md) → tag `v0.6` … `v0.6.3`
+- [ ] **GĐ 6. Nâng cấp giao diện (enhance)** — bản sắc "Sổ Tay Hành Trình" (nay là "Sổ Tay Kế Hoạch"), thao tác một tay trên mobile, Hôm nay, trạng thái đồng bộ rõ; 4 đợt UI-1…UI-4 theo [docs/UI_UX_SPEC.md](./docs/UI_UX_SPEC.md) → tag `v0.6` … `v0.6.3`
 - [ ] **GĐ 7. Polish giao diện toàn diện** — gom tồn đọng UI của GĐ 6 + issue người dùng báo (đăng nhập, chọn giờ 24h, hộp thoại, tràn màn nhỏ, luồng nhập) trong một PR → tag `v0.7` *(chốt 01/12/2026: nội dung AI cũ của GĐ 7 gộp vào GĐ 8)*
 - [ ] **GĐ 8. AI & Smart Import + Mở rộng** — AI tạo lịch trình, AI hỗ trợ nhập văn bản không cấu trúc (dùng lại pipeline xem trước của GĐ 5); chia tiền nhóm, chia sẻ, in PDF, R2, đọc chữ từ ảnh (OCR)… → tag `v0.8`
 
@@ -490,6 +490,17 @@ Xuất phát từ quan sát của chủ dự án: lâu không vào app vẫn th�
 - [ ] **S4 (tùy chọn, chưa làm) · Trần tuyệt đối của phiên** — ví dụ 90 ngày kể từ lần đăng nhập dù vẫn gia hạn đều, để phiên không sống vô hạn. Chỉ làm khi chủ dự án muốn chặt hơn sau khi có S1–S3.
 - [ ] **S5 · Xóa chú thích case-sensitive ở form auth** (chốt 03/12/2026, CHƯA làm — chờ gom đợt): xóa hẳn hint "Phân biệt chữ hoa/thường — gõ đúng như lúc tạo tài khoản" ở form đăng nhập; xóa cụm "(phân biệt chữ hoa/thường)" ở hint tạo tài khoản (cụm này còn gây nhập nhằng vì dấu `-` cuối danh sách ký tự trông như gạch ngăn cách); KHÔNG giữ lại cả trong câu báo lỗi đăng nhập — chủ dự án chấp nhận đánh đổi ca "gõ đúng mà bị từ chối" không có gợi ý. Gom chung PR với polish màu nút Thoát trong menu tài khoản (đỏ/slate đang ngược mức nguy hiểm + chữ "trên máy này" rớt dòng — review v0.7.3).
 - ✖ **Không làm: tự khóa app sau X phút không dùng** — offline sẽ không mở được lịch trình, phá lý do app tồn tại. Nếu sau này thật sự cần thì cân nhắc khóa PIN local kiểu Zalo ở GĐ 8.
+
+---
+
+### Đổi tên "Sổ Tay Kế Hoạch" (04/12/2026 — PR `fix: …`, ra v0.7.x)
+
+Định vị lại từ "Sổ Tay Hành Trình" (thuần du lịch) sang **"Sổ Tay Kế Hoạch"** — mọi loại kế hoạch (du lịch, công việc, đời sống) kèm ngân sách/chi tiêu. Ràng buộc: 0đ/tháng, không gói mới, không font web, không đổi Worker/D1/schema, CSP giữ nguyên.
+
+- [x] Tên mới ở `<title>` + `<meta name="description">`, manifest `name`/`description` (`short_name` "Sổ Tay" giữ), header danh sách, màn đăng nhập (tiêu đề, câu mô tả, icon sổ tay).
+- [x] Ảnh nền đăng nhập `public/img/login-planner.webp` (~89 KB, không precache, nền `brand` dự phòng) thay ảnh Hà Giang (đã xóa, bỏ dòng ghi nguồn); lớp phủ đậm hơn ngả `brand` cho chữ trắng rõ trên ảnh sáng.
+- [x] 3 chip: "Lịch & Việc Cần Làm" · "Quản Lý Ngân Sách" · "Hoạt Động Offline · Nhập Excel/Sheets".
+- [ ] **Còn lại (chưa làm, ngoài phạm vi đổi tên):** chữ trong app vẫn xoay quanh "chuyến đi" (danh sách "Chưa có chuyến đi nào", "Tạo chuyến đi", tab Hôm nay/Đặt chỗ/Hành lý…). Đổi sang từ chung ("kế hoạch") cần quyết định riêng — chạm nhiều màn và test. Máy đã cài PWA đổi tên chậm (Android) / phải cài lại (iOS) — §3.1 UI_UX_SPEC.
 
 ---
 

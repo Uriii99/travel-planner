@@ -27,10 +27,10 @@ export default defineConfig({
       registerType: 'prompt',
       includeAssets: ['icons/*.png'],
       manifest: {
-        name: 'Sổ Tay Hành Trình',
+        name: 'Sổ Tay Kế Hoạch',
         short_name: 'Sổ Tay',
         description:
-          'Lập lịch trình, theo dõi hành trình và chi tiêu chuyến đi — hoạt động offline.',
+          'Sắp xếp mọi kế hoạch, công việc và quản lý chi tiêu gọn gàng trên một nơi — hoạt động offline.',
         lang: 'vi',
         start_url: '/',
         scope: '/',

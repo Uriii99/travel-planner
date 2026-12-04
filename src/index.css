@@ -1,7 +1,7 @@
 @import 'tailwindcss';
 
 /*
- * Design tokens (docs/UI_UX_SPEC.md §1.3). "brand" = deep teal of "Sổ Tay Hành Trình"
+ * Design tokens (docs/UI_UX_SPEC.md §1.3). "brand" = deep teal of "Sổ Tay Kế Hoạch"
  * (600 = buttons, active tab, links, PWA theme colour, planned markers); "paper" = the
  * warm notebook background. Use these names — never raw hex in components.
  */

@@ -74,15 +74,11 @@ describe('AccountMenu', () => {
 });
 
 describe('version on the login screen', () => {
-  it.each([false, true])(
-    'prints version in the corner opposite the credit (desktop=%s)',
-    (desktop) => {
-      stubMatchMedia(desktop);
-      render(<LoginPage />);
-      // Compared with APP_VERSION, not a literal "dev": the deploy job runs these tests with
-      // RELEASE set (review PR #27). Credit stays its own short line (review v0.7.1).
-      expect(screen.getByText('Ảnh: maxed. RAW · Pexels — Hà Giang')).toBeDefined();
-      expect(screen.getByText(APP_VERSION)).toBeDefined();
-    },
-  );
+  it.each([false, true])('prints the version in the bottom corner (desktop=%s)', (desktop) => {
+    stubMatchMedia(desktop);
+    render(<LoginPage />);
+    // Compared with APP_VERSION, not a literal "dev": the deploy job runs these tests with
+    // RELEASE set (review PR #27).
+    expect(screen.getByText(APP_VERSION)).toBeDefined();
+  });
 });

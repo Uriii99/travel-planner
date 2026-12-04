@@ -97,7 +97,7 @@ export function TripsPage() {
         <div className="mx-auto flex h-14 max-w-5xl items-center gap-2 px-4">
           <NotebookPen size={22} className="shrink-0 text-brand-600" aria-hidden="true" />
           <span className="min-w-0 flex-1 truncate font-semibold text-brand-800">
-            Sổ Tay Hành Trình
+            Sổ Tay Kế Hoạch
           </span>
           <SyncStatus />
           <AccountMenu />

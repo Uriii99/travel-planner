@@ -1,12 +1,12 @@
 import {
-  Banknote,
-  Compass,
+  CalendarClock,
   Eye,
-  FileSpreadsheet,
   EyeOff,
   Loader2,
-  Map as MapIcon,
+  NotebookPen,
   ShieldCheck,
+  WalletCards,
+  WifiOff,
 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import {
@@ -409,13 +409,12 @@ export function LoginPage() {
 }
 
 const FEATURES = [
-  { icon: MapIcon, label: 'Lịch trình & Bản đồ' },
-  { icon: Banknote, label: 'Quản lý chi tiêu' },
-  { icon: FileSpreadsheet, label: 'Nhập từ Excel/Sheets' },
+  { icon: CalendarClock, label: 'Lịch & Việc Cần Làm' },
+  { icon: WalletCards, label: 'Quản Lý Ngân Sách' },
+  { icon: WifiOff, label: 'Hoạt Động Offline · Nhập Excel/Sheets' },
 ] as const;
 
-const PHOTO = '/img/login-ha-giang.webp';
-const CREDIT = 'Ảnh: maxed. RAW · Pexels — Hà Giang';
+const PHOTO = '/img/login-planner.webp';
 
 function Brand({ large }: { large: boolean }) {
   return (
@@ -423,16 +422,16 @@ function Brand({ large }: { large: boolean }) {
       <span
         className={`flex shrink-0 items-center justify-center rounded-full border-2 border-white/90 bg-white/10 backdrop-blur-sm ${large ? 'h-20 w-20' : 'h-14 w-14'}`}
       >
-        <Compass className={large ? 'h-11 w-11' : 'h-8 w-8'} strokeWidth={1.6} />
+        <NotebookPen className={large ? 'h-10 w-10' : 'h-7 w-7'} strokeWidth={1.6} />
       </span>
       <div>
         <h1 className={`font-bold tracking-tight drop-shadow ${large ? 'text-5xl' : 'text-3xl'}`}>
-          Sổ Tay Hành Trình
+          Sổ Tay Kế Hoạch
         </h1>
         <p
           className={`mx-auto max-w-md text-white/90 drop-shadow ${large ? 'mt-4 text-lg' : 'mt-1.5 text-sm'}`}
         >
-          Khám phá, sắp xếp và quản lý mọi hành trình của bạn một cách dễ dàng.
+          Sắp xếp mọi kế hoạch, công việc và quản lý chi tiêu gọn gàng trên một nơi.
         </p>
       </div>
     </div>
@@ -448,12 +447,12 @@ function Features({ compact }: { compact: boolean }) {
       {FEATURES.map(({ icon: Icon, label }) => (
         <li
           key={label}
-          // Phones: darker glass — the bottom of the photo is dense forest texture that
-          // showed through the light chips and made the labels hard to read.
+          // Dark glass on both layouts: the photo is a light desk scene (paper, beige
+          // wall) — light glass chips would let it wash out the white labels.
           className={`flex items-center rounded-full text-white ${
             compact
               ? 'gap-1.5 border border-white/25 bg-black/45 px-3 py-1.5 text-xs backdrop-blur-md'
-              : 'gap-2 border border-white/40 bg-white/15 px-4 py-2 text-sm backdrop-blur-sm'
+              : 'gap-2 border border-white/30 bg-black/35 px-4 py-2 text-sm backdrop-blur-sm'
           }`}
         >
           <Icon size={compact ? 14 : 18} aria-hidden="true" />
@@ -468,16 +467,17 @@ const SECURE_CHIP =
   'flex items-center gap-1.5 rounded-full border border-slate-200 bg-paper px-3 py-1.5 text-xs whitespace-nowrap text-slate-600 shadow-sm';
 
 /**
- * "Sổ Tay Hành Trình" entrance, following the owner's mockup (mockup/login_ui.html).
+ * "Sổ Tay Kế Hoạch" entrance, following the owner's mockup (mockup/login_ui.html).
  * - Desktop (lg+): landscape panel on the left, form card on warm paper (GĐ 6 UI-1).
  * - Phones (issue #16, option A): the photo is the BACKGROUND of the whole screen (fixed,
  *   darkened) and everything else floats on it — compass + name + tagline, the form card
  *   with "Bảo mật & Offline" half-sunk into its bottom edge (as on desktop), then the three
- *   feature chips as a footnote and a small credit in the corner. The earlier 256 px photo strip with the
+ *   feature chips as a footnote. The earlier 256 px photo strip with the
  *   card overlapping it left no room for the chips; out of the document flow the photo
  *   costs no height at all.
- * The photo is self-hosted (public/img, Pexels licence, credited), decorative (alt=""),
- * not precached — when it cannot load, the teal gradient behind it is the fallback.
+ * The photo (a planner on a desk) is self-hosted (public/img), decorative (alt=""), not
+ * precached — when it cannot load, the teal gradient behind it is the fallback. It is light,
+ * so a strong brand-tinted overlay keeps the white title, tagline and chips readable.
  */
 function Shell({ children }: { children: React.ReactNode }) {
   // One layout in the DOM at a time (not two copies hidden by CSS): a single heading /
@@ -496,14 +496,11 @@ function Shell({ children }: { children: React.ReactNode }) {
           />
           <div
             aria-hidden="true"
-            className="absolute inset-0 -z-10 bg-gradient-to-b from-black/25 via-black/30 to-black/55"
+            className="absolute inset-0 -z-10 bg-gradient-to-b from-brand-900/70 via-slate-900/60 to-slate-950/80"
           />
           <Brand large />
           <Features compact={false} />
-          <p className="absolute right-3 bottom-2 text-[10px] text-white/70">{CREDIT}</p>
-          {/* Version mirrors the credit in the opposite corner — appending it to the credit
-              line made an over-long string cramped in the corner (review v0.7.1). Same spot
-              as the in-app stamp (bottom-left), so the eye learns one place. */}
+          {/* Version bottom-left — same spot as the in-app stamp, so the eye learns one place. */}
           <p className="absolute bottom-2 left-3 text-[10px] text-white/70">{APP_VERSION}</p>
         </section>
         <main className="flex items-center justify-center px-10">
@@ -532,7 +529,7 @@ function Shell({ children }: { children: React.ReactNode }) {
           decoding="async"
           className="h-full w-full object-cover object-[50%_60%]"
         />
-        <div className="absolute inset-0 bg-gradient-to-b from-black/45 via-black/30 to-black/70" />
+        <div className="absolute inset-0 bg-gradient-to-b from-brand-900/75 via-slate-900/60 to-slate-950/85" />
       </div>
       <main className="relative flex min-h-dvh flex-col items-center px-4 pt-8 pb-8">
         <header className="mb-5 text-white">
@@ -551,7 +548,6 @@ function Shell({ children }: { children: React.ReactNode }) {
         <div className="mt-8 w-full max-w-md">
           <Features compact />
         </div>
-        <p className="absolute right-2 bottom-1.5 text-[9px] text-white/55">{CREDIT}</p>
         <p className="absolute bottom-1.5 left-2 text-[9px] text-white/55">{APP_VERSION}</p>
       </main>
     </div>

@@ -158,12 +158,12 @@ describe('Tạo tài khoản / Đặt lại mật khẩu (issue #17, T3)', () =>
 describe('layout (issue #16, option A)', () => {
   it('phone: brand above the card, the three feature chips and "Bảo mật & Offline" below', () => {
     render(<LoginPage />);
-    expect(screen.getAllByRole('heading', { name: 'Sổ Tay Hành Trình' })).toHaveLength(1);
+    expect(screen.getAllByRole('heading', { name: 'Sổ Tay Kế Hoạch' })).toHaveLength(1);
     const chips = within(screen.getByRole('list', { name: 'Tính năng' }));
     expect(chips.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
-      'Lịch trình & Bản đồ',
-      'Quản lý chi tiêu',
-      'Nhập từ Excel/Sheets',
+      'Lịch & Việc Cần Làm',
+      'Quản Lý Ngân Sách',
+      'Hoạt Động Offline · Nhập Excel/Sheets',
     ]);
     expect(screen.getByText('Bảo mật & Offline')).toBeDefined();
     // Photo is a fixed full-screen background, out of the document flow.
@@ -175,7 +175,7 @@ describe('layout (issue #16, option A)', () => {
   it('desktop keeps the left photo panel', () => {
     stubMatchMedia(true);
     render(<LoginPage />);
-    expect(screen.getAllByRole('heading', { name: 'Sổ Tay Hành Trình' })).toHaveLength(1);
+    expect(screen.getAllByRole('heading', { name: 'Sổ Tay Kế Hoạch' })).toHaveLength(1);
     expect(document.querySelector('img')!.closest('section')).not.toBeNull();
     expect(screen.getAllByRole('listitem')).toHaveLength(3);
   });
