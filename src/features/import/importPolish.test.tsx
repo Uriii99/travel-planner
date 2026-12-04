@@ -246,7 +246,7 @@ describe('B18 · table edits do not pin the target warnings to the row', () => {
     expect(summary()).toBe(before); // still "bỏ chọn", not "bỏ qua dòng trùng"
 
     // New trip: nothing to duplicate any more → ticked, no stale warning.
-    fireEvent.click(screen.getByRole('radio', { name: /Tạo chuyến đi mới/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Tạo kế hoạch mới/ }));
     expect(tick('Chợ đêm').checked).toBe(true);
     expect(screen.queryByText('Trùng hoạt động đã có')).toBeNull();
     expect(summary()).toContain('Nhập 2 hoạt động');

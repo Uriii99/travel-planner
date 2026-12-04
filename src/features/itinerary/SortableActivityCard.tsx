@@ -9,6 +9,7 @@ type Props = {
   selected: boolean;
   onSelect: () => void;
   onEdit: () => void;
+  onDelete?: () => void;
   onLogExpense?: () => void;
 };
 

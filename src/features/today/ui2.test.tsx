@@ -5,7 +5,7 @@
  * notes, "Chi phí" from a card, map summary, points without coordinates, empty day).
  */
 import { DndContext } from '@dnd-kit/core';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addDays, todayInVietnam } from '../../lib/dates';
 import { directionsUrl } from '../../lib/maps';
@@ -234,6 +234,18 @@ describe('itinerary', () => {
       expect(screen.getByRole('dialog')).toBeDefined(); // activity form with place search
     });
 
+    it('a day with no point on the map shows a hint card instead of a map', () => {
+      trip.days[0]!.activities = [act_({ id: 'n', title: 'Quán ốc', link: SHORT })];
+      useTrips.setState({ trips: [trip] });
+      render(<TripPage id={trip.id} />);
+      expect(screen.getByTestId('map-empty').textContent).toContain('Chưa có điểm nào trên bản đồ');
+      cleanup();
+      trip.days[0]!.activities = [act_({ id: 'p', title: 'Gành Đá Đĩa', place: PLACE })];
+      useTrips.setState({ trips: [trip] });
+      render(<TripPage id={trip.id} />);
+      expect(screen.queryByTestId('map-empty')).toBeNull();
+    });
+
     it('skipped activities count neither as on the map nor as missing coordinates', () => {
       trip.days[0]!.activities.push(
         act_({ id: 's1', title: 'Bỏ qua có tọa độ', place: PLACE, status: 'skipped' }),
@@ -264,5 +276,80 @@ describe('itinerary', () => {
       expect(screen.getAllByRole('button', { name: /Thêm hoạt động/ })).toHaveLength(1); // no duplicate
       expect(screen.getByRole('button', { name: /Nhập vào ngày này/ })).toBeDefined();
     });
+  });
+});
+
+describe('"Hôm nay" before the trip (UI polish)', () => {
+  it('upcoming bookings use the app date style; untimed first-day list has no "—" column', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-04T09:00:00+07:00'));
+    const base = createTrip({ name: 'Đà Lạt', startDate: '2026-12-11', endDate: '2026-12-13' });
+    const trip: Trip = {
+      ...base,
+      bookings: [
+        { id: 'b1', type: 'hotel', title: 'Khách sạn đồi thông', start: '2026-12-11T08:00' },
+      ],
+      days: base.days.map((d, i) =>
+        i === 0
+          ? {
+              ...d,
+              activities: [
+                act_({ id: 'a1', title: 'Ăn sáng' }),
+                act_({ id: 'a2', title: 'Đồi chè' }),
+              ],
+            }
+          : d,
+      ),
+    };
+    render(<TodayView trip={trip} onLogExpense={() => {}} onOpenExpenses={() => {}} />);
+    expect(screen.getByText(/Thứ 6 11\/12 · 08:00/)).toBeDefined();
+    expect(screen.queryByText(/2026-12-11/)).toBeNull();
+    expect(screen.queryByText('—')).toBeNull();
+    expect(screen.getByText('1.')).toBeDefined();
+  });
+});
+
+describe('"Xóa" right on an activity card (undo instead of a confirm)', () => {
+  beforeEach(() => {
+    stubMatchMedia(false);
+    stubDialog();
+    useAuth.setState({ user: { id: 'u', username: 'an' }, status: 'authed' } as never);
+  });
+
+  it('deletes at once; "Hoàn tác" puts it back in place with its expense re-linked', async () => {
+    const t = todayInVietnam();
+    const trip = createTrip({ name: 'Huế', startDate: addDays(t, 5), endDate: addDays(t, 6) });
+    trip.days[0]!.activities = [
+      act_({ id: 'a', title: 'Đại Nội' }),
+      act_({ id: 'b', title: 'Bún bò' }),
+      act_({ id: 'c', title: 'Sông Hương' }),
+    ];
+    trip.expenses = [
+      {
+        id: 'e1',
+        amount: 50_000,
+        category: 'food',
+        paymentMethod: 'cash',
+        date: trip.days[0]!.date,
+        activityId: 'b',
+        createdAt: '2026-01-01T00:00:00.000Z',
+      },
+    ];
+    useTrips.setState({ trips: [trip], hydrated: true });
+    render(<TripPage id={trip.id} />);
+    const titles = () => useTrips.getState().trips[0]!.days[0]!.activities.map((a) => a.title);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa Bún bò' }));
+    expect(titles()).toEqual(['Đại Nội', 'Sông Hương']);
+    // Keyboard focus goes to the next activity's "Xóa", not back to <body> (review PR #38).
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Xóa Sông Hương' })),
+    );
+    expect(useTrips.getState().trips[0]!.expenses[0]!.activityId).toBeUndefined();
+    expect(useToast.getState().toast?.message).toBe('Đã xóa “Bún bò”');
+
+    act(() => useToast.getState().toast!.undo!());
+    expect(titles()).toEqual(['Đại Nội', 'Bún bò', 'Sông Hương']);
+    expect(useTrips.getState().trips[0]!.expenses[0]!.activityId).toBe('b');
   });
 });

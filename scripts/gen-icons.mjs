@@ -153,7 +153,7 @@ function render(svg, size, out, opaque) {
   const html = join(tmp, `${size}.html`);
   writeFileSync(
     html,
-    `<!doctype html><style>html,body{margin:0;background:${opaque ? '#155e75' : 'transparent'}}` +
+    `<!doctype html><style>html,body{margin:0;background:${opaque ? '#1f3a5f' : 'transparent'}}` +
       `svg{display:block;width:${size}px;height:${size}px}</style>${svg}`,
   );
   execFileSync(

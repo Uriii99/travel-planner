@@ -81,11 +81,11 @@ export function TripFormDialog({ trip, onClose, onSubmit }: Props) {
   };
 
   return (
-    <Dialog open onClose={onClose} title={trip ? 'Sửa chuyến đi' : 'Chuyến đi mới'}>
+    <Dialog open onClose={onClose} title={trip ? 'Sửa kế hoạch' : 'Kế hoạch mới'}>
       <form onSubmit={submit} className="space-y-4" noValidate>
         <div>
           <label htmlFor="trip-name" className={labelCls}>
-            Tên chuyến đi
+            Tên kế hoạch
           </label>
           <input
             id="trip-name"
@@ -199,7 +199,7 @@ export function TripFormDialog({ trip, onClose, onSubmit }: Props) {
             Hủy
           </button>
           <button type="submit" className={confirmLoss ? btnDanger : btnPrimary}>
-            {confirmLoss ? `Xóa ${lost.length} ngày và lưu` : trip ? 'Lưu' : 'Tạo chuyến đi'}
+            {confirmLoss ? `Xóa ${lost.length} ngày và lưu` : trip ? 'Lưu' : 'Tạo kế hoạch'}
           </button>
         </div>
       </form>

@@ -66,7 +66,7 @@ describe('sync status in the header', () => {
     render(<SyncStatus />);
     fireEvent.click(screen.getByRole('button', { name: /Trạng thái đồng bộ/ }));
     const panel = screen.getByRole('dialog', { name: 'Đồng bộ' });
-    expect(within(panel).getByText('Chuyến có thay đổi chờ gửi').nextSibling?.textContent).toBe(
+    expect(within(panel).getByText('Kế hoạch có thay đổi chờ gửi').nextSibling?.textContent).toBe(
       '1',
     );
     expect(within(panel).getByText('chưa có trong lần mở này')).toBeDefined();
@@ -132,8 +132,8 @@ describe('trips list grouped by phase', () => {
   it('empty: two ways in — create or import', () => {
     useTrips.setState({ trips: [] });
     render(<TripsPage />);
-    expect(screen.getByText('Chưa có chuyến đi nào')).toBeDefined();
-    expect(screen.getByRole('button', { name: /Tạo chuyến đi/ })).toBeDefined();
+    expect(screen.getByText('Chưa có kế hoạch nào')).toBeDefined();
+    expect(screen.getByRole('button', { name: /Tạo kế hoạch/ })).toBeDefined();
     expect(screen.getByRole('button', { name: /Nhập từ Google Sheet/ })).toBeDefined();
   });
 });

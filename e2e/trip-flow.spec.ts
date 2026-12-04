@@ -13,13 +13,13 @@ test('create a trip, add an activity, log an expense — and it reaches the serv
   const tripName = `E2E Đà Lạt ${uniq()}`;
 
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Chuyến đi của tôi' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Kế hoạch của tôi' })).toBeVisible();
 
-  // Trip — "Chuyến mới" in the header opens "Chuyến đi mới"; default dates are fine.
-  await page.getByRole('button', { name: 'Chuyến mới' }).click();
-  const tripDialog = page.getByRole('dialog', { name: 'Chuyến đi mới' });
-  await tripDialog.getByLabel('Tên chuyến đi').fill(tripName);
-  await tripDialog.getByRole('button', { name: 'Tạo chuyến đi' }).click();
+  // Trip — "Kế hoạch mới" in the header opens "Kế hoạch mới"; default dates are fine.
+  await page.getByRole('button', { name: 'Kế hoạch mới' }).click();
+  const tripDialog = page.getByRole('dialog', { name: 'Kế hoạch mới' });
+  await tripDialog.getByLabel('Tên kế hoạch').fill(tripName);
+  await tripDialog.getByRole('button', { name: 'Tạo kế hoạch' }).click();
   await expect(page).toHaveURL(/\/trip\//);
   await expect(page.getByText(tripName).first()).toBeVisible();
 
@@ -33,7 +33,7 @@ test('create a trip, add an activity, log an expense — and it reaches the serv
 
   // Expense — Chi tiêu tab → "Ghi chi tiêu" → 50k, Ăn uống.
   await page
-    .getByRole('navigation', { name: 'Chế độ xem chuyến đi' })
+    .getByRole('navigation', { name: 'Chế độ xem kế hoạch' })
     .getByRole('button', { name: 'Chi tiêu' })
     .click();
   await page.getByRole('button', { name: 'Ghi chi tiêu' }).first().click();

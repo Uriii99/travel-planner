@@ -1,4 +1,4 @@
-import { Link2, Navigation, Pencil } from 'lucide-react';
+import { Link2, Navigation, Pencil, Trash2 } from 'lucide-react';
 import { formatTimeRange } from '../../lib/dates';
 import { directionsUrl } from '../../lib/maps';
 import { formatVnd } from '../../lib/money';
@@ -11,6 +11,7 @@ type Props = {
   selectedId: string | null;
   onSelect: (id: string) => void;
   onEdit: (activity: Activity) => void;
+  onDelete?: (activity: Activity) => void;
 };
 
 const th = 'px-2 py-2 xl:px-3 text-left font-medium whitespace-nowrap text-slate-500';
@@ -22,7 +23,7 @@ const th = 'px-2 py-2 xl:px-3 text-left font-medium whitespace-nowrap text-slate
  * Long text wraps inside its column; below the minimum width the table scrolls sideways
  * inside its box instead of squeezing.
  */
-export function ActivityTable({ activities, selectedId, onSelect, onEdit }: Props) {
+export function ActivityTable({ activities, selectedId, onSelect, onEdit, onDelete }: Props) {
   return (
     <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
       <table className="w-full min-w-[56rem] table-fixed text-sm" data-testid="activity-table">
@@ -129,6 +130,18 @@ export function ActivityTable({ activities, selectedId, onSelect, onEdit }: Prop
                   >
                     <Pencil size={14} />
                   </button>
+                  {onDelete && (
+                    <button
+                      type="button"
+                      onClick={() => onDelete(a)}
+                      data-delete-for={a.id}
+                      className="rounded-md p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-700"
+                      title="Xóa hoạt động"
+                      aria-label={`Xóa ${a.title}`}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  )}
                 </td>
               </tr>
             );

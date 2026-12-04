@@ -107,7 +107,7 @@ export function SyncStatus() {
               </dd>
             </div>
             <div className="flex justify-between gap-2">
-              <dt>Chuyến có thay đổi chờ gửi</dt>
+              <dt>Kế hoạch có thay đổi chờ gửi</dt>
               <dd className="tabular-nums">{pending}</dd>
             </div>
           </dl>

@@ -3,17 +3,31 @@
  * Tailwind can see them.
  */
 
+/** FAB look: amber accent (not red — red means danger here), dark text for contrast. */
+const FAB_LOOK =
+  'flex h-14 items-center gap-1.5 rounded-full bg-accent-400 px-5 font-semibold text-accent-950 shadow-lg shadow-accent-900/25 outline-none hover:bg-accent-300 active:bg-accent-500 focus-visible:ring-2 focus-visible:ring-accent-600 focus-visible:ring-offset-2';
+
 /** "+ Chi tiêu" FAB inside a trip: just above the bottom tab bar (+ safe area) on phones. */
-export const FAB_CLS =
-  'fixed right-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] flex h-14 items-center gap-1.5 rounded-full bg-rose-600 px-5 font-semibold text-white shadow-lg active:bg-rose-700 lg:bottom-6';
+export const FAB_CLS = `fixed right-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:bottom-6 ${FAB_LOOK}`;
 
 /** FAB lifted above the Hành lý tab's docked "add item" bar on phones (UI-3). */
-export const FAB_HIGH_CLS =
-  'fixed right-3 bottom-[calc(8.75rem+env(safe-area-inset-bottom))] flex h-14 items-center gap-1.5 rounded-full bg-rose-600 px-5 font-semibold text-white shadow-lg active:bg-rose-700 lg:bottom-6';
+export const FAB_HIGH_CLS = `fixed right-3 bottom-[calc(8.75rem+env(safe-area-inset-bottom))] lg:bottom-6 ${FAB_LOOK}`;
 
 /** Same FAB on screens without a bottom tab bar (trips list). */
-export const FAB_FREE_CLS =
-  'fixed right-3 bottom-[calc(1.25rem+env(safe-area-inset-bottom))] flex h-14 items-center gap-1.5 rounded-full bg-rose-600 px-5 font-semibold text-white shadow-lg active:bg-rose-700 lg:bottom-6';
+export const FAB_FREE_CLS = `fixed right-3 bottom-[calc(1.25rem+env(safe-area-inset-bottom))] lg:bottom-6 ${FAB_LOOK}`;
+
+/** Washi-tape strip across the top-right corner of a hero card ("Mực & giấy" palette):
+ *  a hand-made touch instead of a gradient. Decorative — render with aria-hidden. The
+ *  card must be a stacking context (HERO_*: `isolate`): -z-10 keeps the tape above the
+ *  card colour but UNDER its text — a long plan name or amount stays readable (review). */
+export const TAPE_CLS =
+  'pointer-events-none absolute -top-1 -right-7 -z-10 h-6 w-32 rotate-[28deg] bg-accent-400/90 shadow-sm';
+
+/** Hero card: a flat tomato block (white text 4.9:1) — Hôm nay's "the trip is coming". */
+export const HERO_TOMATO_CLS =
+  'relative isolate overflow-hidden rounded-2xl bg-tomato-600 text-white';
+/** Hero card in ink — money summary (Chi tiêu). */
+export const HERO_INK_CLS = 'relative isolate overflow-hidden rounded-2xl bg-brand-700 text-white';
 
 /** Button variants (spec §2.3 `Button`). Plain strings stay usable on <a>/<label> too. */
 const BTN_BASE =

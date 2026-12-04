@@ -25,6 +25,6 @@ setup('register the E2E user', async ({ page }) => {
   await clickAndReload(page, () =>
     page.getByRole('button', { name: 'Tạo tài khoản', exact: true }).click(),
   );
-  await expect(page.getByRole('heading', { name: 'Chuyến đi của tôi' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Kế hoạch của tôi' })).toBeVisible();
   await page.context().storageState({ path: AUTH_FILE });
 });

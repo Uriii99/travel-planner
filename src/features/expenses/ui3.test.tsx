@@ -181,6 +181,19 @@ describe('Chi tiêu tab', () => {
     expect(onAdd).toHaveBeenCalledTimes(1);
   });
 
+  it('a row without a note names its category once (title only, no repeated chip)', () => {
+    const list = [
+      exp({ id: 'plain', amount: 50_000, category: 'food' }),
+      exp({ id: 'noted', amount: 70_000, category: 'food', note: 'Bún chả' }),
+    ];
+    render(<ExpensesView trip={seed({ expenses: list })} onAdd={() => {}} onEdit={() => {}} />);
+    const rows = screen.getAllByTestId('expense-title').map((t) => t.closest('li')!);
+    const plain = rows.find((r) => !r.textContent!.includes('Bún chả'))!;
+    const noted = rows.find((r) => r.textContent!.includes('Bún chả'))!;
+    expect(within(plain).getAllByText('Ăn uống')).toHaveLength(1);
+    expect(within(noted).getAllByText('Ăn uống').length).toBeGreaterThan(0);
+  });
+
   it('quick form: amount focused, icon categories, save → toast with Hoàn tác', () => {
     localStorage.setItem('travel-planner:last-payment-method', 'transfer');
     const trip = seed();

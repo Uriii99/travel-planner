@@ -151,11 +151,15 @@ export function ExpensesView({
             <ul className="divide-y">
               {items.map((e) => (
                 <li key={e.id} className="flex items-center gap-3 px-4 py-2.5">
-                  <span
-                    className={`hidden shrink-0 rounded-lg px-2 py-1 text-xs font-medium sm:inline ${CATEGORY_CHIP[e.category]}`}
-                  >
-                    {EXPENSE_CATEGORY_LABEL[e.category]}
-                  </span>
+                  {/* Category chip only when the title is a note: without one the title IS the
+                      category ("Ăn uống" + chip "Ăn uống" said it twice). */}
+                  {e.note && (
+                    <span
+                      className={`hidden shrink-0 rounded-lg px-2 py-1 text-xs font-medium sm:inline ${CATEGORY_CHIP[e.category]}`}
+                    >
+                      {EXPENSE_CATEGORY_LABEL[e.category]}
+                    </span>
+                  )}
                   <div className="min-w-0 flex-1">
                     {/* B19: at 360 px the chip, amount and buttons left the name ~57 px, cut to
                         a few letters. Below `sm` the chip moves to the second line and the
@@ -168,11 +172,13 @@ export function ExpensesView({
                       {e.note || EXPENSE_CATEGORY_LABEL[e.category]}
                     </p>
                     <p className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
-                      <span
-                        className={`rounded px-1.5 py-px text-[11px] font-medium sm:hidden ${CATEGORY_CHIP[e.category]}`}
-                      >
-                        {EXPENSE_CATEGORY_LABEL[e.category]}
-                      </span>
+                      {e.note && (
+                        <span
+                          className={`rounded px-1.5 py-px text-[11px] font-medium sm:hidden ${CATEGORY_CHIP[e.category]}`}
+                        >
+                          {EXPENSE_CATEGORY_LABEL[e.category]}
+                        </span>
+                      )}
                       {PAYMENT_METHOD_LABEL[e.paymentMethod]}
                       {e.source === 'import' && (
                         <Chip tone="slate" className="px-1.5 py-0 text-[11px]">
@@ -187,14 +193,15 @@ export function ExpensesView({
                   <button
                     onClick={() => onEdit(e)}
                     aria-label="Sửa khoản chi"
-                    className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                    // 36 px targets (were 27): thumb-sized without crowding the amount.
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600"
                   >
                     <Pencil size={15} />
                   </button>
                   <button
                     onClick={() => setDeleting(e)}
                     aria-label="Xóa khoản chi"
-                    className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600"
                   >
                     <Trash2 size={15} />
                   </button>

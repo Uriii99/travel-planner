@@ -466,7 +466,7 @@ export default function ImportDialog({
                     checked={mode === 'existing'}
                     onChange={() => setMode('existing')}
                   />
-                  Gộp vào chuyến này ({formatDateRange(trip.startDate, trip.endDate)}) — hoạt động
+                  Gộp vào kế hoạch này ({formatDateRange(trip.startDate, trip.endDate)}) — hoạt động
                   có sẵn giữ nguyên
                 </label>
               )}
@@ -477,17 +477,17 @@ export default function ImportDialog({
                     checked={extend}
                     onChange={(e) => setExtend(e.target.checked)}
                   />
-                  Nới ngày chuyến đi cho các dòng nằm ngoài
+                  Nới ngày kế hoạch cho các dòng nằm ngoài
                 </label>
               )}
               <label className="flex items-center gap-2">
                 <input type="radio" checked={mode === 'new'} onChange={() => setMode('new')} />
-                Tạo chuyến đi mới
+                Tạo kế hoạch mới
               </label>
               {mode === 'new' && (
                 <div className="ml-6 grid gap-2 sm:grid-cols-2">
                   <input
-                    aria-label="Tên chuyến đi"
+                    aria-label="Tên kế hoạch"
                     className={inputCls}
                     value={newName || label}
                     maxLength={MAX_NAME_LENGTH}
@@ -525,7 +525,7 @@ export default function ImportDialog({
             {undated > 0 && (
               <div className="flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
                 <span>
-                  {undated} dòng đang chọn chưa có ngày (vd đặt chỗ mua trước chuyến). Gán ngày cho
+                  {undated} dòng đang chọn chưa có ngày (vd đặt chỗ mua trước ngày đi). Gán ngày cho
                   các dòng này:
                 </span>
                 <span className="w-44">
@@ -656,7 +656,7 @@ export default function ImportDialog({
           <div className="space-y-3 py-2">
             <p className="text-sm text-slate-700">
               {step.added < 0
-                ? 'Đã khôi phục chuyến đi từ file sao lưu.'
+                ? 'Đã khôi phục kế hoạch từ file sao lưu.'
                 : `Đã nhập ${step.added} hoạt động${step.expensesAdded ? ` và ${step.expensesAdded} khoản chi đã thanh toán` : ''}${step.skipped ? ` (bỏ qua ${step.skipped} dòng trùng/đầy ngày)` : ''}.`}{' '}
               Dữ liệu đã lưu trên máy và sẽ tự đồng bộ.
             </p>
@@ -674,7 +674,7 @@ export default function ImportDialog({
                   if (!trip || trip.id !== step.tripId) navigate(tripPath(step.tripId));
                 }}
               >
-                {trip && trip.id === step.tripId ? 'Xong' : 'Mở chuyến đi'}
+                {trip && trip.id === step.tripId ? 'Xong' : 'Mở kế hoạch'}
               </button>
             </div>
           </div>

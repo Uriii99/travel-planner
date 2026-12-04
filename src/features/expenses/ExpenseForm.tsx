@@ -196,7 +196,7 @@ export function ExpenseForm({
 
         {full && (
           <p role="alert" className="mt-3 text-sm font-medium text-red-600">
-            Chuyến đi đã có tối đa số khoản chi — xóa bớt khoản cũ để ghi thêm.
+            Kế hoạch đã có tối đa số khoản chi — xóa bớt khoản cũ để ghi thêm.
           </p>
         )}
         {/* Save stays docked at the bottom of the sheet even when the keyboard shrinks it. */}

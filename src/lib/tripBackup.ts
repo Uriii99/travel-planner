@@ -30,7 +30,7 @@ export function importTripJson(text: string): ImportResult {
   }
   const parsed = tripSchema.safeParse(raw);
   if (!parsed.success)
-    return { ok: false, error: 'File không đúng định dạng chuyến đi xuất từ app này.' };
+    return { ok: false, error: 'File không đúng định dạng kế hoạch xuất từ app này.' };
   const trip = parsed.data as Trip;
   // The schema is the Worker's floor; the app's own trip rules are stricter (name ≤ 100,
   // ≤ 60 days). A backup must satisfy both, or the restored trip can't be edited.

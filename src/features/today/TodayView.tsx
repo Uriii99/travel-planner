@@ -15,9 +15,11 @@ import {
   Bus,
   Hotel,
   Wallet,
+  type LucideIcon,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatDayMonth, formatTimeRange, weekdayVi } from '../../lib/dates';
+import { HERO_TOMATO_CLS, TAPE_CLS } from '../../components/ui';
 import { directionsUrl, isGoogleMapsUrl, isShortMapsUrl } from '../../lib/maps';
 import { formatVnd } from '../../lib/money';
 import {
@@ -92,7 +94,8 @@ function Before({ trip, daysUntil }: { trip: Trip; daysUntil: number }) {
 
   return (
     <div className="space-y-4">
-      <section className="rounded-2xl bg-gradient-to-br from-brand-600 to-brand-800 p-5 text-white">
+      <section className={`${HERO_TOMATO_CLS} p-5`}>
+        <span aria-hidden="true" className={TAPE_CLS} />
         <p className="text-sm opacity-90">{trip.name}</p>
         <p className="mt-1 text-3xl font-bold">
           {daysUntil === 1 ? 'Ngày mai khởi hành!' : `Còn ${daysUntil} ngày`}
@@ -103,13 +106,13 @@ function Before({ trip, daysUntil }: { trip: Trip; daysUntil: number }) {
       </section>
 
       {total > 0 && (
-        <section className="rounded-2xl border bg-white p-4">
+        <section className="rounded-2xl border border-sage-200 bg-sage-50 p-4">
           <h2 className="flex items-center gap-2 font-medium">
-            <ListChecks size={17} className="text-emerald-600" /> Hành lý
+            <SectionIcon icon={ListChecks} cls="bg-sage-500 text-white" /> Hành lý
           </h2>
-          <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200">
+          <div className="mt-2 h-2 overflow-hidden rounded-full bg-sage-200">
             <div
-              className="h-full rounded-full bg-emerald-500 transition-all"
+              className="h-full rounded-full bg-sage-500 transition-all"
               style={{ width: `${Math.round((checked / total) * 100)}%` }}
             />
           </div>
@@ -120,9 +123,9 @@ function Before({ trip, daysUntil }: { trip: Trip; daysUntil: number }) {
       )}
 
       {upcoming.length > 0 && (
-        <section className="rounded-2xl border bg-white p-4">
+        <section className="rounded-2xl border border-brand-100 bg-brand-50 p-4">
           <h2 className="flex items-center gap-2 font-medium">
-            <CalendarClock size={17} className="text-brand-600" /> Đặt chỗ sắp tới
+            <SectionIcon icon={CalendarClock} cls="bg-brand-700 text-white" /> Đặt chỗ sắp tới
           </h2>
           <ul className="mt-2 space-y-2">
             {upcoming.map((b) => (
@@ -133,16 +136,22 @@ function Before({ trip, daysUntil }: { trip: Trip; daysUntil: number }) {
       )}
 
       {firstDay && firstDay.activities.length > 0 && (
-        <section className="rounded-2xl border bg-white p-4">
+        <section className="rounded-2xl border border-accent-200 bg-accent-50 p-4">
           <h2 className="flex items-center gap-2 font-medium">
-            <MapPin size={17} className="text-rose-500" /> Ngày đầu tiên
+            <SectionIcon icon={MapPin} cls="bg-accent-400 text-accent-950" /> Ngày đầu tiên
           </h2>
           <ul className="mt-2 space-y-1.5 text-sm">
-            {firstDay.activities.slice(0, 5).map((a) => (
+            {firstDay.activities.slice(0, 5).map((a, i, shown) => (
               <li key={a.id} className="flex items-center gap-2 text-slate-600">
-                <span className="w-20 shrink-0 text-xs text-slate-400">
-                  {formatTimeRange(a.startTime, a.endTime) || '—'}
-                </span>
+                {/* A time column only when some activity has a time — a column of "—"
+                    pushed every title 5 rem to the right for nothing. */}
+                {shown.some((x) => x.startTime) ? (
+                  <span className="w-20 shrink-0 text-xs text-slate-400 tabular-nums">
+                    {formatTimeRange(a.startTime, a.endTime) || '—'}
+                  </span>
+                ) : (
+                  <span className="w-5 shrink-0 text-xs text-slate-400 tabular-nums">{i + 1}.</span>
+                )}
                 <span className="truncate">{a.title}</span>
               </li>
             ))}
@@ -156,12 +165,14 @@ function Before({ trip, daysUntil }: { trip: Trip; daysUntil: number }) {
 function BookingRow({ booking: b }: { booking: Booking }) {
   const Icon = BOOKING_ICON[b.type] ?? Bed;
   return (
-    <li className="flex items-center gap-3 rounded-xl bg-slate-50 px-3 py-2.5">
+    <li className="flex items-center gap-3 rounded-xl bg-white/80 px-3 py-2.5">
       <Icon size={17} className="shrink-0 text-slate-500" />
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium">{b.title}</p>
         <p className="text-xs text-slate-500">
-          {b.start.slice(0, 10)} {b.start.slice(11, 16)}
+          {/* Same date style as everywhere else ("Thứ 6 11/12 · 08:00"), not raw ISO. */}
+          {weekdayVi(b.start.slice(0, 10))} {formatDayMonth(b.start.slice(0, 10))}
+          {b.start.slice(11, 16) ? ` · ${b.start.slice(11, 16)}` : ''}
           {b.code ? ` · ${b.code}` : ''}
         </p>
       </div>
@@ -169,6 +180,18 @@ function BookingRow({ booking: b }: { booking: Booking }) {
         <span className="text-xs font-medium text-slate-500">{formatVnd(b.cost)}</span>
       )}
     </li>
+  );
+}
+
+/** Small coloured tile behind a section icon — the notebook's tabbed-divider look. */
+function SectionIcon({ icon: Icon, cls }: { icon: LucideIcon; cls: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`flex h-7 w-7 items-center justify-center rounded-lg ${cls}`}
+    >
+      <Icon size={15} />
+    </span>
   );
 }
 
@@ -237,7 +260,8 @@ function During({
 
   return (
     <div className="space-y-3">
-      <section className="rounded-2xl bg-gradient-to-br from-brand-600 to-brand-800 p-4 text-white">
+      <section className={`${HERO_TOMATO_CLS} p-4`}>
+        <span aria-hidden="true" className={TAPE_CLS} />
         <p className="text-sm opacity-90">
           Ngày {dayIndex + 1}/{trip.days.length} · {weekdayVi(date)} {formatDayMonth(date)}
         </p>
@@ -414,7 +438,7 @@ function NextCard({
       <button
         type="button"
         onClick={onLogExpense}
-        className="mt-2 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-rose-200 text-sm font-medium text-rose-700 active:bg-rose-50"
+        className="mt-2 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-accent-300 text-sm font-medium text-accent-800 active:bg-accent-50"
       >
         <Wallet size={15} /> Ghi chi phí cho “{a.title}”
       </button>
@@ -445,7 +469,7 @@ function DayDone({
       <b>Xong ngày {dayNumber}</b>
       <span>
         {!tomorrow
-          ? '— đây là ngày cuối của chuyến.'
+          ? '— đây là ngày cuối của kế hoạch.'
           : a
             ? `— ngày mai bắt đầu ${a.startTime ? `${a.startTime} ` : ''}${a.title}.`
             : '— ngày mai chưa có hoạt động.'}

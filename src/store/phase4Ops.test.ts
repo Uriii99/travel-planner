@@ -109,7 +109,7 @@ describe('duplicateTrip (GĐ4)', () => {
     expect(copy.days.every((d, i) => d.id !== t.days[i]!.id)).toBe(true);
     expect(copy.bookings).toHaveLength(1);
     expect(copy.bookings[0]!.id).not.toBe(t.bookings[0]!.id);
-    expect(copy.expenses).toHaveLength(0); // chi tiêu không copy — chuyến mới chi mới
+    expect(copy.expenses).toHaveLength(0); // chi tiêu không copy — kế hoạch mới chi mới
     expect(copy.checklist).toHaveLength(1);
     expect(copy.checklist[0]!.checked).toBe(false);
   });

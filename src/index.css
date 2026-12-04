@@ -1,22 +1,80 @@
 @import 'tailwindcss';
 
 /*
- * Design tokens (docs/UI_UX_SPEC.md §1.3). "brand" = deep teal of "Sổ Tay Kế Hoạch"
- * (600 = buttons, active tab, links, PWA theme colour, planned markers); "paper" = the
- * warm notebook background. Use these names — never raw hex in components.
+ * Design tokens (docs/UI_UX_SPEC.md §1.3). "brand" = ink navy of "Sổ Tay Kế Hoạch"
+ * (600 = buttons, links, active day, planned markers; 700 = PWA theme colour); the active
+ * tab is tomato (see below); "paper" = the cream notebook background. Use these names —
+ * never raw hex in components.
  */
 @theme {
-  --color-brand-50: #eff8fa;
-  --color-brand-100: #d7edf2;
-  --color-brand-200: #b0dae4;
-  --color-brand-300: #7fbfcf;
-  --color-brand-400: #4a9db3;
-  --color-brand-500: #237e97;
-  --color-brand-600: #155e75;
-  --color-brand-700: #114e62;
-  --color-brand-800: #0f4152;
-  --color-brand-900: #0c3442;
-  --color-paper: #f6f3ee;
+  /* "Mực & giấy" palette (owner's pick, 04/12/2026): a stationery notebook — ink-navy
+     pen, tomato red, mustard washi tape, sage highlighter on cream paper. Flat colour
+     blocks, no dark gradients (the generic "AI" look). */
+  /* brand = ink navy: primary buttons, links, active day, logo tile, map route. */
+  --color-brand-50: #f2f5f9;
+  --color-brand-100: #e1e8f1;
+  --color-brand-200: #c3d1e2;
+  --color-brand-300: #97afcb;
+  --color-brand-400: #6687b0;
+  --color-brand-500: #446a96;
+  --color-brand-600: #2c4f7a;
+  --color-brand-700: #1f3a5f;
+  --color-brand-800: #182e4b;
+  --color-brand-900: #122339;
+  /* tomato: the "now" colour — Hôm nay hero, active tab, countdown chips. White text
+     only on 600+ (4.9:1). Not for errors: those stay red. */
+  --color-tomato-50: #fef2ee;
+  --color-tomato-100: #fde1d8;
+  --color-tomato-200: #fbc2b0;
+  --color-tomato-300: #f69a7f;
+  --color-tomato-400: #ee7653;
+  --color-tomato-500: #e4572e;
+  --color-tomato-600: #c8431d;
+  --color-tomato-700: #a43618;
+  --color-tomato-800: #842e19;
+  --color-tomato-900: #6c2918;
+  /* accent = mustard (washi tape): the "+ Chi tiêu" FAB, money/booking hints. Dark text
+     on it (accent-950 on 400 ≈ 11:1). */
+  --color-accent-50: #fef9ec;
+  --color-accent-100: #fdf0cf;
+  --color-accent-200: #fbe09f;
+  --color-accent-300: #f7cc69;
+  --color-accent-400: #f2b134;
+  --color-accent-500: #e0991b;
+  --color-accent-600: #bf7a12;
+  --color-accent-700: #985d12;
+  --color-accent-800: #7b4a15;
+  --color-accent-900: #653d15;
+  --color-accent-950: #3b2007;
+  /* sage: packing / done / progress. */
+  --color-sage-50: #f2f7f3;
+  --color-sage-100: #e3eee6;
+  --color-sage-200: #c7ddcd;
+  --color-sage-300: #a2c4ac;
+  --color-sage-400: #7ea88b;
+  --color-sage-500: #62906f;
+  --color-sage-600: #4c7558;
+  --color-sage-700: #3f5f49;
+  --color-sage-800: #344d3d;
+  --color-sage-900: #2b3f33;
+  /* paper = cream page background; cards stay white. */
+  --color-paper: #fbf6ec;
+}
+
+/*
+ * Tailwind v4 made a bare `border` take currentColor (v3: gray-200): cards written as
+ * "rounded-2xl border bg-white" (Hôm nay, Chi tiêu, account menu…) came out with near-black
+ * outlines. Restore one quiet default; any explicit border-* colour still wins (utilities
+ * layer beats base).
+ */
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-slate-200, currentColor);
+  }
 }
 
 @utility scrollbar-none {
@@ -71,10 +129,10 @@ body {
     box-shadow 0.15s;
 }
 .mk-planned {
-  background: #155e75;
+  background: var(--color-brand-600);
 }
 .mk-done {
-  background: #16a34a;
+  background: var(--color-sage-600);
 }
 .mk-skipped {
   background: #94a3b8;

@@ -37,12 +37,15 @@ import { linkClick } from '../../lib/router';
 import {
   addActivity,
   deleteActivity,
+  findActivity,
   moveActivity,
+  restoreActivity,
   setDayTitle,
   sortDayByTime,
   updateActivity,
   type ActivityInput,
 } from '../../store/tripOps';
+import { showToast } from '../../store/toast';
 import { useTrip, useTrips } from '../../store/trips';
 import type { Activity, Trip } from '../../types/trip';
 import { ActivityDialog } from './ActivityDialog';
@@ -84,7 +87,7 @@ export function TripPage({ id }: { id: string }) {
   // on top of them or "Dùng bản server" becomes untappable on phones (review phase-3 1.2).
   const hasConflicts = useSync((st) => Object.keys(st.conflicts).length > 0);
 
-  if (!trip) return <NotFound message="Không tìm thấy chuyến đi này." />;
+  if (!trip) return <NotFound message="Không tìm thấy kế hoạch này." />;
 
   const openLogExpense = (activity?: Activity) =>
     setExpenseForm(
@@ -97,11 +100,11 @@ export function TripPage({ id }: { id: string }) {
       {/* Phones: tabs docked at the bottom, in thumb reach (spec §2.2). Desktop: sticky
           under the header as before. */}
       <nav
-        aria-label="Chế độ xem chuyến đi"
+        aria-label="Chế độ xem kế hoạch"
         className="fixed inset-x-0 bottom-0 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] lg:sticky lg:top-14 lg:bottom-auto lg:border-t-0 lg:border-b lg:pb-0"
         style={{ zIndex: Z.bottomNav }}
       >
-        <div className="mx-auto flex max-w-7xl gap-1 px-2 py-1.5 lg:px-4 lg:py-2">
+        <div className="mx-auto flex max-w-7xl gap-1 px-2 py-1.5 lg:gap-6 lg:px-4 lg:py-0">
           {
             // Issue #10: the planner (the trip's base) reads first, left to right; an
             // ongoing trip still OPENS on Hôm nay (initial screen above) — only the order changes.
@@ -118,10 +121,12 @@ export function TripPage({ id }: { id: string }) {
                 key={key}
                 onClick={() => setScreen(key)}
                 aria-current={screen === key}
-                className={`flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-medium lg:min-h-10 lg:flex-row lg:gap-1 lg:text-sm ${
+                // Desktop: underlined tabs like the login screen — the old solid teal block
+                // took a fifth of the bar and outweighed the page itself.
+                className={`flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-brand-500 lg:-mb-px lg:flex-none lg:flex-row lg:gap-1.5 lg:rounded-none lg:border-b-[3px] lg:px-1 lg:text-sm ${
                   screen === key
-                    ? 'bg-brand-50 text-brand-700 lg:bg-brand-600 lg:text-white'
-                    : 'text-slate-500 hover:bg-slate-100 lg:text-slate-600'
+                    ? 'bg-tomato-50 text-tomato-700 lg:border-tomato-500 lg:bg-transparent lg:text-brand-800'
+                    : 'text-slate-500 hover:bg-slate-100 lg:border-transparent lg:text-slate-500 lg:hover:bg-transparent lg:hover:text-slate-800'
                 }`}
               >
                 <Icon size={20} className="lg:size-4" strokeWidth={screen === key ? 2.4 : 2} />
@@ -197,8 +202,8 @@ function TripHeader({ trip }: { trip: Trip }) {
           href="/"
           onClick={linkClick('/')}
           className="rounded-lg p-1.5 hover:bg-slate-100"
-          title="Danh sách chuyến đi"
-          aria-label="Danh sách chuyến đi"
+          title="Danh sách kế hoạch"
+          aria-label="Danh sách kế hoạch"
         >
           <ArrowLeft size={18} />
         </a>
@@ -212,7 +217,7 @@ function TripHeader({ trip }: { trip: Trip }) {
           type="button"
           onClick={() => setImporting(true)}
           className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"
-          title="Nhập lịch trình vào chuyến này (Google Sheet, Excel, Word, văn bản)"
+          title="Nhập lịch trình vào kế hoạch này (Google Sheet, Excel, Word, văn bản)"
           aria-label="Nhập lịch trình"
         >
           <FileUp size={18} />
@@ -231,6 +236,18 @@ function TripHeader({ trip }: { trip: Trip }) {
 }
 
 const TripMap = lazy(() => import('../map/TripMap'));
+
+/** After a card/table delete: focus the neighbour's visible "Xóa" (cards and table both
+ *  render one; CSS hides one of them), else the first visible "Thêm hoạt động". */
+function focusAfterDelete(neighbourId: string | undefined) {
+  const visible = (el: HTMLElement) => (el.checkVisibility ? el.checkVisibility() : true);
+  const pick = (selector: string) =>
+    [...document.querySelectorAll<HTMLElement>(selector)].find(visible);
+  const target =
+    (neighbourId && pick(`[data-delete-for="${CSS.escape(neighbourId)}"]`)) ||
+    pick('[data-add-activity]');
+  target?.focus();
+}
 // Lazy: the import feature (and its worker) is not part of the app shell (GĐ5).
 import ImportDialog from '../../components/LazyImportDialog';
 
@@ -303,6 +320,22 @@ function Itinerary({
   const [mapOpened, setMapOpened] = useState(false);
   const loadMap = isDesktop || mapOpened;
   const [editing, setEditing] = useState<{ activity?: Activity } | null>(null);
+  /** Card / table "Xóa": delete now, undo from the toast (back in place, expenses re-linked). */
+  const removeActivity = (a: Activity) => {
+    const at = findActivity(trip, a.id);
+    if (!at) return;
+    const linked = trip.expenses.filter((e) => e.activityId === a.id).map((e) => e.id);
+    // Keyboard focus would fall to <body> with the removed button: hand it to the next
+    // activity's "Xóa" (then the previous one, then "Thêm hoạt động") — review PR #38.
+    const acts = at.day.activities;
+    const neighbour = acts[at.index + 1] ?? acts[at.index - 1];
+    update((t) => deleteActivity(t, a.id));
+    if (selectedId === a.id) setSelectedId(null);
+    setTimeout(() => focusAfterDelete(neighbour?.id));
+    showToast(`Đã xóa “${a.title}”`, () =>
+      update((t) => restoreActivity(t, at.day.id, at.index, a, linked)),
+    );
+  };
 
   const dayIndex = Math.min(dayIndexRaw, trip.days.length - 1);
   const day = trip.days[dayIndex]!;
@@ -428,7 +461,7 @@ function Itinerary({
                   <span
                     key={b.id}
                     title={b.code ? `Mã: ${b.code}` : undefined}
-                    className="flex items-center gap-1 rounded-lg bg-indigo-50 px-2 py-1 text-xs font-medium text-indigo-700"
+                    className="flex items-center gap-1 rounded-lg bg-accent-50 px-2 py-1 text-xs font-medium text-accent-800 ring-1 ring-accent-200"
                   >
                     <Ticket size={12} />
                     {b.start.length > 10 ? `${b.start.slice(11, 16)} ` : ''}
@@ -447,6 +480,7 @@ function Itinerary({
                     selected={a.id === selectedId}
                     onSelect={() => select(a.id)}
                     onEdit={() => setEditing({ activity: a })}
+                    onDelete={() => removeActivity(a)}
                     onLogExpense={() => onLogExpense(a)}
                   />
                 ))}
@@ -459,7 +493,12 @@ function Itinerary({
                 hint="Thêm từng hoạt động, hoặc dán/nhập lịch trình — ô “Gán ngày” điền sẵn ngày này cho các dòng chưa có ngày."
                 actions={
                   <>
-                    <button type="button" className={btnPrimary} onClick={() => setEditing({})}>
+                    <button
+                      type="button"
+                      data-add-activity=""
+                      className={btnPrimary}
+                      onClick={() => setEditing({})}
+                    >
                       <Plus size={16} /> Thêm hoạt động
                     </button>
                     <button
@@ -480,6 +519,7 @@ function Itinerary({
                   selectedId={selectedId}
                   onSelect={select}
                   onEdit={(activity) => setEditing({ activity })}
+                  onDelete={removeActivity}
                 />
               </div>
             )}
@@ -487,6 +527,7 @@ function Itinerary({
             {day.activities.length > 0 && (
               <button
                 type="button"
+                data-add-activity=""
                 onClick={() => setEditing({})}
                 className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-slate-300 py-3 text-sm font-medium text-slate-500 hover:border-brand-400 hover:text-brand-600"
               >
@@ -497,22 +538,38 @@ function Itinerary({
           </section>
           <section className={pane === 'list' ? 'hidden lg:block' : ''}>
             <div className="lg:sticky lg:top-18">
-              <div className="isolate h-[calc(100dvh-250px)] min-h-72 overflow-hidden rounded-xl border border-slate-200 bg-slate-200 lg:h-[calc(100dvh-160px)]">
-                {loadMap && (
-                  <SectionBoundary label="bản đồ">
-                    <Suspense fallback={null}>
-                      <TripMap
-                        dayId={day.id}
-                        activities={day.activities}
-                        selectedId={selectedId}
-                        selectTick={selectTick}
-                        onSelect={select}
-                      />
-                    </Suspense>
-                  </SectionBoundary>
-                )}
-              </div>
-              <MapLegend />
+              {onMap === 0 ? (
+                // No point of this day has coordinates: a short hint instead of an empty
+                // map of half of South-East Asia (and the map library is not loaded).
+                <div
+                  data-testid="map-empty"
+                  className="flex flex-col items-center rounded-xl border-2 border-dashed border-slate-300 bg-white/60 px-6 py-10 text-center"
+                >
+                  <MapIcon size={28} className="text-slate-300" aria-hidden="true" />
+                  <p className="mt-2 font-medium text-slate-600">Chưa có điểm nào trên bản đồ</p>
+                  <p className="mt-1 max-w-xs text-sm text-slate-500">
+                    Thêm địa điểm cho hoạt động — tìm tên hoặc dán link Google Maps — để thấy lộ
+                    trình của ngày ở đây.
+                  </p>
+                </div>
+              ) : (
+                <div className="isolate h-[calc(100dvh-250px)] min-h-72 overflow-hidden rounded-xl border border-slate-200 bg-slate-200 lg:h-[calc(100dvh-160px)]">
+                  {loadMap && (
+                    <SectionBoundary label="bản đồ">
+                      <Suspense fallback={null}>
+                        <TripMap
+                          dayId={day.id}
+                          activities={day.activities}
+                          selectedId={selectedId}
+                          selectTick={selectTick}
+                          onSelect={select}
+                        />
+                      </Suspense>
+                    </SectionBoundary>
+                  )}
+                </div>
+              )}
+              {onMap > 0 && <MapLegend />}
               {noCoords.length > 0 && (
                 <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm">
                   <p className="font-medium text-amber-900">

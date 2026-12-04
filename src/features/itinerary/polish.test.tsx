@@ -44,9 +44,9 @@ function seed(offsetDays: number): Trip {
   return trip;
 }
 
-const nav = () => within(screen.getByRole('navigation', { name: 'Chế độ xem chuyến đi' }));
+const nav = () => within(screen.getByRole('navigation', { name: 'Chế độ xem kế hoạch' }));
 const tabs = () =>
-  within(screen.getByRole('navigation', { name: 'Chế độ xem chuyến đi' }))
+  within(screen.getByRole('navigation', { name: 'Chế độ xem kế hoạch' }))
     .getAllByRole('button')
     .map((b) => b.textContent);
 
@@ -200,20 +200,21 @@ describe('desktop itinerary table has fixed columns (T1)', () => {
 });
 
 describe('Hôm nay before the trip uses the brand tokens (B4)', () => {
-  it('no sky / indigo left: header gradient and the bookings icon are brand', () => {
+  it('no sky / indigo left: palette tokens only ("Mực & giấy": tomato hero, no gradient)', () => {
     const trip = seed(5);
     render(<TripPage id={trip.id} />);
     fireEvent.click(nav().getByRole('button', { name: 'Hôm nay' }));
     const html = document.querySelector('main')!.innerHTML;
     expect(html).not.toMatch(/\b(from|to|text|bg)-(sky|indigo)-/);
-    expect(html).toContain('from-brand-600 to-brand-800');
+    expect(html).toContain('bg-tomato-600');
+    expect(html).not.toContain('bg-gradient');
   });
 });
 
 describe('dialogs put the keyboard on their first field (B7)', () => {
-  it('"Chuyến đi mới" focuses the trip name once the dialog is open', () => {
+  it('"Kế hoạch mới" focuses the trip name once the dialog is open', () => {
     render(<TripFormDialog onClose={() => {}} onSubmit={() => {}} />);
-    expect(document.activeElement).toBe(screen.getByLabelText('Tên chuyến đi'));
+    expect(document.activeElement).toBe(screen.getByLabelText('Tên kế hoạch'));
   });
 
   it('"Thêm hoạt động" focuses the activity name (editing does not steal focus)', () => {

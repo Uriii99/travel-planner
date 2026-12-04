@@ -1,6 +1,7 @@
 import { LogOut, MonitorSmartphone, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { APP_VERSION } from '../lib/version';
+import { Z } from '../lib/z';
 import { useAuth } from '../store/auth';
 import { useSync } from '../store/sync';
 import { showToast } from '../store/toast';
@@ -82,8 +83,8 @@ export function AccountMenu() {
     ).length;
     const warning =
       dirtyCount > 0
-        ? `Còn ${dirtyCount} chuyến đi chưa đồng bộ — xóa là MẤT LUÔN các thay đổi đó trên máy này.\n\nXóa dữ liệu trên máy này và thoát?`
-        : 'Xóa toàn bộ dữ liệu chuyến đi lưu trên máy này rồi thoát?\n(Dữ liệu trên server không bị ảnh hưởng — đăng nhập lại sẽ tải về.)';
+        ? `Còn ${dirtyCount} kế hoạch chưa đồng bộ — xóa là MẤT LUÔN các thay đổi đó trên máy này.\n\nXóa dữ liệu trên máy này và thoát?`
+        : 'Xóa toàn bộ dữ liệu kế hoạch lưu trên máy này rồi thoát?\n(Dữ liệu trên server không bị ảnh hưởng — đăng nhập lại sẽ tải về.)';
     if (window.confirm(warning)) void logout(true);
   };
 
@@ -101,7 +102,10 @@ export function AccountMenu() {
         {username.slice(0, 1).toUpperCase()}
       </button>
       {open && (
-        <div className="absolute right-0 top-12 z-[1200] w-64 rounded-xl border bg-white p-2 shadow-lg">
+        <div
+          className="absolute right-0 top-12 w-72 rounded-xl border border-slate-200 bg-white p-2 shadow-lg"
+          style={{ zIndex: Z.accountMenu }}
+        >
           <div role="menu" aria-label="Tài khoản">
             <p className="truncate px-3 py-2 text-sm font-medium text-slate-700" title={username}>
               {username}
@@ -111,9 +115,11 @@ export function AccountMenu() {
               role="menuitem"
               ref={firstItemRef}
               onClick={() => void logout()}
-              className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm text-red-600 hover:bg-red-50"
+              // Plain sign-out is the safe, everyday action: neutral. Red is kept for the one
+              // item that destroys data on this device (review v0.7.3).
+              className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
-              <LogOut size={16} />
+              <LogOut size={16} aria-hidden="true" />
               Thoát
             </button>
             <button
@@ -123,7 +129,7 @@ export function AccountMenu() {
               disabled={offline}
               className="flex w-full items-start gap-2 rounded-lg px-3 py-2.5 text-left text-sm text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
             >
-              <MonitorSmartphone size={16} className="mt-0.5 shrink-0" />
+              <MonitorSmartphone size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
               <span>
                 Thoát trên các thiết bị khác
                 <span className="block text-xs text-slate-400">
@@ -135,12 +141,12 @@ export function AccountMenu() {
               type="button"
               role="menuitem"
               onClick={wipeAndLogout}
-              className="flex w-full items-start gap-2 rounded-lg px-3 py-2.5 text-left text-sm text-slate-500 hover:bg-slate-50"
+              className="flex w-full items-start gap-2 rounded-lg px-3 py-2.5 text-left text-sm text-red-600 hover:bg-red-50"
             >
-              <Trash2 size={16} className="mt-0.5 shrink-0" />
+              <Trash2 size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
               <span>
                 Thoát và xóa dữ liệu trên máy này
-                <span className="block text-xs text-slate-400">dùng cho máy dùng chung</span>
+                <span className="block text-xs text-red-400">dùng cho máy dùng chung</span>
               </span>
             </button>
           </div>
