@@ -47,6 +47,8 @@
       }
       .pills {
         display: flex;
+        -webkit-mask-image: linear-gradient(90deg, #000 82%, transparent);
+        mask-image: linear-gradient(90deg, #000 82%, transparent);
         gap: 8px;
         overflow: hidden;
         margin: 0 -16px 12px;
@@ -147,8 +149,8 @@
       }
       .filters {
         display: flex;
+        flex-wrap: wrap;
         gap: 6px;
-        overflow: hidden;
         margin-bottom: 12px;
       }
       .filters .chip {
@@ -191,7 +193,8 @@
     <p class="sheet-sub">
       Giữ bảng màu “Biển &amp; hoàng hôn” đã chốt. Lịch trình thành <b>dòng thời gian</b> (cột giờ +
       đường ray), mỗi ngày một màu như Wanderlog; dải lộ trình thay dòng “5/5 điểm”. Thao tác trên
-      thẻ gọn lại: 1 nút chính + menu ⋯. Chi tiêu: lọc bằng chip thay 3 ô select.
+      thẻ gọn lại: 1 nút chính + menu ⋯. Chi tiêu: lọc bằng chip (xuống dòng, không cuộn ngang) thay
+      3 ô select.
     </p>
     <div class="sheet">
       <!-- 1. Danh sách -->
@@ -429,7 +432,9 @@
               ><span class="chip"><i data-i="utensils" data-s="13"></i>Ăn uống</span
               ><span class="chip"><i data-i="car" data-s="13"></i>Di chuyển</span
               ><span class="chip"><i data-i="bed" data-s="13"></i>Lưu trú</span
-              ><span class="chip"><i data-i="ticket" data-s="13"></i>Vé</span>
+              ><span class="chip"><i data-i="ticket" data-s="13"></i>Vé</span
+              ><span class="chip">Thanh toán <i data-i="chevron-down" data-s="13"></i></span
+              ><span class="chip">Ngày <i data-i="chevron-down" data-s="13"></i></span>
             </div>
             <div class="between">
               <p class="over" style="margin: 0">Thứ 6, 04/12</p>
@@ -488,10 +493,12 @@
             >Số chính = “còn lại”; thanh ngân sách trong thẻ</span
           >
           <span class="note" data-n="6" style="right: 8px; top: 212px"
-            >Chip lọc cuộn ngang thay 3 select (cùng bộ lọc)</span
+            >Chip lọc xuống dòng (skill: chip-collection-reflow) thay 3 select — cùng bộ lọc, chip
+            có aria-pressed</span
           >
           <span class="note" data-n="7" style="left: 6px; top: 318px"
-            >Ô icon theo danh mục; sửa/xóa khi chạm dòng</span
+            >Ô icon theo danh mục; chạm dòng mở Sửa (Xóa vẫn kèm xác nhận như hiện tại); desktop vẫn
+            hiện nút sửa/xóa</span
           >
           <div class="fab"><i data-i="plus" data-s="18"></i>Ghi chi tiêu</div>
           <div class="bottomnav">
