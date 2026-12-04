@@ -7,6 +7,8 @@
  *                         (Android crops it to a circle / squircle itself)
  *   apple-touch-icon.png  180×180 full-bleed, opaque (iOS ignores the manifest icons, adds
  *                         its own rounded mask and turns transparency black)
+ *   brand-glyph.svg       the mark alone (no tile), cropped — the login screen puts it on
+ *                         frosted glass over the photo (BrandMark variant="glyph")
  *
  * Uses headless Chrome to rasterise the SVG (dev-time only; no npm dependency).
  * Run: node scripts/gen-icons.mjs   (CHROME=/path/to/chrome to override the default path)
@@ -171,7 +173,18 @@ function render(svg, size, out, opaque) {
   optimisePng(out);
 }
 
+/** The mark without its tile, cropped to the notebook + pencil (no Chrome needed). */
+function writeGlyph() {
+  const svg = SRC.replace(/\s*<rect id="tile"[^>]*\/>/, '')
+    .replace(/\s*<ellipse id="shine"[^>]*\/>/, '')
+    .replace('viewBox="0 0 512 512"', 'viewBox="120 86 376 376"');
+  if (svg.includes('id="tile"') || svg.includes('id="shine"') || !svg.includes('120 86 376 376'))
+    throw new Error('brand-mark.svg: could not derive the glyph');
+  writeFileSync('public/icons/brand-glyph.svg', svg);
+}
+
 try {
+  writeGlyph();
   // The farthest point of the mark (pencil eraser) is ~230/512 from the centre; × 0.84 →
   // ~193 px, inside the maskable safe circle (radius 40% = 205 px).
   const maskable = fullBleed(0.84);

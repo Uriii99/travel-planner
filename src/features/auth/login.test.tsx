@@ -171,11 +171,12 @@ describe('layout (issue #16, option A)', () => {
     // Photo is a fixed full-screen background, out of the document flow.
     const img = document.querySelector(PHOTO)!;
     expect(img.parentElement!.className).toContain('fixed inset-0');
-    // One photo element and one logo (the brand mark is the same file as the PWA icon).
+    // One photo element and one logo: the bare mark (brand-glyph.svg, derived from the
+    // PWA icon's source) on a frosted-glass badge.
     expect(document.querySelectorAll(PHOTO)).toHaveLength(1);
     const marks = document.querySelectorAll('img[data-brand-mark]');
     expect(marks).toHaveLength(1);
-    expect(marks[0]!.getAttribute('src')).toBe('/icons/brand-mark.svg');
+    expect(marks[0]!.getAttribute('src')).toBe('/icons/brand-glyph.svg');
     expect(marks[0]!.getAttribute('alt')).toBe('');
   });
 

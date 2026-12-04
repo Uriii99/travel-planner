@@ -508,11 +508,21 @@ const PHOTO = '/img/login-planner.webp';
 function Brand({ large }: { large: boolean }) {
   return (
     <div className="flex flex-col items-center gap-3 text-center lg:gap-4">
-      {/* App-icon tile (same mark as the PWA icon), lifted off the photo by a hairline
-          ring and a shadow — the old outlined circle on glass read as a generic button. */}
-      <BrandMark
-        className={`shrink-0 rounded-[22%] shadow-lg ring-1 shadow-black/30 ring-white/30 ${large ? 'h-[72px] w-[72px]' : 'h-14 w-14'}`}
-      />
+      {/* Frosted-glass badge (skill: glassmorphism — blur, white 15 %, 1 px white/25 border,
+          a light reflection) holding the bare mark: the solid teal app tile sat on the
+          teal-tinted photo like a sticker. Same glass family as the feature chips. */}
+      <span
+        className={`relative isolate flex shrink-0 items-center justify-center overflow-hidden rounded-[26%] bg-brand-300/20 shadow-xl ring-1 shadow-black/25 ring-white/25 backdrop-blur-md ${large ? 'h-20 w-20' : 'h-16 w-16'}`}
+      >
+        <span
+          aria-hidden="true"
+          className="absolute inset-0 -z-10 bg-gradient-to-br from-white/35 via-white/5 to-brand-900/20"
+        />
+        <BrandMark
+          variant="glyph"
+          className={`drop-shadow-md ${large ? 'h-14 w-14' : 'h-11 w-11'}`}
+        />
+      </span>
       <div>
         <h1 className={`font-bold tracking-tight drop-shadow ${large ? 'text-5xl' : 'text-3xl'}`}>
           Sổ Tay Kế Hoạch

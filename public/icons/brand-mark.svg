@@ -1,8 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <!-- "Sổ Tay Kế Hoạch" brand mark: a to-do notebook with a pencil on the brand-teal tile.
        Single source for the login logo, the header, the favicon AND the PWA / iPhone icons
-       (scripts/gen-icons.mjs rasterises this file; it rewrites #tile's rx and wraps #mark
-       in a scale for the full-bleed variants — keep those two ids). -->
+       (scripts/gen-icons.mjs rasterises this file and derives brand-glyph.svg from it — the
+       mark without #tile / #shine, for the frosted-glass logo on the login photo. Keep the
+       ids #tile, #shine and #mark). -->
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#2b97b3"/>
@@ -14,7 +15,7 @@
     </linearGradient>
   </defs>
   <rect id="tile" width="512" height="512" rx="112" fill="url(#bg)"/>
-  <ellipse cx="150" cy="110" rx="190" ry="120" fill="#fff" opacity=".07"/>
+  <ellipse id="shine" cx="150" cy="110" rx="190" ry="120" fill="#fff" opacity=".07"/>
   <g id="mark">
     <!-- notebook: shadow, page, orange spine with rings -->
     <rect x="150" y="118" width="244" height="310" rx="30" fill="#0a2a36" opacity=".28"/>
