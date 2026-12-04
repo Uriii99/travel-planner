@@ -211,7 +211,7 @@ describe('Sheet save keeps target-derived state out of the raw row (review PR UI
     expect((dup() as HTMLInputElement).checked).toBe(false); // still a duplicate here
 
     // New trip: nothing to duplicate → the row is ticked again, no stale warning.
-    fireEvent.click(screen.getByRole('radio', { name: /Tạo chuyến đi mới/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Tạo kế hoạch mới/ }));
     expect((dup() as HTMLInputElement).checked).toBe(true);
     expect(screen.queryByText('Trùng hoạt động đã có')).toBeNull();
     expect(screen.getByTestId('import-summary').textContent).toContain('Nhập 2 hoạt động');

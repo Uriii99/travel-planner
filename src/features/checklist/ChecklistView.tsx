@@ -251,7 +251,7 @@ export function ChecklistView({ trip }: { trip: Trip }) {
 
       {checklist.length === 0 && (
         <p className="rounded-xl border-2 border-dashed border-slate-300 px-4 py-8 text-center text-sm text-slate-500">
-          Chưa có món nào — thêm từng món, hoặc mở “Mẫu” để dùng lại danh sách của chuyến trước.
+          Chưa có món nào — thêm từng món, hoặc mở “Mẫu” để dùng lại danh sách của kế hoạch trước.
         </p>
       )}
 

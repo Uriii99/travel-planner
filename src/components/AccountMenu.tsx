@@ -83,8 +83,8 @@ export function AccountMenu() {
     ).length;
     const warning =
       dirtyCount > 0
-        ? `Còn ${dirtyCount} chuyến đi chưa đồng bộ — xóa là MẤT LUÔN các thay đổi đó trên máy này.\n\nXóa dữ liệu trên máy này và thoát?`
-        : 'Xóa toàn bộ dữ liệu chuyến đi lưu trên máy này rồi thoát?\n(Dữ liệu trên server không bị ảnh hưởng — đăng nhập lại sẽ tải về.)';
+        ? `Còn ${dirtyCount} kế hoạch chưa đồng bộ — xóa là MẤT LUÔN các thay đổi đó trên máy này.\n\nXóa dữ liệu trên máy này và thoát?`
+        : 'Xóa toàn bộ dữ liệu kế hoạch lưu trên máy này rồi thoát?\n(Dữ liệu trên server không bị ảnh hưởng — đăng nhập lại sẽ tải về.)';
     if (window.confirm(warning)) void logout(true);
   };
 

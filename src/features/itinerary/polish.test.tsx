@@ -44,9 +44,9 @@ function seed(offsetDays: number): Trip {
   return trip;
 }
 
-const nav = () => within(screen.getByRole('navigation', { name: 'Chế độ xem chuyến đi' }));
+const nav = () => within(screen.getByRole('navigation', { name: 'Chế độ xem kế hoạch' }));
 const tabs = () =>
-  within(screen.getByRole('navigation', { name: 'Chế độ xem chuyến đi' }))
+  within(screen.getByRole('navigation', { name: 'Chế độ xem kế hoạch' }))
     .getAllByRole('button')
     .map((b) => b.textContent);
 
@@ -211,9 +211,9 @@ describe('Hôm nay before the trip uses the brand tokens (B4)', () => {
 });
 
 describe('dialogs put the keyboard on their first field (B7)', () => {
-  it('"Chuyến đi mới" focuses the trip name once the dialog is open', () => {
+  it('"Kế hoạch mới" focuses the trip name once the dialog is open', () => {
     render(<TripFormDialog onClose={() => {}} onSubmit={() => {}} />);
-    expect(document.activeElement).toBe(screen.getByLabelText('Tên chuyến đi'));
+    expect(document.activeElement).toBe(screen.getByLabelText('Tên kế hoạch'));
   });
 
   it('"Thêm hoạt động" focuses the activity name (editing does not steal focus)', () => {

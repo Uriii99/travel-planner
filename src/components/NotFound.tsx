@@ -9,7 +9,7 @@ export function NotFound({ message }: { message: string }) {
         onClick={linkClick('/')}
         className="mt-3 inline-block text-brand-600 hover:underline"
       >
-        Về danh sách chuyến đi
+        Về danh sách kế hoạch
       </a>
     </div>
   );

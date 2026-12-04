@@ -21,7 +21,7 @@ async function signIn(page: Page, remember: boolean) {
   await clickAndReload(page, () =>
     page.getByRole('button', { name: 'Đăng nhập', exact: true }).click(),
   );
-  await expect(page.getByRole('heading', { name: 'Chuyến đi của tôi' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Kế hoạch của tôi' })).toBeVisible();
 }
 
 test('sign out from the account menu, then sign in again WITHOUT "Ghi nhớ"', async ({
@@ -31,7 +31,7 @@ test('sign out from the account menu, then sign in again WITHOUT "Ghi nhớ"', a
   const errors = collectConsoleErrors(page);
   const { username } = e2eUser();
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Chuyến đi của tôi' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Kế hoạch của tôi' })).toBeVisible();
   expect(errors, 'console errors while signed in').toEqual([]);
 
   await page.getByRole('button', { name: `Tài khoản ${username}` }).click();

@@ -88,7 +88,7 @@ export const WARNING_TEXT: Record<RowWarning, string> = {
   'year-guessed': 'Năm được đoán',
   'bad-time': 'Không hiểu giờ',
   'bad-cost': 'Không hiểu chi phí',
-  'out-of-range': 'Ngoài ngày chuyến đi',
+  'out-of-range': 'Ngoài ngày kế hoạch',
   duplicate: 'Trùng hoạt động đã có',
   truncated: 'Nội dung quá dài, đã cắt bớt',
   'total-row': 'Dòng tổng cộng — bỏ qua',

@@ -117,7 +117,7 @@ export function readJson(text: string): SourceResult {
     if (list) data = list;
   }
   if (!Array.isArray(data) || data.length === 0)
-    throw new ImportError('JSON cần là danh sách hoạt động hoặc file sao lưu chuyến đi.');
+    throw new ImportError('JSON cần là danh sách hoạt động hoặc file sao lưu kế hoạch.');
   const items = data.slice(0, IMPORT_LIMITS.rows);
   if (items.every(Array.isArray))
     return {
