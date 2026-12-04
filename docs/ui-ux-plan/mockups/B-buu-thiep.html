@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <title>Phương án B · Bưu thiếp</title>
+    <link rel="stylesheet" href="base.css" />
+    <style>
+      .card {
+        border: 0;
+      }
+      .cover {
+        height: 96px;
+        border-radius: var(--r-card) var(--r-card) 0 0;
+        position: relative;
+        overflow: hidden;
+        background:
+          radial-gradient(circle at 80% 30%, #fbbf24 0 18px, transparent 19px),
+          linear-gradient(180deg, #67e8f9 0 55%, #0891b2 55% 100%);
+      }
+      .cover.hg {
+        background:
+          radial-gradient(circle at 20% 35%, #fde68a 0 14px, transparent 15px),
+          linear-gradient(160deg, #a7f3d0 0 45%, #059669 45% 70%, #065f46 70%);
+      }
+      .stamp {
+        position: absolute;
+        right: 12px;
+        top: 12px;
+        background: #fff;
+        color: var(--ink);
+        border-radius: 10px;
+        padding: 4px 8px;
+        text-align: center;
+        font-size: 11px;
+        font-weight: 700;
+        line-height: 13px;
+        border: 2px dashed var(--brand-line);
+      }
+      .stamp b {
+        display: block;
+        font-size: 18px;
+        line-height: 20px;
+        color: var(--brand);
+      }
+      .act {
+        display: flex;
+        gap: 12px;
+        padding: 14px;
+      }
+      .act + .act {
+        margin-top: 12px;
+      }
+      .daytabs {
+        display: flex;
+        gap: 18px;
+        border-bottom: 1px solid var(--line);
+        margin: 0 -16px 14px;
+        padding: 0 16px;
+      }
+      .daytabs span {
+        padding: 10px 0;
+        font-size: 14px;
+        color: var(--faint);
+        white-space: nowrap;
+      }
+      .daytabs span.on {
+        color: var(--ink);
+        font-weight: 700;
+        border-bottom: 3px solid var(--brand);
+      }
+      .tiles {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+      .tiles .card {
+        padding: 12px;
+      }
+    </style>
+  </head>
+  <body class="dir-b">
+    <h1 class="sheet-title">Phương án B · “Bưu thiếp” — Airbnb / Google Trips</h1>
+    <p class="sheet-sub">
+      San hô làm màu chính, biển làm màu “lúc này”. Thẻ không viền, bóng mềm, bo 22 px, nút tròn;
+      mỗi kế hoạch có “bìa” vẽ bằng CSS (biển/núi) + tem ngày như bưu thiếp. Chữ to, nhiều khoảng
+      thở — đẹp nhưng chiếm chỗ hơn và đổi màu chính lần nữa.
+    </p>
+    <div class="sheet">
+      <div>
+        <p class="label">1 · Danh sách kế hoạch</p>
+        <div class="phone">
+          <div class="topbar" style="border: 0; background: transparent">
+            <span class="logo"></span><span class="t"><b>Sổ Tay Kế Hoạch</b></span
+            ><span class="avatar" style="background: var(--brand)">E</span>
+          </div>
+          <div class="scroll stack">
+            <p class="display" style="font-size: 32px; line-height: 38px">
+              Kế hoạch tiếp theo<br />của bạn
+            </p>
+            <div class="card" style="padding: 0; position: relative">
+              <div class="cover"><span class="stamp">ĐANG ĐI<b>2/5</b>ngày</span></div>
+              <div style="padding: 14px 16px 16px">
+                <p class="title">Phú Quốc nghỉ dưỡng</p>
+                <p class="small">03/12 – 07/12 · tiếp theo 09:30 Cáp treo Hòn Thơm</p>
+                <div class="between" style="margin-top: 12px">
+                  <span class="btn btn-primary">Xem lịch hôm nay</span
+                  ><span class="small"
+                    >Đã chi <b class="num" style="color: var(--ink)">9tr</b></span
+                  >
+                </div>
+              </div>
+              <span class="note" data-n="1" style="left: 12px; top: 12px"
+                >Bìa minh họa bằng CSS (không ảnh mới) + tem ngày</span
+              >
+            </div>
+            <div class="card" style="padding: 0; position: relative">
+              <div class="cover hg" style="height: 72px">
+                <span class="stamp">CÒN<b>10</b>ngày</span>
+              </div>
+              <div style="padding: 12px 16px 14px">
+                <p class="body" style="font-weight: 650">Hà Giang mùa hoa tam giác mạch</p>
+                <p class="small">14/12 – 17/12 · 4 hoạt động</p>
+              </div>
+            </div>
+          </div>
+          <div class="fab" style="background: var(--brand); color: #fff">
+            <i data-i="plus" data-s="18"></i>Kế hoạch mới
+          </div>
+          <span class="note" data-n="2" style="right: 20px; bottom: 86px"
+            >Tạo mới thành nút nổi; “Nhập” vào menu</span
+          >
+        </div>
+      </div>
+
+      <div>
+        <p class="label">2 · Lịch trình một ngày</p>
+        <div class="phone">
+          <div class="topbar" style="border: 0">
+            <i data-i="arrow-left" data-s="20"></i
+            ><span class="t"
+              ><b>Phú Quốc nghỉ dưỡng</b><small>Ngày 2 · Thứ 6 04/12 · Nam đảo</small></span
+            ><span class="avatar" style="background: var(--brand)">E</span>
+          </div>
+          <div class="scroll">
+            <div class="daytabs">
+              <span>Ngày 1</span><span class="on">Ngày 2 · hôm nay</span><span>Ngày 3</span
+              ><span>Ngày 4</span>
+            </div>
+            <div class="card act">
+              <span
+                class="tile"
+                style="
+                  width: 52px;
+                  height: 52px;
+                  border-radius: 16px;
+                  background: #ffedd5;
+                  color: #c2410c;
+                "
+                ><i data-i="utensils" data-s="24"></i
+              ></span>
+              <div style="flex: 1">
+                <p class="cap">07:30 – 08:15 · đã đi</p>
+                <p class="title" style="font-size: 18px">Ăn sáng bún kèn</p>
+                <p class="small">Bún kèn Dương Đông · 80k</p>
+              </div>
+            </div>
+            <div
+              class="card act"
+              style="
+                position: relative;
+                box-shadow:
+                  0 0 0 2px var(--now),
+                  var(--shadow);
+              "
+            >
+              <span
+                class="tile"
+                style="
+                  width: 52px;
+                  height: 52px;
+                  border-radius: 16px;
+                  background: #d1fae5;
+                  color: #047857;
+                "
+                ><i data-i="camera" data-s="24"></i
+              ></span>
+              <div style="flex: 1">
+                <p class="cap" style="color: var(--now-ink); font-weight: 700">
+                  09:30 – 12:00 · tiếp theo
+                </p>
+                <p class="title" style="font-size: 18px">Cáp treo Hòn Thơm</p>
+                <p class="small">Ga cáp treo An Thới · 650k</p>
+                <div class="row" style="margin-top: 10px">
+                  <span class="btn btn-primary" style="background: var(--now); min-height: 38px"
+                    ><i data-i="navigation" data-s="15"></i>Chỉ đường</span
+                  ><span class="btn btn-secondary" style="min-height: 38px">Chi phí</span
+                  ><span class="iconbtn"><i data-i="ellipsis-vertical"></i></span>
+                </div>
+              </div>
+              <span class="note" data-n="3" style="right: 12px; top: 12px"
+                >Ô icon 52 px theo loại, tiêu đề 18 px</span
+              >
+            </div>
+            <div class="card act">
+              <span
+                class="tile"
+                style="
+                  width: 52px;
+                  height: 52px;
+                  border-radius: 16px;
+                  background: #ffedd5;
+                  color: #c2410c;
+                "
+                ><i data-i="utensils" data-s="24"></i
+              ></span>
+              <div style="flex: 1">
+                <p class="cap">12:30</p>
+                <p class="title" style="font-size: 18px">Gỏi cá trích Hàm Ninh</p>
+                <p class="small">Làng chài Hàm Ninh · 300k</p>
+              </div>
+            </div>
+          </div>
+          <div class="fab"><i data-i="plus" data-s="18"></i>Chi tiêu</div>
+          <div class="bottomnav" style="border: 0; box-shadow: 0 -6px 20px rgb(0 0 0 / 0.06)">
+            <span><i data-i="list" data-s="20"></i>Lịch trình</span
+            ><span class="on" style="color: var(--brand); background: var(--brand-soft)"
+              ><i data-i="calendar-check" data-s="20"></i>Hôm nay</span
+            ><span><i data-i="ticket" data-s="20"></i>Đặt chỗ</span
+            ><span><i data-i="wallet" data-s="20"></i>Chi tiêu</span
+            ><span><i data-i="backpack" data-s="20"></i>Hành lý</span>
+          </div>
+          <span class="note" data-n="4" style="left: 150px; top: 96px"
+            >Tab ngày gạch chân (bớt khối)</span
+          >
+        </div>
+      </div>
+
+      <div>
+        <p class="label">3 · Chi tiêu</p>
+        <div class="phone">
+          <div class="topbar" style="border: 0">
+            <i data-i="arrow-left" data-s="20"></i
+            ><span class="t"><b>Chi tiêu</b><small>Phú Quốc nghỉ dưỡng</small></span
+            ><span class="avatar" style="background: var(--brand)">E</span>
+          </div>
+          <div class="scroll stack">
+            <div style="text-align: center; padding: 8px 0; position: relative">
+              <p class="small">Đã chi</p>
+              <p class="display num" style="font-size: 40px; line-height: 46px">9.005.000đ</p>
+              <p class="small">còn <b style="color: var(--palm)">5.995.000đ</b> trong 15tr</p>
+              <span class="note" data-n="5" style="right: 10px; top: 4px"
+                >Số lớn giữa màn, không khối màu</span
+              >
+            </div>
+            <div class="tiles">
+              <div class="card">
+                <span class="tile" style="background: #ede9fe; color: #6d28d9"
+                  ><i data-i="bed"></i
+                ></span>
+                <p class="body num" style="font-weight: 700; margin-top: 8px">6,8tr</p>
+                <p class="cap">Lưu trú · 76%</p>
+              </div>
+              <div class="card">
+                <span class="tile" style="background: #d1fae5; color: #047857"
+                  ><i data-i="ticket"></i
+                ></span>
+                <p class="body num" style="font-weight: 700; margin-top: 8px">1,3tr</p>
+                <p class="cap">Vé · 14%</p>
+              </div>
+              <div class="card">
+                <span class="tile" style="background: #ffedd5; color: #c2410c"
+                  ><i data-i="utensils"></i
+                ></span>
+                <p class="body num" style="font-weight: 700; margin-top: 8px">505k</p>
+                <p class="cap">Ăn uống · 6%</p>
+              </div>
+              <div class="card">
+                <span class="tile" style="background: #e0f2fe; color: #0369a1"
+                  ><i data-i="car"></i
+                ></span>
+                <p class="body num" style="font-weight: 700; margin-top: 8px">250k</p>
+                <p class="cap">Di chuyển · 3%</p>
+              </div>
+            </div>
+            <span class="note" data-n="6" style="left: 30px; top: 260px"
+              >Báo cáo theo danh mục lên đầu dạng ô (cùng số liệu)</span
+            >
+            <div class="card" style="padding: 4px 0">
+              <div class="between" style="padding: 10px 14px">
+                <div>
+                  <p class="body" style="font-weight: 600">Bún kèn</p>
+                  <p class="cap">Hôm nay · Tiền mặt</p>
+                </div>
+                <b class="num">85.000đ</b>
+              </div>
+              <div class="between" style="padding: 10px 14px; border-top: 1px solid var(--line)">
+                <div>
+                  <p class="body" style="font-weight: 600">Vé cáp treo x2</p>
+                  <p class="cap">Hôm nay · Thẻ</p>
+                </div>
+                <b class="num">1.300.000đ</b>
+              </div>
+            </div>
+          </div>
+          <div class="fab" style="background: var(--brand); color: #fff">
+            <i data-i="plus" data-s="18"></i>Ghi chi tiêu
+          </div>
+        </div>
+      </div>
+    </div>
+    <script src="icons.js"></script>
+    <script src="notes.js"></script>
+  </body>
+</html>
