@@ -10,7 +10,6 @@ import {
   Loader2,
   LockKeyhole,
   LogIn,
-  NotebookPen,
   ShieldCheck,
   Ticket,
   User,
@@ -27,6 +26,7 @@ import {
   USERNAME_MAX,
   type CredentialErrors,
 } from '../../lib/authValidation';
+import { BrandMark } from '../../components/BrandMark';
 import { LG_QUERY, useMediaQuery } from '../../lib/useMediaQuery';
 import { APP_VERSION } from '../../lib/version';
 import { INVALID_INPUT, useAuth } from '../../store/auth';
@@ -508,11 +508,11 @@ const PHOTO = '/img/login-planner.webp';
 function Brand({ large }: { large: boolean }) {
   return (
     <div className="flex flex-col items-center gap-3 text-center lg:gap-4">
-      <span
-        className={`flex shrink-0 items-center justify-center rounded-full border-2 border-white/90 bg-white/10 backdrop-blur-sm ${large ? 'h-20 w-20' : 'h-14 w-14'}`}
-      >
-        <NotebookPen className={large ? 'h-10 w-10' : 'h-7 w-7'} strokeWidth={1.6} />
-      </span>
+      {/* App-icon tile (same mark as the PWA icon), lifted off the photo by a hairline
+          ring and a shadow — the old outlined circle on glass read as a generic button. */}
+      <BrandMark
+        className={`shrink-0 rounded-[23%] shadow-lg ring-1 shadow-black/30 ring-white/30 ${large ? 'h-[72px] w-[72px]' : 'h-14 w-14'}`}
+      />
       <div>
         <h1 className={`font-bold tracking-tight drop-shadow ${large ? 'text-5xl' : 'text-3xl'}`}>
           Sổ Tay Kế Hoạch
