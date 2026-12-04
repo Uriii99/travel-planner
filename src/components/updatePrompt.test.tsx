@@ -80,9 +80,9 @@ describe('<UpdatePrompt>', () => {
     expect(reloadPage).toHaveBeenCalledTimes(1);
   });
 
-  it('checks for a new version once an hour, once per page even if registered twice', async () => {
+  it('checks for a new version every 30 min, once per page even if registered twice', async () => {
     vi.useFakeTimers();
-    // The hourly timer is per page (module state): load a fresh copy like a new page.
+    // The timer is per page (module state): load a fresh copy like a new page.
     vi.resetModules();
     const { UpdatePrompt: Fresh } = await import('./UpdatePrompt');
     render(
@@ -92,9 +92,41 @@ describe('<UpdatePrompt>', () => {
       </>,
     );
     act(() => {
-      vi.advanceTimersByTime(60 * 60 * 1000);
+      vi.advanceTimersByTime(30 * 60 * 1000);
     });
     expect(sw.registration.update).toHaveBeenCalledTimes(1);
+  });
+
+  // Issue #41: a PWA resumed from the background never navigates and its timer slept.
+  it('checks when the app comes back to the foreground or online — at most every 5 min', async () => {
+    vi.useFakeTimers();
+    // Listeners from earlier fresh modules stay on document/window and hold the OLD
+    // registration object: a new one here counts only this page's checks.
+    sw.registration = { update: vi.fn(async () => {}) };
+    vi.resetModules();
+    const { UpdatePrompt: Fresh } = await import('./UpdatePrompt');
+    render(<Fresh />);
+    const visible = () => {
+      Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    // Right after registration (a navigation already checked): no extra request.
+    act(visible);
+    expect(sw.registration.update).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(5 * 60 * 1000));
+    act(visible);
+    expect(sw.registration.update).toHaveBeenCalledTimes(1);
+    // Back online a minute later: within the gap, skipped.
+    act(() => {
+      vi.advanceTimersByTime(60 * 1000);
+      window.dispatchEvent(new Event('online'));
+    });
+    expect(sw.registration.update).toHaveBeenCalledTimes(1);
+    act(() => {
+      vi.advanceTimersByTime(5 * 60 * 1000);
+      window.dispatchEvent(new Event('online'));
+    });
+    expect(sw.registration.update).toHaveBeenCalledTimes(2);
   });
 
   it('"Để sau" hides the bar without activating anything', () => {

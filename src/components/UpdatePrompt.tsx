@@ -6,15 +6,30 @@ import { Z } from '../lib/z';
 import { Button } from './Button';
 
 /** How often a long-open PWA asks the server for a newer sw.js (browsers alone check
- *  only on navigation / every 24 h). One small request, skipped offline. */
-const CHECK_EVERY_MS = 60 * 60 * 1000;
+ *  only on navigation / every 24 h). One small request (mostly a 304), skipped offline. */
+const CHECK_EVERY_MS = 30 * 60 * 1000;
+/** Issue #41: a phone PWA resumed from the background has no navigation and its timers
+ *  were frozen, so it never checked — the bar only showed after a logout's reload, on the
+ *  login screen. Check again when the app comes back to the foreground or back online,
+ *  at most once per this gap. */
+const MIN_CHECK_GAP_MS = 5 * 60 * 1000;
 /** "Tải lại" normally reloads when the new worker takes control. If that never happens
  *  (another tab already activated it, or the browser dropped the waiting worker), reload
  *  anyway after this long instead of spinning forever (review PR #23). */
 const RELOAD_FALLBACK_MS = 5000;
 
-// One hourly check per page, even if registration runs twice (StrictMode in dev).
+// One set of checks per page, even if registration runs twice (StrictMode in dev).
 let checkTimer: ReturnType<typeof setInterval> | undefined;
+let lastCheck = 0;
+
+/** Ask for a newer sw.js unless offline or checked within MIN_CHECK_GAP_MS. */
+function checkForUpdate(registration: ServiceWorkerRegistration, force = false) {
+  if (!navigator.onLine) return;
+  const now = Date.now();
+  if (!force && now - lastCheck < MIN_CHECK_GAP_MS) return;
+  lastCheck = now;
+  void registration.update().catch(() => {});
+}
 
 /**
  * "Có bản mới" bar (issue #23). The service worker is registered in PROMPT mode: a new
@@ -33,9 +48,13 @@ export function UpdatePrompt() {
   } = useRegisterSW({
     onRegisteredSW(_url, registration) {
       if (!registration || checkTimer) return;
-      checkTimer = setInterval(() => {
-        if (navigator.onLine) void registration.update().catch(() => {});
-      }, CHECK_EVERY_MS);
+      // Registering came with a navigation, which already checked.
+      lastCheck = Date.now();
+      checkTimer = setInterval(() => checkForUpdate(registration, true), CHECK_EVERY_MS);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') checkForUpdate(registration);
+      });
+      window.addEventListener('online', () => checkForUpdate(registration));
     },
   });
 
