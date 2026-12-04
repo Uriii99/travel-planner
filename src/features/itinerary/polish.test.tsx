@@ -197,6 +197,42 @@ describe('desktop itinerary table has fixed columns (T1)', () => {
     expect(cols[heads.indexOf('Hoạt động')]).toBe('');
     expect(cols.filter((c) => c === '')).toHaveLength(1);
   });
+
+  // Issue #40: no sideways scrolling at desktop widths — 6 columns, no minimum width;
+  // place and note under the title, every action still reachable.
+  it('fits without a minimum width; place/note under the title; actions in one column', () => {
+    const place = { name: 'Bãi Sao', lat: 10.05, lng: 104.03 };
+    render(
+      <ActivityTable
+        activities={[
+          {
+            id: 'a',
+            title: 'Tắm biển',
+            category: 'sight',
+            status: 'planned',
+            place,
+            note: 'Mang kem chống nắng',
+            link: 'https://example.com/review',
+          },
+        ]}
+        selectedId={null}
+        onSelect={() => {}}
+        onEdit={() => {}}
+        onDelete={() => {}}
+      />,
+    );
+    const table = screen.getByTestId('activity-table');
+    expect(table.className).not.toMatch(/min-w-/);
+    expect(table.parentElement!.className).not.toContain('overflow-x-auto');
+    expect([...table.querySelectorAll('th')]).toHaveLength(6);
+    const row = within(document.getElementById('row-a')!);
+    expect(row.getByText('Bãi Sao')).toBeDefined();
+    expect(row.getByText('Mang kem chống nắng')).toBeDefined();
+    expect(row.getByRole('link', { name: 'Chỉ đường tới Tắm biển' })).toBeDefined();
+    expect(row.getByRole('link', { name: 'Link của Tắm biển' })).toBeDefined();
+    expect(row.getByRole('button', { name: 'Sửa Tắm biển' })).toBeDefined();
+    expect(row.getByRole('button', { name: 'Xóa Tắm biển' })).toBeDefined();
+  });
 });
 
 describe('Hôm nay before the trip uses the brand tokens (B4)', () => {
