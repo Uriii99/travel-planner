@@ -7,6 +7,7 @@ import {
   daysLostByShift,
   deleteActivity,
   moveActivity,
+  restoreActivity,
   shiftTripDates,
   sortDayByTime,
   updateActivity,
@@ -103,6 +104,19 @@ describe('activities', () => {
   it('deletes', () => {
     const t = sample();
     expect(titles(deleteActivity(t, idOf(t, 'B')), 0)).toEqual(['A', 'C']);
+  });
+
+  it('restoreActivity puts a deleted activity back in place; clamps; no duplicates', () => {
+    const t = sample();
+    const day = t.days[0]!;
+    const b = day.activities[1]!;
+    const gone = deleteActivity(t, b.id);
+    expect(titles(restoreActivity(gone, day.id, 1, b, []), 0)).toEqual(['A', 'B', 'C']);
+    expect(titles(restoreActivity(gone, day.id, 99, b, []), 0)).toEqual(['A', 'C', 'B']);
+    // Already back (double undo) or day gone: unchanged.
+    const back = restoreActivity(gone, day.id, 1, b, []);
+    expect(restoreActivity(back, day.id, 1, b, [])).toBe(back);
+    expect(restoreActivity(gone, 'no-such-day', 0, b, [])).toBe(gone);
   });
 
   it('reorders within a day', () => {

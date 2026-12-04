@@ -308,3 +308,44 @@ describe('"Hôm nay" before the trip (UI polish)', () => {
     expect(screen.getByText('1.')).toBeDefined();
   });
 });
+
+describe('"Xóa" right on an activity card (undo instead of a confirm)', () => {
+  beforeEach(() => {
+    stubMatchMedia(false);
+    stubDialog();
+    useAuth.setState({ user: { id: 'u', username: 'an' }, status: 'authed' } as never);
+  });
+
+  it('deletes at once; "Hoàn tác" puts it back in place with its expense re-linked', () => {
+    const t = todayInVietnam();
+    const trip = createTrip({ name: 'Huế', startDate: addDays(t, 5), endDate: addDays(t, 6) });
+    trip.days[0]!.activities = [
+      act_({ id: 'a', title: 'Đại Nội' }),
+      act_({ id: 'b', title: 'Bún bò' }),
+      act_({ id: 'c', title: 'Sông Hương' }),
+    ];
+    trip.expenses = [
+      {
+        id: 'e1',
+        amount: 50_000,
+        category: 'food',
+        paymentMethod: 'cash',
+        date: trip.days[0]!.date,
+        activityId: 'b',
+        createdAt: '2026-01-01T00:00:00.000Z',
+      },
+    ];
+    useTrips.setState({ trips: [trip], hydrated: true });
+    render(<TripPage id={trip.id} />);
+    const titles = () => useTrips.getState().trips[0]!.days[0]!.activities.map((a) => a.title);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa Bún bò' }));
+    expect(titles()).toEqual(['Đại Nội', 'Sông Hương']);
+    expect(useTrips.getState().trips[0]!.expenses[0]!.activityId).toBeUndefined();
+    expect(useToast.getState().toast?.message).toBe('Đã xóa “Bún bò”');
+
+    act(() => useToast.getState().toast!.undo!());
+    expect(titles()).toEqual(['Đại Nội', 'Bún bò', 'Sông Hương']);
+    expect(useTrips.getState().trips[0]!.expenses[0]!.activityId).toBe('b');
+  });
+});

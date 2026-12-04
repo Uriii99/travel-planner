@@ -37,12 +37,15 @@ import { linkClick } from '../../lib/router';
 import {
   addActivity,
   deleteActivity,
+  findActivity,
   moveActivity,
+  restoreActivity,
   setDayTitle,
   sortDayByTime,
   updateActivity,
   type ActivityInput,
 } from '../../store/tripOps';
+import { showToast } from '../../store/toast';
 import { useTrip, useTrips } from '../../store/trips';
 import type { Activity, Trip } from '../../types/trip';
 import { ActivityDialog } from './ActivityDialog';
@@ -305,6 +308,17 @@ function Itinerary({
   const [mapOpened, setMapOpened] = useState(false);
   const loadMap = isDesktop || mapOpened;
   const [editing, setEditing] = useState<{ activity?: Activity } | null>(null);
+  /** Card / table "Xóa": delete now, undo from the toast (back in place, expenses re-linked). */
+  const removeActivity = (a: Activity) => {
+    const at = findActivity(trip, a.id);
+    if (!at) return;
+    const linked = trip.expenses.filter((e) => e.activityId === a.id).map((e) => e.id);
+    update((t) => deleteActivity(t, a.id));
+    if (selectedId === a.id) setSelectedId(null);
+    showToast(`Đã xóa “${a.title}”`, () =>
+      update((t) => restoreActivity(t, at.day.id, at.index, a, linked)),
+    );
+  };
 
   const dayIndex = Math.min(dayIndexRaw, trip.days.length - 1);
   const day = trip.days[dayIndex]!;
@@ -449,6 +463,7 @@ function Itinerary({
                     selected={a.id === selectedId}
                     onSelect={() => select(a.id)}
                     onEdit={() => setEditing({ activity: a })}
+                    onDelete={() => removeActivity(a)}
                     onLogExpense={() => onLogExpense(a)}
                   />
                 ))}
@@ -482,6 +497,7 @@ function Itinerary({
                   selectedId={selectedId}
                   onSelect={select}
                   onEdit={(activity) => setEditing({ activity })}
+                  onDelete={removeActivity}
                 />
               </div>
             )}

@@ -122,6 +122,33 @@ export function deleteActivity(trip: Trip, activityId: string): Trip {
   return next;
 }
 
+/**
+ * Undo of deleteActivity (the card's "Xóa" toast): put the activity back at its old
+ * position in its day (index clamped; the day may have changed meanwhile) and re-link the
+ * expenses deleteActivity unlinked. No-op if the day is gone or the id is back already.
+ */
+export function restoreActivity(
+  trip: Trip,
+  dayId: string,
+  index: number,
+  activity: Activity,
+  expenseIds: readonly string[],
+): Trip {
+  const day = trip.days.find((d) => d.id === dayId);
+  if (!day || findActivity(trip, activity.id)) return trip;
+  const relink = new Set(expenseIds);
+  const at = Math.max(0, Math.min(index, day.activities.length));
+  return touch({
+    ...mapDay(trip, dayId, (d) => ({
+      ...d,
+      activities: [...d.activities.slice(0, at), activity, ...d.activities.slice(at)],
+    })),
+    expenses: trip.expenses.map((e) =>
+      relink.has(e.id) && !e.activityId ? { ...e, activityId: activity.id } : e,
+    ),
+  });
+}
+
 /** Move an activity to `toIndex` within `toDayId` (same or another day). Index is clamped. */
 export function moveActivity(
   trip: Trip,
