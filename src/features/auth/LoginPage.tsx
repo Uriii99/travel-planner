@@ -250,6 +250,7 @@ export function LoginPage() {
   };
 
   const needsInvite = mode !== 'login';
+  const SubmitIcon = mode === 'login' ? LogIn : mode === 'register' ? UserPlus : KeyRound;
   // A field fixed by typing loses its error right away (the others stay until submit).
   const clearField = (f: keyof CredentialErrors) =>
     setFieldErrors((errs) => {
@@ -468,10 +469,7 @@ export function LoginPage() {
               className="animate-spin motion-reduce:animate-none"
             />
           ) : (
-            (() => {
-              const Icon = mode === 'login' ? LogIn : mode === 'register' ? UserPlus : KeyRound;
-              return <Icon size={18} aria-hidden="true" />;
-            })()
+            <SubmitIcon size={18} aria-hidden="true" />
           )}
           {mode === 'login'
             ? 'Đăng nhập'
@@ -508,8 +506,8 @@ const PHOTO = '/img/login-planner.webp';
 function Brand({ large }: { large: boolean }) {
   return (
     <div className="flex flex-col items-center gap-3 text-center lg:gap-4">
-      {/* Frosted-glass badge (skill: glassmorphism — blur, white 15 %, 1 px white/25 border,
-          a light reflection) holding the bare mark: the solid teal app tile sat on the
+      {/* Frosted-glass badge (skill: glassmorphism — backdrop blur, light teal tint, 1 px
+          white/25 border, a diagonal shine) holding the bare mark: the solid teal app tile sat on the
           teal-tinted photo like a sticker. Same glass family as the feature chips. */}
       <span
         className={`relative isolate flex shrink-0 items-center justify-center overflow-hidden rounded-[26%] bg-brand-300/20 shadow-xl ring-1 shadow-black/25 ring-white/25 backdrop-blur-md ${large ? 'h-20 w-20' : 'h-16 w-16'}`}
@@ -567,9 +565,9 @@ const SECURE_CHIP =
 
 /**
  * "Sổ Tay Kế Hoạch" entrance, following the owner's mockup (mockup/login_ui.html).
- * - Desktop (lg+): landscape panel on the left, form card on warm paper (GĐ 6 UI-1).
+ * - Desktop (lg+): photo panel on the left, form card on warm paper (GĐ 6 UI-1).
  * - Phones (issue #16, option A): the photo is the BACKGROUND of the whole screen (fixed,
- *   darkened) and everything else floats on it — compass + name + tagline, the form card
+ *   darkened) and everything else floats on it — logo + name + tagline, the form card
  *   with "Bảo mật & Offline" half-sunk into its bottom edge (as on desktop), then the three
  *   feature chips as a footnote. The earlier 256 px photo strip with the
  *   card overlapping it left no room for the chips; out of the document flow the photo
