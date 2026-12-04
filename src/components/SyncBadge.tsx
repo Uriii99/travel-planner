@@ -10,10 +10,51 @@ export function SyncBadge() {
   const conflicts = useSync((s) => s.conflicts);
   const trips = useTrips((s) => s.trips);
   const conflictEntries = Object.entries(conflicts);
+  const tabConflicts = useTrips((s) => s.tabConflicts);
+  const resolveTab = useTrips((s) => s.resolveTabConflict);
   const invalidEntries = Object.entries(useSync((s) => s.invalidTrips));
 
   return (
     <>
+      {tabConflicts.length > 0 && (
+        // Issue #43: the same trip edited in two tabs at once — never silently merged.
+        <div
+          role="alert"
+          style={{ zIndex: Z.conflictBanner }}
+          className="fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] mx-auto max-w-md lg:bottom-6 space-y-2"
+        >
+          {tabConflicts.map((c) => {
+            const name = c.mine?.name ?? c.theirs?.name ?? '';
+            return (
+              <div key={c.id} className="rounded-xl border border-red-200 bg-white p-4 shadow-lg">
+                <p className="text-sm font-medium text-red-700">Sửa cùng lúc ở hai tab</p>
+                <p className="mt-1 text-sm text-slate-600">
+                  {c.mine === null
+                    ? `“${name}” đã bị xóa ở tab này trong khi tab khác vừa sửa nó.`
+                    : c.theirs === null
+                      ? `“${name}” vừa bị xóa ở tab khác trong khi tab này đang sửa nó.`
+                      : `“${name}” vừa được sửa ở tab khác cùng lúc với tab này.`}{' '}
+                  Chọn bản giữ lại — bản kia sẽ bị bỏ.
+                </p>
+                <div className="mt-3 flex gap-2">
+                  <button
+                    onClick={() => resolveTab(c.id, 'mine')}
+                    className="flex-1 rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white"
+                  >
+                    Giữ bản ở tab này
+                  </button>
+                  <button
+                    onClick={() => resolveTab(c.id, 'theirs')}
+                    className="flex-1 rounded-lg border px-3 py-2 text-sm"
+                  >
+                    Dùng bản tab kia
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
       {invalidEntries.length > 0 && (
         <div
           role="alert"

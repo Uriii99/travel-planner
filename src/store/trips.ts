@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
 import { cachedUserId, storageKey } from '../lib/userKey';
 import type { Trip } from '../types/trip';
+import { reconcileTabs, type TabConflict } from './tabMerge';
 import { createTrip, type TripInput } from './tripOps';
 
 /**
@@ -16,38 +17,131 @@ const LEGACY_STORE_NAME = 'travel-planner:trips';
 /** Tells other open tabs that the stored trips changed, so they reload instead of overwriting. */
 const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(STORE_NAME);
 
+/** Persist's payload shape: `{ state: { trips }, version }`. */
+const STORE_VERSION = 1;
+const parseTrips = (raw: string | null | undefined): Trip[] | null => {
+  if (!raw) return null;
+  try {
+    const trips = (JSON.parse(raw) as { state?: { trips?: unknown } }).state?.trips;
+    return Array.isArray(trips) ? (trips as Trip[]) : null;
+  } catch {
+    return null;
+  }
+};
+const serialize = (trips: Trip[]) => JSON.stringify({ state: { trips }, version: STORE_VERSION });
+
 /**
- * Last value read or written. Persist also writes back after hydrating (setting the
+ * What THIS tab last read from or wrote to storage: the common base for the three-way
+ * comparison with another tab's write (issue #43, see tabMerge.ts).
+ */
+let base: Trip[] = [];
+/**
+ * Last payload persist handed us. Persist also writes back after hydrating (setting the
  * `hydrated` flag goes through setState); skipping identical writes avoids a needless
  * write and keeps two tabs from bouncing "saved" messages back and forth forever.
  */
 let lastValue: string | null = null;
-/** Counts this tab's writes, so a reload started before a local edit can be discarded. */
-let localWrites = 0;
+
+/** One read-reconcile-write at a time in this tab… */
+let queue: Promise<void> = Promise.resolve();
+/** …and across tabs (Web Locks), so two tabs never interleave their read and write. */
+const exclusive = (job: () => Promise<void>): Promise<void> => {
+  const run = () =>
+    typeof navigator !== 'undefined' && navigator.locks
+      ? navigator.locks.request(`${STORE_NAME}:write`, job)
+      : job();
+  queue = queue.then(run, run);
+  return queue;
+};
+
+/**
+ * Issue #43: bring this tab and storage together without losing either side. Reads what
+ * is stored now, reconciles it per trip with this tab's trips against `base`, writes the
+ * merge back (only if it changed) and shows it here. Two tabs editing the SAME trip
+ * become a tab conflict the user resolves instead of a silent overwrite.
+ */
+function syncWithStorage(): Promise<void> {
+  return exclusive(async () => {
+    const ours = useTrips.getState().trips;
+    let raw: string | undefined;
+    try {
+      raw = await get<string>(STORE_NAME);
+    } catch {
+      useTrips.setState({ storageError: true });
+      return;
+    }
+    const theirs = parseTrips(raw) ?? base;
+    const r = reconcileTabs(base, theirs, ours, useTrips.getState().tabConflicts);
+    const stored = serialize(r.stored);
+    if (stored !== serialize(theirs) || raw === undefined) {
+      try {
+        await set(STORE_NAME, stored);
+        channel?.postMessage('saved');
+      } catch {
+        // ROOT CAUSE of the old test-harness RangeError (review phase-3 misc): the error
+        // notification must not trigger another write of the same value. It does not —
+        // lastValue already equals the payload, so the echo write returns early. A failed
+        // write is not retried; the NEXT edit writes anyway, so nothing is lost by that.
+        base = r.stored;
+        useTrips.setState({ storageError: true });
+        return;
+      }
+    }
+    base = r.stored;
+    applyShown(ours, r.shown, r.conflicts);
+    if (useTrips.getState().storageError) useTrips.setState({ storageError: false });
+  });
+}
+
+/**
+ * Show the reconciled list. Only trips the user did not touch while storage was being
+ * read are replaced (a trip edited meanwhile keeps the edit; the next write reconciles it).
+ */
+function applyShown(ours: Trip[], shown: Trip[], conflicts: TabConflict[]) {
+  const before = new Map(ours.map((t) => [t.id, t]));
+  const next = new Map(shown.map((t) => [t.id, t]));
+  useTrips.setState((s) => {
+    let changed = false;
+    const trips: Trip[] = [];
+    for (const t of s.trips) {
+      if (before.get(t.id) !== t)
+        trips.push(t); // new or edited meanwhile: keep
+      else if (next.has(t.id)) {
+        const n = next.get(t.id)!;
+        if (n !== t) changed = true;
+        trips.push(n);
+      } else changed = true; // deleted in the other tab
+    }
+    const present = new Set(trips.map((t) => t.id));
+    for (const t of shown)
+      if (!present.has(t.id) && !before.has(t.id)) {
+        trips.push(t); // created in the other tab
+        changed = true;
+      }
+    const same =
+      s.tabConflicts.length === conflicts.length &&
+      s.tabConflicts.every(
+        (c, i) =>
+          c.id === conflicts[i]!.id &&
+          c.mine === conflicts[i]!.mine &&
+          JSON.stringify(c.theirs) === JSON.stringify(conflicts[i]!.theirs),
+      );
+    if (!changed && same) return s;
+    return { ...(changed ? { trips } : {}), ...(same ? {} : { tabConflicts: conflicts }) };
+  });
+}
 
 const idbStorage: StateStorage = {
   getItem: async (name) => {
-    lastValue = (await get<string>(name)) ?? null;
-    return lastValue;
+    const raw = (await get<string>(name)) ?? null;
+    base = parseTrips(raw) ?? [];
+    lastValue = raw;
+    return raw;
   },
-  setItem: async (name, value) => {
-    if (value === lastValue) return;
+  setItem: (name, value) => {
+    if (value === lastValue || name !== STORE_NAME) return;
     lastValue = value;
-    localWrites++;
-    try {
-      await set(name, value);
-      channel?.postMessage('saved');
-      if (useTrips.getState().storageError) useTrips.setState({ storageError: false });
-    } catch {
-      // ROOT CAUSE of the test-harness RangeError/worker crash (review phase-3 misc):
-      // restoring lastValue here made the error-notification setState re-enter setItem
-      // with the same value — fail → notify → rewrite → fail → … RangeError synchronously,
-      // or a never-draining microtask loop when deferred. Keeping lastValue means the
-      // notify-write compares equal and returns early — no loop either way. A failed
-      // write is not retried, but the NEXT edit serializes differently and writes anyway,
-      // so nothing is actually lost by skipping the retry.
-      useTrips.setState({ storageError: true });
-    }
+    return syncWithStorage();
   },
   removeItem: (name) => del(name),
 };
@@ -63,6 +157,10 @@ type TripsState = {
   /** Apply a pure update (see tripOps) to one trip. */
   updateTrip: (id: string, fn: (trip: Trip) => Trip) => void;
   deleteTrip: (id: string) => void;
+  /** Issue #43: trips edited in two tabs at once, waiting for the user to choose. */
+  tabConflicts: TabConflict[];
+  /** Keep this tab's version ('mine') or the other tab's ('theirs'). */
+  resolveTabConflict: (id: string, choice: 'mine' | 'theirs') => void;
 };
 
 export const useTrips = create<TripsState>()(
@@ -80,6 +178,26 @@ export const useTrips = create<TripsState>()(
       updateTrip: (id, fn) =>
         setState((s) => ({ trips: s.trips.map((t) => (t.id === id ? fn(t) : t)) })),
       deleteTrip: (id) => setState((s) => ({ trips: s.trips.filter((t) => t.id !== id) })),
+      tabConflicts: [],
+      resolveTabConflict: (id, choice) => {
+        setState((s) => {
+          const c = s.tabConflicts.find((x) => x.id === id);
+          if (!c) return s;
+          // A fresh object either way: the sync's watcher sees a change and pushes the
+          // choice (pushing was held back while the conflict was open).
+          const chosen = choice === 'mine' ? c.mine : c.theirs;
+          const pick = chosen && { ...chosen };
+          const at = s.trips.findIndex((t) => t.id === id);
+          const trips = !pick
+            ? s.trips.filter((t) => t.id !== id)
+            : at < 0
+              ? [...s.trips, pick]
+              : s.trips.map((t) => (t.id === id ? pick : t));
+          return { tabConflicts: s.tabConflicts.filter((x) => x.id !== id), trips };
+        });
+        // 'mine' may serialize exactly as before (this tab already showed it) — write anyway.
+        void syncWithStorage();
+      },
     }),
     {
       name: STORE_NAME,
@@ -93,26 +211,6 @@ export const useTrips = create<TripsState>()(
     },
   ),
 );
-
-/**
- * Another tab saved: load its data. If this tab wrote something while the read was in
- * flight, the read is stale and is dropped (the local edit stays on screen and in storage)
- * instead of silently replacing it.
- */
-async function reloadFromOtherTab() {
-  const started = localWrites;
-  const raw = await get<string>(STORE_NAME).catch(() => undefined);
-  if (!raw || started !== localWrites) return;
-  let trips: unknown;
-  try {
-    trips = (JSON.parse(raw) as { state?: { trips?: unknown } }).state?.trips;
-  } catch {
-    return;
-  }
-  if (!Array.isArray(trips)) return;
-  lastValue = raw; // already stored: don't write it back
-  useTrips.setState({ trips: trips as Trip[] });
-}
 
 /**
  * One-time migration: trips stored under the pre-multi-user key belong to whoever signs
@@ -141,11 +239,12 @@ async function adoptLegacyData() {
   } catch {
     return; // keep the legacy key in place so the next load retries the adoption
   }
-  lastValue = raw; // identical content is already stored: persist may skip its echo write
+  base = trips as Trip[]; // identical content is already stored
   useTrips.setState({ trips: trips as Trip[] });
   await del(LEGACY_STORE_NAME).catch(() => {});
 }
 
-channel?.addEventListener('message', () => void reloadFromOtherTab());
+/** Another tab saved: reconcile with it (issue #43) instead of replacing this tab's data. */
+channel?.addEventListener('message', () => void syncWithStorage());
 
 export const useTrip = (id: string) => useTrips((s) => s.trips.find((t) => t.id === id));

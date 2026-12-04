@@ -199,7 +199,11 @@ async function drainQueue() {
   useSync.setState({ saving: true });
   recompute();
   try {
+    // Issue #43: a trip edited in two tabs at once waits for the user's choice — pushing
+    // this tab's side now would decide it for them.
+    const tabConflicted = new Set(useTrips.getState().tabConflicts.map((c) => c.id));
     const entries = Object.entries(useSync.getState().meta)
+      .filter(([id]) => !tabConflicted.has(id))
       .filter(([, m]) => (m.dirty || m.pendingDelete) && !(m.invalid && !m.dirty))
       .sort(([, a], [, b]) => pushOrder(a, b));
     for (const [id, m] of entries) {
