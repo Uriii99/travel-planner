@@ -12,6 +12,7 @@ import { constantTimeEqual, hashPassword, verifyPassword } from './auth/password
 import { clearAuthKeys, hitAuthKeys } from './auth/rateLimit';
 import {
   createSessionToken,
+  SESSION_MAX_MS,
   SESSION_TTL_MS,
   verifySessionToken,
   type SessionUser,
@@ -147,12 +148,16 @@ app.use(async (c, next) => {
   if (!c.env.SESSION_SECRET) return c.json({ error: 'Unauthorized' }, 401);
   const user = await verifySessionToken(cookieToken(c.req.header('cookie')), c.env.SESSION_SECRET);
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
-  // Stateless HMAC proves authenticity, but sessions must die when the password changes:
-  // compare the token's version against the user's current one (one small indexed read).
-  const userRow = await c.env.DB.prepare('SELECT token_version FROM users WHERE id = ?')
-    .bind(user.userId)
-    .first<{ token_version: number }>();
-  if (!userRow || userRow.token_version !== user.tv) return c.json({ error: 'Unauthorized' }, 401);
+  // HMAC proves authenticity; the session row proves the session is still alive (issue
+  // #44: "Thoát" deletes it) and holds its absolute expiry; token_version kills every
+  // session at once on a password change. One small indexed read, as before.
+  const userRow = await c.env.DB.prepare(
+    'SELECT u.token_version, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ? AND s.user_id = ?',
+  )
+    .bind(user.sid, user.userId)
+    .first<{ token_version: number; expires_at: number }>();
+  if (!userRow || userRow.token_version !== user.tv || !(Number(userRow.expires_at) > Date.now()))
+    return c.json({ error: 'Unauthorized' }, 401);
   // Defense in depth for shared browsers: when the client pins a user id, it must be the
   // session's own — a stale tab of account A can never push A's data into B's account.
   const pinnedUser = c.req.header('x-user-id');
@@ -161,9 +166,15 @@ app.use(async (c, next) => {
   // Sliding renewal: active users never hit the 30-day wall mid-trip. The renewed cookie
   // keeps the session's `rm` — otherwise a "not remembered" session would turn into a
   // 30-day cookie at its first renewal (S2).
-  if (user.exp !== undefined && user.exp - Date.now() < RENEW_WITHIN_MS) {
-    const fresh = await createSessionToken(c.env.SESSION_SECRET, user);
-    c.header('Set-Cookie', sessionCookie(fresh, user.rm !== false));
+  // Never past the session row's absolute expiry (SESSION_MAX_MS from sign-in).
+  const notAfter = Number(userRow.expires_at);
+  if (user.exp !== undefined && user.exp - Date.now() < RENEW_WITHIN_MS && notAfter > user.exp) {
+    const now = Date.now();
+    const fresh = await createSessionToken(c.env.SESSION_SECRET, user, now, notAfter);
+    c.header(
+      'Set-Cookie',
+      sessionCookie(fresh, user.rm !== false, Math.min(SESSION_TTL_MS, notAfter - now)),
+    );
   }
   await next();
 });
@@ -184,9 +195,26 @@ app.get('/health', async (c) => {
  * The session cookie. Not remembered (S2, shared machine): no Max-Age — a browser-session
  * cookie, gone when the browser closes. The token inside still expires after 30 days.
  */
-function sessionCookie(token: string, remember = true): string {
+function sessionCookie(token: string, remember = true, maxAgeMs = SESSION_TTL_MS): string {
   const base = `${SESSION_COOKIE}=${token}; HttpOnly; Secure; SameSite=Strict; Path=/`;
-  return remember ? `${base}; Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}` : base;
+  return remember ? `${base}; Max-Age=${Math.floor(maxAgeMs / 1000)}` : base;
+}
+
+/**
+ * Open a server-side session (issue #44) and return its id. Expired rows of the same user
+ * are swept on the way, so the table never grows without bound.
+ */
+async function openSession(db: D1Database, userId: string, now = Date.now()): Promise<string> {
+  const sid = crypto.randomUUID();
+  await db
+    .prepare('DELETE FROM sessions WHERE user_id = ? AND expires_at <= ?')
+    .bind(userId, now)
+    .run();
+  await db
+    .prepare('INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)')
+    .bind(sid, userId, now, now + SESSION_MAX_MS)
+    .run();
+  return sid;
 }
 
 function codeMatches(given: string, secret: string): boolean {
@@ -238,7 +266,9 @@ app.post('/auth/register', async (c) => {
       .run();
   }
   await clearAuthKeys(c.env.DB, ip, body.username);
+  const sid = await openSession(c.env.DB, id);
   const token = await createSessionToken(c.env.SESSION_SECRET, {
+    sid,
     userId: id,
     username: body.username,
     tv: 0,
@@ -276,7 +306,9 @@ app.post('/auth/login', async (c) => {
   if (!row || !ok) return c.json({ error: 'Invalid credentials' }, 401);
   await clearAuthKeys(c.env.DB, ip, body.username);
   const remember = body.remember !== false;
+  const sid = await openSession(c.env.DB, row.id);
   const token = await createSessionToken(c.env.SESSION_SECRET, {
+    sid,
     userId: row.id,
     username: body.username,
     tv: row.token_version,
@@ -318,11 +350,25 @@ app.post('/auth/reset-password', async (c) => {
   )
     .bind(newHash, row.id)
     .run();
+  // token_version already kills every session; drop the rows too (issue #44).
+  await c.env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(row.id).run();
   await clearAuthKeys(c.env.DB, ip, body.username);
   return c.json({ ok: true });
 });
 
-app.post('/auth/logout', (c) => {
+app.post('/auth/logout', async (c) => {
+  // Issue #44: revoke the session server-side, not just the cookie in this browser — a
+  // copied cookie must stop working too. Expired or broken tokens have nothing to revoke.
+  if (c.env.SESSION_SECRET) {
+    const user = await verifySessionToken(
+      cookieToken(c.req.header('cookie')),
+      c.env.SESSION_SECRET,
+    );
+    if (user)
+      await c.env.DB.prepare('DELETE FROM sessions WHERE id = ? AND user_id = ?')
+        .bind(user.sid, user.userId)
+        .run();
+  }
   c.header(
     'Set-Cookie',
     `${SESSION_COOKIE}=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0`,
@@ -346,8 +392,25 @@ app.post('/auth/logout-others', async (c) => {
     .bind(user.userId)
     .first<{ token_version: number }>();
   if (!row) return c.json({ error: 'Unauthorized' }, 401);
-  const token = await createSessionToken(c.env.SESSION_SECRET, { ...user, tv: row.token_version });
-  c.header('Set-Cookie', sessionCookie(token, user.rm !== false));
+  // The other sessions' rows go too (issue #44); this one stays, re-issued with the new tv.
+  await c.env.DB.prepare('DELETE FROM sessions WHERE user_id = ? AND id != ?')
+    .bind(user.userId, user.sid)
+    .run();
+  const session = await c.env.DB.prepare('SELECT expires_at FROM sessions WHERE id = ?')
+    .bind(user.sid)
+    .first<{ expires_at: number }>();
+  const now = Date.now();
+  const notAfter = Number(session?.expires_at ?? now + SESSION_MAX_MS);
+  const token = await createSessionToken(
+    c.env.SESSION_SECRET,
+    { ...user, tv: row.token_version },
+    now,
+    notAfter,
+  );
+  c.header(
+    'Set-Cookie',
+    sessionCookie(token, user.rm !== false, Math.min(SESSION_TTL_MS, notAfter - now)),
+  );
   return c.json({ ok: true });
 });
 

@@ -223,7 +223,7 @@ describe('session', () => {
 
   it('rejects tampered and foreign-signed cookies', async () => {
     const e = env();
-    const user = { userId: 'u1', username: 'alice', tv: 0 };
+    const user = { sid: 's1', userId: 'u1', username: 'alice', tv: 0 };
     const good = await createSessionToken(SECRET, user);
     const tampered = good.slice(0, -2) + 'XX';
     const foreign = await createSessionToken('another-secret-32-bytes-padding!!!', user);
@@ -242,7 +242,7 @@ describe('session', () => {
     const old = Date.now() - 31 * 24 * 60 * 60 * 1000;
     const expired = await createSessionToken(
       SECRET,
-      { userId: 'u1', username: 'alice', tv: 0 },
+      { sid: 's1', userId: 'u1', username: 'alice', tv: 0 },
       old,
     );
     const res = await app.request(

@@ -1,8 +1,12 @@
 import { b64encode, constantTimeEqual } from './password';
 
 /**
- * Stateless session tokens: `<b64(payload-json)>.<hmac-b64>`, signed with SESSION_SECRET.
- * The payload carries { userId, username, tv, exp } — tv is the user's token_version,
+ * Session tokens: `<b64(payload-json)>.<hmac-b64>`, signed with SESSION_SECRET.
+ * Issue #44: every token names a row in the D1 `sessions` table (`sid`); the middleware
+ * checks that row on each request, so "Thoát" deletes it and the cookie dies server-side
+ * even if someone kept a copy. The row also carries the session's absolute expiry
+ * (SESSION_MAX_MS) — sliding renewal can never push a session past it.
+ * The payload carries { sid, userId, username, tv, exp } — tv is the user's token_version,
  * checked against D1 on every request so a password change (or "Thoát trên các thiết bị
  * khác") kills all sessions instantly — plus `rm: false` for a session the user chose NOT
  * to remember on this device (S2): its cookie has no Max-Age, and every renewal must keep
@@ -11,8 +15,12 @@ import { b64encode, constantTimeEqual } from './password';
  * at once — that is the documented break-glass procedure.
  */
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+/** Absolute lifetime of one sign-in, renewals included (ROADMAP S4, issue #44). */
+export const SESSION_MAX_MS = 90 * 24 * 60 * 60 * 1000; // 90 days
 
 export type SessionUser = {
+  /** Row id in the `sessions` table — the handle that logout revokes. */
+  sid: string;
   userId: string;
   username: string;
   tv: number;
@@ -42,18 +50,21 @@ async function sign(payload: string, secret: string): Promise<string> {
   return b64encode(sig);
 }
 
-/** Issue a token valid for SESSION_TTL_MS from `now`. */
+/** Issue a token valid for SESSION_TTL_MS from `now`, but never past `notAfter` (the
+ *  session row's absolute expiry). */
 export async function createSessionToken(
   secret: string,
   user: SessionUser,
   now = Date.now(),
+  notAfter = Number.POSITIVE_INFINITY,
 ): Promise<string> {
   const payload = b64encodeText(
     JSON.stringify({
+      sid: user.sid,
       userId: user.userId,
       username: user.username,
       tv: user.tv,
-      exp: now + SESSION_TTL_MS,
+      exp: Math.min(now + SESSION_TTL_MS, notAfter),
       // Only the non-default is written: remembered tokens stay byte-identical to before.
       ...(user.rm === false ? { rm: false } : {}),
     }),
@@ -84,6 +95,7 @@ export async function verifySessionToken(
     if (!parsed || typeof parsed !== 'object') return null;
     const p = parsed as Record<string, unknown>;
     if (
+      typeof p.sid !== 'string' ||
       typeof p.userId !== 'string' ||
       typeof p.username !== 'string' ||
       typeof p.tv !== 'number' ||
@@ -91,7 +103,14 @@ export async function verifySessionToken(
       p.exp < now
     )
       return null;
-    return { userId: p.userId, username: p.username, tv: p.tv, exp: p.exp, rm: p.rm !== false };
+    return {
+      sid: p.sid,
+      userId: p.userId,
+      username: p.username,
+      tv: p.tv,
+      exp: p.exp,
+      rm: p.rm !== false,
+    };
   } catch {
     return null;
   }

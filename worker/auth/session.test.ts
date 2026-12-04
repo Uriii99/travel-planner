@@ -3,7 +3,7 @@ import { createSessionToken, SESSION_TTL_MS, verifySessionToken } from './sessio
 
 const SECRET = 'test-secret-at-least-32-bytes-long!!';
 const OTHER = 'another-secret-at-least-32-bytes!!!';
-const USER = { userId: 'user-1', username: 'alice', tv: 0 };
+const USER = { sid: 'session-1', userId: 'user-1', username: 'alice', tv: 0 };
 
 describe('session tokens', () => {
   it('verifies a freshly created token and returns the session user', async () => {
