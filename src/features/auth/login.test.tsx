@@ -154,6 +154,9 @@ describe('Tạo tài khoản / Đặt lại mật khẩu (issue #17, T3)', () =>
   });
 });
 
+/** The background photo (not the brand-mark <img>). */
+const PHOTO = 'img:not([data-brand-mark])';
+
 describe('layout (issue #16, option A)', () => {
   it('phone: brand above the card, the three feature chips and "Bảo mật & Offline" below', () => {
     render(<LoginPage />);
@@ -166,16 +169,21 @@ describe('layout (issue #16, option A)', () => {
     ]);
     expect(screen.getByText('Bảo mật & Offline')).toBeDefined();
     // Photo is a fixed full-screen background, out of the document flow.
-    const img = document.querySelector('img')!;
+    const img = document.querySelector(PHOTO)!;
     expect(img.parentElement!.className).toContain('fixed inset-0');
-    expect(document.querySelectorAll('img')).toHaveLength(1);
+    // One photo element and one logo (the brand mark is the same file as the PWA icon).
+    expect(document.querySelectorAll(PHOTO)).toHaveLength(1);
+    const marks = document.querySelectorAll('img[data-brand-mark]');
+    expect(marks).toHaveLength(1);
+    expect(marks[0]!.getAttribute('src')).toBe('/icons/brand-mark.svg');
+    expect(marks[0]!.getAttribute('alt')).toBe('');
   });
 
   it('desktop keeps the left photo panel', () => {
     stubMatchMedia(true);
     render(<LoginPage />);
     expect(screen.getAllByRole('heading', { name: 'Sổ Tay Kế Hoạch' })).toHaveLength(1);
-    expect(document.querySelector('img')!.closest('section')).not.toBeNull();
+    expect(document.querySelector(PHOTO)!.closest('section')).not.toBeNull();
     expect(screen.getAllByRole('listitem')).toHaveLength(3);
   });
 });

@@ -1,16 +1,37 @@
 /**
- * Generates the PWA icons (public/icons/icon-192.png, icon-512.png, maskable variants):
- * the "Sổ Tay Kế Hoạch" brand mark — a ring-bound notebook with a tick and an amber
- * bookmark ribbon on the brand-teal tile. SAME geometry as src/components/BrandMark.tsx
- * (48-unit grid) — change both together. No native deps: shapes are rasterised here with
- * 4×4 supersampling and PNG-encoded by hand (RGBA, filter 0). Run: node scripts/gen-icons.mjs
+ * Renders the PWA / iPhone icons from public/icons/brand-mark.svg (the single source of the
+ * logo — see src/components/BrandMark.tsx), so the home-screen icon matches the web logo:
  *
- * Maskable: the tile fills the whole square (the OS applies its own mask); the mark already
- * sits inside the 40%-radius safe zone (farthest point ≈ 0.36 of the size from the centre).
+ *   icon-192/512.png      rounded tile, transparent corners (manifest purpose "any")
+ *   maskable-192/512.png  full-bleed square, mark shrunk into the 40%-radius safe zone
+ *                         (Android crops it to a circle / squircle itself)
+ *   apple-touch-icon.png  180×180 full-bleed, opaque (iOS ignores the manifest icons, adds
+ *                         its own rounded mask and turns transparency black)
+ *
+ * Uses headless Chrome to rasterise the SVG (dev-time only; no npm dependency).
+ * Run: node scripts/gen-icons.mjs   (CHROME=/path/to/chrome to override the default path)
  */
-import { deflateSync } from 'node:zlib';
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { deflateSync, inflateSync } from 'node:zlib';
 
+const CHROME = process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const SRC = readFileSync('public/icons/brand-mark.svg', 'utf8');
+
+/** Full-bleed variant: square tile, the mark scaled around the centre. */
+function fullBleed(scale) {
+  const svg = SRC.replace(/(<rect id="tile"[^>]*?)rx="\d+"/, '$1rx="0"').replace(
+    '<g id="mark">',
+    `<g id="mark" transform="translate(256 256) scale(${scale}) translate(-256 -256)">`,
+  );
+  if (svg === SRC) throw new Error('brand-mark.svg: #tile / #mark not found');
+  return svg;
+}
+
+// Re-encode Chrome's PNG smaller: per-row best filter + deflate level 9 (lossless).
 const crcTable = Array.from({ length: 256 }, (_, n) => {
   let c = n;
   for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
@@ -29,116 +50,138 @@ const chunk = (type, data) => {
   crc.writeUInt32BE(crc32(body));
   return Buffer.concat([len, body, crc]);
 };
+const paeth = (a, b, c) => {
+  const p = a + b - c;
+  const pa = Math.abs(p - a);
+  const pb = Math.abs(p - b);
+  const pc = Math.abs(p - c);
+  return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+};
 
-// Colours = the @theme tokens in src/index.css (+ Tailwind amber-400).
-const BRAND_600 = [0x15, 0x5e, 0x75];
-const BRAND_200 = [0xb0, 0xda, 0xe4];
-const WHITE = [255, 255, 255];
-const AMBER_400 = [0xfb, 0xbf, 0x24];
-
-/** Inside a rounded rectangle (x, y, w, h, r) — all in 48-unit coordinates. */
-function inRoundRect(px, py, x, y, w, h, r) {
-  if (px < x || px > x + w || py < y || py > y + h) return false;
-  const dx = Math.max(x + r - px, 0, px - (x + w - r));
-  const dy = Math.max(y + r - py, 0, py - (y + h - r));
-  return dx * dx + dy * dy <= r * r;
-}
-
-/** Distance from point to segment a-b. */
-function segDist(px, py, ax, ay, bx, by) {
-  const vx = bx - ax;
-  const vy = by - ay;
-  const t = Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / (vx * vx + vy * vy)));
-  return Math.hypot(px - (ax + t * vx), py - (ay + t * vy));
-}
-
-function inPolygon(px, py, pts) {
-  let inside = false;
-  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-    const [xi, yi] = pts[i];
-    const [xj, yj] = pts[j];
-    if (yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) inside = !inside;
+function optimisePng(file) {
+  const buf = readFileSync(file);
+  let pos = 8;
+  let ihdr;
+  const idat = [];
+  while (pos < buf.length) {
+    const len = buf.readUInt32BE(pos);
+    const type = buf.toString('latin1', pos + 4, pos + 8);
+    const data = buf.subarray(pos + 8, pos + 8 + len);
+    if (type === 'IHDR') ihdr = Buffer.from(data);
+    if (type === 'IDAT') idat.push(data);
+    pos += 12 + len;
   }
-  return inside;
-}
-
-const RIBBON = [
-  [28, 10],
-  [32.5, 10],
-  [32.5, 18.5],
-  [30.25, 16.7],
-  [28, 18.5],
-];
-const TICK = [
-  [19.5, 24.5],
-  [23, 28],
-  [29.5, 21],
-];
-
-/** Colour [r, g, b] or null (transparent) at a point of the 48-unit grid. */
-function colourAt(x, y, maskable) {
-  // Painter's order: tile, notebook, rings, ribbon, tick (as in BrandMark.tsx).
-  if (!inRoundRect(x, y, 0, 0, 48, 48, maskable ? 0 : 11)) return null;
-  let c = BRAND_600;
-  if (inRoundRect(x, y, 14, 10, 21, 28, 3)) c = WHITE;
-  for (const ry of [14.8, 20.8, 26.8, 32.8]) {
-    if (inRoundRect(x, y, 11, ry, 6, 2.4, 1.2)) c = BRAND_200;
-  }
-  if (inPolygon(x, y, RIBBON)) c = AMBER_400;
-  const dTick = Math.min(
-    segDist(x, y, ...TICK[0], ...TICK[1]),
-    segDist(x, y, ...TICK[1], ...TICK[2]),
-  );
-  if (dTick <= 1.5) c = BRAND_600;
-  return c;
-}
-
-function png(size, maskable) {
-  const SS = 4; // 4×4 supersampling per pixel
-  const raw = Buffer.alloc(size * (size * 4 + 1));
-  for (let py = 0; py < size; py++) {
-    const row = py * (size * 4 + 1);
-    raw[row] = 0; // filter: none
-    for (let px = 0; px < size; px++) {
-      let r = 0;
-      let g = 0;
-      let b = 0;
-      let a = 0;
-      for (let sy = 0; sy < SS; sy++) {
-        for (let sx = 0; sx < SS; sx++) {
-          const x = ((px + (sx + 0.5) / SS) / size) * 48;
-          const y = ((py + (sy + 0.5) / SS) / size) * 48;
-          const c = colourAt(x, y, maskable);
-          if (!c) continue;
-          r += c[0];
-          g += c[1];
-          b += c[2];
-          a++;
-        }
-      }
-      const i = row + 1 + px * 4;
-      raw[i] = a ? Math.round(r / a) : 0;
-      raw[i + 1] = a ? Math.round(g / a) : 0;
-      raw[i + 2] = a ? Math.round(b / a) : 0;
-      raw[i + 3] = Math.round((a / (SS * SS)) * 255);
+  const w = ihdr.readUInt32BE(0);
+  const h = ihdr.readUInt32BE(4);
+  const bpp = { 2: 3, 6: 4 }[ihdr[9]];
+  if (ihdr[8] !== 8 || !bpp || ihdr[12] !== 0) return; // only 8-bit RGB(A), not interlaced
+  const raw = inflateSync(Buffer.concat(idat));
+  const stride = w * bpp;
+  // Unfilter into plain scanlines.
+  const px = Buffer.alloc(h * stride);
+  for (let y = 0; y < h; y++) {
+    const f = raw[y * (stride + 1)];
+    const src = y * (stride + 1) + 1;
+    for (let x = 0; x < stride; x++) {
+      const a = x >= bpp ? px[y * stride + x - bpp] : 0;
+      const b = y > 0 ? px[(y - 1) * stride + x] : 0;
+      const c = x >= bpp && y > 0 ? px[(y - 1) * stride + x - bpp] : 0;
+      const v = raw[src + x];
+      px[y * stride + x] =
+        (f === 0
+          ? v
+          : f === 1
+            ? v + a
+            : f === 2
+              ? v + b
+              : f === 3
+                ? v + ((a + b) >> 1)
+                : v + paeth(a, b, c)) & 0xff;
     }
   }
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(size, 0);
-  ihdr.writeUInt32BE(size, 4);
-  ihdr[8] = 8;
-  ihdr[9] = 6; // 8-bit, truecolor + alpha (transparent corners on the rounded tile)
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk('IHDR', ihdr),
-    chunk('IDAT', deflateSync(raw, { level: 9 })),
-    chunk('IEND', Buffer.alloc(0)),
-  ]);
+  // Re-filter: per row, the filter with the smallest sum of absolute residuals.
+  const out = Buffer.alloc(h * (stride + 1));
+  const row = Buffer.alloc(stride);
+  for (let y = 0; y < h; y++) {
+    let best = null;
+    let bestScore = Infinity;
+    for (let f = 0; f < 5; f++) {
+      let score = 0;
+      for (let x = 0; x < stride; x++) {
+        const a = x >= bpp ? px[y * stride + x - bpp] : 0;
+        const b = y > 0 ? px[(y - 1) * stride + x] : 0;
+        const c = x >= bpp && y > 0 ? px[(y - 1) * stride + x - bpp] : 0;
+        const v = px[y * stride + x];
+        const r =
+          (f === 0
+            ? v
+            : f === 1
+              ? v - a
+              : f === 2
+                ? v - b
+                : f === 3
+                  ? v - ((a + b) >> 1)
+                  : v - paeth(a, b, c)) & 0xff;
+        row[x] = r;
+        score += r < 128 ? r : 256 - r;
+      }
+      if (score < bestScore) {
+        bestScore = score;
+        best = [f, Buffer.from(row)];
+      }
+    }
+    out[y * (stride + 1)] = best[0];
+    best[1].copy(out, y * (stride + 1) + 1);
+  }
+  ihdr[10] = 0;
+  ihdr[11] = 0;
+  writeFileSync(
+    file,
+    Buffer.concat([
+      buf.subarray(0, 8),
+      chunk('IHDR', ihdr),
+      chunk('IDAT', deflateSync(out, { level: 9, memLevel: 9 })),
+      chunk('IEND', Buffer.alloc(0)),
+    ]),
+  );
 }
 
-mkdirSync('public/icons', { recursive: true });
-for (const size of [192, 512]) {
-  writeFileSync(`public/icons/icon-${size}.png`, png(size, false));
-  writeFileSync(`public/icons/maskable-${size}.png`, png(size, true));
+const tmp = mkdtempSync(join(tmpdir(), 'gen-icons-'));
+function render(svg, size, out, opaque) {
+  const html = join(tmp, `${size}.html`);
+  writeFileSync(
+    html,
+    `<!doctype html><style>html,body{margin:0;background:${opaque ? '#155e75' : 'transparent'}}` +
+      `svg{display:block;width:${size}px;height:${size}px}</style>${svg}`,
+  );
+  execFileSync(
+    CHROME,
+    [
+      '--headless=new',
+      '--disable-gpu',
+      '--hide-scrollbars',
+      '--force-device-scale-factor=1',
+      '--default-background-color=00000000',
+      `--window-size=${size},${size}`,
+      `--screenshot=${resolve(out)}`,
+      pathToFileURL(html).href,
+    ],
+    { stdio: 'ignore' },
+  );
+  optimisePng(out);
 }
-console.log('icons written');
+
+try {
+  // The farthest point of the mark (pencil eraser) is ~230/512 from the centre; × 0.84 →
+  // ~193 px, inside the maskable safe circle (radius 40% = 205 px).
+  const maskable = fullBleed(0.84);
+  const apple = fullBleed(0.86);
+  for (const size of [192, 512]) {
+    render(SRC, size, `public/icons/icon-${size}.png`, false);
+    render(maskable, size, `public/icons/maskable-${size}.png`, true);
+  }
+  render(apple, 180, 'public/icons/apple-touch-icon.png', true);
+  console.log('icons written');
+} finally {
+  rmSync(tmp, { recursive: true, force: true });
+}

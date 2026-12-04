@@ -511,7 +511,7 @@ function Brand({ large }: { large: boolean }) {
       {/* App-icon tile (same mark as the PWA icon), lifted off the photo by a hairline
           ring and a shadow — the old outlined circle on glass read as a generic button. */}
       <BrandMark
-        className={`shrink-0 rounded-[23%] shadow-lg ring-1 shadow-black/30 ring-white/30 ${large ? 'h-[72px] w-[72px]' : 'h-14 w-14'}`}
+        className={`shrink-0 rounded-[22%] shadow-lg ring-1 shadow-black/30 ring-white/30 ${large ? 'h-[72px] w-[72px]' : 'h-14 w-14'}`}
       />
       <div>
         <h1 className={`font-bold tracking-tight drop-shadow ${large ? 'text-5xl' : 'text-3xl'}`}>

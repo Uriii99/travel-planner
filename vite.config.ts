@@ -25,7 +25,8 @@ export default defineConfig({
       // the user taps "Tải lại" (src/components/UpdatePrompt.tsx, useRegisterSW — which
       // also registers the worker, so no registerSW.js is injected any more).
       registerType: 'prompt',
-      includeAssets: ['icons/*.png'],
+      // Logo SVG too: the login screen and header show it offline.
+      includeAssets: ['icons/*.png', 'icons/*.svg'],
       manifest: {
         name: 'Sổ Tay Kế Hoạch',
         short_name: 'Sổ Tay',

@@ -96,7 +96,7 @@ export function TripsPage() {
         style={{ zIndex: Z.header }}
       >
         <div className="mx-auto flex h-14 max-w-5xl items-center gap-2 px-4">
-          <BrandMark className="h-7 w-7 shrink-0 rounded-[23%]" />
+          <BrandMark className="h-7 w-7 shrink-0 rounded-[22%]" />
           <span className="min-w-0 flex-1 truncate font-semibold text-brand-800">
             Sổ Tay Kế Hoạch
           </span>

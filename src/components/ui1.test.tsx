@@ -145,7 +145,7 @@ describe('login — Sổ Tay Kế Hoạch', () => {
   it('brand, decorative photo (no credit line), tabs and the switch link', () => {
     render(<LoginPage />);
     expect(screen.getByRole('heading', { name: 'Sổ Tay Kế Hoạch' })).toBeDefined();
-    const img = document.querySelector('img')!;
+    const img = document.querySelector('img:not([data-brand-mark])')!;
     expect(img.getAttribute('src')).toBe('/img/login-planner.webp');
     expect(img.getAttribute('alt')).toBe('');
     expect(screen.queryByText(/Ảnh:|Pexels|Hà Giang/)).toBeNull();
