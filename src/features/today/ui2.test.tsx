@@ -266,3 +266,33 @@ describe('itinerary', () => {
     });
   });
 });
+
+describe('"Hôm nay" before the trip (UI polish)', () => {
+  it('upcoming bookings use the app date style; untimed first-day list has no "—" column', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-04T09:00:00+07:00'));
+    const base = createTrip({ name: 'Đà Lạt', startDate: '2026-12-11', endDate: '2026-12-13' });
+    const trip: Trip = {
+      ...base,
+      bookings: [
+        { id: 'b1', type: 'hotel', title: 'Khách sạn đồi thông', start: '2026-12-11T08:00' },
+      ],
+      days: base.days.map((d, i) =>
+        i === 0
+          ? {
+              ...d,
+              activities: [
+                act_({ id: 'a1', title: 'Ăn sáng' }),
+                act_({ id: 'a2', title: 'Đồi chè' }),
+              ],
+            }
+          : d,
+      ),
+    };
+    render(<TodayView trip={trip} onLogExpense={() => {}} onOpenExpenses={() => {}} />);
+    expect(screen.getByText(/Thứ 6 11\/12 · 08:00/)).toBeDefined();
+    expect(screen.queryByText(/2026-12-11/)).toBeNull();
+    expect(screen.queryByText('—')).toBeNull();
+    expect(screen.getByText('1.')).toBeDefined();
+  });
+});

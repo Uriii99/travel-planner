@@ -19,6 +19,22 @@
   --color-paper: #f6f3ee;
 }
 
+/*
+ * Tailwind v4 made a bare `border` take currentColor (v3: gray-200): cards written as
+ * "rounded-2xl border bg-white" (Hôm nay, Chi tiêu, account menu…) came out with near-black
+ * outlines. Restore one quiet default; any explicit border-* colour still wins (utilities
+ * layer beats base).
+ */
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-slate-200, currentColor);
+  }
+}
+
 @utility scrollbar-none {
   scrollbar-width: none;
   &::-webkit-scrollbar {

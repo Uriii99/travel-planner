@@ -14,6 +14,9 @@ export const Z = {
    *  only needs to beat the page content scrolling under it. */
   versionStamp: 50,
   stickyBar: 900,
+  /** Account menu dropping from the header (same value as before the constant: above the
+   *  FAB and the page; it lives inside the header's own stacking context). */
+  accountMenu: 1200,
   /** Trip tabs docked at the bottom on phones (GĐ 6 UI-1). */
   bottomNav: 900,
   header: 1000,

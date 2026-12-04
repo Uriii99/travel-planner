@@ -138,11 +138,17 @@ function Before({ trip, daysUntil }: { trip: Trip; daysUntil: number }) {
             <MapPin size={17} className="text-rose-500" /> Ngày đầu tiên
           </h2>
           <ul className="mt-2 space-y-1.5 text-sm">
-            {firstDay.activities.slice(0, 5).map((a) => (
+            {firstDay.activities.slice(0, 5).map((a, i, shown) => (
               <li key={a.id} className="flex items-center gap-2 text-slate-600">
-                <span className="w-20 shrink-0 text-xs text-slate-400">
-                  {formatTimeRange(a.startTime, a.endTime) || '—'}
-                </span>
+                {/* A time column only when some activity has a time — a column of "—"
+                    pushed every title 5 rem to the right for nothing. */}
+                {shown.some((x) => x.startTime) ? (
+                  <span className="w-20 shrink-0 text-xs text-slate-400 tabular-nums">
+                    {formatTimeRange(a.startTime, a.endTime) || '—'}
+                  </span>
+                ) : (
+                  <span className="w-5 shrink-0 text-xs text-slate-400 tabular-nums">{i + 1}.</span>
+                )}
                 <span className="truncate">{a.title}</span>
               </li>
             ))}
@@ -161,7 +167,9 @@ function BookingRow({ booking: b }: { booking: Booking }) {
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium">{b.title}</p>
         <p className="text-xs text-slate-500">
-          {b.start.slice(0, 10)} {b.start.slice(11, 16)}
+          {/* Same date style as everywhere else ("Thứ 6 11/12 · 08:00"), not raw ISO. */}
+          {weekdayVi(b.start.slice(0, 10))} {formatDayMonth(b.start.slice(0, 10))}
+          {b.start.slice(11, 16) ? ` · ${b.start.slice(11, 16)}` : ''}
           {b.code ? ` · ${b.code}` : ''}
         </p>
       </div>
