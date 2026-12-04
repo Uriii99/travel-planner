@@ -67,7 +67,7 @@ export default function TripMap({ dayId, activities, selectedId, selectTick, onS
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
           // = --color-brand-600 (MapLibre paint cannot read CSS variables).
-          'line-color': '#2c4f7a',
+          'line-color': '#0e7490',
           'line-width': 3,
           'line-opacity': 0.7,
           'line-dasharray': [2, 2],

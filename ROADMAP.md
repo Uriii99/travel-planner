@@ -515,6 +515,7 @@ Soát mọi màn sau đăng nhập theo skill UI/UX (ảnh chụp từng tab, de
 - [x] **Xóa hoạt động ngay trên thẻ** (và ở chế độ Bảng): xóa ngay + toast "Hoàn tác" (về đúng vị trí, nối lại khoản chi), không hỏi xác nhận; focus bàn phím chuyển sang nút "Xóa" kế tiếp. Hộp thoại Sửa vẫn có xóa kèm xác nhận.
 - [x] Cả app nói **"kế hoạch"** thay "chuyến đi" (trừ từ khóa nhập `chuyến bay`).
 - [x] **Bảng màu "Mực & giấy"** (chủ dự án chọn): xanh mực (brand), đỏ cà chua, vàng mù tạt (accent, FAB), xanh xô thơm trên giấy kem; khối phẳng thay gradient; logo + icon PWA đổi theo.
+- [x] **Đổi sang bảng màu du lịch "Biển & hoàng hôn"** (chủ dự án chọn sau khi so 3 phương án chụp trên app thật — biển & hoàng hôn / phiêu lưu / trời & nắng): xanh biển (brand), cam san hô hoàng hôn, vàng cát (accent), xanh cây cọ trên nền cát kem; chỉ đổi token + logo/icon, không đổi bố cục.
 - [ ] Còn lại: tab "Hành lý" vẫn mang nghĩa du lịch — đổi tên (vd "Chuẩn bị") là quyết định riêng.
 
 ---

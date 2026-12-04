@@ -200,7 +200,7 @@ describe('desktop itinerary table has fixed columns (T1)', () => {
 });
 
 describe('Hôm nay before the trip uses the brand tokens (B4)', () => {
-  it('no sky / indigo left: palette tokens only ("Mực & giấy": tomato hero, no gradient)', () => {
+  it('no sky / indigo left: palette tokens only (sunset hero, no gradient)', () => {
     const trip = seed(5);
     render(<TripPage id={trip.id} />);
     fireEvent.click(nav().getByRole('button', { name: 'Hôm nay' }));
