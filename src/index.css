@@ -2,8 +2,9 @@
 
 /*
  * Design tokens (docs/UI_UX_SPEC.md §1.3). "brand" = ink navy of "Sổ Tay Kế Hoạch"
- * (600 = buttons, active tab, links, PWA theme colour, planned markers); "paper" = the
- * warm notebook background. Use these names — never raw hex in components.
+ * (600 = buttons, links, active day, planned markers; 700 = PWA theme colour); the active
+ * tab is tomato (see below); "paper" = the cream notebook background. Use these names —
+ * never raw hex in components.
  */
 @theme {
   /* "Mực & giấy" palette (owner's pick, 04/12/2026): a stationery notebook — ink-navy
@@ -131,7 +132,7 @@ body {
   background: var(--color-brand-600);
 }
 .mk-done {
-  background: #16a34a;
+  background: var(--color-sage-600);
 }
 .mk-skipped {
   background: #94a3b8;

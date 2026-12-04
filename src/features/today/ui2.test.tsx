@@ -234,6 +234,18 @@ describe('itinerary', () => {
       expect(screen.getByRole('dialog')).toBeDefined(); // activity form with place search
     });
 
+    it('a day with no point on the map shows a hint card instead of a map', () => {
+      trip.days[0]!.activities = [act_({ id: 'n', title: 'Quán ốc', link: SHORT })];
+      useTrips.setState({ trips: [trip] });
+      render(<TripPage id={trip.id} />);
+      expect(screen.getByTestId('map-empty').textContent).toContain('Chưa có điểm nào trên bản đồ');
+      cleanup();
+      trip.days[0]!.activities = [act_({ id: 'p', title: 'Gành Đá Đĩa', place: PLACE })];
+      useTrips.setState({ trips: [trip] });
+      render(<TripPage id={trip.id} />);
+      expect(screen.queryByTestId('map-empty')).toBeNull();
+    });
+
     it('skipped activities count neither as on the map nor as missing coordinates', () => {
       trip.days[0]!.activities.push(
         act_({ id: 's1', title: 'Bỏ qua có tọa độ', place: PLACE, status: 'skipped' }),

@@ -18,14 +18,16 @@ export const FAB_FREE_CLS = `fixed right-3 bottom-[calc(1.25rem+env(safe-area-in
 
 /** Washi-tape strip across the top-right corner of a hero card ("Mực & giấy" palette):
  *  a hand-made touch instead of a gradient. Decorative — render with aria-hidden. The
- *  card needs `relative overflow-hidden`. */
+ *  card must be a stacking context (HERO_*: `isolate`): -z-10 keeps the tape above the
+ *  card colour but UNDER its text — a long plan name or amount stays readable (review). */
 export const TAPE_CLS =
-  'pointer-events-none absolute -top-1 -right-7 h-6 w-32 rotate-[28deg] bg-accent-400/90 shadow-sm';
+  'pointer-events-none absolute -top-1 -right-7 -z-10 h-6 w-32 rotate-[28deg] bg-accent-400/90 shadow-sm';
 
 /** Hero card: a flat tomato block (white text 4.9:1) — Hôm nay's "the trip is coming". */
-export const HERO_TOMATO_CLS = 'relative overflow-hidden rounded-2xl bg-tomato-600 text-white';
+export const HERO_TOMATO_CLS =
+  'relative isolate overflow-hidden rounded-2xl bg-tomato-600 text-white';
 /** Hero card in ink — money summary (Chi tiêu). */
-export const HERO_INK_CLS = 'relative overflow-hidden rounded-2xl bg-brand-700 text-white';
+export const HERO_INK_CLS = 'relative isolate overflow-hidden rounded-2xl bg-brand-700 text-white';
 
 /** Button variants (spec §2.3 `Button`). Plain strings stay usable on <a>/<label> too. */
 const BTN_BASE =

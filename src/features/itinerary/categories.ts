@@ -18,7 +18,7 @@ export const CATEGORY_KEYS = Object.keys(CATEGORIES) as ActivityCategory[];
 
 export const STATUS_BG: Record<ActivityStatus, string> = {
   planned: 'bg-brand-600',
-  done: 'bg-[#16a34a]',
+  done: 'bg-sage-600', // = .mk-done on the map ("Mực & giấy": sage = done)
   skipped: 'bg-[#94a3b8]',
 };
 
