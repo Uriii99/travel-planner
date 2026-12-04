@@ -3,6 +3,8 @@
 > **Based on commit:** `3ca47956f91796822a61b27494edf69dc5772968` — _fix: travel palette "Biển & hoàng hôn" — sea, sunset, sand and palm (#39)_ — 2026-12-04 18:04 +0700.
 > Ảnh, audit và số dòng đều lấy trên commit này. Nếu `main` đổi nhiều sau đó, cần soát lại.
 
+> **Quyết định (04/12/2026):** chủ dự án chọn **phương án A** (mục 2). Kế hoạch thành **GĐ 8** trong ROADMAP, 7 đợt `phase-8: UI-N` → tag `v0.8` … `v0.8.6`; AI & Smart Import lùi thành GĐ 9. **UI-1 (Phase 1) đã làm** — xem cuối mục 4.
+
 **Phạm vi:** chỉ lớp trình bày (màu, chữ, khoảng cách, bố cục, icon, kiểu thành phần, tương tác và chuyển động nhẹ). **Giữ nguyên 100% tính năng**: đăng nhập, CRUD kế hoạch, lịch trình, hoạt động, bản đồ, chi tiêu, nhập file, đặt chỗ, hành lý, đồng bộ offline. Không đổi route, API, schema D1 hay data model. Không thêm thư viện UI.
 
 **Stack:**
@@ -80,7 +82,19 @@ Mức: **A** = trợ năng (bắt buộc đạt WCAG AA), **H** = cao, **M** = t
 | F21 | L | Không có token chuyển động (thời lượng / easing); chỉ 1 chỗ `motion-reduce` | `motion-consistency`, `reduced-motion` | — | `grep transition\|animate-` |
 | F22 | L | Trang 404 chỉ có một dòng chữ + link, không header / logo | `empty-states`, `persistent-nav` | 17 | `components/NotFound.tsx` |
 | F23 | L | Chip giờ ở Hôm nay đổi màu theo loại hoạt động nhưng không có chú thích → dễ hiểu nhầm là trạng thái | `color-not-only` | 04 | `today/TodayView.tsx` (chip giờ) |
+| F25 | A | Viền ô nhập / ô chọn / ô tick dùng `border-slate-300` (27 chỗ) chỉ **1.48:1** — dưới 3:1 cho ranh giới control | `color-contrast` (non-text, WCAG 1.4.11) | 01, 12–14 | `components/Dialog.tsx:126` (`inputCls`), `LoginPage.tsx:36`, `ExpensesView.tsx:17`… |
 | F24 | L | Độ rộng nội dung desktop nhảy giữa các tab (`max-w-7xl` / `2xl` / `5xl`) | `container-width`, `navigation-consistency` | 04-d vs 05-d | `TripPage.tsx:139-161`, `TripsPage.tsx:111` |
+
+### Màn đăng nhập (soát riêng sau khi chọn phương án A)
+
+Bố cục, ảnh, logo kính, nhãn ô, tự điền / dán mật khẩu, nút hiện/ẩn, lỗi dưới ô, focus, trạng thái đang gửi — **đạt**. Còn 4 lỗi, chỉ là class, đều nằm trong UI-1:
+
+| # | Vấn đề | Đo được | Quy tắc skill | Vị trí |
+|---|---|---|---|---|
+| L1 | Chữ tab không chọn ("Tạo tài khoản") `slate-400` | 2.56:1 | `color-contrast` | `LoginPage.tsx:313` |
+| L2 | Icon trong ô, nút con mắt, gợi ý trong ô `slate-400` | 2.56:1 (icon cần 3:1) | *Icon Contrast* | `LoginPage.tsx:36,47,147` |
+| L3 | Viền ô nhập `slate-300` (= F25) | 1.48:1 | `color-contrast` (non-text) | `LoginPage.tsx:36` |
+| L4 | Số phiên bản 9–10 px (tương phản 8.4:1 vẫn ổn) | < 12 px | `readable-font-size` | `LoginPage.tsx:601,648` |
 
 ### Đối chiếu Pre-Delivery Checklist của skill (trạng thái hiện tại)
 
@@ -91,7 +105,7 @@ Mức: **A** = trợ năng (bắt buộc đạt WCAG AA), **H** = cao, **M** = t
 | Nhấn có phản hồi, không xô layout | ✅ / ⚠️ | phần lớn có `hover`/`active`; nhiều thẻ thiếu trạng thái `active` |
 | Vùng chạm ≥ 24 px (web), 44 px cho nút chính | ❌ | F6 |
 | Thứ tự focus = thứ tự nhìn; nhãn mô tả | ⚠️ | F5 (marker), F9 (icon không nhãn trên điện thoại) |
-| Chữ ≥ 4.5:1, icon/viền ≥ 3:1 | ❌ | F1, F2, F4 |
+| Chữ ≥ 4.5:1, icon / viền control ≥ 3:1 | ❌ | F1, F2, F4, F25, L1–L3 |
 | Không chỉ dùng màu để truyền nghĩa | ⚠️ | F17, F23 |
 | Reduced-motion, chữ to vẫn không vỡ | ⚠️ | F21; F18 vỡ ngay ở 360 px |
 | Safe area, nội dung không bị thanh cố định che | ✅ / ⚠️ | có `safe-area-inset`; màn ngang bị che (F19) |
@@ -205,7 +219,7 @@ Mọi phase:
 - giữ nguyên route;
 - E2E (`e2e/`) phải pass. Selector đổi thì thêm `data-testid` hoặc sửa test, **không xóa test**.
 
-### Phase 1 · Token + trợ năng nền (ít thay đổi nhất, tác động lớn nhất)
+### Phase 1 · Token + trợ năng nền — `phase-8: UI-1` → `v0.8` (ít thay đổi nhất, tác động lớn nhất)
 - **Làm:**
   - token ở mục 3;
   - `text-[9–11px]` → `text-caption` (F3);
@@ -217,7 +231,7 @@ Mọi phase:
 - **Rủi ro:** nhãn thanh tab 12 px có thể rớt dòng ở 360 px; test kiểm class (`polish.test.tsx`) cần cập nhật.
 - **Kiểm:** `npm run check`; chụp 360 / 390 / 1280 / ngang so với `before/`; script đo tương phản mọi cặp chữ/nền thật.
 
-### Phase 2 · Thành phần cơ bản + khung
+### Phase 2 · Thành phần cơ bản + khung — `phase-8: UI-2` → `v0.8.1`
 - **Làm:**
   - `components/ui.ts`: `BUTTON_CLS`, `CHIP_TONE`, `FAB_*`; thêm `CARD_CLS`, `INPUT_CLS`, `SEGMENT_*`.
   - Một kiểu "đang chọn" (F14).
@@ -229,7 +243,7 @@ Mọi phase:
 - **Rủi ro:** nhiều file nhưng chỉ đổi class; test `authUi` dùng `window.confirm` → sửa test theo `ConfirmDialog`.
 - **Kiểm:** Tab bàn phím qua từng hộp thoại (focus thấy rõ, Esc đóng, focus quay về nút mở); màn ngang 844×390.
 
-### Phase 3 · Lịch trình (màn quan trọng nhất)
+### Phase 3 · Lịch trình — `phase-8: UI-3` → `v0.8.2` (màn quan trọng nhất)
 - **Làm:**
   - `ActivityCard.tsx`: dòng thời gian, 1 nút chính + menu ⋯ (F9); menu có `aria-expanded` và Esc đóng.
   - `DayTabs.tsx`: chấm màu ngày, mờ mép (F16).
@@ -241,17 +255,17 @@ Mọi phase:
 - **Rủi ro:** test tìm "Sửa" / "Chi phí" / `Xóa <tên>` theo nhãn → giữ `aria-label` y hệt; `dnd.test.ts`.
 - **Kiểm:** kéo-thả, xóa + hoàn tác + focus, chọn marker bằng bàn phím; 360 / 390 / 1280.
 
-### Phase 4 · Danh sách kế hoạch
+### Phase 4 · Danh sách kế hoạch — `phase-8: UI-4` → `v0.8.3`
 - **Làm:** cả thẻ "Đang đi" là link (F7, giữ nút ⋯ với `stopPropagation`), thanh tiến độ ngày, dải lộ trình, độ rộng.
 - **File:** `trips/TripsPage.tsx`.
 - **Kiểm:** E2E `home` / `login` / `trip-flow`; Tab qua thẻ.
 
-### Phase 5 · Hôm nay
+### Phase 5 · Hôm nay — `phase-8: UI-5` → `v0.8.4`
 - **Làm:** một thứ tự nút **Chỉ đường → Đã đi → Bỏ qua** và một nút chính (F8); nhãn nút không rớt dòng ở 360 px (F18: rút gọn khoảng đệm / icon trên dòng); chip giờ trung tính (F23).
 - **File:** `today/TodayView.tsx`.
 - **Kiểm:** 3 trạng thái "trước chuyến" / "đang đi" / "xong ngày"; `ui2.test.tsx` (theo nhãn).
 
-### Phase 6 · Chi tiêu
+### Phase 6 · Chi tiêu — `phase-8: UI-6` → `v0.8.5`
 - **Làm:**
   - "Còn lại" là số chính; nút thêm cùng màu FAB (F13).
   - **Chip lọc xuống dòng** thay 3 `<select>`, **cùng state lọc**, chip có `aria-pressed` (F12).
@@ -261,10 +275,32 @@ Mọi phase:
 - **Rủi ro:** `ui3.test.tsx` dùng nhãn "Lọc danh mục"… → nhóm chip có `aria-label` tương đương, sửa test theo.
 - **Kiểm:** lọc + "Xóa lọc", tổng theo ngày không đổi; 360 px không tràn ngang.
 
-### Phase 7 · Đặt chỗ, Hành lý, hộp thoại còn lại, 404
+### Phase 7 · Đặt chỗ, Hành lý, hộp thoại còn lại, 404 — `phase-8: UI-7` → `v0.8.6`
 - **Làm:** bỏ nhãn lặp (F15, prop ẩn nhãn trong `PlaceField`), nút loại đặt chỗ đủ rộng, thanh bước của hộp nhập file, trang 404 có header + logo + nút về (F22).
 - **File:** `BookingForm.tsx`, `PlaceField.tsx`, `ChecklistView.tsx`, `ImportSteps.tsx`, `NotFound.tsx`.
 - **Kiểm:** như trên, E2E đầy đủ.
+
+### Bảng gán phát hiện → đợt
+
+| Đợt | Phát hiện | Mục checklist chuyển ✅ |
+|---|---|---|
+| UI-1 | F1, F2, F3, F4, F21, F25, L1–L4 (+ token cho F10, F11) | tương phản chữ / icon / viền control; reduced-motion; token màu ngữ nghĩa |
+| UI-2 | F6, F10, F11, F14, F19, F20 | vùng chạm; phản hồi khi nhấn; màn ngang không bị che |
+| UI-3 | F5, F9, F16, F24 | bản đồ dùng được bằng bàn phím; nhãn cho icon |
+| UI-4 | F7 | — |
+| UI-5 | F8, F18, F23 | không chỉ dùng màu; không vỡ ở 360 px |
+| UI-6 | F12, F13, F17 | biểu đồ có nhãn, không chỉ dùng màu |
+| UI-7 | F15, F22 | form có nhãn rõ |
+
+Sau 7 đợt, checklist chỉ còn **dark mode** và **hoàn tác khi xóa chi tiêu / đặt chỗ** — cả hai ở mục 6.
+
+### Kết quả UI-1 (đã làm)
+
+- `@theme`: thang chữ, bo góc, bóng, chuyển động, màu ngày; `--color-field: #808da1` (3.36:1 trên trắng, 3.18:1 trên giấy); `--color-slate-500: #5f6e82` — slate-500 gốc của Tailwind chỉ **4.498:1** trên nền giấy (trượt AA trong gang tấc), bản chỉnh ≥ 4.75:1 trên mọi nền sáng.
+- 18 control đổi sang `border-field` (9 khung trang trí viền đứt giữ `slate-300`); 52 `text-slate-400` → `slate-500`; 26 chỗ 9–11 px → `text-caption`; chip loại `-50`/`-700` (4.88–6.92:1); món đã tick: nền `slate-50` + gạch ngang, bỏ `opacity-60`.
+- `@media (prefers-reduced-motion: reduce)` chung.
+- `src/lib/contrast.test.ts` đọc token thật trong `index.css` và canh các cặp màu — đã bắt được `field` đầu tiên (#8592a6) chỉ 2.98:1 trên nền giấy.
+- Ở 360 px nhãn thanh tab đáy 12 px vẫn một dòng; không đổi bố cục.
 
 ---
 

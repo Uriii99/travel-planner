@@ -155,7 +155,7 @@ export function ChecklistView({ trip }: { trip: Trip }) {
               setTplMsg(null);
             }}
             aria-expanded={tplOpen}
-            className="flex min-h-11 items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 text-xs font-medium text-slate-600 active:bg-slate-100"
+            className="flex min-h-11 items-center gap-1 rounded-xl border border-field bg-white px-3 text-xs font-medium text-slate-600 active:bg-slate-100"
           >
             <Save size={14} />
             Mẫu
@@ -222,11 +222,11 @@ export function ChecklistView({ trip }: { trip: Trip }) {
                       className="min-h-7 font-medium text-brand-700"
                       onClick={() => onApply(tpl.items, tpl.name)}
                     >
-                      {tpl.name} <span className="text-slate-400">({tpl.items.length})</span>
+                      {tpl.name} <span className="text-slate-500">({tpl.items.length})</span>
                     </button>
                     <button
                       aria-label={`Xóa mẫu ${tpl.name}`}
-                      className="rounded p-1 text-slate-400 hover:text-red-500"
+                      className="rounded p-1 text-slate-500 hover:text-red-500"
                       onClick={() => void onDeleteTemplate(tpl.id)}
                     >
                       <X size={12} />
@@ -257,7 +257,7 @@ export function ChecklistView({ trip }: { trip: Trip }) {
 
       {groups.map(([g, items]) => (
         <div key={g}>
-          <p className="mb-1 text-xs font-semibold tracking-wide text-slate-400 uppercase">
+          <p className="mb-1 text-xs font-semibold tracking-wide text-slate-500 uppercase">
             {g}{' '}
             <span className="font-normal normal-case">
               ({items.filter((i) => i.checked).length}/{items.length})
@@ -271,7 +271,9 @@ export function ChecklistView({ trip }: { trip: Trip }) {
                 <div
                   key={item.id}
                   data-checked={item.checked || undefined}
-                  className={`flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5 ${item.checked ? 'opacity-60' : ''}`}
+                  // Packed rows read as done via the tick + strike-through, not by fading the whole row:
+                  // opacity-60 on slate-500 text was ~2.5:1 (GĐ 8 UI-1, F2).
+                  className={`flex items-center gap-2 rounded-xl border px-3 py-1.5 ${item.checked ? 'border-slate-200 bg-slate-50' : 'border-slate-200 bg-white'}`}
                 >
                   <button
                     onClick={() =>
@@ -289,14 +291,14 @@ export function ChecklistView({ trip }: { trip: Trip }) {
                       className={`flex h-7 w-7 items-center justify-center rounded-lg border ${
                         item.checked
                           ? 'border-sage-500 bg-sage-500 text-white'
-                          : 'border-slate-300 bg-white'
+                          : 'border-field bg-white'
                       }`}
                     >
                       {item.checked && <Check size={15} />}
                     </span>
                   </button>
                   <span
-                    className={`flex-1 text-sm break-words ${item.checked ? 'text-slate-500 line-through' : ''}`}
+                    className={`flex-1 text-sm break-words ${item.checked ? 'text-slate-600 line-through decoration-slate-400' : ''}`}
                   >
                     {item.text}
                   </span>
@@ -304,7 +306,7 @@ export function ChecklistView({ trip }: { trip: Trip }) {
                     type="button"
                     onClick={() => updateTrip(trip.id, (t) => deleteChecklistItem(t, item.id))}
                     aria-label={`Xóa ${item.text}`}
-                    className="-my-1 -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:text-red-500"
+                    className="-my-1 -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:text-red-500"
                   >
                     <Trash2 size={15} />
                   </button>

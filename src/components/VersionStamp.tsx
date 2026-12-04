@@ -16,7 +16,7 @@ export function VersionStamp() {
       aria-hidden="true"
       data-testid="version-stamp"
       style={{ zIndex: Z.versionStamp }}
-      className="pointer-events-none fixed bottom-1 left-3 hidden rounded bg-paper/80 px-1 py-0.5 text-[10px] leading-none text-slate-400 select-none lg:block"
+      className="pointer-events-none fixed bottom-1 left-3 hidden rounded bg-paper/80 px-1 py-0.5 text-caption leading-none text-slate-500 select-none lg:block"
     >
       {APP_VERSION}
     </span>

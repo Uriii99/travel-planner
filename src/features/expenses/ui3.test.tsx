@@ -345,7 +345,12 @@ describe('Hành lý tab', () => {
       'Bỏ tick Kem chống nắng',
       'Tick Áo khoác',
     ]);
-    expect(ticks[1]!.closest('[data-checked]')!.className).toContain('opacity-60');
+    // Packed = tinted row + struck-through text, not a faded row (GĐ 8 UI-1: opacity-60 on
+    // grey text dropped below 4.5:1).
+    const packed = ticks[1]!.closest('[data-checked]')!;
+    expect(packed.className).toContain('bg-slate-50');
+    expect(packed.className).not.toContain('opacity-');
+    expect(packed.querySelector('.line-through')).not.toBeNull();
     expect(ticks[0]!.className).toContain('h-11'); // 44 px target
 
     const bar = screen.getByTestId('checklist-add-bar');

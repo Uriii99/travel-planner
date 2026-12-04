@@ -201,7 +201,7 @@ function TicketCard({
               type="button"
               onClick={onEdit}
               aria-label={`Sửa ${b.title}`}
-              className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100"
+              className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
             >
               <Pencil size={16} />
             </button>
@@ -209,7 +209,7 @@ function TicketCard({
               type="button"
               onClick={() => onDelete(b)}
               aria-label={`Xóa ${b.title}`}
-              className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-500"
+              className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-500"
             >
               <Trash2 size={16} />
             </button>
@@ -243,7 +243,7 @@ function TicketCard({
             </div>
             {b.end && (
               <>
-                <ArrowRight size={18} className="mb-5 text-slate-400" aria-label="đến" />
+                <ArrowRight size={18} className="mb-5 text-slate-500" aria-label="đến" />
                 <div>
                   <p className="text-2xl leading-none font-bold tabular-nums text-slate-600">
                     {endTime || '—'}
@@ -282,7 +282,7 @@ function TicketCard({
         // The stub: dashed tear line, code big enough to read out or show at a counter.
         <div className="flex items-center justify-between gap-3 border-t border-dashed border-slate-300 bg-slate-50 px-3 py-2">
           <div className="min-w-0">
-            <p className="text-[11px] text-slate-500">Mã đặt chỗ</p>
+            <p className="text-caption text-slate-500">Mã đặt chỗ</p>
             <p className="font-mono text-xl font-bold tracking-wider break-all text-slate-800 select-all">
               {b.code}
             </p>
@@ -294,7 +294,7 @@ function TicketCard({
             className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl px-4 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
               copied === 'ok'
                 ? 'bg-emerald-600 text-white'
-                : 'border border-slate-300 bg-white text-slate-700 active:bg-slate-100'
+                : 'border border-field bg-white text-slate-700 active:bg-slate-100'
             }`}
           >
             {copied === 'ok' ? <Check size={16} /> : <Copy size={16} />}

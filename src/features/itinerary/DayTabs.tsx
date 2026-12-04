@@ -84,7 +84,7 @@ function DayTab({ day, index, active, isToday, onSelect }: TabProps) {
         {day.activities.length > 0 ? (
           ` · ${day.activities.length} HĐ`
         ) : (
-          <span className={active ? 'text-brand-200' : 'text-slate-400 italic'}> · Trống</span>
+          <span className={active ? 'text-brand-200' : 'text-slate-500 italic'}> · Trống</span>
         )}
       </div>
       <div className="text-sm font-semibold whitespace-nowrap">

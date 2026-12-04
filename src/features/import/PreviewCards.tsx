@@ -128,7 +128,7 @@ function RowCard({
           <span className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
             {placeName && (
               <span className="flex min-w-0 items-center gap-1">
-                <MapPin size={14} className="shrink-0 text-slate-400" />
+                <MapPin size={14} className="shrink-0 text-slate-500" />
                 <span className="break-words">{placeName}</span>
               </span>
             )}

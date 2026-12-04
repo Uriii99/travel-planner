@@ -33,7 +33,7 @@ import { INVALID_INPUT, useAuth } from '../../store/auth';
 
 // pl-11: room for the leading field icon (FieldIcon). Base 16 px text — no zoom on iOS.
 const inputCls =
-  'w-full rounded-xl border border-slate-300 bg-white py-3 pr-3.5 pl-11 text-base outline-none placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-200';
+  'w-full rounded-xl border border-field bg-white py-3 pr-3.5 pl-11 text-base outline-none placeholder:text-slate-500 focus:border-brand-500 focus:ring-2 focus:ring-brand-200';
 /** Keyboard focus ring for buttons and links (mouse clicks stay ring-free). */
 const focusRing =
   'outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2';
@@ -44,7 +44,7 @@ function FieldIcon({ icon: Icon }: { icon: LucideIcon }) {
     <Icon
       size={18}
       aria-hidden="true"
-      className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-slate-400"
+      className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-slate-500"
     />
   );
 }
@@ -144,7 +144,7 @@ function PasswordInput({
           title={show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
           // 40 px target (skill: touch target) inside the 50 px field. The label itself says
           // the state (Hiện/Ẩn) — no aria-pressed on top, or it would be announced twice.
-          className={`absolute top-1/2 right-1 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 ${focusRing} focus-visible:ring-offset-0`}
+          className={`absolute top-1/2 right-1 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-600 ${focusRing} focus-visible:ring-offset-0`}
         >
           {show ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
         </button>
@@ -310,7 +310,7 @@ export function LoginPage() {
               className={`-mb-px rounded-t-md border-b-[3px] pb-2.5 text-lg font-semibold transition-colors ${focusRing} focus-visible:ring-offset-0 ${
                 mode === t
                   ? 'border-brand-600 text-brand-700'
-                  : 'border-transparent text-slate-400 hover:text-slate-600'
+                  : 'border-transparent text-slate-500 hover:text-slate-600'
               }`}
             >
               {label}
@@ -598,7 +598,7 @@ function Shell({ children }: { children: React.ReactNode }) {
           <Brand large />
           <Features compact={false} />
           {/* Version bottom-left — same spot as the in-app stamp, so the eye learns one place. */}
-          <p className="absolute bottom-2 left-3 text-[10px] text-white/70">{APP_VERSION}</p>
+          <p className="absolute bottom-2 left-3 text-caption text-white/70">{APP_VERSION}</p>
         </section>
         <main className="flex items-center justify-center px-10">
           <div className="relative w-full max-w-md rounded-2xl bg-white p-8 pb-12 shadow-xl shadow-slate-900/5">
@@ -645,7 +645,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         <div className="mt-8 w-full max-w-md">
           <Features compact />
         </div>
-        <p className="absolute bottom-1.5 left-2 text-[9px] text-white/55">{APP_VERSION}</p>
+        <p className="absolute bottom-1.5 left-2 text-caption text-white/55">{APP_VERSION}</p>
       </main>
     </div>
   );

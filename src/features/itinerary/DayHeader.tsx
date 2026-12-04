@@ -32,7 +32,7 @@ export function DayHeader({ day, index, view, onViewChange, onRename, onSortByTi
           <button
             type="button"
             onClick={() => setRenaming(true)}
-            className="rounded-md p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
+            className="rounded-md p-1 text-slate-500 hover:bg-slate-200/70 hover:text-slate-700"
             title="Đặt tên ngày"
             aria-label="Đặt tên ngày"
           >
@@ -113,7 +113,7 @@ function DayRouteLinks({ day }: { day: Day }) {
   if (urls.length === 0) {
     return (
       <span
-        className={`${routeBtn} cursor-not-allowed text-slate-400 hover:bg-white`}
+        className={`${routeBtn} cursor-not-allowed text-slate-500 hover:bg-white`}
         title="Thêm địa điểm cho hoạt động để mở lộ trình"
       >
         <Route size={14} />

@@ -24,7 +24,7 @@ export function CategoryChip({ category }: { category: ActivityCategory }) {
   const Icon = c.icon;
   return (
     <span
-      className={`inline-flex items-center gap-1 shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap ${c.chip}`}
+      className={`inline-flex items-center gap-1 shrink-0 rounded-full px-1.5 py-0.5 text-caption font-medium whitespace-nowrap ${c.chip}`}
     >
       <Icon size={12} />
       {c.label}
@@ -177,7 +177,7 @@ export function ActivityCard({
           type="button"
           {...handleProps}
           onClick={(e) => e.stopPropagation()}
-          className="flex h-11 w-11 cursor-grab touch-none items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 active:cursor-grabbing"
+          className="flex h-11 w-11 cursor-grab touch-none items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-600 active:cursor-grabbing"
           title="Kéo để đổi thứ tự / thả lên tab ngày để chuyển ngày"
           aria-label={`Kéo ${a.title}`}
         >
@@ -194,7 +194,7 @@ export function ActivityCard({
           )}
           <CategoryChip category={a.category} />
           {skipped && (
-            <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-500">
+            <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-caption text-slate-500">
               Bỏ qua
             </span>
           )}
@@ -207,7 +207,7 @@ export function ActivityCard({
           ) : null}
         </div>
         <div
-          className={`mt-0.5 font-medium break-words ${skipped ? 'text-slate-400 line-through' : ''}`}
+          className={`mt-0.5 font-medium break-words ${skipped ? 'text-slate-500 line-through' : ''}`}
         >
           {a.title}
         </div>

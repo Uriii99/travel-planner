@@ -125,7 +125,7 @@ export function TripFormDialog({ trip, onClose, onSubmit }: Props) {
           <div className="col-span-2">
             <label htmlFor="trip-budget" className={labelCls}>
               Ngân sách{' '}
-              <span className="font-normal text-slate-400">(tuỳ chọn, vd 5tr, 12.000.000)</span>
+              <span className="font-normal text-slate-500">(tuỳ chọn, vd 5tr, 12.000.000)</span>
             </label>
             <MoneyInput
               id="trip-budget"

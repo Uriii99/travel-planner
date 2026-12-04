@@ -94,7 +94,7 @@ export function SyncStatus() {
               type="button"
               aria-label="Đóng"
               onClick={() => setOpen(false)}
-              className="rounded p-0.5 text-slate-400 hover:bg-slate-100"
+              className="rounded p-0.5 text-slate-500 hover:bg-slate-100"
             >
               <X size={14} />
             </button>

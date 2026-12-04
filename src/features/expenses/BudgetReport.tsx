@@ -94,14 +94,14 @@ export function BudgetReport({ trip, onAdd }: { trip: Trip; onAdd?: () => void }
             >
               {hasBudget ? formatVnd(Math.abs(remaining)) : '—'}
             </p>
-            {!hasBudget && <p className="text-[11px] opacity-80">Chưa đặt ngân sách</p>}
+            {!hasBudget && <p className="text-caption opacity-80">Chưa đặt ngân sách</p>}
           </div>
           <div>
             <p className="text-xs opacity-85">Hôm nay</p>
             <p className="text-lg font-semibold tabular-nums" data-testid="spent-today">
               {formatVnd(spentToday)}
             </p>
-            {!inTrip && <p className="text-[11px] opacity-80">Ngoài ngày kế hoạch</p>}
+            {!inTrip && <p className="text-caption opacity-80">Ngoài ngày kế hoạch</p>}
           </div>
         </div>
         {hasBudget && stats.percent !== null && (
@@ -151,7 +151,7 @@ export function BudgetReport({ trip, onAdd }: { trip: Trip; onAdd?: () => void }
           {open ? 'Thu gọn báo cáo' : 'Xem báo cáo'}
           <ChevronDown
             size={18}
-            className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`}
+            className={`text-slate-500 transition-transform ${open ? 'rotate-180' : ''}`}
           />
         </button>
       )}
@@ -251,7 +251,7 @@ function ReportDetails({
           <div className="grid grid-cols-3 gap-1.5 text-center">
             {(['cash', 'transfer', 'card'] as const).map((m) => (
               <div key={m} className="rounded-lg bg-slate-50 py-1.5">
-                <p className="text-[11px] text-slate-500">{PAYMENT_METHOD_LABEL[m]}</p>
+                <p className="text-caption text-slate-500">{PAYMENT_METHOD_LABEL[m]}</p>
                 <p className="text-sm font-semibold">{formatVndShort(pay[m])}</p>
               </div>
             ))}
@@ -272,7 +272,7 @@ function ReportDetails({
                     <span>{EXPENSE_CATEGORY_LABEL[c]}</span>
                     <span className="font-medium">
                       {formatVndShort(cats[c]!)}{' '}
-                      <span className="font-normal text-slate-400">
+                      <span className="font-normal text-slate-500">
                         {Math.round(((cats[c] ?? 0) / Math.max(1, stats.total)) * 100)}%
                       </span>
                     </span>
@@ -311,7 +311,7 @@ function ReportDetails({
                     style={{ height: `${Math.round((d.actual / maxDay) * 64)}px` }}
                   />
                 </div>
-                <span className="text-[9px] text-slate-400">
+                <span className="text-caption text-slate-500">
                   {formatDayMonth(d.date).slice(0, 5)}
                 </span>
               </div>
@@ -347,14 +347,14 @@ function ReportDetails({
                         />
                       </div>
                     </div>
-                    <span className="w-24 shrink-0 text-right text-[11px] text-slate-500">
+                    <span className="w-24 shrink-0 text-right text-caption text-slate-500">
                       {formatVndShort(r.planned)}/{formatVndShort(r.actual)}
                     </span>
                   </div>
                 );
               })}
           </div>
-          <p className="mt-1.5 text-[11px] text-slate-400">
+          <p className="mt-1.5 text-caption text-slate-500">
             Xám: dự kiến (hoạt động + đặt chỗ) · Xanh/đỏ: thực tế (đỏ = vượt dự kiến)
           </p>
         </div>
@@ -366,10 +366,10 @@ function ReportDetails({
           <ol className="space-y-1 text-sm">
             {top.map((e, i) => (
               <li key={e.id} className="flex items-center gap-2">
-                <span className="w-4 text-xs text-slate-400">{i + 1}.</span>
+                <span className="w-4 text-xs text-slate-500">{i + 1}.</span>
                 <span className="min-w-0 flex-1 truncate">
                   {e.note || EXPENSE_CATEGORY_LABEL[e.category]}{' '}
-                  <span className="text-xs text-slate-400">{formatDayMonth(e.date)}</span>
+                  <span className="text-xs text-slate-500">{formatDayMonth(e.date)}</span>
                 </span>
                 <span className="font-semibold">{formatVnd(e.amount)}</span>
               </li>
