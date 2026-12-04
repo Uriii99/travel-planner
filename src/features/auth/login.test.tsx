@@ -141,13 +141,12 @@ describe('Tạo tài khoản / Đặt lại mật khẩu (issue #17, T3)', () =>
   });
 
   // Issue #34: usernames are case-sensitive — sent exactly as typed, never lowercased.
-  it('capitals are valid and sent exactly as typed; the screen says case matters', async () => {
+  // S5: no case-sensitivity hint on the screen any more (owner's call, ROADMAP).
+  it('capitals are valid and sent exactly as typed; no case hint is shown', async () => {
     expect(usernameError('TestUser')).toBeUndefined();
     expect(usernameError('Tran.Nhut_99')).toBeUndefined();
     render(<LoginPage />);
-    expect(
-      screen.getByText('Phân biệt chữ hoa/thường — gõ đúng như lúc tạo tài khoản.'),
-    ).toBeDefined();
+    expect(screen.queryByText(/chữ hoa\/thường/)).toBeNull();
     type('Tên đăng nhập', '  TestUser ');
     type('Mật khẩu', 'mot-mat-khau');
     await submit(/^Đăng nhập$/);

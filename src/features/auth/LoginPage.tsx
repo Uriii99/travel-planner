@@ -1,14 +1,25 @@
 import {
+  ArrowLeft,
   CalendarClock,
+  CircleAlert,
+  CircleCheck,
+  Clock,
   Eye,
   EyeOff,
+  KeyRound,
   Loader2,
+  LockKeyhole,
+  LogIn,
   NotebookPen,
   ShieldCheck,
+  Ticket,
+  User,
+  UserPlus,
   WalletCards,
   WifiOff,
+  type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import {
   credentialErrors,
   PASSWORD_MIN,
@@ -20,14 +31,60 @@ import { LG_QUERY, useMediaQuery } from '../../lib/useMediaQuery';
 import { APP_VERSION } from '../../lib/version';
 import { INVALID_INPUT, useAuth } from '../../store/auth';
 
+// pl-11: room for the leading field icon (FieldIcon). Base 16 px text — no zoom on iOS.
 const inputCls =
-  'w-full rounded-xl border border-slate-300 bg-white px-3.5 py-3 text-base outline-none placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-200';
+  'w-full rounded-xl border border-slate-300 bg-white py-3 pr-3.5 pl-11 text-base outline-none placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-200';
+/** Keyboard focus ring for buttons and links (mouse clicks stay ring-free). */
+const focusRing =
+  'outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2';
+
+/** Decorative icon inside the left edge of an input — the visible label names the field. */
+function FieldIcon({ icon: Icon }: { icon: LucideIcon }) {
+  return (
+    <Icon
+      size={18}
+      aria-hidden="true"
+      className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-slate-400"
+    />
+  );
+}
+
+/** A status box with its icon: the icon backs up the colour, it never carries meaning alone. */
+function Notice({
+  tone,
+  icon: Icon,
+  role,
+  className = '',
+  children,
+}: {
+  tone: 'amber' | 'red' | 'emerald';
+  icon: LucideIcon;
+  role: 'status' | 'alert';
+  className?: string;
+  children: ReactNode;
+}) {
+  const colours = {
+    amber: 'bg-amber-50 text-amber-900',
+    red: 'bg-red-50 text-red-700',
+    emerald: 'bg-emerald-50 text-emerald-800',
+  }[tone];
+  return (
+    <p
+      role={role}
+      className={`flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm ${colours} ${className}`}
+    >
+      <Icon size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
+      <span>{children}</span>
+    </p>
+  );
+}
 
 /** Error under a field (spec §1.6: red text right under the input + aria-invalid). */
 function FieldError({ id, text }: { id: string; text?: string }) {
   if (!text) return null;
   return (
-    <p id={id} className="mt-1 text-xs font-medium text-red-600">
+    <p id={id} className="mt-1 flex items-center gap-1 text-xs font-medium text-red-600">
+      <CircleAlert size={13} aria-hidden="true" className="shrink-0" />
       {text}
     </p>
   );
@@ -68,6 +125,7 @@ function PasswordInput({
         )}
       </div>
       <div className="relative">
+        <FieldIcon icon={LockKeyhole} />
         <input
           id={id}
           type={show ? 'text' : 'password'}
@@ -77,16 +135,18 @@ function PasswordInput({
           placeholder="Nhập mật khẩu"
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${id}-error` : counter ? `${id}-rule` : undefined}
-          className={`${inputCls} pr-11 ${error ? 'border-red-400!' : ''}`}
+          className={`${inputCls} pr-12! ${error ? 'border-red-400!' : ''}`}
         />
         <button
           type="button"
           onClick={() => setShow((v) => !v)}
           aria-label={show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
           title={show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-          className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-400 hover:text-slate-600"
+          aria-pressed={show}
+          // 40 px target (skill: touch target) inside the 50 px field.
+          className={`absolute top-1/2 right-1 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 ${focusRing} focus-visible:ring-offset-0`}
         >
-          {show ? <EyeOff size={18} /> : <Eye size={18} />}
+          {show ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
         </button>
       </div>
       {error ? (
@@ -202,14 +262,15 @@ export function LoginPage() {
   if (mode === 'reset' && resetDone) {
     return (
       <Shell>
-        <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2.5 text-sm text-emerald-700">
+        <Notice tone="emerald" icon={CircleCheck} role="status" className="mb-5">
           Đặt lại mật khẩu thành công — đăng nhập bằng mật khẩu mới.
-        </p>
+        </Notice>
         <button
           type="button"
           onClick={() => switchMode('login')}
-          className="w-full rounded-xl bg-brand-600 py-2.5 font-medium text-white hover:bg-brand-700"
+          className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-600 py-3 font-semibold text-white shadow-sm transition-colors hover:bg-brand-700 ${focusRing}`}
         >
+          <LogIn size={18} aria-hidden="true" />
           Quay lại đăng nhập
         </button>
       </Shell>
@@ -219,14 +280,14 @@ export function LoginPage() {
   return (
     <Shell>
       {expired && mode === 'login' && (
-        <p role="status" className="mb-5 rounded-lg bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
+        <Notice tone="amber" icon={Clock} role="status" className="mb-5">
           Phiên đăng nhập hết hạn — thay đổi chưa đồng bộ vẫn còn, đăng nhập lại để gửi lên.
-        </p>
+        </Notice>
       )}
       {offline && mode === 'login' && !expired && (
-        <p role="status" className="mb-5 rounded-lg bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
+        <Notice tone="amber" icon={WifiOff} role="status" className="mb-5">
           Đang không có mạng — cần mạng để đăng nhập.
-        </p>
+        </Notice>
       )}
       {mode !== 'reset' ? (
         <div
@@ -245,7 +306,7 @@ export function LoginPage() {
               role="tab"
               aria-selected={mode === t}
               onClick={() => switchMode(t)}
-              className={`-mb-px border-b-[3px] pb-2.5 text-lg font-semibold transition ${
+              className={`-mb-px rounded-t-md border-b-[3px] pb-2.5 text-lg font-semibold transition-colors ${focusRing} focus-visible:ring-offset-0 ${
                 mode === t
                   ? 'border-brand-600 text-brand-700'
                   : 'border-transparent text-slate-400 hover:text-slate-600'
@@ -261,9 +322,10 @@ export function LoginPage() {
           <button
             type="button"
             onClick={() => switchMode('login')}
-            className="text-sm text-brand-600 hover:underline"
+            className={`flex min-h-11 items-center gap-1 rounded-md text-sm font-medium text-brand-600 hover:underline ${focusRing}`}
           >
-            ← Đăng nhập
+            <ArrowLeft size={16} aria-hidden="true" />
+            Đăng nhập
           </button>
         </div>
       )}
@@ -273,31 +335,42 @@ export function LoginPage() {
           <label htmlFor="username" className="mb-1 block text-sm font-medium">
             Tên đăng nhập
           </label>
-          <input
-            id="username"
-            type="text"
-            maxLength={USERNAME_MAX}
-            autoComplete="username"
-            autoCapitalize="none"
-            autoCorrect="off"
-            value={username}
-            onChange={(e) => {
-              setUsername(e.target.value);
-              clearField('username');
-            }}
-            placeholder="Nhập tên đăng nhập"
-            aria-invalid={fieldErrors.username ? true : undefined}
-            aria-describedby={fieldErrors.username ? 'username-error' : undefined}
-            className={`${inputCls} ${fieldErrors.username ? 'border-red-400!' : ''}`}
-          />
+          <div className="relative">
+            <FieldIcon icon={User} />
+            <input
+              id="username"
+              type="text"
+              maxLength={USERNAME_MAX}
+              autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              value={username}
+              onChange={(e) => {
+                setUsername(e.target.value);
+                clearField('username');
+              }}
+              placeholder="Nhập tên đăng nhập"
+              aria-invalid={fieldErrors.username ? true : undefined}
+              aria-describedby={
+                fieldErrors.username
+                  ? 'username-error'
+                  : mode !== 'login'
+                    ? 'username-rule'
+                    : undefined
+              }
+              className={`${inputCls} ${fieldErrors.username ? 'border-red-400!' : ''}`}
+            />
+          </div>
+          {/* S5 (ROADMAP): no case-sensitivity hint — login shows none, register only the
+              allowed characters (the trailing "-" in "(phân biệt…)" read like a dash). */}
           {fieldErrors.username ? (
             <FieldError id="username-error" text={fieldErrors.username} />
           ) : (
-            <p className="mt-1 text-xs text-slate-500">
-              {mode === 'login'
-                ? 'Phân biệt chữ hoa/thường — gõ đúng như lúc tạo tài khoản.'
-                : '3–32 ký tự: chữ không dấu, số và . _ - (phân biệt chữ hoa/thường)'}
-            </p>
+            mode !== 'login' && (
+              <p id="username-rule" className="mt-1 text-xs text-slate-500">
+                3–32 ký tự: chữ không dấu, số và . _ -
+              </p>
+            )
           )}
         </div>
 
@@ -318,23 +391,27 @@ export function LoginPage() {
             <label htmlFor="invite" className="mb-1 block text-sm font-medium">
               {mode === 'reset' ? 'Mã khôi phục' : 'Mã mời'}
             </label>
-            <input
-              id="invite"
-              type="text"
-              autoComplete="off"
-              value={inviteCode}
-              onChange={(e) => {
-                setInviteCode(e.target.value);
-                clearField('code');
-              }}
-              aria-invalid={fieldErrors.code ? true : undefined}
-              aria-describedby={fieldErrors.code ? 'invite-error' : undefined}
-              className={`${inputCls} ${fieldErrors.code ? 'border-red-400!' : ''}`}
-            />
+            <div className="relative">
+              <FieldIcon icon={mode === 'reset' ? KeyRound : Ticket} />
+              <input
+                id="invite"
+                type="text"
+                autoComplete="off"
+                placeholder={mode === 'reset' ? 'Nhập mã khôi phục' : 'Nhập mã mời'}
+                value={inviteCode}
+                onChange={(e) => {
+                  setInviteCode(e.target.value);
+                  clearField('code');
+                }}
+                aria-invalid={fieldErrors.code ? true : undefined}
+                aria-describedby={fieldErrors.code ? 'invite-error' : 'invite-hint'}
+                className={`${inputCls} ${fieldErrors.code ? 'border-red-400!' : ''}`}
+              />
+            </div>
             {fieldErrors.code ? (
               <FieldError id="invite-error" text={fieldErrors.code} />
             ) : (
-              <p className="mt-1 text-xs text-slate-500">
+              <p id="invite-hint" className="mt-1 text-xs text-slate-500">
                 {mode === 'reset'
                   ? 'Mã riêng của người quản trị — hỏi chủ tài khoản chính'
                   : 'Mã mời của gia đình — hỏi người quản lý'}
@@ -359,7 +436,7 @@ export function LoginPage() {
             <button
               type="button"
               onClick={() => switchMode('reset')}
-              className="min-h-11 text-sm font-medium text-brand-600 hover:underline"
+              className={`min-h-11 rounded-md text-sm font-medium text-brand-600 hover:underline ${focusRing}`}
             >
               Quên mật khẩu?
             </button>
@@ -372,18 +449,30 @@ export function LoginPage() {
         )}
 
         {error && (
-          <p role="alert" className="rounded-lg bg-red-50 px-3 py-2.5 text-sm text-red-600">
+          <Notice tone="red" icon={CircleAlert} role="alert">
             {error}
-          </p>
+          </Notice>
         )}
 
         <button
           type="submit"
           disabled={busy}
           aria-busy={busy || undefined}
-          className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-600 py-3 font-semibold text-white shadow-sm hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
+          className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-600 py-3 font-semibold text-white shadow-sm transition-colors hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60 ${focusRing}`}
         >
-          {busy && <Loader2 size={16} className="animate-spin" />}
+          {/* The spinner takes the icon's place: same width, the label does not jump. */}
+          {busy ? (
+            <Loader2
+              size={18}
+              aria-hidden="true"
+              className="animate-spin motion-reduce:animate-none"
+            />
+          ) : (
+            (() => {
+              const Icon = mode === 'login' ? LogIn : mode === 'register' ? UserPlus : KeyRound;
+              return <Icon size={18} aria-hidden="true" />;
+            })()
+          )}
           {mode === 'login'
             ? 'Đăng nhập'
             : mode === 'register'
@@ -397,7 +486,7 @@ export function LoginPage() {
             <button
               type="button"
               onClick={() => switchMode(mode === 'login' ? 'register' : 'login')}
-              className="font-medium text-brand-600 hover:underline"
+              className={`rounded-md font-medium text-brand-600 hover:underline ${focusRing}`}
             >
               {mode === 'login' ? 'Đăng ký ngay' : 'Đăng nhập'}
             </button>
