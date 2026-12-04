@@ -64,6 +64,12 @@ const loginBody = z.object({
   password: z.string().min(1).max(200),
   remember: z.boolean().optional(),
 });
+// Issue #45: deleting the account needs the exact username (typed, as a deliberate act)
+// and the current password.
+const deleteAccountBody = z.object({
+  username: usernameSchema,
+  password: z.string().min(1).max(200),
+});
 // Register and reset share the exact same shape; `code` is the invite for register,
 // the admin reset code for reset-password.
 const credentialsBody = z.object({
@@ -410,6 +416,46 @@ app.post('/auth/logout-others', async (c) => {
   c.header(
     'Set-Cookie',
     sessionCookie(token, user.rm !== false, Math.min(SESSION_TTL_MS, notAfter - now)),
+  );
+  return c.json({ ok: true });
+});
+
+/**
+ * Issue #45: delete the signed-in account for good — the user row, every trip (soft-
+ * deleted ones included), checklist templates and every session. Needs a session AND the
+ * exact username + password (attempts share the login rate limit, so this is no password
+ * oracle). Irreversible by design; the client wipes this device's data afterwards.
+ */
+app.post('/auth/delete-account', async (c) => {
+  const user = c.get('user');
+  const raw = await readJson(c);
+  if (raw === null) return c.json({ error: 'Invalid body' }, 400);
+  const parsed = deleteAccountBody.safeParse(raw);
+  if (!parsed.success) return c.json({ error: 'Invalid body' }, 400);
+  const body = parsed.data;
+
+  const ip = clientIp(c);
+  if (await hitAuthKeys(c.env.DB, ip, user.username, Date.now()))
+    return c.json({ error: 'Too many attempts, try again later' }, 429);
+  const row = await c.env.DB.prepare('SELECT password_hash FROM users WHERE id = ?')
+    .bind(user.userId)
+    .first<{ password_hash: string }>();
+  // Always one PBKDF2 run, whichever check fails — no timing hint about which.
+  const ok = await verifyPassword(body.password, row?.password_hash ?? DUMMY_HASH);
+  if (!row || !ok || body.username !== user.username)
+    return c.json({ error: 'Invalid credentials' }, 401);
+
+  for (const sql of [
+    'DELETE FROM trips WHERE user_id = ?',
+    'DELETE FROM checklist_templates WHERE user_id = ?',
+    'DELETE FROM sessions WHERE user_id = ?',
+    'DELETE FROM users WHERE id = ?',
+  ])
+    await c.env.DB.prepare(sql).bind(user.userId).run();
+  await clearAuthKeys(c.env.DB, ip, user.username);
+  c.header(
+    'Set-Cookie',
+    `${SESSION_COOKIE}=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0`,
   );
   return c.json({ ok: true });
 });

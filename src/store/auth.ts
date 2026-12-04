@@ -35,6 +35,9 @@ type AuthState = {
   /** S1 "Thoát trên các thiết bị khác": returns an error message, or null on success.
    *  This device stays signed in; nothing local is touched. */
   logoutOthers: () => Promise<string | null>;
+  /** Issue #45: delete the account on the server, then wipe this device and reload.
+   *  Returns an error message, or null on success (the page reloads). */
+  deleteAccount: (username: string, password: string) => Promise<string | null>;
   /** A 401 happened anywhere: the session is gone. Dirty data is NOT touched. */
   expire: () => void;
   /**
@@ -69,6 +72,19 @@ function enterSession(user: AuthUser, remember = true): null {
 /** The server's 400 ("Invalid body") does not say which field — the login screen turns
  *  this into a message on the offending field (issue #17, lib/authValidation.ts). */
 export const INVALID_INPUT = 'Thông tin nhập chưa hợp lệ';
+
+/** This account's data on this device (namespaced IndexedDB keys). */
+async function wipeLocalData(): Promise<void> {
+  const { storageKey } = await import('../lib/userKey');
+  const { del } = await import('idb-keyval');
+  await Promise.all(
+    [
+      storageKey('travel-planner:trips'),
+      storageKey('travel-planner:syncmeta'),
+      storageKey('travel-planner:templates'),
+    ].map((k) => del(k).catch(() => {})),
+  );
+}
 
 function errorMessage(err: unknown, kind: 'login' | 'register'): string {
   if (err instanceof ApiError) {
@@ -166,25 +182,14 @@ export const useAuth = create<AuthState>()((set, get) => ({
     }
   },
   logout: async (clearLocal = false) => {
-    const keysToWipe: string[] = [];
-    if (clearLocal) {
-      const { storageKey } = await import('../lib/userKey');
-      keysToWipe.push(
-        storageKey('travel-planner:trips'),
-        storageKey('travel-planner:syncmeta'),
-        storageKey('travel-planner:templates'),
-      );
-    }
     try {
       await api.logout();
     } catch {
       // Even if the request fails, drop locally: the cookie expires on its own anyway.
     }
+    // Wipe BEFORE dropping the account pin: the keys are namespaced by it.
+    if (clearLocal) await wipeLocalData();
     clearCachedUser();
-    if (keysToWipe.length > 0) {
-      const { del } = await import('idb-keyval');
-      await Promise.all(keysToWipe.map((k) => del(k).catch(() => {})));
-    }
     set({ status: 'guest', user: null });
     // Reload so the other user's in-memory state never leaks into the login screen
     // or the next account's session on a shared browser.
@@ -203,6 +208,25 @@ export const useAuth = create<AuthState>()((set, get) => ({
         ? 'Không kết nối được máy chủ — thử lại khi có mạng.'
         : 'Máy chủ đang gặp sự cố — thử lại sau.';
     }
+  },
+  deleteAccount: async (username, password) => {
+    try {
+      await api.deleteAccount(username, password);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        if (err.status === 401) return 'Tên đăng nhập hoặc mật khẩu không đúng.';
+        if (err.status === 429) return 'Thử quá nhiều lần — tạm khóa khoảng 15 phút, thử lại sau.';
+        if (err.status === 400) return INVALID_INPUT;
+        return 'Máy chủ đang gặp sự cố — thử lại sau.';
+      }
+      return 'Không kết nối được máy chủ — cần mạng để xóa tài khoản.';
+    }
+    // The account is gone on the server: nothing on this device belongs to anyone now.
+    await wipeLocalData();
+    clearCachedUser();
+    set({ status: 'guest', user: null });
+    if (typeof location !== 'undefined') location.reload();
+    return null;
   },
   expireUnlessRotated: async () => {
     if (get().status !== 'authed') return false;

@@ -70,6 +70,12 @@ export const api = {
   logout: () => req<{ ok: true }>('/api/auth/logout', { method: 'POST' }),
   /** S1: end every OTHER session of this account; this one gets a fresh cookie. */
   logoutOthers: () => req<{ ok: true }>('/api/auth/logout-others', { method: 'POST' }),
+  /** Issue #45: delete this account for good (exact username + current password). */
+  deleteAccount: (username: string, password: string) =>
+    req<{ ok: true }>('/api/auth/delete-account', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    }),
   resetPassword: (username: string, password: string, resetCode: string) =>
     req<{ ok: true }>('/api/auth/reset-password', {
       method: 'POST',
