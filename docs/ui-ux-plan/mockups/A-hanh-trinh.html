@@ -1,0 +1,517 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <title>Phương án A · Hành trình trên bản đồ</title>
+    <link rel="stylesheet" href="base.css" />
+    <style>
+      /* A-only bits */
+      .daydots {
+        display: flex;
+        gap: 4px;
+      }
+      .daydots i {
+        width: 18px;
+        height: 6px;
+        border-radius: 3px;
+        background: var(--line);
+        display: block;
+      }
+      .daydots i.done {
+        background: var(--brand);
+      }
+      .daydots i.today {
+        background: var(--now);
+      }
+      .strip {
+        display: flex;
+        align-items: center;
+        gap: 0;
+        margin: 10px 0 2px;
+      }
+      .strip .st {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        color: #fff;
+        font-size: 11px;
+        font-weight: 700;
+        display: grid;
+        place-items: center;
+        flex: none;
+      }
+      .strip .ln {
+        flex: 1;
+        height: 2px;
+        background: repeating-linear-gradient(90deg, var(--brand-line) 0 6px, transparent 6px 10px);
+      }
+      .pills {
+        display: flex;
+        -webkit-mask-image: linear-gradient(90deg, #000 82%, transparent);
+        mask-image: linear-gradient(90deg, #000 82%, transparent);
+        gap: 8px;
+        overflow: hidden;
+        margin: 0 -16px 12px;
+        padding: 0 16px;
+      }
+      .pill {
+        flex: none;
+        border-radius: 14px;
+        padding: 7px 12px;
+        background: var(--surface);
+        border: 1px solid var(--line);
+      }
+      .pill b {
+        display: block;
+        font-size: 14px;
+      }
+      .pill small {
+        font-size: 12px;
+        color: var(--faint);
+      }
+      .pill .d {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        margin-right: 5px;
+      }
+      .pill.on {
+        background: var(--brand-strong);
+        border-color: var(--brand-strong);
+        color: #fff;
+      }
+      .pill.on small {
+        color: #cffafe;
+      }
+      .tl {
+        position: relative;
+        padding-left: 56px;
+      }
+      .tl::before {
+        content: '';
+        position: absolute;
+        left: 66px;
+        top: 8px;
+        bottom: 8px;
+        width: 2px;
+        background: var(--brand-line);
+      }
+      .stop {
+        position: relative;
+        display: flex;
+        gap: 10px;
+        margin-bottom: 10px;
+      }
+      .stop .time {
+        position: absolute;
+        left: -56px;
+        top: 12px;
+        width: 46px;
+        text-align: right;
+        font-size: 13px;
+        font-weight: 700;
+      }
+      .stop .time small {
+        display: block;
+        font-weight: 400;
+        color: var(--faint);
+        font-size: 11.5px;
+      }
+      .stop .dot {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        color: #fff;
+        font-size: 11px;
+        font-weight: 700;
+        display: grid;
+        place-items: center;
+        margin-top: 12px;
+        flex: none;
+        z-index: 1;
+        border: 2px solid var(--paper);
+        box-sizing: content-box;
+      }
+      .stop .card {
+        flex: 1;
+        padding: 10px 12px;
+      }
+      .stop.done .card {
+        opacity: 0.72;
+      }
+      .cat {
+        color: var(--muted);
+        font-size: 12px;
+        display: inline-flex;
+        gap: 4px;
+        align-items: center;
+      }
+      .filters {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-bottom: 12px;
+      }
+      .filters .chip {
+        padding: 7px 12px;
+        font-size: 13px;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        color: var(--muted);
+      }
+      .filters .chip.on {
+        background: var(--brand-strong);
+        color: #fff;
+        border-color: var(--brand-strong);
+      }
+      .exp {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 12px;
+      }
+      .exp + .exp {
+        border-top: 1px solid var(--line);
+      }
+      .bar {
+        height: 8px;
+        border-radius: 4px;
+        background: rgb(255 255 255 / 0.25);
+        overflow: hidden;
+      }
+      .bar i {
+        display: block;
+        height: 100%;
+        width: 60%;
+        background: var(--sand);
+      }
+    </style>
+  </head>
+  <body class="dir-a">
+    <h1 class="sheet-title">Phương án A · “Hành trình trên bản đồ” — Wanderlog / TripIt</h1>
+    <p class="sheet-sub">
+      Giữ bảng màu “Biển &amp; hoàng hôn” đã chốt. Lịch trình thành <b>dòng thời gian</b> (cột giờ +
+      đường ray), mỗi ngày một màu như Wanderlog; dải lộ trình thay dòng “5/5 điểm”. Thao tác trên
+      thẻ gọn lại: 1 nút chính + menu ⋯. Chi tiêu: lọc bằng chip (xuống dòng, không cuộn ngang) thay
+      3 ô select.
+    </p>
+    <div class="sheet">
+      <!-- 1. Danh sách -->
+      <div>
+        <p class="label">1 · Danh sách kế hoạch</p>
+        <div class="phone">
+          <div class="topbar">
+            <span class="logo"></span><span class="t"><b>Sổ Tay Kế Hoạch</b></span
+            ><span class="sync"><i data-i="check" data-s="14"></i>Đã lưu</span
+            ><span class="avatar">E</span>
+          </div>
+          <div class="scroll stack">
+            <div class="between">
+              <div>
+                <p class="display">Kế hoạch của tôi</p>
+                <p class="small">3 kế hoạch</p>
+              </div>
+            </div>
+            <div class="row">
+              <span class="btn btn-secondary"><i data-i="file-up" data-s="16"></i>Nhập</span
+              ><span class="btn btn-primary"><i data-i="plus" data-s="16"></i>Kế hoạch mới</span>
+            </div>
+            <p class="over" style="margin-top: 18px">Đang đi</p>
+            <div class="card" style="padding: 14px; position: relative">
+              <div class="between">
+                <p class="title">Phú Quốc nghỉ dưỡng</p>
+                <i data-i="chevron-right" data-s="20"></i>
+              </div>
+              <p class="small">Ngày 2/5 · 03/12 – 07/12</p>
+              <div class="daydots" style="margin: 10px 0">
+                <i class="done"></i><i class="today"></i><i></i><i></i><i></i>
+              </div>
+              <div class="strip">
+                <span class="st" style="background: var(--brand)">1</span><span class="ln"></span
+                ><span class="st" style="background: var(--now)">2</span><span class="ln"></span
+                ><span class="st" style="background: var(--faint)">3</span><span class="ln"></span
+                ><span class="st" style="background: var(--faint)">4</span><span class="ln"></span
+                ><span class="st" style="background: var(--faint)">5</span>
+              </div>
+              <p class="body" style="margin-top: 8px"><b>09:30</b> · Cáp treo Hòn Thơm</p>
+              <div class="between" style="margin-top: 12px">
+                <span class="btn btn-primary" style="background: var(--now)">Xem lịch hôm nay</span
+                ><span class="small">Đã chi <b class="num" style="color: var(--ink)">9tr</b></span>
+              </div>
+              <span class="note" data-n="1" style="right: 10px; top: 10px"
+                >Cả thẻ bấm được (hiện chỉ nút)</span
+              >
+            </div>
+            <p class="over" style="margin-top: 18px">Sắp tới</p>
+            <div
+              class="card"
+              style="
+                padding: 14px 14px 14px 18px;
+                border-left: 6px solid var(--sand);
+                position: relative;
+              "
+            >
+              <div class="between">
+                <p class="body" style="font-weight: 650">Hà Giang mùa hoa tam giác mạch</p>
+                <i data-i="ellipsis-vertical" data-s="18"></i>
+              </div>
+              <p class="small"><i data-i="calendar" data-s="14"></i> 14/12 – 17/12 · 4 ngày</p>
+              <div class="row" style="margin-top: 8px">
+                <span class="chip" style="background: var(--now-soft); color: var(--now-ink)"
+                  >còn 10 ngày</span
+                ><span class="cap">4 hoạt động · hành lý 0/0</span>
+              </div>
+            </div>
+            <p class="over" style="margin-top: 18px; display: flex; gap: 4px">
+              Đã qua (1) <i data-i="chevron-down" data-s="14"></i>
+            </p>
+          </div>
+          <span class="note" data-n="2" style="left: 200px; top: 376px"
+            >Thanh tiến độ ngày + dải lộ trình (dữ liệu sẵn có)</span
+          >
+        </div>
+      </div>
+
+      <!-- 2. Lịch trình -->
+      <div>
+        <p class="label">2 · Lịch trình một ngày</p>
+        <div class="phone">
+          <div class="topbar">
+            <i data-i="arrow-left" data-s="20"></i
+            ><span class="t"
+              ><b>Phú Quốc nghỉ dưỡng</b><small>03/12 – 07/12/2026 · 5 ngày</small></span
+            ><span class="avatar">E</span>
+          </div>
+          <div class="scroll">
+            <div class="pills">
+              <span class="pill"
+                ><small><span class="d" style="background: var(--day1)"></span>T5 · 3 HĐ</small
+                ><b>Ngày 1 · 03/12</b></span
+              >
+              <span class="pill on"
+                ><small><span class="d" style="background: #fff"></span>Hôm nay · 5 HĐ</small
+                ><b>Ngày 2 · 04/12</b></span
+              >
+              <span class="pill"
+                ><small><span class="d" style="background: var(--day3)"></span>T7 · 3 HĐ</small
+                ><b>Ngày 3 · 05/12</b></span
+              >
+            </div>
+            <div class="between" style="margin-bottom: 10px">
+              <div>
+                <p class="title">Nam đảo</p>
+                <p class="cap">5 hoạt động · dự kiến 1.030.000đ</p>
+              </div>
+              <span
+                class="iconbtn"
+                style="border: 1px solid var(--line); background: var(--surface)"
+                ><i data-i="sliders-horizontal" data-s="18"></i
+              ></span>
+            </div>
+            <div
+              class="card row"
+              style="padding: 10px 12px; margin-bottom: 12px; position: relative"
+            >
+              <i data-i="route" data-s="18" style="color: var(--brand)"></i
+              ><span class="small" style="flex: 1; color: var(--ink)">5/5 điểm có tọa độ</span
+              ><span class="btn-ghost row" style="font-weight: 600"
+                ><i data-i="map" data-s="16"></i>Bản đồ</span
+              >
+            </div>
+            <div class="tl">
+              <div class="stop done">
+                <span class="time">07:30<small>08:15</small></span
+                ><span class="dot" style="background: var(--palm-mid)"
+                  ><i data-i="check" data-s="12" data-w="3"></i
+                ></span>
+                <div class="card">
+                  <div class="between">
+                    <p class="body" style="font-weight: 600">Ăn sáng bún kèn</p>
+                    <span class="cap num">80k</span>
+                  </div>
+                  <p class="cat">
+                    <i data-i="utensils" data-s="13"></i>Ăn uống · Bún kèn Dương Đông
+                  </p>
+                </div>
+              </div>
+              <div class="stop">
+                <span class="time" style="color: var(--now)">09:30<small>12:00</small></span
+                ><span class="dot" style="background: var(--day2)">2</span>
+                <div
+                  class="card"
+                  style="border-color: var(--now); box-shadow: 0 0 0 3px var(--now-soft)"
+                >
+                  <div class="between">
+                    <p class="body" style="font-weight: 600">Cáp treo Hòn Thơm</p>
+                    <span class="cap num">650k</span>
+                  </div>
+                  <p class="cat">
+                    <i data-i="camera" data-s="13"></i>Tham quan · Ga cáp treo An Thới
+                  </p>
+                  <div class="between" style="margin-top: 8px">
+                    <span
+                      class="btn btn-primary"
+                      style="min-height: 36px; padding: 0 12px; font-size: 14px"
+                      ><i data-i="navigation" data-s="15"></i>Chỉ đường</span
+                    ><span class="row" style="color: var(--muted)"
+                      ><span class="iconbtn"><i data-i="wallet" data-s="18"></i></span
+                      ><span class="iconbtn"><i data-i="ellipsis-vertical" data-s="18"></i></span
+                    ></span>
+                  </div>
+                </div>
+              </div>
+              <div class="stop">
+                <span class="time">12:30</span
+                ><span class="dot" style="background: var(--day2)">3</span>
+                <div class="card">
+                  <div class="between">
+                    <p class="body" style="font-weight: 600">Gỏi cá trích Hàm Ninh</p>
+                    <span class="cap num">300k</span>
+                  </div>
+                  <p class="cat">
+                    <i data-i="utensils" data-s="13"></i>Ăn uống · Làng chài Hàm Ninh
+                  </p>
+                </div>
+              </div>
+              <div class="stop">
+                <span class="time">15:00<small>17:30</small></span
+                ><span class="dot" style="background: var(--day2)">4</span>
+                <div class="card">
+                  <p class="body" style="font-weight: 600">Bãi Sao</p>
+                  <p class="cat"><i data-i="camera" data-s="13"></i>Tham quan</p>
+                </div>
+              </div>
+            </div>
+          </div>
+          <span class="note" data-n="3" style="left: 20px; top: 318px"
+            >Cột giờ + đường ray, số thứ tự theo màu ngày</span
+          >
+          <span class="note" data-n="4" style="right: 76px; top: 430px"
+            >1 nút chính + ⋯ (Sửa, Xóa, Maps) — đủ chức năng như cũ</span
+          >
+          <div class="fab"><i data-i="plus" data-s="18"></i>Chi tiêu</div>
+          <div class="bottomnav">
+            <span class="on"><i data-i="list" data-s="20"></i>Lịch trình</span
+            ><span><i data-i="calendar-check" data-s="20"></i>Hôm nay</span
+            ><span><i data-i="ticket" data-s="20"></i>Đặt chỗ</span
+            ><span><i data-i="wallet" data-s="20"></i>Chi tiêu</span
+            ><span><i data-i="backpack" data-s="20"></i>Hành lý</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. Chi tiêu -->
+      <div>
+        <p class="label">3 · Chi tiêu</p>
+        <div class="phone">
+          <div class="topbar">
+            <i data-i="arrow-left" data-s="20"></i
+            ><span class="t"
+              ><b>Phú Quốc nghỉ dưỡng</b><small>03/12 – 07/12/2026 · 5 ngày</small></span
+            ><span class="avatar">E</span>
+          </div>
+          <div class="scroll stack">
+            <div
+              class="card"
+              style="background: var(--brand-strong); color: #fff; border: 0; padding: 16px"
+            >
+              <p class="cap" style="color: #cffafe">Còn lại trong ngân sách</p>
+              <p class="display num">5.995.000đ</p>
+              <div class="bar" style="margin: 10px 0 8px"><i></i></div>
+              <div class="between">
+                <span class="cap" style="color: #cffafe"
+                  >Đã chi <b class="num" style="color: #fff">9.005.000đ</b> / 15tr</span
+                ><span class="cap" style="color: #cffafe"
+                  >Hôm nay <b class="num" style="color: #fff">1.635k</b></span
+                >
+              </div>
+            </div>
+            <div class="filters" style="position: relative">
+              <span class="chip on">Tất cả</span
+              ><span class="chip"><i data-i="utensils" data-s="13"></i>Ăn uống</span
+              ><span class="chip"><i data-i="car" data-s="13"></i>Di chuyển</span
+              ><span class="chip"><i data-i="bed" data-s="13"></i>Lưu trú</span
+              ><span class="chip"><i data-i="ticket" data-s="13"></i>Vé</span
+              ><span class="chip">Thanh toán <i data-i="chevron-down" data-s="13"></i></span
+              ><span class="chip">Ngày <i data-i="chevron-down" data-s="13"></i></span>
+            </div>
+            <div class="between">
+              <p class="over" style="margin: 0">Thứ 6, 04/12</p>
+              <span class="small num"><b style="color: var(--ink)">1.635.000đ</b></span>
+            </div>
+            <div class="card" style="padding: 0">
+              <div class="exp">
+                <span class="tile" style="background: #ffedd5; color: #c2410c"
+                  ><i data-i="utensils" data-s="17"></i
+                ></span>
+                <div style="flex: 1">
+                  <p class="body" style="font-weight: 600">Bún kèn</p>
+                  <p class="cap">Ăn uống · Tiền mặt</p>
+                </div>
+                <b class="num">85.000đ</b>
+              </div>
+              <div class="exp">
+                <span class="tile" style="background: #d1fae5; color: #047857"
+                  ><i data-i="ticket" data-s="17"></i
+                ></span>
+                <div style="flex: 1">
+                  <p class="body" style="font-weight: 600">Vé cáp treo x2</p>
+                  <p class="cap">Vé tham quan · Thẻ</p>
+                </div>
+                <b class="num">1.300.000đ</b>
+              </div>
+              <div class="exp">
+                <span class="tile" style="background: #e0f2fe; color: #0369a1"
+                  ><i data-i="car" data-s="17"></i
+                ></span>
+                <div style="flex: 1">
+                  <p class="body" style="font-weight: 600">Taxi An Thới</p>
+                  <p class="cap">Di chuyển · Chuyển khoản</p>
+                </div>
+                <b class="num">250.000đ</b>
+              </div>
+            </div>
+            <div class="between">
+              <p class="over" style="margin: 0">Thứ 5, 03/12</p>
+              <span class="small num"><b style="color: var(--ink)">7.370.000đ</b></span>
+            </div>
+            <div class="card" style="padding: 0">
+              <div class="exp">
+                <span class="tile" style="background: #ede9fe; color: #6d28d9"
+                  ><i data-i="bed" data-s="17"></i
+                ></span>
+                <div style="flex: 1">
+                  <p class="body" style="font-weight: 600">Resort 4 đêm</p>
+                  <p class="cap">Lưu trú · Thẻ</p>
+                </div>
+                <b class="num">6.800.000đ</b>
+              </div>
+            </div>
+          </div>
+          <span class="note" data-n="5" style="right: 24px; top: 88px"
+            >Số chính = “còn lại”; thanh ngân sách trong thẻ</span
+          >
+          <span class="note" data-n="6" style="right: 8px; top: 212px"
+            >Chip lọc xuống dòng (skill: chip-collection-reflow) thay 3 select — cùng bộ lọc, chip
+            có aria-pressed</span
+          >
+          <span class="note" data-n="7" style="left: 6px; top: 318px"
+            >Ô icon theo danh mục; chạm dòng mở Sửa (Xóa vẫn kèm xác nhận như hiện tại); desktop vẫn
+            hiện nút sửa/xóa</span
+          >
+          <div class="fab"><i data-i="plus" data-s="18"></i>Ghi chi tiêu</div>
+          <div class="bottomnav">
+            <span><i data-i="list" data-s="20"></i>Lịch trình</span
+            ><span><i data-i="calendar-check" data-s="20"></i>Hôm nay</span
+            ><span><i data-i="ticket" data-s="20"></i>Đặt chỗ</span
+            ><span class="on"><i data-i="wallet" data-s="20"></i>Chi tiêu</span
+            ><span><i data-i="backpack" data-s="20"></i>Hành lý</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script src="icons.js"></script>
+    <script src="notes.js"></script>
+  </body>
+</html>

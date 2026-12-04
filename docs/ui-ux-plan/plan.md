@@ -1,0 +1,302 @@
+# Kế hoạch cải thiện UI/UX — Sổ Tay Kế Hoạch
+
+> **Based on commit:** `3ca47956f91796822a61b27494edf69dc5772968` — _fix: travel palette "Biển & hoàng hôn" — sea, sunset, sand and palm (#39)_ — 2026-12-04 18:04 +0700.
+> Ảnh, audit và số dòng đều lấy trên commit này. Nếu `main` đổi nhiều sau đó, cần soát lại.
+
+**Phạm vi:** chỉ lớp trình bày (màu, chữ, khoảng cách, bố cục, icon, kiểu thành phần, tương tác và chuyển động nhẹ). **Giữ nguyên 100% tính năng**: đăng nhập, CRUD kế hoạch, lịch trình, hoạt động, bản đồ, chi tiêu, nhập file, đặt chỗ, hành lý, đồng bộ offline. Không đổi route, API, schema D1 hay data model. Không thêm thư viện UI.
+
+**Stack:**
+- React 19 + Tailwind v4 (token trong `@theme` ở `src/index.css`, không có `tailwind.config`), `lucide-react` 1.77, font hệ thống.
+- Quy tắc dự án:
+  - không font web, không ảnh mới;
+  - CSP không cho `style=` viết tay;
+  - z-index lấy từ `src/lib/z.ts`.
+
+## 0. Cách dùng skill `ui-ux-pro-max` trong bản review này
+
+- **Đọc đủ 2 tài liệu quy tắc:**
+  - `references/quick-reference.md`: 141 quy tắc, 10 nhóm theo thứ tự ưu tiên (trợ năng → chạm → hiệu năng → phong cách → bố cục → chữ/màu → chuyển động → form → điều hướng → biểu đồ);
+  - `references/pro-rules.md`: danh sách kiểm tra trước khi giao (Pre-Delivery Checklist).
+- **Tra có mục tiêu, mỗi truy vấn một ý:**
+  - `--design-system "travel itinerary planner mobile"`;
+  - `--domain product "travel itinerary planner"`;
+  - `--domain color` (du lịch);
+  - `--domain ux`: timeline, overflow menu, filter chips, empty state, loading, undo, dialog focus, map keyboard / map text alternative, bottom nav, card clickable;
+  - `--domain chart`: budget progress, category breakdown.
+- **Kết quả skill đã dùng:**
+  - Sản phẩm "Road Trip Planner" gợi ý màu *"cam hoàng hôn + teal bản đồ + màu cho từng điểm dừng + màu đường trung tính"*. Khớp bảng màu hiện tại và ý "màu theo ngày" của phương án A.
+  - Phong cách phụ **"Vibrant & Block-based"** khớp hướng khối màu phẳng đang dùng.
+- **Gợi ý skill không theo:**
+  - Phong cách chính **Aurora UI** (gradient lớn, chuyển động 8–12 giây): chủ dự án đã bỏ gradient "trông như AI" ở #38.
+  - **Font Google** (Plus Jakarta Sans): dự án cấm font web.
+  - **Icon Phosphor**: dự án chỉ dùng lucide.
+  - **Hướng dẫn native** (44pt/48dp): app là web/PWA nên áp chuẩn web 24×24 CSS px (WCAG 2.2) làm mức tối thiểu, 44 px là mục tiêu cho nút chính trên điện thoại.
+
+---
+
+## 1. Audit hiện trạng
+
+Chụp app thật bằng `npm run dev` + D1 local, tài khoản thử. Dữ liệu mẫu là 3 kế hoạch (đang đi / sắp tới / đã qua), nhập qua chính tính năng "Nhập file sao lưu". Kích thước: desktop 1280×800, điện thoại 390×844, **điện thoại nhỏ 360×640, màn ngang 844×390** (theo checklist của skill).
+
+| Màn | Ảnh trong `before/` |
+|---|---|
+| Đăng nhập | [01-login-d](before/01-login-d.jpg) · [01-login-m](before/01-login-m.jpg) |
+| Danh sách | [02-list-empty-d](before/02-list-empty-d.jpg) · [03-list-d](before/03-list-d.jpg) · [03-list-m](before/03-list-m.jpg) · [18-list-360](before/18-list-360.jpg) |
+| Hôm nay | [04-today-d](before/04-today-d.jpg) · [04-today-m](before/04-today-m.jpg) · [19-today-360](before/19-today-360.jpg) · [22-today-landscape](before/22-today-landscape.jpg) |
+| Lịch trình | [05-plan-d](before/05-plan-d.jpg) · [05-plan-m](before/05-plan-m.jpg) · [05b-plan-map-m](before/05b-plan-map-m.jpg) · [06-plan-table-d](before/06-plan-table-d.jpg) · [20-plan-360](before/20-plan-360.jpg) · [23-plan-landscape](before/23-plan-landscape.jpg) |
+| Đặt chỗ | [07-bookings-d](before/07-bookings-d.jpg) · [07-bookings-m](before/07-bookings-m.jpg) |
+| Chi tiêu | [08-expenses-d](before/08-expenses-d.jpg) · [08-expenses-m](before/08-expenses-m.jpg) · [09-expenses-report-d](before/09-expenses-report-d.jpg) · [21-expenses-360](before/21-expenses-360.jpg) |
+| Hành lý | [10-checklist-d](before/10-checklist-d.jpg) · [10-checklist-m](before/10-checklist-m.jpg) |
+| Hộp thoại / khác | [12-activity](before/12-dialog-activity-d.jpg) · [13-trip](before/13-dialog-trip-d.jpg) · [14-expense](before/14-dialog-expense-d.jpg) · [14b-booking](before/14b-dialog-booking-d.jpg) · [15-import](before/15-dialog-import-d.jpg) · [16-account-menu](before/16-account-menu-d.jpg) · [17-not-found](before/17-not-found-d.jpg) |
+
+![Hiện trạng · Hôm nay trên điện thoại 390 px](before/04-today-m.jpg)
+
+### Phát hiện (gắn mã quy tắc của skill)
+
+Mức: **A** = trợ năng (bắt buộc đạt WCAG AA), **H** = cao, **M** = trung bình, **L** = thấp.
+
+| # | Mức | Vấn đề | Quy tắc skill | Ảnh | Vị trí trong code |
+|---|---|---|---|---|---|
+| F1 | A | Chip loại hoạt động (chữ xanh trời trên nền 10%) ~2.6:1 | `color-contrast`, `color-accessible-pairs` | 05, 06 | `itinerary/categories.ts:9-14` |
+| F2 | A | Món hành lý đã tick: `opacity-60` + `slate-500` + gạch ngang, hiệu dụng ~2.5:1 | `color-contrast` | 10 | `checklist/ChecklistView.tsx:274,299` |
+| F3 | A | 26 chỗ chữ 9–11 px; nhãn thanh tab đáy 11 px; nhãn trục biểu đồ 9 px | `readable-font-size`, `font-scale` | mọi màn, 09 | `grep text-\[(9\|10\|11)px\]`; vd `TripPage.tsx:126`, `BudgetReport.tsx:315` |
+| F4 | A | `text-slate-400` dùng **52 lần** cho chữ / icon (2.56:1); 15 chỗ là icon bấm được (cần ≥ 3:1); placeholder ô nhập cũng `slate-400` | `color-contrast`, *Icon Contrast* (pro-rules) | 05, 08, 10 | `grep text-slate-400` (vd `ExpensesView.tsx` sửa/xóa, `DayHeader.tsx:35`) |
+| F5 | A | Marker bản đồ là `div` có sự kiện click: không `role`, không `tabIndex`, không nhãn → **không chọn được bằng bàn phím**; khung bản đồ không có nhãn vùng / tóm tắt chữ | `map-keyboard-no-drag`, `map-text-alternative` | 05-d, 05b | `map/maplibre.ts:44-52`, `map/TripMap.tsx:92-100` |
+| F6 | A | Nút đổi tên ngày và nút xóa mẫu hành lý chỉ `p-1` quanh icon 14 px → **~22 px < 24 px** | `web-target-size`, `touch-target-size` | 05, 10 | `itinerary/DayHeader.tsx:35`, `checklist/ChecklistView.tsx:229` |
+| F7 | H | Thẻ "Đang đi": chỉ nút "Xem lịch hôm nay" là link, còn thẻ "Sắp tới" thì cả thẻ là link → không nhất quán (đã xác nhận khi chạy E2E) | `consistency`, `cursor-pointer` | 03, 18 | `trips/TripsPage.tsx:272-297` |
+| F8 | H | Hôm nay: thẻ "Tiếp theo" xếp **Chỉ đường · Đã đi · Bỏ qua**, thẻ danh sách lại **Đã đi · Bỏ qua · Chỉ đường**; 3 kiểu nút cạnh tranh nhau, không rõ một nút chính | `primary-action`, `consistency` | 04 | `today/TodayView.tsx:416-435` vs `548-566` |
+| F9 | H | Thẻ hoạt động có 5 thao tác ngang hàng; trên điện thoại là **5 icon xám không nhãn** | `overflow-menu`, `icon-context`, `aria-labels` | 05-m, 20 | `itinerary/ActivityCard.tsx:57,263-300` |
+| F10 | H | Không có thang chữ trong `@theme`: tiêu đề trang `text-2xl`, tiêu đề thẻ lúc `text-lg`, lúc `font-medium` → thứ bậc yếu | `font-scale`, `text-styles-system`, `weight-hierarchy` | 03, 05, 08 | `src/index.css` (`@theme` chỉ có màu) |
+| F11 | M | 6 kiểu bo góc (68 `xl` / 58 `lg` / 21 `2xl` / 21 `md` / 19 trơn / `full`) và 9 độ rộng tối đa | `consistency`, `elevation-consistent`, `container-width` | mọi màn | `grep rounded-` / `max-w-` |
+| F12 | M | Chi tiêu: 3 `<select>` xếp 2+1 (ô "Ngày" lẻ loi), khác kiểu chip/segmented ở chỗ khác | `consistency`, `chip-collection-reflow` | 08, 21 | `expenses/ExpensesView.tsx:70` |
+| F13 | M | "Ghi chi tiêu" có **2 màu**: nút rộng xanh biển ở tab Chi tiêu, FAB vàng cát ở tab khác | `consistency`, `primary-action` | 08 vs 04 | `expenses/BudgetReport.tsx:138`, `components/ui.ts` (`FAB_*`) |
+| F14 | M | Hộp thoại Ghi chi tiêu: danh mục đang chọn tô xanh biển, thanh toán đang chọn tô `slate-700` → 2 kiểu "đang chọn" | `state-clarity` | 14 | `expenses/ExpenseForm.tsx:135,155` |
+| F15 | M | Hộp thoại Đặt chỗ: nhãn "Địa điểm (tuỳ chọn)" rồi ngay dưới lại "Địa điểm"; 5 nút loại `text-xs` chật | `input-labels`, `touch-density` | 14b | `bookings/BookingForm.tsx:200` + `itinerary/PlaceField.tsx:156` |
+| F16 | M | Hàng ngày cuộn ngang **bị cắt ở mép** mà không có gợi ý còn nội dung | `horizontal-scroll`, `swipe-clarity` | 05-m, 20 | `itinerary/DayTabs.tsx:29` |
+| F17 | M | Biểu đồ "Theo ngày": giá trị chỉ có trong `title` (**chỉ xem được khi rê chuột**), "vượt dự kiến" chỉ thể hiện bằng màu đỏ, nhãn 9 px | `tooltip-keyboard`, `color-not-only`, `direct-labeling` | 09 | `expenses/BudgetReport.tsx:292-318` |
+| F18 | M | 360 px: nút **"Chỉ đường" rớt 2 dòng** trên thẻ "Tiếp theo" | `compact-label-overflow` | 19 | `today/TodayView.tsx:416` |
+| F19 | M | Màn ngang 844×390: header + thanh tab + FAB chiếm ~60% chiều cao, FAB đè nội dung | `orientation-support`, `fixed-element-offset` | 22, 23 | `TripPage.tsx:101-139`, `components/ui.ts` `FAB_*` |
+| F20 | L | Thoát / "Thoát và xóa dữ liệu" dùng `window.confirm` của trình duyệt, khác hẳn `ConfirmDialog` của app | `consistency`, `destructive-emphasis` | 16 | `components/AccountMenu.tsx:67,88` |
+| F21 | L | Không có token chuyển động (thời lượng / easing); chỉ 1 chỗ `motion-reduce` | `motion-consistency`, `reduced-motion` | — | `grep transition\|animate-` |
+| F22 | L | Trang 404 chỉ có một dòng chữ + link, không header / logo | `empty-states`, `persistent-nav` | 17 | `components/NotFound.tsx` |
+| F23 | L | Chip giờ ở Hôm nay đổi màu theo loại hoạt động nhưng không có chú thích → dễ hiểu nhầm là trạng thái | `color-not-only` | 04 | `today/TodayView.tsx` (chip giờ) |
+| F24 | L | Độ rộng nội dung desktop nhảy giữa các tab (`max-w-7xl` / `2xl` / `5xl`) | `container-width`, `navigation-consistency` | 04-d vs 05-d | `TripPage.tsx:139-161`, `TripsPage.tsx:111` |
+
+### Đối chiếu Pre-Delivery Checklist của skill (trạng thái hiện tại)
+
+| Mục | Hiện trạng | Ghi chú |
+|---|---|---|
+| Không emoji làm icon; một bộ icon | ✅ | lucide khắp app |
+| Token màu ngữ nghĩa, không hex rải rác | ⚠️ | còn `bg-[#…]` ở `categories.ts`; `line-color` của bản đồ viết cứng (có ghi chú) |
+| Nhấn có phản hồi, không xô layout | ✅ / ⚠️ | phần lớn có `hover`/`active`; nhiều thẻ thiếu trạng thái `active` |
+| Vùng chạm ≥ 24 px (web), 44 px cho nút chính | ❌ | F6 |
+| Thứ tự focus = thứ tự nhìn; nhãn mô tả | ⚠️ | F5 (marker), F9 (icon không nhãn trên điện thoại) |
+| Chữ ≥ 4.5:1, icon/viền ≥ 3:1 | ❌ | F1, F2, F4 |
+| Không chỉ dùng màu để truyền nghĩa | ⚠️ | F17, F23 |
+| Reduced-motion, chữ to vẫn không vỡ | ⚠️ | F21; F18 vỡ ngay ở 360 px |
+| Safe area, nội dung không bị thanh cố định che | ✅ / ⚠️ | có `safe-area-inset`; màn ngang bị che (F19) |
+| Form có nhãn, gợi ý, lỗi rõ; dialog giữ focus + Esc | ✅ / ⚠️ | `<dialog>` native giữ focus và Esc; F15 nhãn lặp |
+| Đăng nhập cho dán / trình quản lý mật khẩu | ✅ | đã kiểm ở #37 |
+| Kéo-thả có cách thay thế bằng bàn phím | ✅ | dnd-kit có KeyboardSensor; có "Chuyển ngày" trong form |
+| Hoàn tác cho thao tác hay dùng | ✅ / ⚠️ | hoạt động: có; chi tiêu/đặt chỗ: hỏi xác nhận (xem mục 6) |
+| Dark mode | — | app chưa có dark mode (mục 6) |
+
+---
+
+## 2. Ba hướng thiết kế
+
+Cả ba đều làm được bằng Tailwind v4 + lucide-react hiện có, **không font web, không ảnh mới**. Mockup HTML độc lập trong [`mockups/`](mockups/): mở trực tiếp bằng trình duyệt, không cần mạng. Icon sinh từ chính `lucide-react` của dự án (`mockups/icons.js`). Mỗi hướng mockup 3 màn (danh sách, lịch trình một ngày, chi tiêu); số ①② trên hình được giải thích ngay dưới điện thoại.
+
+### A · "Hành trình trên bản đồ" (Wanderlog / TripIt), **khuyên dùng**
+
+- **Mood:** năng động, rõ thời gian, "đang trên đường".
+- **Màu:** giữ "Biển & hoàng hôn" (#39), thêm **màu theo ngày** (skill: *stop markers*).
+- **Chữ:** thang 5 cấp (mục 3).
+- **Icon:** lucide, nét 2 px; hành động chính luôn kèm nhãn.
+- **Bố cục:**
+  - Lịch trình = **dòng thời gian**: cột giờ, đường ray, chấm số màu theo ngày; dải "5/5 điểm có tọa độ".
+  - Thẻ hoạt động có **1 nút chính + menu ⋯** (`overflow-menu`: Sửa, Xóa, Google Maps, Chi phí, đủ như cũ).
+  - Hàng ngày **làm mờ dần ở mép** để báo còn cuộn được (F16).
+  - Chi tiêu: **"còn lại" là số chính**; lọc bằng **chip xuống dòng** (`chip-collection-reflow`, không cuộn ngang); 3 nhóm lọc giữ nguyên.
+  - Cả thẻ "Đang đi" bấm được.
+
+![Phương án A](mockups/A-hanh-trinh.png)
+
+### B · "Bưu thiếp" (Airbnb / Google Trips)
+
+- **Mood:** ấm, thư thả, "tạp chí du lịch".
+- **Màu:** san hô thành màu chính, biển thành màu "lúc này".
+- **Bố cục:**
+  - Thẻ không viền, bóng mềm, bo 22 px, nút tròn.
+  - **"Bìa" vẽ bằng CSS** (biển/núi) + **tem ngày** cho mỗi kế hoạch.
+  - Tiêu đề 18–32 px, ô icon 52 px.
+  - Báo cáo danh mục dạng ô lên đầu tab Chi tiêu.
+
+![Phương án B](mockups/B-buu-thiep.png)
+
+### C · "Sổ tay tối giản" (Notion / TripIt)
+
+- **Mood:** trung tính, như sổ kẻ dòng.
+- **Màu:** nền trắng/đá, chỉ màu biển cho thứ bấm được; FAB đen.
+- **Bố cục:** danh sách dạng dòng có đường kẻ mảnh, thao tác dạng link chữ, chi tiêu dạng bảng số.
+
+![Phương án C](mockups/C-so-tay-toi-gian.png)
+
+### So sánh và khuyến nghị
+
+| | A · Hành trình | B · Bưu thiếp | C · Tối giản |
+|---|---|---|---|
+| Hợp app du lịch (skill: Road Trip Planner) | **Cao**: thời gian + điểm dừng + bản đồ | Cao về cảm xúc, yếu về "tiếp theo gì" | Thấp: mất chất du lịch |
+| Effort | Trung bình | **Cao**: đổi màu chính lần 3, bóng/bo mọi thứ | **Thấp** |
+| Rủi ro | Thấp: giữ token màu, test theo nhãn | Cao: logo/icon/test màu đổi lại; thẻ to → ít nội dung ở 360 px | Thấp về code, nhưng "nhạt" |
+| Một tay / màn nhỏ | Tốt: 1 nút chính to, ít icon trơ | Phải cuộn nhiều | Link chữ nhỏ, khó bấm (`touch-target-size`) |
+| Trợ năng | Tốt | Tốt | Link 12–13 px sát ngưỡng |
+
+**Khuyên dùng A**, vì:
+1. Giữ bảng màu vừa chốt và khớp đúng gợi ý của skill cho "Road Trip Planner".
+2. Xử lý trực tiếp các phát hiện nặng: F7–F10, F12, F13, F16.
+3. Pattern dòng thời gian + màu ngày + bản đồ quen với người dùng app du lịch.
+4. Chia được thành các PR nhỏ.
+
+Mượn từ B hai chi tiết rẻ: ô icon theo loại ở dòng chi tiêu, tab ngày rõ ràng.
+
+---
+
+## 3. Token cho phương án A (Phase 1)
+
+![Token phương án A](mockups/tokens.png)
+
+**Màu:** giữ `@theme` hiện có (đã đo tương phản trong ảnh). Phase 1 chỉ bổ sung:
+
+```css
+@theme {
+  /* thang chữ (skill: font-scale 12·14·16·20·28), 12 px là nhỏ nhất */
+  --text-display: 1.75rem;  --text-display--line-height: 2.125rem;
+  --text-title:   1.25rem;  --text-title--line-height:   1.75rem;
+  --text-body:    1rem;     --text-body--line-height:    1.5rem;
+  --text-small:   0.875rem; --text-small--line-height:   1.25rem;
+  --text-caption: 0.75rem;  --text-caption--line-height: 1rem;
+  /* bo góc: 4 mức thay 6 */
+  --radius-chip: 0.5rem; --radius-btn: 0.75rem; --radius-card: 1rem;
+  /* bóng (skill: elevation-consistent) */
+  --shadow-card: 0 1px 2px rgb(28 25 23 / 0.06);
+  --shadow-float: 0 8px 24px rgb(28 25 23 / 0.12);
+  /* chuyển động (skill: motion-consistency, exit-faster-than-enter) */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --duration-fast: 120ms; --duration-base: 200ms; --duration-exit: 140ms;
+  /* màu theo ngày (marker + số), lặp sau 5, luôn kèm số; chữ trắng 4.9–7.9:1 */
+  --color-day-1: #0e7490; --color-day-2: #c9402a; --color-day-3: #8a5f25;
+  --color-day-4: #047857; --color-day-5: #6d28d9;
+}
+```
+
+- **Xám cho chữ:** chữ phụ tối thiểu `slate-500` (4.76:1); `slate-400` chỉ dùng cho viền / trang trí (F4).
+- **Chip loại hoạt động:** cặp nền `-50` / chữ `-700` (≥ 4.5:1) cho 6 loại (F1).
+- **Chuyển động:** một quy tắc `@media (prefers-reduced-motion: reduce)` tắt `transition`/`animation` không thiết yếu (F21).
+- **Độ rộng:** 3 mức là trang đọc `max-w-2xl`, danh sách `max-w-5xl`, lịch trình + bản đồ `max-w-7xl`.
+- **Khoảng cách:** lưới 4 px. Lề trang 16, giữa thẻ 12, giữa khu 24.
+
+---
+
+## 4. Phase plan (mỗi phase = 1 PR `fix:`)
+
+Mọi phase:
+- không đụng `worker/`, `migrations/`, `src/lib/api.ts`, store / ops (trừ đổi class);
+- giữ nguyên route;
+- E2E (`e2e/`) phải pass. Selector đổi thì thêm `data-testid` hoặc sửa test, **không xóa test**.
+
+### Phase 1 · Token + trợ năng nền (ít thay đổi nhất, tác động lớn nhất)
+- **Làm:**
+  - token ở mục 3;
+  - `text-[9–11px]` → `text-caption` (F3);
+  - chữ / icon `slate-400` → `slate-500` (F4);
+  - chip loại hoạt động (F1);
+  - món hành lý đã tick (F2);
+  - quy tắc reduced-motion chung (F21).
+- **File:** `src/index.css`, `itinerary/categories.ts`, `checklist/ChecklistView.tsx`, khoảng 20 file đổi class (`grep`).
+- **Rủi ro:** nhãn thanh tab 12 px có thể rớt dòng ở 360 px; test kiểm class (`polish.test.tsx`) cần cập nhật.
+- **Kiểm:** `npm run check`; chụp 360 / 390 / 1280 / ngang so với `before/`; script đo tương phản mọi cặp chữ/nền thật.
+
+### Phase 2 · Thành phần cơ bản + khung
+- **Làm:**
+  - `components/ui.ts`: `BUTTON_CLS`, `CHIP_TONE`, `FAB_*`; thêm `CARD_CLS`, `INPUT_CLS`, `SEGMENT_*`.
+  - Một kiểu "đang chọn" (F14).
+  - Vùng chạm ≥ 24 px, nút chính ≥ 44 px (F6).
+  - Gom `inputCls` lặp lại.
+  - Khung gọn khi màn thấp (`@media (max-height: 480px)`: header / tab / FAB nhỏ lại, F19).
+  - `ConfirmDialog` cho Thoát (F20); logic thoát giữ nguyên.
+- **File:** `ui.ts`, `Button.tsx`, `Chip.tsx`, `Dialog.tsx`, `EmptyState.tsx`, `AccountMenu.tsx`, `TripPage.tsx` (khung), các form.
+- **Rủi ro:** nhiều file nhưng chỉ đổi class; test `authUi` dùng `window.confirm` → sửa test theo `ConfirmDialog`.
+- **Kiểm:** Tab bàn phím qua từng hộp thoại (focus thấy rõ, Esc đóng, focus quay về nút mở); màn ngang 844×390.
+
+### Phase 3 · Lịch trình (màn quan trọng nhất)
+- **Làm:**
+  - `ActivityCard.tsx`: dòng thời gian, 1 nút chính + menu ⋯ (F9); menu có `aria-expanded` và Esc đóng.
+  - `DayTabs.tsx`: chấm màu ngày, mờ mép (F16).
+  - `DayHeader.tsx`: nút đổi tên 24 px+.
+  - `TripPage.tsx`: độ rộng (F24).
+  - Bản đồ (F5): marker có `role="button"` + `tabIndex` + `aria-label` + Enter mở chi tiết; khung bản đồ là `role="region"` có nhãn + dòng tóm tắt; marker và đường lộ trình màu theo ngày (chỉ đổi class / `line-color`).
+- **File:** `ActivityCard.tsx`, `SortableActivityCard.tsx`, `DayTabs.tsx`, `DayHeader.tsx`, `ActivityTable.tsx`, `TripPage.tsx`, `map/maplibre.ts`, `map/TripMap.tsx`, `index.css` (`.mk-*`), `lib/z.ts` (hằng số cho menu ⋯).
+- **Ràng buộc:** mọi thao tác cũ tới được trong ≤ 2 chạm; kéo-thả + bàn phím giữ nguyên.
+- **Rủi ro:** test tìm "Sửa" / "Chi phí" / `Xóa <tên>` theo nhãn → giữ `aria-label` y hệt; `dnd.test.ts`.
+- **Kiểm:** kéo-thả, xóa + hoàn tác + focus, chọn marker bằng bàn phím; 360 / 390 / 1280.
+
+### Phase 4 · Danh sách kế hoạch
+- **Làm:** cả thẻ "Đang đi" là link (F7, giữ nút ⋯ với `stopPropagation`), thanh tiến độ ngày, dải lộ trình, độ rộng.
+- **File:** `trips/TripsPage.tsx`.
+- **Kiểm:** E2E `home` / `login` / `trip-flow`; Tab qua thẻ.
+
+### Phase 5 · Hôm nay
+- **Làm:** một thứ tự nút **Chỉ đường → Đã đi → Bỏ qua** và một nút chính (F8); nhãn nút không rớt dòng ở 360 px (F18: rút gọn khoảng đệm / icon trên dòng); chip giờ trung tính (F23).
+- **File:** `today/TodayView.tsx`.
+- **Kiểm:** 3 trạng thái "trước chuyến" / "đang đi" / "xong ngày"; `ui2.test.tsx` (theo nhãn).
+
+### Phase 6 · Chi tiêu
+- **Làm:**
+  - "Còn lại" là số chính; nút thêm cùng màu FAB (F13).
+  - **Chip lọc xuống dòng** thay 3 `<select>`, **cùng state lọc**, chip có `aria-pressed` (F12).
+  - Ô icon danh mục.
+  - Biểu đồ "Theo ngày": nhãn số trực tiếp + ký hiệu "vượt" ngoài màu đỏ, giá trị đọc được bằng bàn phím (F17).
+- **File:** `BudgetReport.tsx`, `ExpensesView.tsx`.
+- **Rủi ro:** `ui3.test.tsx` dùng nhãn "Lọc danh mục"… → nhóm chip có `aria-label` tương đương, sửa test theo.
+- **Kiểm:** lọc + "Xóa lọc", tổng theo ngày không đổi; 360 px không tràn ngang.
+
+### Phase 7 · Đặt chỗ, Hành lý, hộp thoại còn lại, 404
+- **Làm:** bỏ nhãn lặp (F15, prop ẩn nhãn trong `PlaceField`), nút loại đặt chỗ đủ rộng, thanh bước của hộp nhập file, trang 404 có header + logo + nút về (F22).
+- **File:** `BookingForm.tsx`, `PlaceField.tsx`, `ChecklistView.tsx`, `ImportSteps.tsx`, `NotFound.tsx`.
+- **Kiểm:** như trên, E2E đầy đủ.
+
+---
+
+## 5. Checklist kiểm mỗi PR (rút từ Pre-Delivery Checklist của skill)
+
+- [ ] `npm run check` và `npm run test:e2e` đều pass. Test đổi thì sửa, **không xóa**.
+- [ ] `git diff --stat` không chạm `worker/`, `migrations/`, `src/lib/api.ts`, `package.json`.
+- [ ] Không thêm `style=` viết tay; overlay mới dùng `Z.*`; không font web, không ảnh mới.
+- [ ] Ảnh 360 / 390 / 1280 / ngang 844×390 với cùng dữ liệu mẫu, đặt cạnh `before/`. Không tràn ngang, không chữ < 12 px, nhãn nút không rớt dòng.
+- [ ] Tương phản: chữ ≥ 4.5:1, icon / viền ô nhập / focus ring ≥ 3:1 (script đo kèm PR).
+- [ ] Bàn phím: Tab qua mọi thao tác mới (menu ⋯, chip, marker); focus thấy rõ, không bị thanh cố định che; Esc đóng; focus quay về nút mở.
+- [ ] Không chỉ dùng màu: màu ngày kèm số; trạng thái kèm icon / chữ; biểu đồ có nhãn.
+- [ ] `prefers-reduced-motion`: chuyển động mới tắt được, không chặn thao tác.
+- [ ] Vùng chạm ≥ 24 px (nút chính trên điện thoại ≥ 44 px), cách nhau ≥ 8 px.
+
+---
+
+## 6. Out of scope (đề xuất cho sau, không nằm trong phase plan)
+
+- **Trạng thái đang tải:** khung xương cho bản đồ (khối xám 1–2 giây trên desktop, [05-plan-d](before/05-plan-d.jpg)) và danh sách khi đồng bộ lần đầu (skill: `progressive-loading`, `loading-chart`).
+- **Hoàn tác khi xóa chi tiêu / đặt chỗ** thay cho hỏi xác nhận (skill: *Undo for Reversible Actions*), để thống nhất với xóa hoạt động.
+- **Khoảng cách / thời gian di chuyển** giữa các điểm (kiểu Wanderlog): cần dữ liệu tuyến đường. Mockup A **không** hiển thị.
+- **Ảnh bìa kế hoạch thật:** quy tắc dự án cấm thêm ảnh (UI_UX_SPEC §3.1). B chỉ dùng hình vẽ bằng CSS.
+- **Vuốt để Đã đi / Bỏ qua / Xóa:** cử chỉ mới, cần thiết kế trợ năng riêng (`gesture-alternative`).
+- **Chế độ tối:** skill yêu cầu thiết kế và đo riêng (`dark-mode-pairing`).
+- **Danh sách điểm dạng bảng kèm bản đồ trên điện thoại** (`map-text-alternative` đầy đủ): hiện danh sách thẻ đã là văn bản thay thế; phần bổ sung này cần thiết kế riêng.
+- **Đổi tên tab "Hành lý"** (vd "Chuẩn bị"): quyết định sản phẩm, đã ghi ROADMAP.
+
+---
+
+_Tài liệu đi kèm:_
+- `before/`: 31 ảnh hiện trạng (1280 / 390 / 360 / ngang).
+- `mockups/A-hanh-trinh.html`, `B-buu-thiep.html`, `C-so-tay-toi-gian.html`, `tokens.html` cùng ảnh `.png`.
+- `mockups/base.css`, `icons.js` (sinh từ lucide-react, ISC), `notes.js`.
+- Mockup chỉ là tài liệu, không phải code app. Mở trực tiếp bằng trình duyệt.
