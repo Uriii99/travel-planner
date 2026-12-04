@@ -103,7 +103,7 @@ export function BudgetReport({ trip, onAdd }: { trip: Trip; onAdd?: () => void }
             <p className="text-lg font-semibold tabular-nums" data-testid="spent-today">
               {formatVnd(spentToday)}
             </p>
-            {!inTrip && <p className="text-[11px] opacity-80">Ngoài ngày chuyến đi</p>}
+            {!inTrip && <p className="text-[11px] opacity-80">Ngoài ngày kế hoạch</p>}
           </div>
         </div>
         {hasBudget && stats.percent !== null && (
@@ -309,7 +309,7 @@ function ReportDetails({
                     style={{ height: `${Math.round((d.planned / maxDay) * 64)}px` }}
                   />
                   <div
-                    className={`w-1/2 rounded-t ${d.actual > d.planned && d.planned > 0 ? 'bg-red-400' : 'bg-teal-500'}`}
+                    className={`w-1/2 rounded-t ${d.actual > d.planned && d.planned > 0 ? 'bg-red-400' : 'bg-brand-500'}`}
                     style={{ height: `${Math.round((d.actual / maxDay) * 64)}px` }}
                   />
                 </div>

@@ -39,11 +39,13 @@ import { ExpenseFab } from '../expenses/ExpenseFab';
 import ImportDialog from '../../components/LazyImportDialog';
 
 const GRADIENTS = [
-  'from-emerald-400 to-sky-500',
-  'from-sky-400 to-indigo-500',
-  'from-amber-400 to-rose-500',
-  'from-violet-400 to-fuchsia-500',
-  'from-teal-400 to-lime-500',
+  // One family around the brand teal + amber accent (was a rainbow incl. violet→fuchsia
+  // and teal→lime that clashed with the rest of the app).
+  'from-brand-400 to-brand-600',
+  'from-accent-300 to-accent-500',
+  'from-emerald-300 to-brand-500',
+  'from-sky-300 to-brand-500',
+  'from-accent-200 to-emerald-400',
 ];
 
 /** Stable colour per trip so cards don't change colour when the list is re-sorted. */
@@ -55,7 +57,7 @@ const spent = (t: Trip) => t.expenses.reduce((s, e) => s + e.amount, 0);
 type Editing = { mode: 'new' } | { mode: 'edit'; trip: Trip } | null;
 
 /**
- * "Chuyến đi của tôi" (GĐ 6 UI-1, spec §4): trips grouped by phase — the ongoing trip as a
+ * "Kế hoạch của tôi" (GĐ 6 UI-1, spec §4): trips grouped by phase — the ongoing trip as a
  * big card with a shortcut to "Hôm nay", upcoming with a countdown, past ones collapsed.
  * Secondary actions live in a ⋯ menu per card.
  */
@@ -109,8 +111,8 @@ export function TripsPage() {
       <div className="mx-auto max-w-5xl px-4 py-5 pb-28">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-bold">Chuyến đi của tôi</h1>
-            <p className="text-sm text-slate-500">{trips.length} chuyến</p>
+            <h1 className="text-2xl font-bold">Kế hoạch của tôi</h1>
+            <p className="text-sm text-slate-500">{trips.length} kế hoạch</p>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -123,7 +125,7 @@ export function TripsPage() {
             </button>
             <button className={btnPrimary} onClick={() => setEditing({ mode: 'new' })}>
               <Plus size={18} />
-              Chuyến mới
+              Kế hoạch mới
             </button>
           </div>
         </div>
@@ -133,13 +135,13 @@ export function TripsPage() {
         {sorted.length === 0 ? (
           <EmptyState
             icon={NotebookPen}
-            title="Chưa có chuyến đi nào"
-            hint="Tạo chuyến mới, hoặc nhập lịch trình bạn đã có trong Google Sheet / Excel / Word."
+            title="Chưa có kế hoạch nào"
+            hint="Tạo kế hoạch mới, hoặc nhập lịch trình bạn đã có trong Google Sheet / Excel / Word."
             actions={
               <>
                 <button className={btnPrimary} onClick={() => setEditing({ mode: 'new' })}>
                   <Plus size={18} />
-                  Tạo chuyến đi
+                  Tạo kế hoạch
                 </button>
                 <button className={btnSecondary} onClick={() => setImporting(true)}>
                   <Upload size={16} />
@@ -224,14 +226,14 @@ export function TripsPage() {
 
       <ConfirmDialog
         open={!!deleting}
-        title="Xóa chuyến đi?"
+        title="Xóa kế hoạch?"
         message={
           <>
-            Chuyến <b className="text-slate-800">{deleting?.name}</b> cùng toàn bộ lịch trình, đặt
+            Kế hoạch <b className="text-slate-800">{deleting?.name}</b> cùng toàn bộ lịch trình, đặt
             chỗ và chi tiêu sẽ bị xóa trên mọi thiết bị.
           </>
         }
-        confirmLabel="Xóa chuyến đi"
+        confirmLabel="Xóa kế hoạch"
         onConfirm={() => deleting && deleteTrip(deleting.id)}
         onClose={() => setDeleting(null)}
       />
@@ -328,7 +330,7 @@ function TripCard(props: CardProps & { status: 'upcoming' | 'past' }) {
           {status === 'upcoming' ? (
             <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
               {phase.phase === 'before' && (
-                <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-700">
+                <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700">
                   còn {phase.daysUntil} ngày
                 </span>
               )}
@@ -412,7 +414,7 @@ function CardMenu({ trip, onEdit, onDelete, onDuplicate, onExport }: CardProps) 
             <Download size={16} /> Xuất file JSON
           </button>
           <button role="menuitem" className={`${item} text-red-600`} onClick={run(onDelete)}>
-            <Trash2 size={16} /> Xóa chuyến đi
+            <Trash2 size={16} /> Xóa kế hoạch
           </button>
         </div>
       )}

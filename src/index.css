@@ -17,6 +17,20 @@
   --color-brand-800: #0f4152;
   --color-brand-900: #0c3442;
   --color-paper: #f6f3ee;
+  /* "accent" = warm amber of the logo's spine and pencil: the one quick action that must
+     stand out from the teal (the "+ Chi tiêu" button) and expense/booking hints. Same
+     values as Tailwind amber; dark text on it (accent-950 on 400 ≈ 10:1). */
+  --color-accent-50: #fffbeb;
+  --color-accent-100: #fef3c7;
+  --color-accent-200: #fde68a;
+  --color-accent-300: #fcd34d;
+  --color-accent-400: #fbbf24;
+  --color-accent-500: #f59e0b;
+  --color-accent-600: #d97706;
+  --color-accent-700: #b45309;
+  --color-accent-800: #92400e;
+  --color-accent-900: #78350f;
+  --color-accent-950: #451a03;
 }
 
 /*

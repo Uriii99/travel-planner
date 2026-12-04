@@ -135,7 +135,7 @@ function Before({ trip, daysUntil }: { trip: Trip; daysUntil: number }) {
       {firstDay && firstDay.activities.length > 0 && (
         <section className="rounded-2xl border bg-white p-4">
           <h2 className="flex items-center gap-2 font-medium">
-            <MapPin size={17} className="text-rose-500" /> Ngày đầu tiên
+            <MapPin size={17} className="text-accent-600" /> Ngày đầu tiên
           </h2>
           <ul className="mt-2 space-y-1.5 text-sm">
             {firstDay.activities.slice(0, 5).map((a, i, shown) => (
@@ -422,7 +422,7 @@ function NextCard({
       <button
         type="button"
         onClick={onLogExpense}
-        className="mt-2 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-rose-200 text-sm font-medium text-rose-700 active:bg-rose-50"
+        className="mt-2 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-accent-300 text-sm font-medium text-accent-800 active:bg-accent-50"
       >
         <Wallet size={15} /> Ghi chi phí cho “{a.title}”
       </button>
@@ -453,7 +453,7 @@ function DayDone({
       <b>Xong ngày {dayNumber}</b>
       <span>
         {!tomorrow
-          ? '— đây là ngày cuối của chuyến.'
+          ? '— đây là ngày cuối của kế hoạch.'
           : a
             ? `— ngày mai bắt đầu ${a.startTime ? `${a.startTime} ` : ''}${a.title}.`
             : '— ngày mai chưa có hoạt động.'}

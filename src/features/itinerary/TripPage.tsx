@@ -84,7 +84,7 @@ export function TripPage({ id }: { id: string }) {
   // on top of them or "Dùng bản server" becomes untappable on phones (review phase-3 1.2).
   const hasConflicts = useSync((st) => Object.keys(st.conflicts).length > 0);
 
-  if (!trip) return <NotFound message="Không tìm thấy chuyến đi này." />;
+  if (!trip) return <NotFound message="Không tìm thấy kế hoạch này." />;
 
   const openLogExpense = (activity?: Activity) =>
     setExpenseForm(
@@ -97,11 +97,11 @@ export function TripPage({ id }: { id: string }) {
       {/* Phones: tabs docked at the bottom, in thumb reach (spec §2.2). Desktop: sticky
           under the header as before. */}
       <nav
-        aria-label="Chế độ xem chuyến đi"
+        aria-label="Chế độ xem kế hoạch"
         className="fixed inset-x-0 bottom-0 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] lg:sticky lg:top-14 lg:bottom-auto lg:border-t-0 lg:border-b lg:pb-0"
         style={{ zIndex: Z.bottomNav }}
       >
-        <div className="mx-auto flex max-w-7xl gap-1 px-2 py-1.5 lg:px-4 lg:py-2">
+        <div className="mx-auto flex max-w-7xl gap-1 px-2 py-1.5 lg:gap-6 lg:px-4 lg:py-0">
           {
             // Issue #10: the planner (the trip's base) reads first, left to right; an
             // ongoing trip still OPENS on Hôm nay (initial screen above) — only the order changes.
@@ -118,10 +118,12 @@ export function TripPage({ id }: { id: string }) {
                 key={key}
                 onClick={() => setScreen(key)}
                 aria-current={screen === key}
-                className={`flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-medium lg:min-h-10 lg:flex-row lg:gap-1 lg:text-sm ${
+                // Desktop: underlined tabs like the login screen — the old solid teal block
+                // took a fifth of the bar and outweighed the page itself.
+                className={`flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-brand-500 lg:-mb-px lg:flex-none lg:flex-row lg:gap-1.5 lg:rounded-none lg:border-b-[3px] lg:px-1 lg:text-sm ${
                   screen === key
-                    ? 'bg-brand-50 text-brand-700 lg:bg-brand-600 lg:text-white'
-                    : 'text-slate-500 hover:bg-slate-100 lg:text-slate-600'
+                    ? 'bg-brand-50 text-brand-700 lg:border-brand-600 lg:bg-transparent'
+                    : 'text-slate-500 hover:bg-slate-100 lg:border-transparent lg:text-slate-500 lg:hover:bg-transparent lg:hover:text-slate-800'
                 }`}
               >
                 <Icon size={20} className="lg:size-4" strokeWidth={screen === key ? 2.4 : 2} />
@@ -197,8 +199,8 @@ function TripHeader({ trip }: { trip: Trip }) {
           href="/"
           onClick={linkClick('/')}
           className="rounded-lg p-1.5 hover:bg-slate-100"
-          title="Danh sách chuyến đi"
-          aria-label="Danh sách chuyến đi"
+          title="Danh sách kế hoạch"
+          aria-label="Danh sách kế hoạch"
         >
           <ArrowLeft size={18} />
         </a>
@@ -212,7 +214,7 @@ function TripHeader({ trip }: { trip: Trip }) {
           type="button"
           onClick={() => setImporting(true)}
           className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"
-          title="Nhập lịch trình vào chuyến này (Google Sheet, Excel, Word, văn bản)"
+          title="Nhập lịch trình vào kế hoạch này (Google Sheet, Excel, Word, văn bản)"
           aria-label="Nhập lịch trình"
         >
           <FileUp size={18} />
@@ -428,7 +430,7 @@ function Itinerary({
                   <span
                     key={b.id}
                     title={b.code ? `Mã: ${b.code}` : undefined}
-                    className="flex items-center gap-1 rounded-lg bg-indigo-50 px-2 py-1 text-xs font-medium text-indigo-700"
+                    className="flex items-center gap-1 rounded-lg bg-accent-50 px-2 py-1 text-xs font-medium text-accent-800 ring-1 ring-accent-200"
                   >
                     <Ticket size={12} />
                     {b.start.length > 10 ? `${b.start.slice(11, 16)} ` : ''}
@@ -497,22 +499,38 @@ function Itinerary({
           </section>
           <section className={pane === 'list' ? 'hidden lg:block' : ''}>
             <div className="lg:sticky lg:top-18">
-              <div className="isolate h-[calc(100dvh-250px)] min-h-72 overflow-hidden rounded-xl border border-slate-200 bg-slate-200 lg:h-[calc(100dvh-160px)]">
-                {loadMap && (
-                  <SectionBoundary label="bản đồ">
-                    <Suspense fallback={null}>
-                      <TripMap
-                        dayId={day.id}
-                        activities={day.activities}
-                        selectedId={selectedId}
-                        selectTick={selectTick}
-                        onSelect={select}
-                      />
-                    </Suspense>
-                  </SectionBoundary>
-                )}
-              </div>
-              <MapLegend />
+              {onMap === 0 ? (
+                // No point of this day has coordinates: a short hint instead of an empty
+                // map of half of South-East Asia (and the map library is not loaded).
+                <div
+                  data-testid="map-empty"
+                  className="flex flex-col items-center rounded-xl border-2 border-dashed border-slate-300 bg-white/60 px-6 py-10 text-center"
+                >
+                  <MapIcon size={28} className="text-slate-300" aria-hidden="true" />
+                  <p className="mt-2 font-medium text-slate-600">Chưa có điểm nào trên bản đồ</p>
+                  <p className="mt-1 max-w-xs text-sm text-slate-500">
+                    Thêm địa điểm cho hoạt động — tìm tên hoặc dán link Google Maps — để thấy lộ
+                    trình của ngày ở đây.
+                  </p>
+                </div>
+              ) : (
+                <div className="isolate h-[calc(100dvh-250px)] min-h-72 overflow-hidden rounded-xl border border-slate-200 bg-slate-200 lg:h-[calc(100dvh-160px)]">
+                  {loadMap && (
+                    <SectionBoundary label="bản đồ">
+                      <Suspense fallback={null}>
+                        <TripMap
+                          dayId={day.id}
+                          activities={day.activities}
+                          selectedId={selectedId}
+                          selectTick={selectTick}
+                          onSelect={select}
+                        />
+                      </Suspense>
+                    </SectionBoundary>
+                  )}
+                </div>
+              )}
+              {onMap > 0 && <MapLegend />}
               {noCoords.length > 0 && (
                 <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm">
                   <p className="font-medium text-amber-900">
