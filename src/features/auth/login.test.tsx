@@ -141,13 +141,12 @@ describe('Tạo tài khoản / Đặt lại mật khẩu (issue #17, T3)', () =>
   });
 
   // Issue #34: usernames are case-sensitive — sent exactly as typed, never lowercased.
-  it('capitals are valid and sent exactly as typed; the screen says case matters', async () => {
+  // S5: no case-sensitivity hint on the screen any more (owner's call, ROADMAP).
+  it('capitals are valid and sent exactly as typed; no case hint is shown', async () => {
     expect(usernameError('TestUser')).toBeUndefined();
     expect(usernameError('Tran.Nhut_99')).toBeUndefined();
     render(<LoginPage />);
-    expect(
-      screen.getByText('Phân biệt chữ hoa/thường — gõ đúng như lúc tạo tài khoản.'),
-    ).toBeDefined();
+    expect(screen.queryByText(/chữ hoa\/thường/)).toBeNull();
     type('Tên đăng nhập', '  TestUser ');
     type('Mật khẩu', 'mot-mat-khau');
     await submit(/^Đăng nhập$/);
@@ -155,28 +154,37 @@ describe('Tạo tài khoản / Đặt lại mật khẩu (issue #17, T3)', () =>
   });
 });
 
+/** The background photo (not the brand-mark <img>). */
+const PHOTO = 'img:not([data-brand-mark])';
+
 describe('layout (issue #16, option A)', () => {
   it('phone: brand above the card, the three feature chips and "Bảo mật & Offline" below', () => {
     render(<LoginPage />);
-    expect(screen.getAllByRole('heading', { name: 'Sổ Tay Hành Trình' })).toHaveLength(1);
+    expect(screen.getAllByRole('heading', { name: 'Sổ Tay Kế Hoạch' })).toHaveLength(1);
     const chips = within(screen.getByRole('list', { name: 'Tính năng' }));
     expect(chips.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
-      'Lịch trình & Bản đồ',
-      'Quản lý chi tiêu',
-      'Nhập từ Excel/Sheets',
+      'Lịch & Việc Cần Làm',
+      'Quản Lý Ngân Sách',
+      'Hoạt Động Offline · Nhập Excel/Sheets',
     ]);
     expect(screen.getByText('Bảo mật & Offline')).toBeDefined();
     // Photo is a fixed full-screen background, out of the document flow.
-    const img = document.querySelector('img')!;
+    const img = document.querySelector(PHOTO)!;
     expect(img.parentElement!.className).toContain('fixed inset-0');
-    expect(document.querySelectorAll('img')).toHaveLength(1);
+    // One photo element and one logo: the bare mark (brand-glyph.svg, derived from the
+    // PWA icon's source) on a frosted-glass badge.
+    expect(document.querySelectorAll(PHOTO)).toHaveLength(1);
+    const marks = document.querySelectorAll('img[data-brand-mark]');
+    expect(marks).toHaveLength(1);
+    expect(marks[0]!.getAttribute('src')).toBe('/icons/brand-glyph.svg');
+    expect(marks[0]!.getAttribute('alt')).toBe('');
   });
 
   it('desktop keeps the left photo panel', () => {
     stubMatchMedia(true);
     render(<LoginPage />);
-    expect(screen.getAllByRole('heading', { name: 'Sổ Tay Hành Trình' })).toHaveLength(1);
-    expect(document.querySelector('img')!.closest('section')).not.toBeNull();
+    expect(screen.getAllByRole('heading', { name: 'Sổ Tay Kế Hoạch' })).toHaveLength(1);
+    expect(document.querySelector(PHOTO)!.closest('section')).not.toBeNull();
     expect(screen.getAllByRole('listitem')).toHaveLength(3);
   });
 });

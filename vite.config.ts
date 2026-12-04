@@ -25,12 +25,13 @@ export default defineConfig({
       // the user taps "Tải lại" (src/components/UpdatePrompt.tsx, useRegisterSW — which
       // also registers the worker, so no registerSW.js is injected any more).
       registerType: 'prompt',
-      includeAssets: ['icons/*.png'],
+      // Logo SVG too: the login screen and header show it offline.
+      includeAssets: ['icons/*.png', 'icons/*.svg'],
       manifest: {
-        name: 'Sổ Tay Hành Trình',
+        name: 'Sổ Tay Kế Hoạch',
         short_name: 'Sổ Tay',
         description:
-          'Lập lịch trình, theo dõi hành trình và chi tiêu chuyến đi — hoạt động offline.',
+          'Sắp xếp mọi kế hoạch, công việc và quản lý chi tiêu gọn gàng trên một nơi — hoạt động offline.',
         lang: 'vi',
         start_url: '/',
         scope: '/',

@@ -1,4 +1,6 @@
-# UI/UX Spec — Sổ Tay Hành Trình
+# UI/UX Spec — Sổ Tay Kế Hoạch
+
+> **Đổi tên (04/12/2026):** "Sổ Tay Hành Trình" (thuần du lịch) → **"Sổ Tay Kế Hoạch"** — sổ tay cho mọi loại kế hoạch (du lịch, công việc, đời sống) kèm quản lý ngân sách/chi tiêu. Các mục lịch sử bên dưới (UI-1, `v0.6`) giữ tên cũ vì mô tả việc đã làm lúc đó; trạng thái hiện tại xem §3.1.
 
 Tài liệu thiết kế giao diện cho toàn app, viết **từ ngoài vào trong**: bản sắc → quy tắc chung → từng lớp màn hình → đề xuất nâng cấp → thứ tự làm. Mỗi màn ghi **Hiện tại** (code đang chạy — cập nhật sau mỗi đợt GĐ 6) và **Đề xuất**; trạng thái từng điểm: ✅ đã làm (ghi đợt) · ⏳ chưa làm / dời đợt sau · ✖ quyết định không làm. **Cập nhật lần cuối: sau UI-4** (nhánh `phase-6-ui4` — đợt cuối GĐ 6).
 
@@ -122,7 +124,7 @@ Lớp 3  Chuyến đi      Hôm nay · Lịch trình (Thẻ/Bảng/Bản đồ) 
 
 **Hiện tại (sau UI-1):** cao 56 px (`top-14`), `Z.header`.
 - Trong chuyến: ← · tên chuyến + khoảng ngày (1 dòng, cắt gọn) · nút Nhập · **`SyncStatus`** · avatar (AccountMenu: thoát, xóa dữ liệu máy).
-- Danh sách chuyến: icon sổ tay + "Sổ Tay Hành Trình" · `SyncStatus` · avatar.
+- Danh sách chuyến: icon sổ tay + "Sổ Tay Kế Hoạch" · `SyncStatus` · avatar.
 - Dưới header: **`OfflineBar`** khi mất mạng.
 - (Trước UI-1 trạng thái đồng bộ là viên cố định ở góc dưới trái — đã bỏ.)
 
@@ -184,14 +186,16 @@ Chỉ là component React + class Tailwind, không thư viện:
 
 ### 3.1. Đăng nhập / Tạo tài khoản / Quên mật khẩu
 
-**Hiện tại (sau UI-1, `src/features/auth/LoginPage.tsx`):** đúng mẫu của chủ dự án — ảnh Hà Giang + la bàn + "Sổ Tay Hành Trình" + câu "Khám phá, sắp xếp và quản lý mọi hành trình của bạn một cách dễ dàng." + 3 chip (desktop); thẻ form với tab gạch chân, placeholder "Nhập tên đăng nhập" / "Nhập mật khẩu", nút mắt, "Quên mật khẩu?" trên nút chính, "Chưa có tài khoản? Đăng ký ngay" / "Đã có tài khoản? Đăng nhập", nhãn "Bảo mật & Offline"; lỗi chung một câu (đúng OWASP).
+**Hiện tại (sau đổi tên 04/12/2026, `src/features/auth/LoginPage.tsx`):** ảnh bàn làm việc với sổ kế hoạch + icon sổ tay (`NotebookPen`) + "Sổ Tay Kế Hoạch" + câu "Sắp xếp mọi kế hoạch, công việc và quản lý chi tiêu gọn gàng trên một nơi." + 3 chip "Lịch & Việc Cần Làm · Quản Lý Ngân Sách · Hoạt Động Offline · Nhập Excel/Sheets"; thẻ form với tab gạch chân, placeholder "Nhập tên đăng nhập" / "Nhập mật khẩu", nút mắt, "Quên mật khẩu?" trên nút chính, "Chưa có tài khoản? Đăng ký ngay" / "Đã có tài khoản? Đăng nhập", nhãn "Bảo mật & Offline"; lỗi chung một câu (đúng OWASP).
 
 *Trước UI-1:* một thẻ giữa màn, tiêu đề "Lên kế hoạch du lịch", tab dạng nút.
 
 **Đề xuất → trạng thái:**
-- ✅ Tên app **"Sổ Tay Hành Trình"** (`<title>`, manifest `name`, `short_name` "Sổ Tay"); câu mô tả theo mẫu.
+- ✅ Tên app **"Sổ Tay Kế Hoạch"** (`<title>`, `<meta name="description">`, manifest `name`/`description`, `short_name` "Sổ Tay"); câu mô tả theo mẫu. *(UI-1 đặt "Sổ Tay Hành Trình"; đổi 04/12/2026.)*
+- ✅ **Biểu tượng (đổi 04/12/2026, phương án A — minh họa):** sổ việc cần làm + bút chì trên ô bo góc gradient teal, file duy nhất `public/icons/brand-mark.svg` (`BrandMark` là `<img>` của file này). Màn đăng nhập dùng **chỉ hình sổ + bút** (`brand-glyph.svg`, sinh từ cùng file) trên **ô kính mờ** pha teal (`bg-brand-300/20 backdrop-blur-md`, viền `white/25`, vệt sáng chéo; 80 px desktop / 64 px mobile) — ô teal đặc trông như dán lên ảnh. Ô đầy đủ dùng cho header danh sách (28 px), favicon, icon PWA và `apple-touch-icon` (iPhone không đọc icon trong manifest) — sinh bằng `scripts/gen-icons.mjs`. Thay icon la bàn / bút / ghim bản đồ.
+- ✅ **Ảnh nền đăng nhập (đổi 04/12/2026):** `public/img/login-planner.webp` (764×1024, ~89 KB) — sổ kế hoạch trên bàn, ảnh sáng màu nên lớp phủ đậm hơn, ngả `brand`: desktop `from-brand-900/70 via-slate-900/60 to-slate-950/80`, mobile `from-brand-900/75 via-slate-900/60 to-slate-950/85`; chip dùng kính tối (`bg-black/35` desktop, `bg-black/45` mobile). Không còn dòng ghi nguồn ảnh; chỉ còn số phiên bản ở góc trái dưới. Vẫn tự host, `alt=""`, **không** precache, nền gradient `brand` dự phòng. Ảnh Hà Giang cũ đã xóa. Mô tả "Chốt GĐ 6" ngay dưới là bản lịch sử (bố cục vẫn đúng; ảnh/chip/nguồn ảnh đã thay).
 - ✅ **Chốt (chủ dự án duyệt mẫu, GĐ 6):** bố cục 2 cột — trái là **ảnh phong cảnh** (Hà Giang Loop, Pexels, tác giả maxed. RAW, giấy phép Pexels: dùng trong app được, không bắt buộc ghi nguồn — vẫn ghi ở góc ảnh) phủ lớp tối để chữ trắng đọc rõ, icon la bàn, tên "Sổ Tay Hành Trình", câu mô tả, 3 chip "Lịch trình & Bản đồ · Chi tiêu nhanh VND · Hoạt động Offline"; phải là thẻ form trên nền `paper`, tab gạch chân `brand`, nhãn "Bảo mật & Offline" ở mép dưới thẻ. Mobile (✅ issue #16, phương án A): ảnh **phủ toàn màn** (cố định phía sau, lớp tối dần xuống dưới), trên ảnh là tên app nhỏ, thẻ form trắng mờ (`bg-white/95 backdrop-blur`) với nhãn "Bảo mật & Offline" **gắn nửa chìm ở mép dưới thẻ** như desktop (không thả thành chip thứ 4), dưới thẻ 3 chip tính năng như chú thích (2 + 1 căn giữa, nền kính tối `bg-black/45` + `backdrop-blur-md` để đọc được trên nền rừng, đáy ảnh tối hơn `to-black/70`), ghi nguồn ảnh nhỏ ở góc phải dưới; 390×844 vừa một màn, 360×640 cuộn nhẹ. Desktop không đổi. Bố cục chọn bằng `useMediaQuery(LG_QUERY)` — chỉ một bố cục trong DOM. Ảnh tự host `public/img/login-ha-giang.webp` (720×960, ~149 KB), `alt=""` (trang trí), **không** vào precache, nền gradient `brand` là dự phòng khi không tải được. Chỉ màn đăng nhập có ảnh — các màn khác giữ tối giản. Trường đăng nhập chỉ là **tên đăng nhập** (không email — app không lưu email).
-- **Lưu ý khi đổi tên PWA** (`name` "Sổ Tay Hành Trình", `short_name` "Sổ Tay", `theme_color` `#155e75`, icon teal): máy đã cài app **không** đổi tên/icon ngay — Android cập nhật manifest sau khi service worker mới chạy và trình duyệt kiểm lại (có thể vài giờ đến vài ngày), iOS chỉ đổi khi gỡ và **cài lại** từ Safari. Ghi vào nghiệm thu: kiểm trên một máy cài mới; máy cũ chấp nhận tên cũ tới khi cập nhật/cài lại.
+- **Lưu ý khi đổi tên PWA** (`name` "Sổ Tay Kế Hoạch", `short_name` "Sổ Tay", `theme_color` `#155e75`, icon teal): máy đã cài app **không** đổi tên/icon ngay — Android cập nhật manifest sau khi service worker mới chạy và trình duyệt kiểm lại (có thể vài giờ đến vài ngày), iOS chỉ đổi khi gỡ và **cài lại** từ Safari. Ghi vào nghiệm thu: kiểm trên một máy cài mới; máy cũ chấp nhận tên cũ tới khi cập nhật/cài lại.
 - ✅ Bàn phím đúng: username `autocapitalize="none" autocomplete="username"`, mật khẩu `autocomplete="current-password"` / `new-password` (đã có từ trước, giữ nguyên); ô nhập `text-base` (iOS không tự phóng to).
 - ✅ Bị khóa tạm (429): "Thử quá nhiều lần — tạm khóa khoảng 15 phút, thử lại sau." (`src/store/auth.ts`).
 - ✅ (polish v0.7, T3 + issue #17) Tạo tài khoản / Đặt lại: đếm ký tự dưới ô mật khẩu "7/12" → "12/12 ✓" (trên 12: "15 ký tự ✓"); luật duy nhất ≥ 12 ký tự (không ép hoa/số/ký hiệu). Bấm nút mới kiểm (`lib/authValidation.ts`): lỗi hiện **dưới đúng ô** ("Còn thiếu 5 ký tự (tối thiểu 12).", tên đăng nhập 3–32 ký tự chữ không dấu (hoa hoặc thường), số và . _ -, **phân biệt chữ hoa/thường** (issue #34 — ô tên đăng nhập ghi rõ ở cả Đăng nhập lẫn Tạo tài khoản)), focus ô sai đầu tiên; lỗi 400 của máy chủ (không nói ô nào) cũng được gán về ô sai. Nút chính không bị khóa vì form chưa hợp lệ — bấm là biết thiếu gì.
@@ -211,7 +215,7 @@ Chỉ là component React + class Tailwind, không thư viện:
 
 ## 4. Lớp 2 — Danh sách chuyến & khởi tạo
 
-**Hiện tại (sau UI-1, `src/features/trips/TripsPage.tsx`) — ✅ đề xuất dưới đã làm:** header dính "Sổ Tay Hành Trình" + `SyncStatus` + avatar; nhóm **Đang đi** (thẻ viền `brand`: Ngày N/M, "Tiếp theo HH:MM · tên" — hoạt động `planned` đầu tiên chưa qua giờ, "Đã chi", nút "Xem lịch hôm nay →" (#12)), **Sắp tới** (dải màu mảnh, "còn N ngày", số hoạt động, hành lý x/y, dự kiến), **Đã qua** (thu gọn, bấm mở; "Đã chi"); menu ⋯ mỗi thẻ (Đổi tên/đổi ngày · Nhân bản — có Hoàn tác · Xuất JSON · Xóa); rỗng dùng `EmptyState` với 2 nút Tạo / Nhập từ Google Sheet / Excel; FAB "+ Chi tiêu" khi có chuyến đang đi. Hộp xóa ghi rõ "bị xóa trên mọi thiết bị".
+**Hiện tại (sau UI-1, `src/features/trips/TripsPage.tsx`) — ✅ đề xuất dưới đã làm:** header dính "Sổ Tay Kế Hoạch" + `SyncStatus` + avatar; nhóm **Đang đi** (thẻ viền `brand`: Ngày N/M, "Tiếp theo HH:MM · tên" — hoạt động `planned` đầu tiên chưa qua giờ, "Đã chi", nút "Xem lịch hôm nay →" (#12)), **Sắp tới** (dải màu mảnh, "còn N ngày", số hoạt động, hành lý x/y, dự kiến), **Đã qua** (thu gọn, bấm mở; "Đã chi"); menu ⋯ mỗi thẻ (Đổi tên/đổi ngày · Nhân bản — có Hoàn tác · Xuất JSON · Xóa); rỗng dùng `EmptyState` với 2 nút Tạo / Nhập từ Google Sheet / Excel; FAB "+ Chi tiêu" khi có chuyến đang đi. Hộp xóa ghi rõ "bị xóa trên mọi thiết bị".
 
 *Trước UI-1:* lưới thẻ có ảnh gradient, chip Sắp tới / Đang đi, 4 icon trên mỗi thẻ, banner "Đang trong chuyến".
 

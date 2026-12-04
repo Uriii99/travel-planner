@@ -66,7 +66,7 @@ Phạm vi: **dùng cá nhân, du lịch trong nước** (tiền tệ VND, múi g
 | Giới hạn | File ≤ 5 MB, ≤ 2 000 dòng mỗi lần. Không hỗ trợ link Google Sheet (dùng copy-dán hoặc tải CSV/xlsx), `.xls`/`.doc` đời cũ, PDF. **Chưa đọc chữ từ ảnh** — copy chữ trong ảnh bằng Google Lens / Live Text trên điện thoại rồi dán vào ô "Dán nội dung" (OCR trong app để Giai đoạn 8). |
 
 ### Giai đoạn sau
-- **GĐ 6 — Nâng cấp giao diện:** bản sắc "Sổ Tay Hành Trình", thanh tab đáy dùng một tay, màn Hôm nay và trạng thái đồng bộ rõ hơn — thiết kế ở [docs/UI_UX_SPEC.md](./docs/UI_UX_SPEC.md).
+- **GĐ 6 — Nâng cấp giao diện:** bản sắc "Sổ Tay Hành Trình" (đổi thành **"Sổ Tay Kế Hoạch"** ngày 04/12/2026 — mọi loại kế hoạch, không chỉ du lịch), thanh tab đáy dùng một tay, màn Hôm nay và trạng thái đồng bộ rõ hơn — thiết kế ở [docs/UI_UX_SPEC.md](./docs/UI_UX_SPEC.md).
 - *(GĐ 8)* AI gợi ý lịch trình và **Smart Import** bằng AI cho văn bản/ảnh không có cấu trúc (dùng chung màn xem trước của Giai đoạn 5).
 - Link chia sẻ chỉ-xem, in/xuất PDF, đường đi thực tế + thời gian di chuyển.
 - Đính kèm file vé/voucher (Cloudflare R2): **làm trên nhánh riêng**, không thuộc Giai đoạn 4 — GĐ4 không dùng R2 và không thêm binding nào ngoài D1.

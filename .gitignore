@@ -37,6 +37,9 @@ backups/
 # Local mockups
 mockup/
 
+# Local Claude skills (third-party, e.g. ui-ux-pro-max) — kept on this machine only
+.claude/skills/
+
 # Local Agents
 AGENTS.md
 

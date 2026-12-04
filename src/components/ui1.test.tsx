@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * GĐ 6 UI-1: toast + undo, sync status panel, offline strip, trips grouped by phase with
- * a ⋯ menu, the "Sổ Tay Hành Trình" login screen and the install hint.
+ * a ⋯ menu, the "Sổ Tay Kế Hoạch" login screen and the install hint.
  */
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -138,17 +138,17 @@ describe('trips list grouped by phase', () => {
   });
 });
 
-describe('login — Sổ Tay Hành Trình', () => {
+describe('login — Sổ Tay Kế Hoạch', () => {
   // Phone layout (issue #16): photo full-screen behind the card.
   beforeEach(() => stubMatchMedia(false));
 
-  it('brand, decorative photo with credit, tabs and the switch link', () => {
+  it('brand, decorative photo (no credit line), tabs and the switch link', () => {
     render(<LoginPage />);
-    expect(screen.getByRole('heading', { name: 'Sổ Tay Hành Trình' })).toBeDefined();
-    const img = document.querySelector('img')!;
-    expect(img.getAttribute('src')).toBe('/img/login-ha-giang.webp');
+    expect(screen.getByRole('heading', { name: 'Sổ Tay Kế Hoạch' })).toBeDefined();
+    const img = document.querySelector('img:not([data-brand-mark])')!;
+    expect(img.getAttribute('src')).toBe('/img/login-planner.webp');
     expect(img.getAttribute('alt')).toBe('');
-    expect(screen.getByText(/Pexels/)).toBeDefined();
+    expect(screen.queryByText(/Ảnh:|Pexels|Hà Giang/)).toBeNull();
     expect(screen.getByLabelText('Tên đăng nhập').getAttribute('autocomplete')).toBe('username');
     fireEvent.click(screen.getByRole('button', { name: 'Đăng ký ngay' }));
     expect(screen.getByRole('tab', { name: 'Tạo tài khoản' }).getAttribute('aria-selected')).toBe(

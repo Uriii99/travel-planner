@@ -4,7 +4,17 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#155e75" />
-    <title>Sổ Tay Hành Trình</title>
+    <title>Sổ Tay Kế Hoạch</title>
+    <!-- Same logo everywhere (public/icons/brand-mark.svg; PNGs from scripts/gen-icons.mjs).
+         iPhone ignores the manifest icons: without apple-touch-icon "Thêm vào MH chính"
+         would use a screenshot of the page. -->
+    <link rel="icon" type="image/svg+xml" href="/icons/brand-mark.svg" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="Sổ Tay" />
+    <meta
+      name="description"
+      content="Sắp xếp mọi kế hoạch, công việc và quản lý chi tiêu gọn gàng trên một nơi — hoạt động offline."
+    />
   </head>
   <body class="bg-paper text-slate-800 antialiased">
     <div id="root"></div>
