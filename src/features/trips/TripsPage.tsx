@@ -39,7 +39,7 @@ import { ExpenseFab } from '../expenses/ExpenseFab';
 import ImportDialog from '../../components/LazyImportDialog';
 
 const GRADIENTS = [
-  // "Mực & giấy": flat strips in the notebook inks (tomato, mustard, sage, ink) — like
+  // "Biển & hoàng hôn": flat strips in sunset, sand, palm and sea — like
   // coloured index tabs, not rainbow gradients.
   'from-tomato-500 to-tomato-500',
   'from-accent-400 to-accent-400',
