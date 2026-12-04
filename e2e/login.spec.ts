@@ -24,32 +24,38 @@ async function signIn(page: Page, remember: boolean) {
   await expect(page.getByRole('heading', { name: 'Kế hoạch của tôi' })).toBeVisible();
 }
 
-test('sign out from the account menu, then sign in again WITHOUT "Ghi nhớ"', async ({
-  page,
-  context,
-}) => {
-  const errors = collectConsoleErrors(page);
-  const { username } = e2eUser();
-  await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Kế hoạch của tôi' })).toBeVisible();
-  expect(errors, 'console errors while signed in').toEqual([]);
+test.describe('its own session', () => {
+  // Issue #44: "Thoát" now revokes the session on the server. Signing out the shared
+  // session from auth.setup.ts would sign out every spec that runs after this one.
+  test.use({ storageState: { cookies: [], origins: [] } });
 
-  await page.getByRole('button', { name: `Tài khoản ${username}` }).click();
-  // Signing out reloads the page too — same race, same wait.
-  await clickAndReload(page, () =>
-    page.getByRole('menuitem', { name: 'Thoát', exact: true }).click(),
-  );
-  await expect(page.getByRole('tab', { name: 'Đăng nhập' })).toBeVisible();
-  expect(await sessionCookie(context)).toBeUndefined();
-  // Signing out drops the cookie and reloads: a background request (sync, templates) that
-  // left in that instant gets a 401 — expected, it is what "signed out" means. Not counted.
-  errors.length = 0;
+  test('sign out from the account menu, then sign in again WITHOUT "Ghi nhớ"', async ({
+    page,
+    context,
+  }) => {
+    const errors = collectConsoleErrors(page);
+    const { username } = e2eUser();
+    await page.goto('/');
+    await signIn(page, true);
+    expect(errors, 'console errors while signed in').toEqual([]);
 
-  await signIn(page, false);
-  const cookie = await sessionCookie(context);
-  expect(cookie?.expires).toBe(-1); // browser-session cookie: no Max-Age
-  expect(await page.evaluate(() => localStorage.getItem('travel-planner:ephemeral'))).toBe('1');
-  expect(errors, 'console errors while signing in again').toEqual([]);
+    await page.getByRole('button', { name: `Tài khoản ${username}` }).click();
+    // Signing out reloads the page too — same race, same wait.
+    await clickAndReload(page, () =>
+      page.getByRole('menuitem', { name: 'Thoát', exact: true }).click(),
+    );
+    await expect(page.getByRole('tab', { name: 'Đăng nhập' })).toBeVisible();
+    expect(await sessionCookie(context)).toBeUndefined();
+    // Signing out drops the cookie and reloads: a background request (sync, templates) that
+    // left in that instant gets a 401 — expected, it is what "signed out" means. Not counted.
+    errors.length = 0;
+
+    await signIn(page, false);
+    const cookie = await sessionCookie(context);
+    expect(cookie?.expires).toBe(-1); // browser-session cookie: no Max-Age
+    expect(await page.evaluate(() => localStorage.getItem('travel-planner:ephemeral'))).toBe('1');
+    expect(errors, 'console errors while signing in again').toEqual([]);
+  });
 });
 
 test.describe('a fresh browser', () => {
