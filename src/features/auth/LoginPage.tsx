@@ -142,8 +142,8 @@ function PasswordInput({
           onClick={() => setShow((v) => !v)}
           aria-label={show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
           title={show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-          aria-pressed={show}
-          // 40 px target (skill: touch target) inside the 50 px field.
+          // 40 px target (skill: touch target) inside the 50 px field. The label itself says
+          // the state (Hiện/Ẩn) — no aria-pressed on top, or it would be announced twice.
           className={`absolute top-1/2 right-1 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 ${focusRing} focus-visible:ring-offset-0`}
         >
           {show ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}

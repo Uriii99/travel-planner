@@ -22,6 +22,9 @@ describe('password eye toggle', () => {
     expect(input).not.toBeNull();
 
     const toggle = screen.getByRole('button', { name: 'Hiện mật khẩu' });
+    // The changing label carries the state; aria-pressed on top would be read twice
+    // ("Ẩn mật khẩu, đang bật") — review PR #37.
+    expect(toggle.hasAttribute('aria-pressed')).toBe(false);
     fireEvent.click(toggle);
     expect(document.querySelector('input[type="text"]#password')).not.toBeNull();
     expect(screen.getByRole('button', { name: 'Ẩn mật khẩu' })).toBeDefined();
