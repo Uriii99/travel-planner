@@ -39,13 +39,13 @@ import { ExpenseFab } from '../expenses/ExpenseFab';
 import ImportDialog from '../../components/LazyImportDialog';
 
 const GRADIENTS = [
-  // One family around the brand teal + amber accent (was a rainbow incl. violet→fuchsia
-  // and teal→lime that clashed with the rest of the app).
-  'from-brand-400 to-brand-600',
-  'from-accent-300 to-accent-500',
-  'from-emerald-300 to-brand-500',
-  'from-sky-300 to-brand-500',
-  'from-accent-200 to-emerald-400',
+  // "Mực & giấy": flat strips in the notebook inks (tomato, mustard, sage, ink) — like
+  // coloured index tabs, not rainbow gradients.
+  'from-tomato-500 to-tomato-500',
+  'from-accent-400 to-accent-400',
+  'from-sage-500 to-sage-500',
+  'from-brand-600 to-brand-600',
+  'from-tomato-300 to-tomato-300',
 ];
 
 /** Stable colour per trip so cards don't change colour when the list is re-sorted. */
@@ -330,7 +330,7 @@ function TripCard(props: CardProps & { status: 'upcoming' | 'past' }) {
           {status === 'upcoming' ? (
             <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
               {phase.phase === 'before' && (
-                <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700">
+                <span className="rounded-full bg-tomato-50 px-2 py-0.5 text-xs font-medium text-tomato-700">
                   còn {phase.daysUntil} ngày
                 </span>
               )}

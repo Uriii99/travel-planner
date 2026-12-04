@@ -1,28 +1,29 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <!-- "Sổ Tay Kế Hoạch" brand mark: a to-do notebook with a pencil on the brand-teal tile.
+  <!-- "Sổ Tay Kế Hoạch" brand mark: a to-do notebook with a pencil on the ink-navy tile
+       ("Mực & giấy" palette: ink, tomato, mustard, sage on cream — src/index.css).
        Single source for the login logo, the header, the favicon AND the PWA / iPhone icons
        (scripts/gen-icons.mjs rasterises this file and derives brand-glyph.svg from it — the
        mark without #tile / #shine, for the frosted-glass logo on the login photo. Keep the
        ids #tile, #shine and #mark). -->
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#2b97b3"/>
-      <stop offset="1" stop-color="#0f4152"/>
+      <stop offset="0" stop-color="#446a96"/>
+      <stop offset="1" stop-color="#182e4b"/>
     </linearGradient>
     <linearGradient id="page" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#fffdf7"/>
-      <stop offset="1" stop-color="#f3ece0"/>
+      <stop offset="0" stop-color="#fffdf8"/>
+      <stop offset="1" stop-color="#f7efe0"/>
     </linearGradient>
   </defs>
   <rect id="tile" width="512" height="512" rx="112" fill="url(#bg)"/>
   <ellipse id="shine" cx="150" cy="110" rx="190" ry="120" fill="#fff" opacity=".07"/>
   <g id="mark">
     <!-- notebook: shadow, page, orange spine with rings -->
-    <rect x="150" y="118" width="244" height="310" rx="30" fill="#0a2a36" opacity=".28"/>
+    <rect x="150" y="118" width="244" height="310" rx="30" fill="#0b1626" opacity=".3"/>
     <rect x="140" y="104" width="244" height="310" rx="30" fill="url(#page)"/>
-    <rect x="140" y="104" width="54" height="310" rx="30" fill="#f59e0b"/>
-    <rect x="170" y="104" width="24" height="310" fill="#f59e0b"/>
-    <g fill="#fde68a">
+    <rect x="140" y="104" width="54" height="310" rx="30" fill="#f2b134"/>
+    <rect x="170" y="104" width="24" height="310" fill="#f2b134"/>
+    <g fill="#fdf0cf">
       <circle cx="167" cy="160" r="9"/>
       <circle cx="167" cy="220" r="9"/>
       <circle cx="167" cy="280" r="9"/>
@@ -30,21 +31,21 @@
     </g>
     <!-- to-do list: two done, one open -->
     <g fill="none" stroke-linecap="round" stroke-linejoin="round">
-      <rect x="222" y="160" width="34" height="34" rx="9" stroke="#155e75" stroke-width="9"/>
-      <path d="M230 177l8 8 20-24" stroke="#16a34a" stroke-width="12"/>
-      <path d="M276 177h76" stroke="#b0dae4" stroke-width="12"/>
-      <rect x="222" y="226" width="34" height="34" rx="9" stroke="#155e75" stroke-width="9"/>
-      <path d="M230 243l8 8 20-24" stroke="#16a34a" stroke-width="12"/>
-      <path d="M276 243h60" stroke="#b0dae4" stroke-width="12"/>
-      <rect x="222" y="292" width="34" height="34" rx="9" stroke="#155e75" stroke-width="9"/>
-      <path d="M276 309h70" stroke="#b0dae4" stroke-width="12"/>
+      <rect x="222" y="160" width="34" height="34" rx="9" stroke="#2c4f7a" stroke-width="9"/>
+      <path d="M230 177l8 8 20-24" stroke="#4c7558" stroke-width="12"/>
+      <path d="M276 177h76" stroke="#c3d1e2" stroke-width="12"/>
+      <rect x="222" y="226" width="34" height="34" rx="9" stroke="#2c4f7a" stroke-width="9"/>
+      <path d="M230 243l8 8 20-24" stroke="#4c7558" stroke-width="12"/>
+      <path d="M276 243h60" stroke="#c3d1e2" stroke-width="12"/>
+      <rect x="222" y="292" width="34" height="34" rx="9" stroke="#2c4f7a" stroke-width="9"/>
+      <path d="M276 309h70" stroke="#c3d1e2" stroke-width="12"/>
     </g>
     <!-- pencil -->
     <g transform="rotate(-40 380 372)">
-      <rect x="300" y="350" width="150" height="44" rx="8" fill="#fbbf24"/>
-      <rect x="300" y="350" width="150" height="14" rx="7" fill="#fcd34d"/>
+      <rect x="300" y="350" width="150" height="44" rx="8" fill="#f2b134"/>
+      <rect x="300" y="350" width="150" height="14" rx="7" fill="#f7cc69"/>
       <rect x="440" y="350" width="22" height="44" fill="#cbd5e1"/>
-      <rect x="458" y="350" width="30" height="44" rx="10" fill="#f472b6"/>
+      <rect x="458" y="350" width="30" height="44" rx="10" fill="#ee7653"/>
       <path d="M300 350l-40 22 40 22z" fill="#fde7c7"/>
       <path d="M273 365l-13 7 13 7z" fill="#334155"/>
     </g>

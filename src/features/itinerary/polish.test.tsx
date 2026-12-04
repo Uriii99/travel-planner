@@ -200,13 +200,14 @@ describe('desktop itinerary table has fixed columns (T1)', () => {
 });
 
 describe('Hôm nay before the trip uses the brand tokens (B4)', () => {
-  it('no sky / indigo left: header gradient and the bookings icon are brand', () => {
+  it('no sky / indigo left: palette tokens only ("Mực & giấy": tomato hero, no gradient)', () => {
     const trip = seed(5);
     render(<TripPage id={trip.id} />);
     fireEvent.click(nav().getByRole('button', { name: 'Hôm nay' }));
     const html = document.querySelector('main')!.innerHTML;
     expect(html).not.toMatch(/\b(from|to|text|bg)-(sky|indigo)-/);
-    expect(html).toContain('from-brand-600 to-brand-800');
+    expect(html).toContain('bg-tomato-600');
+    expect(html).not.toContain('bg-gradient');
   });
 });
 

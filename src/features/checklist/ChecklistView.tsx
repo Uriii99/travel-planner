@@ -172,7 +172,7 @@ export function ChecklistView({ trip }: { trip: Trip }) {
             aria-valuenow={checked}
           >
             <div
-              className="h-full rounded-full bg-emerald-500 transition-all"
+              className="h-full rounded-full bg-sage-500 transition-all"
               style={{ width: `${Math.round((checked / checklist.length) * 100)}%` }}
             />
           </div>
@@ -288,7 +288,7 @@ export function ChecklistView({ trip }: { trip: Trip }) {
                     <span
                       className={`flex h-7 w-7 items-center justify-center rounded-lg border ${
                         item.checked
-                          ? 'border-emerald-500 bg-emerald-500 text-white'
+                          ? 'border-sage-500 bg-sage-500 text-white'
                           : 'border-slate-300 bg-white'
                       }`}
                     >

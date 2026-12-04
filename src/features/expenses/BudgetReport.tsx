@@ -1,6 +1,6 @@
 import { ChevronDown, Copy, Download, Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { btnPrimary, btnSecondary } from '../../components/ui';
+import { btnPrimary, btnSecondary, HERO_INK_CLS, TAPE_CLS } from '../../components/ui';
 import { daysBetween, formatDayMonth, todayInVietnam } from '../../lib/dates';
 import { getTripPhase } from '../../lib/tripPhase';
 import { expensesOn, sumExpenses } from '../../lib/todayLogic';
@@ -79,10 +79,8 @@ export function BudgetReport({ trip, onAdd }: { trip: Trip; onAdd?: () => void }
     <div className="space-y-3">
       {/* Spec §5.4: during a trip the only question is "how much is left" — three numbers
           and the budget bar; the detailed report folds away under "Xem báo cáo". */}
-      <section
-        aria-label="Tóm tắt chi tiêu"
-        className="rounded-2xl bg-gradient-to-br from-brand-600 to-brand-800 p-4 text-white"
-      >
+      <section aria-label="Tóm tắt chi tiêu" className={`${HERO_INK_CLS} p-4`}>
+        <span aria-hidden="true" className={TAPE_CLS} />
         <p className="text-xs opacity-85">Đã chi</p>
         <p className="text-3xl font-bold tabular-nums" data-testid="spent-total">
           {formatVnd(stats.total)}

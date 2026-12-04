@@ -36,18 +36,22 @@ Giữ bảng màu đã duyệt từ mockup (đang dùng trong code), chỉ **đ�
 
 | Token (đề xuất) | Giá trị | Dùng cho | Nguồn hiện tại |
 | :--- | :--- | :--- | :--- |
-| `brand-50…900` | **teal**, `brand-600` = `#155e75` (chốt GĐ 6 theo mẫu đăng nhập của chủ dự án; thay `#2563eb` cũ) | Nút chính, tab đang chọn, link, `theme-color` PWA, icon PWA, marker "chưa đi", đường lộ trình | `@theme` trong `src/index.css` |
+| `brand-50…900` | **xanh mực**, `brand-600` = `#2c4f7a`, `700` = `#1f3a5f` (bảng "Mực & giấy", chủ dự án chọn 04/12/2026; trước đó teal `#155e75`) | Nút chính, link, ngày đang chọn, ô logo, `theme-color` PWA, marker "chưa đi", đường lộ trình, khối tổng chi | `@theme` trong `src/index.css` |
+| `tomato-50…900` | **đỏ cà chua**, `600` = `#c8431d` (chữ trắng 4.9:1) | Màu "lúc này": khối đầu Hôm nay, tab đang chọn, chip "còn N ngày", dải thẻ kế hoạch. **Không** dùng cho lỗi (lỗi vẫn `red`) | `@theme` |
+| `sage-50…900` | **xanh xô thơm** `500` = `#62906f` | Hành lý / tiến độ / đã xong | `@theme` |
 | `ink` / `ink-muted` | slate-800 / slate-500 | Chữ chính / phụ | khắp nơi |
-| `paper` | `#f6f3ee` (giấy ấm) nền trang, trắng cho thẻ | Nền trang / thẻ | `@theme`, `body` |
+| `paper` | `#fbf6ec` (giấy kem) nền trang, trắng cho thẻ | Nền trang / thẻ | `@theme`, `body` |
 | `line` | slate-200 | Viền, phân cách — cũng là **màu viền mặc định** (`@layer base` trong `index.css`: Tailwind v4 cho `border` trơn lấy `currentColor`, thẻ ra viền đen) | khắp nơi |
 | `done` | `#16a34a` | Đã đi, đã lưu | `STATUS_BG`, `.mk-done` |
 | `skipped` | `#94a3b8` | Bỏ qua (mờ, không đỏ — bỏ qua không phải lỗi) | `STATUS_BG` |
 | `warn` | amber-50/700 | Offline, cảnh báo nhập, ngân sách ≥ 80% | SyncStatus, OfflineBar, Import |
 | `danger` | red-50/600/700 | Xung đột, lỗi, vượt ngân sách, xóa | SyncStatus, banner trong SyncBadge |
-| `accent` (thay `spend` rose-600, 04/12/2026) | hổ phách = thang amber (`accent-400` nền, chữ `accent-950` ≈ 10:1) — màu gáy sổ/bút chì của logo | FAB "+ Chi tiêu"; nhãn đặt chỗ trong lịch trình; nút "Ghi chi phí" ở Hôm nay. Đỏ chỉ còn cho lỗi/nguy hiểm | `@theme`, `FAB_*` trong `components/ui.ts` |
+| `accent` (thay `spend` rose-600) | **vàng mù tạt** `400` = `#f2b134`, chữ `accent-950` ≈ 11:1 — màu "băng dính washi" | FAB "+ Chi tiêu"; nhãn đặt chỗ; dải băng dính trang trí (`TAPE_CLS`) trên khối đầu. Đỏ chỉ còn cho lỗi/nguy hiểm | `@theme`, `FAB_*`/`TAPE_CLS` trong `components/ui.ts` |
 | `pick` | `#dc2626` | Điểm đang chọn trên bản đồ | `.mk-pick` |
 
 Màu loại hoạt động (giữ nguyên, nền 10% + chữ đậm): Tham quan `#0ea5e9` · Ăn uống `#f97316` · Di chuyển `#8b5cf6` · Lưu trú `#10b981` · Mua sắm `#ec4899` · Khác `#64748b` (`src/features/itinerary/categories.ts`).
+
+**Nguyên tắc "Mực & giấy" (04/12/2026):** khối màu **phẳng** như giấy note và mực (không gradient tối, không kính mờ ngoài ảnh đăng nhập); mỗi khu một màu (Hành lý xô thơm, Đặt chỗ mực nhạt, Ngày đầu mù tạt nhạt) với ô icon đặc; dải băng dính mù tạt là chi tiết "làm tay" duy nhất. Logo và icon PWA dùng cùng bảng màu (`brand-mark.svg`).
 
 Quy tắc:
 - **Màu không bao giờ là tín hiệu duy nhất** — luôn kèm icon hoặc chữ (Đã đi ✓, Offline ☁̸, Xung đột ⚠).

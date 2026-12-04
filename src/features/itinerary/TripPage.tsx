@@ -122,7 +122,7 @@ export function TripPage({ id }: { id: string }) {
                 // took a fifth of the bar and outweighed the page itself.
                 className={`flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-brand-500 lg:-mb-px lg:flex-none lg:flex-row lg:gap-1.5 lg:rounded-none lg:border-b-[3px] lg:px-1 lg:text-sm ${
                   screen === key
-                    ? 'bg-brand-50 text-brand-700 lg:border-brand-600 lg:bg-transparent'
+                    ? 'bg-tomato-50 text-tomato-700 lg:border-tomato-500 lg:bg-transparent lg:text-brand-800'
                     : 'text-slate-500 hover:bg-slate-100 lg:border-transparent lg:text-slate-500 lg:hover:bg-transparent lg:hover:text-slate-800'
                 }`}
               >
