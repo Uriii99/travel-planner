@@ -121,7 +121,7 @@ export function SyncStatus() {
               syncNow();
               setOpen(false);
             }}
-            className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-btn bg-brand-600 px-3 py-2 font-medium text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-btn bg-brand-400 px-3 py-2 font-medium text-brand-900 hover:bg-brand-500 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <RefreshCw size={14} />
             {online ? 'Đồng bộ ngay' : 'Cần mạng để đồng bộ'}

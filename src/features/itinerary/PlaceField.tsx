@@ -158,7 +158,7 @@ export function PlaceField({ value, onChange, fallbackName, near }: Props) {
 
       {value && (
         <div className="mb-2 flex items-start gap-2 rounded-chip border border-brand-200 bg-brand-50/60 p-2.5">
-          <MapPin size={16} className="mt-2 shrink-0 text-brand-600" />
+          <MapPin size={16} className="mt-2 shrink-0 text-brand-700" />
           <div className="min-w-0 flex-1">
             <input
               value={value.name}
@@ -287,7 +287,7 @@ export function PlaceField({ value, onChange, fallbackName, near }: Props) {
         type="button"
         onClick={() => setPicking((v) => !v)}
         aria-expanded={picking}
-        className="mt-2 inline-flex items-center gap-1.5 rounded-chip px-1.5 py-1 text-sm text-brand-600 hover:bg-brand-50"
+        className="mt-2 inline-flex items-center gap-1.5 rounded-chip px-1.5 py-1 text-sm text-brand-700 hover:bg-brand-50"
       >
         <LocateFixed size={14} />
         {picking ? 'Ẩn bản đồ' : 'Chọn trên bản đồ'}

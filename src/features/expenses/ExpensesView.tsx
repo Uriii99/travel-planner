@@ -111,7 +111,7 @@ export function ExpensesView({
             <button
               type="button"
               onClick={clearFilters}
-              className="min-h-11 rounded-btn px-2 text-sm font-medium text-brand-600"
+              className="min-h-11 rounded-btn px-2 text-sm font-medium text-brand-700"
             >
               Xóa lọc
             </button>
@@ -122,7 +122,7 @@ export function ExpensesView({
       {sorted.length === 0 && filtering ? (
         <div className="rounded-card border-2 border-dashed border-slate-300 py-8 text-center text-sm text-slate-500">
           Không có khoản chi nào khớp bộ lọc.{' '}
-          <button onClick={clearFilters} className="font-medium text-brand-600">
+          <button onClick={clearFilters} className="font-medium text-brand-700">
             Xóa lọc
           </button>
         </div>

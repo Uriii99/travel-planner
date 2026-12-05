@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatDayMonth, formatTimeRange, weekdayVi } from '../../lib/dates';
-import { HERO_TOMATO_CLS, TAPE_CLS } from '../../components/ui';
+import { HERO_AMBER_CLS, TAPE_CLS } from '../../components/ui';
 import { directionsUrl, isGoogleMapsUrl, isShortMapsUrl } from '../../lib/maps';
 import { formatVnd } from '../../lib/money';
 import {
@@ -94,7 +94,7 @@ function Before({ trip, daysUntil }: { trip: Trip; daysUntil: number }) {
 
   return (
     <div className="space-y-4">
-      <section className={`${HERO_TOMATO_CLS} p-5`}>
+      <section className={`${HERO_AMBER_CLS} p-5`}>
         <span aria-hidden="true" className={TAPE_CLS} />
         <p className="text-sm opacity-90">{trip.name}</p>
         <p className="mt-1 text-3xl font-bold">
@@ -260,7 +260,7 @@ function During({
 
   return (
     <div className="space-y-3">
-      <section className={`${HERO_TOMATO_CLS} p-4`}>
+      <section className={`${HERO_AMBER_CLS} p-4`}>
         <span aria-hidden="true" className={TAPE_CLS} />
         <p className="text-sm opacity-90">
           Ngày {dayIndex + 1}/{trip.days.length} · {weekdayVi(date)} {formatDayMonth(date)}
@@ -411,7 +411,7 @@ function NextCard({
             href={href}
             target="_blank"
             rel="noreferrer"
-            className="flex min-h-12 items-center justify-center gap-1.5 rounded-btn bg-brand-600 font-semibold text-white active:bg-brand-700"
+            className="flex min-h-12 items-center justify-center gap-1.5 rounded-btn bg-brand-400 font-semibold text-brand-900 active:bg-brand-500"
           >
             <Navigation size={17} /> Chỉ đường
           </a>
@@ -423,7 +423,7 @@ function NextCard({
         <button
           type="button"
           onClick={() => onStatus('done')}
-          className="flex min-h-12 items-center justify-center gap-1.5 rounded-btn bg-emerald-600 font-semibold text-white active:bg-emerald-700"
+          className="flex min-h-12 items-center justify-center gap-1.5 rounded-btn bg-brand-400 font-semibold text-brand-900 active:bg-brand-500"
         >
           <Check size={18} /> Đã đi
         </button>
@@ -543,7 +543,7 @@ function TodayCard({
         {!done && !skipped && (
           <button
             onClick={() => onStatus('done')}
-            className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-btn bg-emerald-600 text-sm font-medium text-white active:bg-emerald-700"
+            className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-btn bg-brand-400 text-sm font-medium text-brand-900 active:bg-brand-500"
           >
             <Check size={17} /> Đã đi
           </button>
@@ -561,7 +561,7 @@ function TodayCard({
             href={directionsHref(a)!}
             target="_blank"
             rel="noreferrer"
-            className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-btn bg-brand-600 text-sm font-medium text-white active:bg-brand-700"
+            className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-btn bg-brand-400 text-sm font-medium text-brand-900 active:bg-brand-500"
           >
             <Navigation size={15} /> Chỉ đường
           </a>
@@ -569,7 +569,7 @@ function TodayCard({
       </div>
 
       <div className="mt-1 flex flex-wrap gap-x-4 text-xs [&>button]:min-h-11">
-        <button onClick={onLogExpense} className="font-medium text-brand-600 active:text-brand-800">
+        <button onClick={onLogExpense} className="font-medium text-brand-700 active:text-brand-800">
           + Ghi chi phí
         </button>
         <button
@@ -657,7 +657,7 @@ function After({ trip, onOpenExpenses }: { trip: Trip; onOpenExpenses: () => voi
 
       <section className="rounded-card border bg-white p-4">
         <h2 className="flex items-center gap-2 font-medium">
-          <Wallet size={17} className="text-brand-600" /> Chi tiêu
+          <Wallet size={17} className="text-brand-700" /> Chi tiêu
         </h2>
         <p className="mt-2 text-2xl font-bold">{formatVnd(spent)}</p>
         {trip.budget != null && trip.budget > 0 && (
@@ -670,7 +670,7 @@ function After({ trip, onOpenExpenses }: { trip: Trip; onOpenExpenses: () => voi
         )}
         <button
           onClick={onOpenExpenses}
-          className="mt-3 w-full rounded-btn bg-brand-600 py-2.5 text-sm font-medium text-white active:bg-brand-700"
+          className="mt-3 w-full rounded-btn bg-brand-400 py-2.5 text-sm font-medium text-brand-900 active:bg-brand-500"
         >
           Xem báo cáo chi tiêu
         </button>

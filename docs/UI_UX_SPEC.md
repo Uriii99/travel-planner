@@ -36,11 +36,11 @@ Giữ bảng màu đã duyệt từ mockup (đang dùng trong code), chỉ **đ�
 
 | Token (đề xuất) | Giá trị | Dùng cho | Nguồn hiện tại |
 | :--- | :--- | :--- | :--- |
-| `brand-50…900` | **xanh biển** (cyan), `brand-600` = `#0e7490` (chữ trắng 5.36:1), `700` = `#155e75` (bảng "Biển & hoàng hôn", chủ dự án chọn 04/12/2026 sau khi xem trên app thật; trước đó "Mực & giấy" xanh mực, trước nữa teal `#155e75`) | Nút chính, link, ngày đang chọn, ô logo, `theme-color` PWA (700), marker "chưa đi", đường lộ trình, khối tổng chi | `@theme` trong `src/index.css` |
-| `tomato-50…900` | **cam san hô hoàng hôn**, `600` = `#c9402a` (chữ trắng 4.94:1) | Màu "lúc này": khối đầu Hôm nay, tab đang chọn, chip "còn N ngày", dải thẻ kế hoạch. **Không** dùng cho lỗi (lỗi vẫn `red`) | `@theme` |
+| `brand-50…900` | **Aqua Splash** — `400` = `#85CED1` nền nút chính (chữ mực `brand-900` `#0F3D42` = 6.65:1, **không bao giờ chữ trắng**), `500` = `#6BBEC2` hover, `700` = `#176B70` chữ link/brand trên nền sáng (6.23:1), `800` = `#115256` hover, `100` = `#E3F4F5` nền chip nhẹ (chủ dự án chốt trong phase-8 từ mockup `docs/ui-ux-plan/mockup-aqua/`, thay thang cyan đậm "Biển & hoàng hôn") | Nút chính, FAB, link, ngày đang chọn, ô logo, `theme-color` PWA (`#176B70`), marker "chưa đi", đường lộ trình, khối tổng chi | `@theme` trong `src/index.css` |
+| `tomato-50…900` | **cam san hô hoàng hôn** | Chỉ còn **trang trí** từ phase-8: dải màu san hô nhạt (`tomato-300`) trên một số thẻ kế hoạch. Màu "lúc này" đã chuyển sang amber `accent` (xem dưới). **Không** dùng cho lỗi (lỗi vẫn `red`) | `@theme` |
 | `sage-50…900` | **xanh cây cọ**, `500` = `#059669` (icon 3.77:1), `600` = `#047857` (chữ trắng 5.48:1) | Hành lý / tiến độ / đã đi | `@theme` |
 | `ink` / `ink-muted` | slate-800 / slate-500 | Chữ chính / phụ | khắp nơi |
-| `paper` | `#fdf8ef` (cát kem) nền trang, trắng cho thẻ | Nền trang / thẻ | `@theme`, `body` |
+| `paper` | `#F4F9F9` (trắng ánh xanh ngọc lạnh) nền trang, trắng cho thẻ | Nền trang / thẻ | `@theme`, `body` |
 | `line` | slate-200 | Viền, phân cách — cũng là **màu viền mặc định** (`@layer base` trong `index.css`: Tailwind v4 cho `border` trơn lấy `currentColor`, thẻ ra viền đen) | khắp nơi |
 | `field` (GĐ 8 UI-1) | `#808da1` — 3.36:1 trên trắng, 3.18:1 trên giấy | **Viền control**: ô nhập, ô chọn, ô tick, nút bật/tắt (WCAG 1.4.11 ≥ 3:1; `slate-300` cũ 1.48:1). Nút viền đứt ("Thêm hoạt động") là control nên cũng dùng `field`; chỉ **khung trang trí** viền đứt (ô trống, vùng gợi ý) vẫn `slate-300` | `@theme`, `border-field` |
 | `slate-500` (chỉnh, GĐ 8 UI-1) | `#5f6e82` (Tailwind gốc `#64748b` chỉ 4.498:1 trên giấy) | Chữ phụ — **xám nhạt nhất được dùng cho chữ/icon**; `slate-400` chỉ cho viền/trang trí | `@theme` |
@@ -48,12 +48,12 @@ Giữ bảng màu đã duyệt từ mockup (đang dùng trong code), chỉ **đ�
 | `skipped` | `#94a3b8` | Bỏ qua (mờ, không đỏ — bỏ qua không phải lỗi) | `STATUS_BG` |
 | `warn` | amber-50/700 | Offline, cảnh báo nhập, ngân sách ≥ 80% | SyncStatus, OfflineBar, Import |
 | `danger` | red-50/600/700 | Xung đột, lỗi, vượt ngân sách, xóa | SyncStatus, banner trong SyncBadge |
-| `accent` (thay `spend` rose-600) | **vàng cát / nắng** `400` = `#e6b25a`, chữ `accent-950` = 8.26:1 | FAB "+ Chi tiêu"; nhãn đặt chỗ; "Ngày đầu"; dải băng dính trang trí (`TAPE_CLS`) trên khối đầu. Đỏ chỉ còn cho lỗi/nguy hiểm | `@theme`, `FAB_*`/`TAPE_CLS` trong `components/ui.ts` |
+| `accent` (thay `spend` rose-600) | **vàng cát / nắng** `400` = `#e6b25a`, chữ `accent-950` = 8.26:1 | **Màu "lúc này"** (phase-8 revision, thay tomato đỏ): nút "Xem lịch hôm nay", thanh ngày hôm nay, chấm "tiếp theo", khối đầu Hôm nay, chip "còn N ngày"; nhãn đặt chỗ; "Ngày đầu"; dải băng dính trang trí. Đỏ chỉ còn cho lỗi/nguy hiểm | `@theme`, `FAB_*`/`TAPE_CLS` trong `components/ui.ts` |
 | `pick` | `#dc2626` | Điểm đang chọn trên bản đồ | `.mk-pick` |
 
 Màu loại hoạt động (giữ nguyên, nền 10% + chữ đậm): Tham quan `#0ea5e9` · Ăn uống `#f97316` · Di chuyển `#8b5cf6` · Lưu trú `#10b981` · Mua sắm `#ec4899` · Khác `#64748b` (`src/features/itinerary/categories.ts`).
 
-**Nguyên tắc "Biển & hoàng hôn" (04/12/2026, thay "Mực & giấy"):** màu gợi một chuyến ra biển — **biển** (nút, lịch trình, tổng chi), **hoàng hôn** (lúc này: Hôm nay, tab đang chọn), **cát/nắng** (ghi chi tiêu, đặt chỗ, ngày đầu), **cây cọ** (hành lý, đã đi) trên nền cát kem. Khối màu **phẳng** (không gradient tối, không kính mờ ngoài ảnh đăng nhập); mỗi khu một màu với ô icon đặc; dải băng dính cát là chi tiết "làm tay". Thang màu dịch đậm một bậc so với Tailwind để `600` mang chữ trắng ≥ 4.5:1. Logo và icon PWA dùng cùng bảng màu (`brand-mark.svg`).
+**Nguyên tắc "Aqua Splash" (phase-8 revision, kế thừa "Biển & hoàng hôn"):** màu gợi một chuyến ra biển — **aqua** `#85CED1` làm chủ đạo (nút chính, FAB, ngày đang chọn) với **chữ mực đậm** `#0F3D42` thay chữ trắng vì aqua là màu sáng; **cát/nắng** amber làm màu "lúc này" (Hôm nay, tiếp theo, còn N ngày); **cây cọ** (hành lý, đã đi) trên nền trắng ánh xanh ngọc lạnh `#F4F9F9`. Khối màu **phẳng** (không gradient tối, không kính mờ ngoài ảnh đăng nhập); mỗi khu một màu với ô icon đặc; dải băng dính cát là chi tiết "làm tay". Logo và icon PWA dùng cùng bảng màu (`brand-mark.svg` nền `#85CED1→#5FB7BC`).
 
 Quy tắc:
 - **Màu không bao giờ là tín hiệu duy nhất** — luôn kèm icon hoặc chữ (Đã đi ✓, Offline ☁̸, Xung đột ⚠).

@@ -136,7 +136,7 @@ function DayTab({ day, index, active, isToday, onSelect }: TabProps) {
       onClick={onSelect}
       className={`shrink-0 rounded-chip border px-3 py-2 text-left transition outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
         active
-          ? 'border-brand-600 bg-brand-600 text-white'
+          ? 'border-brand-600 bg-brand-400 text-brand-900'
           : target
             ? 'scale-105 border-brand-500 bg-brand-50 ring-2 ring-brand-200'
             : `border-slate-200 bg-white hover:border-brand-300 ${dragging ? 'border-dashed' : ''}`

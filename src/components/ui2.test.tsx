@@ -91,8 +91,8 @@ describe('F6 · touch targets ≥ 24 px', () => {
 
 describe('F14 · one solid "selected" look for pickers', () => {
   it('pickerCls is the solid sea block when active, quiet bordered when idle', () => {
-    expect(pickerCls(true)).toContain('bg-brand-600');
-    expect(pickerCls(true)).toContain('text-white');
+    expect(pickerCls(true)).toContain('bg-brand-400');
+    expect(pickerCls(true)).toContain('text-brand-900');
     expect(pickerCls(false)).toContain('border-field');
     expect(pickerCls(false)).not.toContain('bg-brand-600');
   });
@@ -107,8 +107,8 @@ describe('F14 · one solid "selected" look for pickers', () => {
     const pay = screen.getByRole('button', { name: 'Chuyển khoản' });
     for (const el of [cat, pay]) {
       expect(el.getAttribute('aria-pressed')).toBe('true');
-      expect(el.className).toContain('bg-brand-600');
-      expect(el.className).toContain('text-white');
+      expect(el.className).toContain('bg-brand-400');
+      expect(el.className).toContain('text-brand-900');
     }
     expect(cat.className).not.toContain('slate-700');
     expect(pay.className).not.toContain('slate-700');

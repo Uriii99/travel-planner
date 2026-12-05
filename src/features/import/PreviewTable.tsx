@@ -339,7 +339,7 @@ export function PreviewTable({
         <button
           type="button"
           onClick={() => setShown((n) => n + PAGE)}
-          className="w-full border-t border-slate-200 py-2 text-sm font-medium text-brand-600"
+          className="w-full border-t border-slate-200 py-2 text-sm font-medium text-brand-700"
         >
           Hiện thêm {Math.min(PAGE, rows.length - shown)} dòng ({rows.length - shown} còn lại)
         </button>
@@ -442,7 +442,7 @@ export function LinkCell({
             href={link}
             target="_blank"
             rel="noreferrer noopener"
-            className="shrink-0 text-caption font-medium text-brand-600"
+            className="shrink-0 text-caption font-medium text-brand-700"
           >
             Mở
           </a>
@@ -459,7 +459,7 @@ export function LinkCell({
             type="button"
             onClick={() => void resolve()}
             disabled={resolving === 'loading'}
-            className="font-medium text-brand-600 disabled:opacity-50"
+            className="font-medium text-brand-700 disabled:opacity-50"
           >
             {resolving === 'loading' ? 'Đang lấy…' : 'Lấy tọa độ'}
           </button>
@@ -474,7 +474,7 @@ export function LinkCell({
             type="button"
             onClick={() => void resolve()}
             disabled={resolving === 'loading'}
-            className="font-medium text-brand-600 disabled:opacity-50"
+            className="font-medium text-brand-700 disabled:opacity-50"
           >
             {resolving === 'loading' ? 'Đang tìm…' : 'Tìm vị trí'}
           </button>

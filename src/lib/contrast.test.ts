@@ -48,16 +48,7 @@ describe('colour tokens keep WCAG AA (GĐ 8 UI-1)', () => {
   });
 
   it('white text on solid fills (buttons, hero, status, day markers) is ≥ 4.5:1', () => {
-    for (const fill of [
-      'brand-600',
-      'brand-700',
-      'tomato-600',
-      'sage-600',
-      'day-1',
-      'day-2',
-      'day-3',
-      'day-4',
-    ]) {
+    for (const fill of ['brand-700', 'sage-600', 'day-1', 'day-2', 'day-3', 'day-4']) {
       expect(contrast(WHITE, token(fill)), fill).toBeGreaterThanOrEqual(4.5);
     }
   });
@@ -69,8 +60,21 @@ describe('colour tokens keep WCAG AA (GĐ 8 UI-1)', () => {
     expect(css).not.toMatch(/\.mk-skipped\s*\{[^}]*opacity/);
   });
 
-  it('dark text on the sand FAB is ≥ 4.5:1', () => {
-    expect(contrast(token('accent-950'), token('accent-400'))).toBeGreaterThanOrEqual(4.5);
+  it('dark ink on the aqua primary (buttons, FAB, active pills) is ≥ 4.5:1', () => {
+    // Aqua Splash (#85CED1) is a light fill — white text fails on it, so the primary
+    // carries brand-900 ink instead (phase-8 palette revision). Guard the pair here.
+    for (const fill of ['brand-400', 'brand-500', 'brand-100'])
+      expect(contrast(token('brand-900'), token(fill)), fill).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('dark ink on the amber "now" fills (today CTA, next stop, hero) is ≥ 4.5:1', () => {
+    for (const fill of ['accent-400', 'accent-500'])
+      expect(contrast(token('accent-950'), token(fill)), fill).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('brand links on light surfaces are ≥ 4.5:1', () => {
+    for (const surface of [WHITE, token('paper'), token('brand-100')])
+      expect(contrast(token('brand-700'), surface), surface).toBeGreaterThanOrEqual(4.5);
   });
 });
 

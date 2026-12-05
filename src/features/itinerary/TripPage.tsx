@@ -128,7 +128,7 @@ export function TripPage({ id }: { id: string }) {
                 // took a fifth of the bar and outweighed the page itself.
                 className={`flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-btn text-caption font-medium outline-none focus-visible:ring-2 focus-visible:ring-brand-500 max-lg:[@media(max-height:480px)]:min-h-9 max-lg:[@media(max-height:480px)]:gap-0 lg:-mb-px lg:flex-none lg:flex-row lg:gap-1.5 lg:rounded-none lg:border-b-[3px] lg:px-1 lg:text-sm ${
                   screen === key
-                    ? 'bg-tomato-50 text-tomato-700 lg:border-tomato-500 lg:bg-transparent lg:text-brand-800'
+                    ? 'bg-brand-100 text-brand-700 lg:border-brand-500 lg:bg-transparent lg:text-brand-800'
                     : 'text-slate-500 hover:bg-slate-100 lg:border-transparent lg:text-slate-500 lg:hover:bg-transparent lg:hover:text-slate-800'
                 }`}
               >
@@ -483,7 +483,7 @@ function Itinerary({
                 }${skippedOnMap > 0 ? `, ${skippedOnMap} điểm bỏ qua` : ''}`}
                 className="mb-2 flex min-h-11 w-full items-center gap-2 rounded-btn border border-slate-200 bg-white px-3 text-sm whitespace-nowrap text-slate-600 lg:hidden"
               >
-                <MapIcon size={16} className="shrink-0 text-brand-600" aria-hidden="true" />
+                <MapIcon size={16} className="shrink-0 text-brand-700" aria-hidden="true" />
                 <span className="min-w-0 flex-1 truncate text-left" data-testid="map-summary">
                   {onMap}/{mappable.length} điểm
                   {noCoords.length > 0 && (
@@ -491,7 +491,7 @@ function Itinerary({
                   )}
                   {skippedOnMap > 0 && <> · {skippedOnMap} bỏ qua</>}
                 </span>
-                <span className="shrink-0 font-medium text-brand-600">Xem bản đồ →</span>
+                <span className="shrink-0 font-medium text-brand-700">Xem bản đồ →</span>
               </button>
             )}
             {dayBookings.length > 0 && (
@@ -577,7 +577,7 @@ function Itinerary({
                 type="button"
                 data-add-activity=""
                 onClick={() => setEditing({})}
-                className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-btn border-2 border-dashed border-field py-3 text-sm font-medium text-slate-500 hover:border-brand-400 hover:text-brand-600"
+                className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-btn border-2 border-dashed border-field py-3 text-sm font-medium text-slate-500 hover:border-brand-400 hover:text-brand-700"
               >
                 <Plus size={16} />
                 Thêm hoạt động
@@ -635,7 +635,7 @@ function Itinerary({
                               href={link}
                               target="_blank"
                               rel="noreferrer"
-                              className="flex min-h-11 items-center px-1 text-xs font-medium text-brand-600"
+                              className="flex min-h-11 items-center px-1 text-xs font-medium text-brand-700"
                             >
                               Mở link
                             </a>

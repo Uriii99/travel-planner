@@ -44,10 +44,10 @@ import ImportDialog from '../../components/LazyImportDialog';
 const GRADIENTS = [
   // "Biển & hoàng hôn": flat strips in sunset, sand, palm and sea — like
   // coloured index tabs, not rainbow gradients.
-  'from-tomato-500 to-tomato-500',
+  'from-brand-400 to-brand-400',
   'from-accent-400 to-accent-400',
   'from-sage-500 to-sage-500',
-  'from-brand-600 to-brand-600',
+  'from-brand-700 to-brand-700',
   'from-tomato-300 to-tomato-300',
 ];
 
@@ -282,9 +282,9 @@ function DayDots({ total, todayIndex }: { total: number; todayIndex: number }) {
             aria-hidden="true"
             className={`h-1.5 min-w-0 flex-1 rounded-full ${
               state === 'past'
-                ? 'bg-brand-600'
+                ? 'bg-brand-700'
                 : state === 'today'
-                  ? 'bg-tomato-600 ring-2 ring-tomato-600/30'
+                  ? 'bg-accent-400 ring-2 ring-accent-500/40'
                   : 'border border-slate-300 bg-transparent'
             }`}
           />
@@ -297,11 +297,11 @@ function DayDots({ total, todayIndex }: { total: number; todayIndex: number }) {
 /**
  * Today's route strip (decision 1c, mockup `.strip`): numbered dots in the traveller's own
  * order. UI-4 colour revision (final, mockup-faithful): STATUS language, not the day
- * colour — done = solid teal + ✓, the next planned stop = tomato fill + ring (the strip's
+ * colour — done = solid teal + ✓, the next planned stop = amber fill + ring (the strip's
  * single warm accent, never colour alone), upcoming = light slate with a dark number so it
  * recedes, skipped = outlined disc with a struck number. A day-coloured strip carried no
  * information (every dot is the same day) and clashed with the palette; the status language
- * matches the day-progress bars above (teal = past, tomato = now, pale = future).
+ * matches the day-progress bars above (teal = past, amber = now, pale = future).
  * Purely decorative (aria-hidden): the "Tiếp theo …" line below already says it in words.
  * More stops than fit: a window of up to 9 centred just before the next stop (the part of
  * the day that still matters) plus a "+N" chip for the hidden count — a fixed prefix would
@@ -332,11 +332,11 @@ function TodayStrip({ activities }: { activities: Activity[] }) {
                 skipped
                   ? 'border-2 border-slate-400 bg-white text-slate-500'
                   : isNext
-                    ? 'bg-tomato-600 text-white'
+                    ? 'bg-accent-400 text-accent-950'
                     : a.status === 'done'
-                      ? 'bg-brand-600 text-white'
+                      ? 'bg-brand-700 text-white'
                       : 'bg-slate-200 text-slate-600'
-              } ${isNext ? 'ring-2 ring-offset-1 ring-tomato-500' : ''}`}
+              } ${isNext ? 'ring-2 ring-offset-1 ring-accent-500' : ''}`}
             >
               {a.status === 'done' ? (
                 <Check size={12} strokeWidth={3} />
@@ -384,7 +384,7 @@ function OngoingCard(props: CardProps) {
           <ChevronRight
             size={20}
             aria-hidden="true"
-            className="shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-brand-600"
+            className="shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-brand-700"
           />
         </div>
         <p className="text-sm text-slate-500">
@@ -403,7 +403,7 @@ function OngoingCard(props: CardProps) {
           )}
         </p>
         <div className="mt-3.5 flex items-center justify-between gap-3">
-          <span className="flex min-h-11 items-center rounded-btn bg-tomato-600 px-4 font-semibold text-white group-hover:bg-tomato-700">
+          <span className="flex min-h-11 items-center rounded-btn bg-accent-400 px-4 font-semibold text-accent-950 group-hover:bg-accent-500">
             Xem lịch hôm nay →
           </span>
           <span className="text-sm text-slate-500">
@@ -445,7 +445,7 @@ function TripCard(props: CardProps & { status: 'upcoming' | 'past' }) {
           {status === 'upcoming' ? (
             <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
               {phase.phase === 'before' && (
-                <span className="rounded-full bg-tomato-50 px-2 py-0.5 text-xs font-medium text-tomato-700">
+                <span className="rounded-full bg-accent-50 px-2 py-0.5 text-xs font-medium text-accent-700">
                   còn {phase.daysUntil} ngày
                 </span>
               )}

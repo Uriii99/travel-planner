@@ -108,11 +108,11 @@ describe('day-progress bars (1b)', () => {
     const dots = screen.getByRole('img', { name: 'Ngày 2 trên 4' });
     const bars = [...dots.querySelectorAll('span')];
     expect(bars).toHaveLength(4);
-    expect(bars[0]!.className).toContain('bg-brand-600'); // past: solid
+    expect(bars[0]!.className).toContain('bg-brand-700'); // past: solid
     expect(bars[0]!.className).not.toContain('border');
     expect(bars[1]!.className).toContain('ring-2'); // today: ringed — a SHAPE difference
     expect(bars[2]!.className).toContain('border');
-    expect(bars[2]!.className).not.toContain('bg-brand-600'); // future: hollow
+    expect(bars[2]!.className).not.toContain('bg-brand-700'); // future: hollow
     expect(bars[3]!.className).toContain('border');
   });
 
@@ -127,7 +127,7 @@ describe('day-progress bars (1b)', () => {
 });
 
 describe("today's route strip (1c)", () => {
-  it('order follows the day; done = teal ✓, skipped = outlined + struck, next = tomato', () => {
+  it('order follows the day; done = teal ✓, skipped = outlined + struck, next = amber', () => {
     const trip = withActivities(ongoingTrip('Đà Lạt', 3, 1), ['done', 'skipped', 'planned'], 1);
     useTrips.setState({ trips: [trip], hydrated: true } as never);
     const { container } = render(<TripsPage />);
@@ -136,12 +136,12 @@ describe("today's route strip (1c)", () => {
     const stops = [...strip.querySelectorAll('.rounded-full')];
     expect(stops).toHaveLength(3);
     expect(stops[0]!.querySelector('svg')).toBeTruthy(); // ✓ for done
-    expect(stops[0]!.className).toContain('bg-brand-600'); // done: solid teal (status language)
+    expect(stops[0]!.className).toContain('bg-brand-700'); // done: solid teal (status language)
     expect(stops[1]!.className).toContain('bg-white'); // skipped: outlined disc, not faded
     expect(stops[1]!.className).toContain('border-slate-400');
     expect(stops[1]!.querySelector('.line-through')).toBeTruthy();
     expect(stops[2]!.textContent).toBe('3');
-    expect(stops[2]!.className).toContain('bg-tomato-600'); // the next stop: single warm accent
+    expect(stops[2]!.className).toContain('bg-accent-400'); // the next stop: single warm accent
   });
 
   it('the next planned stop carries an extra ring (not colour alone)', () => {
@@ -149,8 +149,8 @@ describe("today's route strip (1c)", () => {
     useTrips.setState({ trips: [trip], hydrated: true } as never);
     const { container } = render(<TripsPage />);
     const stops = [...container.querySelectorAll('[aria-hidden="true"].mt-3 .rounded-full')];
-    expect(stops[1]!.className).toContain('ring-tomato-500'); // first planned = next
-    expect(stops[2]!.className).not.toContain('ring-tomato-500');
+    expect(stops[1]!.className).toContain('ring-accent-500'); // first planned = next
+    expect(stops[2]!.className).not.toContain('ring-accent-500');
   });
 
   it('busy days window around the next stop: at most 9 dots + "+N", never a fixed prefix', () => {
@@ -168,12 +168,12 @@ describe("today's route strip (1c)", () => {
     expect(stops).toHaveLength(9);
     expect(strip.textContent).toContain('+6');
     // The window centres just before the next stop (position 6) — it must be visible.
-    const ringed = stops.filter((s) => s.className.includes('ring-tomato-500'));
+    const ringed = stops.filter((s) => s.className.includes('ring-accent-500'));
     expect(ringed).toHaveLength(1);
     // Upcoming stops after it recede: pale fill, dark number — not the heavy uniform slate.
     const upcoming = stops.filter(
       (s) =>
-        !s.className.includes('ring-tomato-500') &&
+        !s.className.includes('ring-accent-500') &&
         !s.querySelector('svg') &&
         !s.className.includes('bg-white'),
     );

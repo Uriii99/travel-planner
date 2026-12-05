@@ -269,7 +269,7 @@ export function LoginPage() {
         <button
           type="button"
           onClick={() => switchMode('login')}
-          className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-btn bg-brand-600 py-3 font-semibold text-white shadow-sm transition-colors hover:bg-brand-700 ${focusRing}`}
+          className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-btn bg-brand-400 py-3 font-semibold text-brand-900 shadow-sm transition-colors hover:bg-brand-500 ${focusRing}`}
         >
           <LogIn size={18} aria-hidden="true" />
           Quay lại đăng nhập
@@ -323,7 +323,7 @@ export function LoginPage() {
           <button
             type="button"
             onClick={() => switchMode('login')}
-            className={`flex min-h-11 items-center gap-1 rounded-chip text-sm font-medium text-brand-600 hover:underline ${focusRing}`}
+            className={`flex min-h-11 items-center gap-1 rounded-chip text-sm font-medium text-brand-700 hover:underline ${focusRing}`}
           >
             <ArrowLeft size={16} aria-hidden="true" />
             Đăng nhập
@@ -437,7 +437,7 @@ export function LoginPage() {
             <button
               type="button"
               onClick={() => switchMode('reset')}
-              className={`min-h-11 rounded-chip text-sm font-medium text-brand-600 hover:underline ${focusRing}`}
+              className={`min-h-11 rounded-chip text-sm font-medium text-brand-700 hover:underline ${focusRing}`}
             >
               Quên mật khẩu?
             </button>
@@ -459,7 +459,7 @@ export function LoginPage() {
           type="submit"
           disabled={busy}
           aria-busy={busy || undefined}
-          className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-btn bg-brand-600 py-3 font-semibold text-white shadow-sm transition-colors hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60 ${focusRing}`}
+          className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-btn bg-brand-400 py-3 font-semibold text-brand-900 shadow-sm transition-colors hover:bg-brand-500 disabled:cursor-not-allowed disabled:opacity-60 ${focusRing}`}
         >
           {/* The spinner takes the icon's place: same width, the label does not jump. */}
           {busy ? (
@@ -484,7 +484,7 @@ export function LoginPage() {
             <button
               type="button"
               onClick={() => switchMode(mode === 'login' ? 'register' : 'login')}
-              className={`rounded-chip font-medium text-brand-600 hover:underline ${focusRing}`}
+              className={`rounded-chip font-medium text-brand-700 hover:underline ${focusRing}`}
             >
               {mode === 'login' ? 'Đăng ký ngay' : 'Đăng nhập'}
             </button>

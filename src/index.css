@@ -1,30 +1,32 @@
 @import 'tailwindcss';
 
 /*
- * Design tokens (docs/UI_UX_SPEC.md §1.3). "brand" = sea cyan of "Sổ Tay Kế Hoạch"
- * (600 = buttons, links, active day, planned markers; 700 = PWA theme colour); the active
- * tab is tomato/sunset (see below); "paper" = the sandy-cream background. Use these names —
- * never raw hex in components.
+ * Design tokens (docs/UI_UX_SPEC.md §1.3). "brand" = Aqua Splash of "Sổ Tay Kế Hoạch"
+ * (400 = primary fill — buttons, FAB, active pill — always with 900 ink, never white;
+ * 500 = hover; 700/800 = links and brand text on light surfaces; 900 = the ink itself).
+ * "paper" is the cold aqua-white canvas. Use these names — never raw hex in components.
  */
 @theme {
-  /* "Biển & hoàng hôn" palette (owner's pick, 04/12/2026, replaces "Mực & giấy"): a trip
-     to the Vietnamese coast — sea, sunset, sand and palm on a sandy-cream page. Flat
-     colour blocks; each scale is shifted one step darker than Tailwind's so 600 carries
-     white text (contrast noted per scale). */
-  /* brand = sea (cyan): buttons, links, active day, logo tile, map route, spend summary.
-     White on 600 = 5.36:1, on 700 = 7.27:1. */
-  --color-brand-50: #effafa;
-  --color-brand-100: #d7f1f0;
-  --color-brand-200: #b0e3e2;
-  --color-brand-300: #85d1d4;
-  --color-brand-400: #48b0b5;
-  --color-brand-500: #2b9399;
-  --color-brand-600: #1e7d82;
-  --color-brand-700: #1b666c;
-  --color-brand-800: #175057;
-  --color-brand-900: #0e3a41;
-  /* tomato = sunset coral: the "now" colour — Hôm nay hero, active tab, countdown chips.
-     White on 600 = 4.94:1 (not on 500). Not for errors: those stay red. */
+  /* "Aqua Splash" palette (owner's pick, phase-8 revision, evolves "Biển & hoàng hôn"): Pantone
+     14-4530-ish #85CED1 as the light primary with dark ink on top — never white (fails
+     AA). Scale roles: 100 = soft chip fill (#E3F4F5), 400 = primary fill (#85CED1),
+     500 = hover (#6BBEC2), 700 = brand text/links on light (#176B70), 800 = their hover
+     (#115256), 900 = the ink on aqua (#0F3D42). White text only on 700/800/heroes. */
+  /* brand = aqua: buttons, links, active day, logo tile, map route, spend summary.
+     brand-900 ink on 400 = 6.65:1, on 500 = 5.53:1; white on 700 = 6.23:1. */
+  --color-brand-50: #eff8f9;
+  --color-brand-100: #e3f4f5;
+  --color-brand-200: #d0eaeb;
+  --color-brand-300: #abdee0;
+  --color-brand-400: #85ced1;
+  --color-brand-500: #6bbec2;
+  --color-brand-600: #45a3a8;
+  --color-brand-700: #176b70;
+  --color-brand-800: #115256;
+  --color-brand-900: #0f3d42;
+  /* tomato = sunset coral — DECORATIVE ONLY since phase-9: the soft-coral index strip
+     on some trip cards (tomato-300). The "now" language moved to amber accent (below).
+     Not for errors: those stay red. */
   --color-tomato-50: #fff4f1;
   --color-tomato-100: #ffe4dc;
   --color-tomato-200: #ffc9b8;
@@ -35,8 +37,9 @@
   --color-tomato-700: #a83423;
   --color-tomato-800: #862c1f;
   --color-tomato-900: #6e271c;
-  /* accent = sand / sunshine: "+ Chi tiêu" FAB (accent-950 on 400 = 8.26:1), booking
-     pills, "Ngày đầu", the tape strip. */
+  /* accent = sand / sunshine: the "now" colour — Xem lịch hôm nay CTA, today's bar,
+     the next-stop dot, Hôm nay hero (accent-950 ink on 400 = 8.26:1, on 500 = 6.34:1),
+     countdown chips, booking pills, the tape strip. */
   --color-accent-50: #fdf8ef;
   --color-accent-100: #f9ecd2;
   --color-accent-200: #f3d9a6;
@@ -61,7 +64,7 @@
   --color-sage-800: #064e3b;
   --color-sage-900: #053b2e;
   /* paper = sandy cream page background; cards stay white. */
-  --color-paper: #fdf8ef;
+  --color-paper: #f4f9f9;
   /* field = boundary of form controls (inputs, selects, checkboxes, toggles): 3.36:1 on
      white, 3.18:1 on the paper (WCAG 1.4.11 ≥ 3) — slate-300 was 1.48:1 (GĐ 8 UI-1, F25). Card
      borders and dividers stay slate-200. */

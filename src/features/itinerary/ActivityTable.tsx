@@ -124,7 +124,7 @@ export function ActivityTable({
                         href={directionsUrl(a.place)}
                         target="_blank"
                         rel="noopener"
-                        className={`${iconBtn} text-brand-600 hover:bg-brand-50`}
+                        className={`${iconBtn} text-brand-700 hover:bg-brand-50`}
                         title="Chỉ đường (Google Maps)"
                         aria-label={`Chỉ đường tới ${a.title}`}
                       >

@@ -60,7 +60,7 @@ export class AppErrorBoundary extends Component<{ children: ReactNode }, State> 
             }
             reloadPage();
           }}
-          className="min-h-11 rounded-btn bg-brand-600 px-5 font-medium text-white hover:bg-brand-700"
+          className="min-h-11 rounded-btn bg-brand-400 px-5 font-medium text-brand-900 hover:bg-brand-500"
         >
           Tải lại
         </button>
