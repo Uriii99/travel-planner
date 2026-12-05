@@ -123,6 +123,61 @@ describe('"Hôm nay" — Tiếp theo card', () => {
     expect(screen.getByRole('heading', { name: 'Còn lại hôm nay (1)' })).toBeDefined();
   });
 
+  it('F8 — one button order (Chỉ đường → Đã đi → Bỏ qua) and exactly one primary', () => {
+    view();
+    const h = hero();
+    const row = h.getByRole('button', { name: /Đã đi/ }).parentElement!;
+    const labels = [...row.children].map((el) => el.textContent?.trim());
+    expect(labels[0]).toContain('Chỉ đường');
+    expect(labels[1]).toContain('Đã đi');
+    expect(labels[2]).toContain('Bỏ qua');
+    // One primary only: "Đã đi" is the solid fill; "Chỉ đường" and "Bỏ qua" are outlines —
+    // two filled buttons competing was the F8 finding.
+    const directions = h.getByRole('link', { name: /Chỉ đường/ });
+    expect(directions.className).toContain('border-brand-600');
+    expect(directions.className).not.toContain('bg-brand-400');
+    expect(h.getByRole('button', { name: /Đã đi/ }).className).toContain('bg-sage-600');
+    expect(h.getByRole('button', { name: /Đã đi/ }).className).toContain('flex-1');
+  });
+
+  it('F18 — action labels cannot wrap to two lines at 360 px', () => {
+    view();
+    const h = hero();
+    for (const el of [
+      h.getByRole('link', { name: /Chỉ đường/ }),
+      h.getByRole('button', { name: /Đã đi/ }),
+      h.getByRole('button', { name: /Bỏ qua/ }),
+    ]) {
+      expect(el.className).toContain('whitespace-nowrap');
+    }
+  });
+
+  it('F23 — the time chip is neutral, never the category colour', () => {
+    view();
+    // The listed cards carry plain time chips: slate, not the category chip palette.
+    const chips = screen
+      .getAllByText(/\d{2}:\d{2}|Trong ngày/)
+      .filter((el) => el.className.includes('rounded-chip'));
+    expect(chips.length).toBeGreaterThan(0);
+    for (const chip of chips) {
+      expect(chip.className).toContain('bg-slate-100');
+      expect(chip.className).not.toMatch(/bg-(sky|orange|violet|emerald|pink)-/);
+    }
+  });
+
+  it('the list cards use the same button order and hierarchy as the hero', () => {
+    view();
+    // The remaining planned activity in "Còn lại hôm nay": Chỉ đường first when present,
+    // Đã đi flex-1 solid, Bỏ qua last — the F8 consistency contract across both rows.
+    const doneBtns = screen.getAllByRole('button', { name: /^Đã đi$/ });
+    const listBtn = doneBtns.find((b) => b.className.includes('min-h-11'))!;
+    expect(listBtn.className).toContain('bg-sage-600');
+    expect(listBtn.className).toContain('flex-1');
+    const row = listBtn.parentElement!;
+    const labels = [...row.children].map((el) => el.textContent?.trim());
+    expect(labels.indexOf(labels.find((l) => l?.includes('Bỏ qua'))!)).toBe(labels.length - 1);
+  });
+
   it('"Đã đi" is instant with an undo toast', () => {
     view();
     fireEvent.click(hero().getByRole('button', { name: /Đã đi/ }));

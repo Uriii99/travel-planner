@@ -269,6 +269,12 @@ Mọi phase:
 - **Kiểm:** 3 trạng thái "trước chuyến" / "đang đi" / "xong ngày"; `ui2.test.tsx` (theo nhãn).
 - **Đã làm trước trong UI-4 revision (khỏi làm lại):** hero pha đang đi = amber `accent` (màu "lúc này"), nút **Đã đi** = aqua primary, thẻ "đã kết thúc" phẳng `brand-800`. UI-5 còn đúng F8, F18, F23.
 
+**Kết quả UI-5 (đã chốt):**
+- **F8 — một thứ tự + một nút chính**: cả thẻ Tiếp theo lẫn thẻ trong danh sách đều xếp **Chỉ đường → Đã đi → Bỏ qua**. Nút chính duy nhất = **Đã đi** (sage đặc, `flex-1` chiếm phần rộng nhất) vì đó là hành động lõi trong app, lặp lại cả ngày; **Chỉ đường** chỉ mở app bản đồ ngoài (rời khỏi app) nên hạ xuống outline `border-brand-600`/`text-brand-700`; **Bỏ qua** ghost trung tính nhất. Trước đó hai nút đặc aqua+sage cạnh tranh nhau và thứ tự hai nơi ngược nhau.
+- **F18 — không rớt dòng 360 px**: `whitespace-nowrap` + padding `px-2.5` + `text-sm` cho hai nút phụ; Đã đi `flex-1` hấp thụ độ co giãn. Đo hình học bằng font/CSS thật của app trong hộp 300 px (worst-case của 360 px): Chỉ đường 111 · Đã đi 89 · Bỏ qua 84 — không nút nào tràn, hàng không vỡ.
+- **F23 — chip giờ trung tính**: chip giờ trong thẻ danh sách đổi từ màu danh mục (không chú thích, dễ đọc nhầm thành trạng thái) sang `bg-slate-100`/`text-slate-600` cho mọi hoạt động — bản thân giờ là thông tin, màu không còn mang nghĩa. CategoryChip có tên+icon ở thẻ Tiếp theo giữ nguyên vì nó tự ghi nhãn.
+- Kiểm: `ui2.test.tsx` thêm 4 test (thứ tự+hierarchy thẻ hero, nowrap, chip trung tính, đồng nhất thẻ danh sách) — 20/20 xanh.
+
 ### Phase 6 · Chi tiêu — `phase-8: UI-6` → `v0.8.5`
 - **Làm:**
   - ~~"Còn lại" là số chính~~ → **F13 sửa đổi (chủ dự án chốt sau khi soi hình 2 hướng): "Đã chi" giữ vai trò hero** (số lớn, đối chứng được với khoản đã ghi) + **"Còn lại Xđ" cỡ vừa ngay dưới hero** (brand-700 đậm — trả lời "còn được tiêu bao nhiêu" không phải lục ở legend nữa); vượt ngân sách thì hero chuyển đỏ + dòng phụ "Đã vượt Xđ" đỏ đậm — cảnh báo bằng chữ rõ nghĩa, không cần diễn giải số âm như hướng B thuần. Nút thêm cùng màu FAB giữ nguyên (đã aqua từ revision).

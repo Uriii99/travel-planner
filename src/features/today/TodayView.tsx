@@ -45,7 +45,6 @@ import { useTrips } from '../../store/trips';
 import { safeHttpUrl } from '../../lib/url';
 import type { Activity, Booking, Trip } from '../../types/trip';
 import { CategoryChip } from '../itinerary/ActivityCard';
-import { CATEGORIES } from '../itinerary/categories';
 
 const BOOKING_ICON = { flight: Plane, train: Train, bus: Bus, hotel: Hotel, other: Bed } as const;
 
@@ -405,15 +404,20 @@ function NextCard({
       )}
       {a.note && <p className="mt-1 line-clamp-2 text-sm text-slate-500">{a.note}</p>}
 
-      <div className="mt-4 grid grid-cols-[1fr_1fr_auto] gap-2">
+      {/* F8/F18 (UI-5): ONE order everywhere — Chỉ đường → Đã đi → Bỏ qua — and exactly ONE
+          primary: "Đã đi", the in-app core action used all day long. "Chỉ đường" only opens
+          an external map (it leaves the app), so it steps down to a brand outline; "Bỏ qua"
+          stays the quietest. whitespace-nowrap + compact padding: no label may wrap to two
+          lines at 360 px. */}
+      <div className="mt-4 flex gap-2">
         {href ? (
           <a
             href={href}
             target="_blank"
             rel="noreferrer"
-            className="flex min-h-12 items-center justify-center gap-1.5 rounded-btn bg-brand-400 font-semibold text-brand-900 active:bg-brand-500"
+            className="flex min-h-12 items-center justify-center gap-1.5 rounded-btn border border-brand-600 px-2.5 text-sm font-semibold whitespace-nowrap text-brand-700 active:bg-brand-50"
           >
-            <Navigation size={17} /> Chỉ đường
+            <Navigation size={16} /> Chỉ đường
           </a>
         ) : (
           <span className="flex min-h-12 items-center justify-center rounded-btn bg-slate-100 px-2 text-center text-xs text-slate-500">
@@ -423,16 +427,16 @@ function NextCard({
         <button
           type="button"
           onClick={() => onStatus('done')}
-          className="flex min-h-12 items-center justify-center gap-1.5 rounded-btn bg-sage-600 font-semibold text-white active:bg-sage-700"
+          className="flex min-h-12 flex-1 items-center justify-center gap-1.5 rounded-btn bg-sage-600 font-semibold whitespace-nowrap text-white active:bg-sage-700"
         >
           <Check size={18} /> Đã đi
         </button>
         <button
           type="button"
           onClick={() => onStatus('skipped')}
-          className="flex min-h-12 min-w-12 items-center justify-center gap-1 rounded-btn border border-field px-3 text-sm text-slate-600 active:bg-slate-100"
+          className="flex min-h-12 items-center justify-center gap-1 rounded-btn border border-field px-2.5 text-sm whitespace-nowrap text-slate-600 active:bg-slate-100"
         >
-          <SkipForward size={16} /> Bỏ qua
+          <SkipForward size={15} /> Bỏ qua
         </button>
       </div>
       <button
@@ -504,7 +508,6 @@ function TodayCard({
 }) {
   const [moving, setMoving] = useState(false);
   const [journalOpen, setJournalOpen] = useState(false);
-  const cat = CATEGORIES[a.category];
   const done = a.status === 'done';
   const skipped = a.status === 'skipped';
 
@@ -515,7 +518,9 @@ function TodayCard({
       } ${done ? 'opacity-75' : ''} ${skipped ? 'border-dashed opacity-70' : ''}`}
     >
       <div className="flex items-start gap-3">
-        <span className={`mt-0.5 rounded-chip px-2 py-1 text-xs font-medium ${cat.chip}`}>
+        {/* F23 (UI-5): the time chip is ALWAYS neutral — the category colour here carried
+            no legend and read as a status. The time itself is the information. */}
+        <span className="mt-0.5 rounded-chip bg-slate-100 px-2 py-1 text-xs font-medium text-slate-600">
           {formatTimeRange(a.startTime, a.endTime) || 'Trong ngày'}
         </span>
         <div className="min-w-0 flex-1">
@@ -540,10 +545,20 @@ function TodayCard({
 
       {/* One-thumb action row: big touch targets, the most-used action first. */}
       <div className="mt-3 flex gap-2">
+        {directionsHref(a) && (
+          <a
+            href={directionsHref(a)!}
+            target="_blank"
+            rel="noreferrer"
+            className="flex min-h-11 items-center justify-center gap-1.5 rounded-btn border border-brand-600 px-2.5 text-sm font-medium whitespace-nowrap text-brand-700 active:bg-brand-50"
+          >
+            <Navigation size={15} /> Chỉ đường
+          </a>
+        )}
         {!done && !skipped && (
           <button
             onClick={() => onStatus('done')}
-            className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-btn bg-sage-600 text-sm font-medium text-white active:bg-sage-700"
+            className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-btn bg-sage-600 text-sm font-medium whitespace-nowrap text-white active:bg-sage-700"
           >
             <Check size={17} /> Đã đi
           </button>
@@ -551,20 +566,10 @@ function TodayCard({
         {!done && !skipped && (
           <button
             onClick={() => onStatus('skipped')}
-            className="flex min-h-11 items-center justify-center gap-1 rounded-btn border border-field px-3 text-sm text-slate-600 active:bg-slate-100"
+            className="flex min-h-11 items-center justify-center gap-1 rounded-btn border border-field px-2.5 text-sm whitespace-nowrap text-slate-600 active:bg-slate-100"
           >
             <SkipForward size={15} /> Bỏ qua
           </button>
-        )}
-        {directionsHref(a) && (
-          <a
-            href={directionsHref(a)!}
-            target="_blank"
-            rel="noreferrer"
-            className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-btn bg-brand-400 text-sm font-medium text-brand-900 active:bg-brand-500"
-          >
-            <Navigation size={15} /> Chỉ đường
-          </a>
         )}
       </div>
 
