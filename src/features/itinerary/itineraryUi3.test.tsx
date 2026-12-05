@@ -75,11 +75,11 @@ describe('1b · day colours on the order dot', () => {
     render(<NumberBadge activity={act_({ status })} index={0} dayIndex={dayIndex} />).container
       .firstElementChild!;
 
-  it('background follows the day, wrapping after 5', () => {
+  it('background follows the day, wrapping after 4', () => {
     expect(render_('planned', 0).className).toContain('bg-(--color-day-1)');
-    expect(render_('planned', 4).className).toContain('bg-(--color-day-5)');
-    // Day 6 (index 5) wraps to the day-1 colour.
-    expect(render_('planned', 5).className).toContain('bg-(--color-day-1)');
+    expect(render_('planned', 3).className).toContain('bg-(--color-day-4)');
+    // Day 5 (index 4) wraps to the day-1 colour.
+    expect(render_('planned', 4).className).toContain('bg-(--color-day-1)');
   });
 
   it('status is never colour-only: done = ✓, skipped = struck number on an outlined dot', () => {
@@ -168,6 +168,38 @@ describe('F16 · DayTabs keyboard + edge fade', () => {
     Object.defineProperty(el, 'scrollLeft', { value: 0, configurable: true });
     fireEvent.scroll(el);
     expect(el.className).not.toMatch(/mask-[lxr]-from/);
+  });
+
+  it('scroll arrows appear only where the strip actually scrolls, and scroll smoothly', () => {
+    const { container } = render(<DayTabs days={days} current={0} today="" onSelect={() => {}} />);
+    const el = container.querySelector('[role="tablist"]') as HTMLElement;
+    const scrollBy = vi.fn();
+    Object.defineProperty(el, 'scrollBy', { value: scrollBy, configurable: true });
+    // Nothing scrollable: no arrow at all.
+    Object.defineProperty(el, 'scrollLeft', { value: 0, configurable: true });
+    Object.defineProperty(el, 'clientWidth', { value: 600, configurable: true });
+    Object.defineProperty(el, 'scrollWidth', { value: 600, configurable: true });
+    fireEvent.scroll(el);
+    expect(screen.queryByRole('button', { name: /Cuộn/ })).toBeNull();
+    // Overflow to the right only: forward arrow — a tap scrolls +75 % of the viewport, smooth.
+    Object.defineProperty(el, 'clientWidth', { value: 200, configurable: true });
+    Object.defineProperty(el, 'scrollWidth', { value: 600, configurable: true });
+    fireEvent.scroll(el);
+    expect(screen.queryByRole('button', { name: 'Cuộn về các ngày trước' })).toBeNull();
+    const fwd = screen.getByRole('button', { name: 'Cuộn tới các ngày sau' });
+    fireEvent.click(fwd);
+    expect(scrollBy).toHaveBeenCalledWith({ left: 150, behavior: 'smooth' });
+    // Mid-strip: both arrows; the back arrow scrolls the same step negative.
+    Object.defineProperty(el, 'scrollLeft', { value: 200, configurable: true });
+    fireEvent.scroll(el);
+    const back = screen.getByRole('button', { name: 'Cuộn về các ngày trước' });
+    fireEvent.click(back);
+    expect(scrollBy).toHaveBeenLastCalledWith({ left: -150, behavior: 'smooth' });
+    // Far end: the forward arrow is gone — no dead-end button.
+    Object.defineProperty(el, 'scrollLeft', { value: 400, configurable: true });
+    fireEvent.scroll(el);
+    expect(screen.queryByRole('button', { name: 'Cuộn tới các ngày sau' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Cuộn về các ngày trước' })).toBeTruthy();
   });
 
   it('each tab carries the day colour dot', () => {
@@ -291,7 +323,7 @@ describe('review fixes UI-3', () => {
     expect(rule).toMatch(/text-decoration:\s*line-through/);
     expect(rule).not.toMatch(/opacity/);
     // Day colour carries over to ring + number, after .mk-day-N so it wins the cascade.
-    for (let n = 1; n <= 5; n++) {
+    for (let n = 1; n <= 4; n++) {
       const dayRule = css.match(new RegExp(String.raw`\.mk-skipped\.mk-day-${n}\s*\{([^}]*)\}`));
       expect(dayRule?.[1], `day ${n}`).toContain(`color: var(--color-day-${n})`);
       expect(css.indexOf(`.mk-skipped.mk-day-${n}`)).toBeGreaterThan(css.indexOf(`.mk-day-${n} {`));
@@ -544,7 +576,7 @@ describe('review fixes UI-3 (round 3)', () => {
     useTrips.setState({ trips: [trip] });
     const id = trip.days[0]!.activities[0]!.id;
     render(<TripPage id={trip.id} />);
-    const selected = () => document.querySelector(`#card-${CSS.escape(id)} .ring-brand-100`);
+    const selected = () => document.querySelector(`#card-${CSS.escape(id)} .ring-brand-300`);
     fireEvent.click(document.querySelector(`#card-${CSS.escape(id)} .cursor-pointer`)!);
     expect(selected()).toBeTruthy();
     fireEvent.click(screen.getAllByRole('tab')[0]!);
@@ -616,7 +648,7 @@ describe('review fixes UI-3 (round 4)', () => {
     expect(menu.scrollTop).toBe(124);
   });
 
-  it('the active tab keeps its day dot visible (white ring on the brand fill = day 1 colour)', () => {
+  it('the active tab keeps its day dot visible (white halo on the aqua fill)', () => {
     const { days } = seed();
     render(<DayTabs days={days} current={0} today="" onSelect={() => {}} />);
     const [active, other] = screen.getAllByRole('tab') as [HTMLElement, HTMLElement];
@@ -678,5 +710,141 @@ describe('review fixes UI-3 (round 4)', () => {
     expect(
       screen.getByRole('button', { name: 'Xem bản đồ: 0/0 điểm trên bản đồ, 2 điểm bỏ qua' }),
     ).toBeTruthy();
+  });
+});
+
+describe('review UI-4 (itinerary)', () => {
+  it('the active day tab uses dark ink on the light aqua fill (no brand-100/200 text, no white today dot)', () => {
+    const { days } = seed();
+    render(<DayTabs days={days} current={0} today={days[0]!.date} onSelect={() => {}} />);
+    const active = screen.getAllByRole('tab')[0]!;
+    const html = active.innerHTML;
+    expect(active.className).toContain('bg-brand-400');
+    expect(html).not.toMatch(/text-brand-100|text-brand-200/);
+    expect(html).toContain('text-brand-900');
+    const todayDot = active.querySelector('.h-2.w-2')!;
+    expect(todayDot.className).toContain('bg-brand-900');
+    expect(todayDot.className).not.toContain('bg-white');
+  });
+
+  it('the empty active tab says "Trống" in readable ink', () => {
+    const { days } = seed();
+    render(<DayTabs days={days} current={0} today="" onSelect={() => {}} />);
+    const trong = within(screen.getAllByRole('tab')[0]!).getByText(/Trống/);
+    expect(trong.className).toContain('text-brand-800');
+  });
+
+  it('"Xóa" in the activity ⋯ menu is red without hover, like every other danger item', () => {
+    render(
+      <ActivityCard
+        activity={act_({ id: 'a', title: 'Eo Gió' })}
+        index={0}
+        dayIndex={0}
+        selected={false}
+        onSelect={() => {}}
+        onEdit={() => {}}
+        onDelete={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Thao tác với/ }));
+    expect(screen.getByRole('menuitem', { name: 'Xóa Eo Gió' }).className).toContain(
+      'text-red-600',
+    );
+  });
+});
+
+describe('review UI-4 round 2 (itinerary)', () => {
+  /** Fake the strip geometry (jsdom has no layout) and fire a scroll to re-measure. */
+  const geometry = (el: HTMLElement, g: { left: number; client: number; width: number }) => {
+    Object.defineProperty(el, 'scrollLeft', { value: g.left, configurable: true });
+    Object.defineProperty(el, 'clientWidth', { value: g.client, configurable: true });
+    Object.defineProperty(el, 'scrollWidth', { value: g.width, configurable: true });
+    act(() => {
+      fireEvent.scroll(el);
+    });
+  };
+
+  it('a focused scroll arrow that reaches its end hands focus to the arrow back, not <body>', () => {
+    const { days } = seed();
+    const { container } = render(<DayTabs days={days} current={0} today="" onSelect={() => {}} />);
+    const strip = container.querySelector('[role="tablist"]') as HTMLElement;
+    geometry(strip, { left: 300, client: 300, width: 1000 });
+    const next = screen.getByRole('button', { name: 'Cuộn tới các ngày sau' });
+    next.focus();
+    geometry(strip, { left: 700, client: 300, width: 1000 }); // end reached
+    expect(screen.queryByRole('button', { name: 'Cuộn tới các ngày sau' })).toBeNull();
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Cuộn về các ngày trước' }),
+    );
+  });
+
+  it('no arrow left at all: focus goes to the selected tab', () => {
+    const { days } = seed();
+    const { container } = render(<DayTabs days={days} current={2} today="" onSelect={() => {}} />);
+    const strip = container.querySelector('[role="tablist"]') as HTMLElement;
+    geometry(strip, { left: 0, client: 300, width: 1000 });
+    screen.getByRole('button', { name: 'Cuộn tới các ngày sau' }).focus();
+    geometry(strip, { left: 0, client: 1000, width: 1000 }); // strip got wide enough
+    expect(document.activeElement).toBe(screen.getAllByRole('tab')[2]);
+  });
+
+  it('an arrow that loses focus normally is not re-focused when it later disappears', () => {
+    const { days } = seed();
+    const { container } = render(<DayTabs days={days} current={0} today="" onSelect={() => {}} />);
+    const strip = container.querySelector('[role="tablist"]') as HTMLElement;
+    geometry(strip, { left: 300, client: 300, width: 1000 });
+    screen.getByRole('button', { name: 'Cuộn tới các ngày sau' }).focus();
+    const tab = screen.getAllByRole('tab')[0]!;
+    tab.focus();
+    geometry(strip, { left: 700, client: 300, width: 1000 });
+    expect(document.activeElement).toBe(tab);
+  });
+
+  it('a new set of tabs with the SAME day count is observed for resizes too', () => {
+    const observed: Element[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe(el: Element) {
+          observed.push(el);
+        }
+        disconnect() {}
+        unobserve() {}
+      },
+    );
+    try {
+      const a = createTrip({ name: 'A', startDate: '2099-01-01', endDate: '2099-01-03' });
+      const b = createTrip({ name: 'B', startDate: '2099-02-01', endDate: '2099-02-03' });
+      const { rerender } = render(
+        <DayTabs days={a.days} current={0} today="" onSelect={() => {}} />,
+      );
+      rerender(<DayTabs days={b.days} current={0} today="" onSelect={() => {}} />);
+      for (const tab of screen.getAllByRole('tab')) expect(observed).toContain(tab);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("an inactive tab's today dot is brand-700 (≥ 3:1 on white), not the pale brand-500", () => {
+    const { days } = seed();
+    render(<DayTabs days={days} current={0} today={days[2]!.date} onSelect={() => {}} />);
+    const dot = screen.getAllByRole('tab')[2]!.querySelector('.h-2.w-2')!;
+    expect(dot.className).toContain('bg-brand-700');
+  });
+
+  it('the selected card stands out: brand-700 border + brand-300 ring', () => {
+    render(
+      <ActivityCard
+        activity={act_({ id: 'a', title: 'Eo Gió' })}
+        index={0}
+        dayIndex={0}
+        selected
+        onSelect={() => {}}
+        onEdit={() => {}}
+      />,
+    );
+    const box = document.querySelector('.cursor-pointer')!;
+    expect(box.className).toContain('border-brand-700');
+    expect(box.className).toContain('ring-brand-300');
   });
 });

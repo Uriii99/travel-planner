@@ -41,10 +41,20 @@ export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
 export const PAYMENT_METHODS = Object.keys(PAYMENT_METHOD_LABEL) as PaymentMethod[];
 
 export const CATEGORY_CHIP: Record<ExpenseCategory, string> = {
-  food: 'bg-orange-100 text-orange-700',
-  transport: 'bg-sky-100 text-sky-700',
-  stay: 'bg-violet-100 text-violet-700',
-  ticket: 'bg-emerald-100 text-emerald-700',
-  shopping: 'bg-pink-100 text-pink-700',
+  food: 'bg-cat-food/15 text-cat-food',
+  transport: 'bg-cat-transport/15 text-cat-transport',
+  stay: 'bg-cat-stay/15 text-cat-stay',
+  ticket: 'bg-cat-ticket/15 text-cat-ticket',
+  shopping: 'bg-cat-shopping/15 text-cat-shopping',
   other: 'bg-slate-100 text-slate-600',
+};
+
+/** Bright fill per category for bar segments (mockup-aqua budget bar). */
+export const CATEGORY_FILL: Record<ExpenseCategory, string> = {
+  food: 'bg-cat-food-fill',
+  transport: 'bg-cat-transport-fill',
+  stay: 'bg-cat-stay-fill',
+  ticket: 'bg-cat-ticket-fill',
+  shopping: 'bg-cat-shopping-fill',
+  other: 'bg-cat-other-fill',
 };

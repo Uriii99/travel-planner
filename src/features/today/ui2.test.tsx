@@ -113,6 +113,10 @@ describe('"Hôm nay" — Tiếp theo card', () => {
       directionsUrl(PLACE),
     );
     expect(h.getByRole('button', { name: /Đã đi/ }).className).toContain('min-h-12');
+    // Review UI-4: "Đã đi" (changes data) must not look like "Chỉ đường" (opens a link).
+    const doneCls = h.getByRole('button', { name: /Đã đi/ }).className;
+    expect(doneCls).toContain('bg-sage-600');
+    expect(doneCls).not.toBe(h.getByRole('link', { name: /Chỉ đường/ }).className);
     fireEvent.click(h.getByRole('button', { name: /Ghi chi phí/ }));
     expect(onLogExpense).toHaveBeenCalledWith(expect.objectContaining({ id: 'b' }));
     // The rest of the day is listed in time order, untimed last.

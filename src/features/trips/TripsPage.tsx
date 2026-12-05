@@ -1,6 +1,8 @@
 import {
   CalendarDays,
+  Check,
   ChevronDown,
+  ChevronRight,
   Copy,
   Download,
   ListChecks,
@@ -13,7 +15,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { BrandMark } from '../../components/BrandMark';
-import { Suspense, useCallback, useId, useRef, useState } from 'react';
+import { Fragment, Suspense, useCallback, useId, useRef, useState } from 'react';
 import { ConfirmDialog } from '../../components/Dialog';
 import { btnPrimary, btnSecondary, menuItemCls } from '../../components/ui';
 import { menuPlacement, useMenuKeyboard, type MenuPlacement } from '../../lib/useMenuKeyboard';
@@ -31,7 +33,7 @@ import { Z } from '../../lib/z';
 import { showToast } from '../../store/toast';
 import { duplicateTrip, shiftTripDates, updateTripInfo } from '../../store/tripOps';
 import { useTrips } from '../../store/trips';
-import type { Trip } from '../../types/trip';
+import type { Activity, Trip } from '../../types/trip';
 import { TripFormDialog } from './TripFormDialog';
 import { AccountMenu } from '../../components/AccountMenu';
 import { ExpenseFab } from '../expenses/ExpenseFab';
@@ -42,10 +44,10 @@ import ImportDialog from '../../components/LazyImportDialog';
 const GRADIENTS = [
   // "Biển & hoàng hôn": flat strips in sunset, sand, palm and sea — like
   // coloured index tabs, not rainbow gradients.
-  'from-tomato-500 to-tomato-500',
+  'from-brand-400 to-brand-400',
   'from-accent-400 to-accent-400',
   'from-sage-500 to-sage-500',
-  'from-brand-600 to-brand-600',
+  'from-brand-700 to-brand-700',
   'from-tomato-300 to-tomato-300',
 ];
 
@@ -98,7 +100,7 @@ export function TripsPage() {
         className="sticky top-0 border-b border-slate-200 bg-white/95 backdrop-blur"
         style={{ zIndex: Z.header }}
       >
-        <div className="mx-auto flex h-14 max-w-5xl items-center gap-2 px-4 max-lg:[@media(max-height:480px)]:h-10">
+        <div className="mx-auto flex h-14 max-w-5xl items-center gap-2 px-3 max-lg:[@media(max-height:480px)]:h-10">
           <BrandMark className="h-7 w-7 shrink-0 rounded-[22%]" />
           <span className="min-w-0 flex-1 truncate font-semibold text-brand-800">
             Sổ Tay Kế Hoạch
@@ -109,7 +111,7 @@ export function TripsPage() {
         <OfflineBar />
       </header>
 
-      <div className="mx-auto max-w-5xl px-4 py-5 pb-28">
+      <div className="mx-auto max-w-5xl px-3 py-5 pb-28">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-display font-bold">Kế hoạch của tôi</h1>
@@ -258,6 +260,163 @@ type CardProps = {
   onExport: () => void;
 };
 
+/**
+ * Day-progress bars (decision 1b): one bar per day, past solid / today ringed / future
+ * hollow — the shape differs, never colour alone. Bars are `flex-1`, so they divide the
+ * card width between themselves in one row, no "+N" or windowing. The gaps and the future
+ * bars' 1 px border do NOT shrink (min width ≈ 6n − 4 px with gap-1): a 60-day trip
+ * overflowed a 360 px phone card (review UI-4), so long trips use a 1 px gap — 60 days then
+ * need ≈ 180 px. Screen readers get the full state from the aria-label instead of 60
+ * meaningless bars.
+ */
+const DAY_DOTS_TIGHT = 20;
+
+function DayDots({ total, todayIndex }: { total: number; todayIndex: number }) {
+  return (
+    <div
+      role="img"
+      aria-label={`Ngày ${todayIndex + 1} trên ${total}`}
+      className={`mt-2.5 flex items-center ${total > DAY_DOTS_TIGHT ? 'gap-px' : 'gap-1'}`}
+    >
+      {Array.from({ length: total }, (_, i) => {
+        const state = i < todayIndex ? 'past' : i === todayIndex ? 'today' : 'future';
+        return (
+          <span
+            key={i}
+            aria-hidden="true"
+            className={`h-1.5 min-w-0 flex-1 rounded-full ${
+              state === 'past'
+                ? 'bg-brand-700'
+                : state === 'today'
+                  ? 'bg-accent-400 ring-2 ring-accent-500/40'
+                  : 'border border-slate-300 bg-transparent'
+            }`}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * Today's route strip (decision 1c, mockup `.strip`): numbered dots in the traveller's own
+ * order. UI-4 colour revision (final, mockup-faithful): STATUS language, not the day
+ * colour — done = solid teal + ✓, the next planned stop = amber fill + ring (the strip's
+ * single warm accent, never colour alone), upcoming = light slate with a dark number so it
+ * recedes, skipped = outlined disc with a struck number. A day-coloured strip carried no
+ * information (every dot is the same day) and clashed with the palette; the status language
+ * matches the day-progress bars above (teal = past, amber = now, pale = future).
+ * Purely decorative (aria-hidden): the "Tiếp theo …" line below already says it in words.
+ * More stops than fit: a window of up to 9 centred just before the next stop (the part of
+ * the day that still matters) — a fixed prefix would bury the next stop on busy days. The
+ * hidden stops are counted on their own side: "+a" before the first dot for stops already
+ * behind, "+b" after the last for stops still ahead (one trailing "+N" for both read as
+ * "N more to go" even when every hidden stop came before — review UI-4).
+ */
+const STRIP_WINDOW = 9;
+
+function TodayStrip({ activities }: { activities: Activity[] }) {
+  if (activities.length === 0) return null;
+  const nextPos = activities.findIndex((a) => a.status === 'planned');
+  const pivot = nextPos === -1 ? activities.length - 1 : nextPos;
+  const start = Math.max(0, Math.min(pivot - 2, activities.length - STRIP_WINDOW));
+  const shown = activities.slice(start, start + STRIP_WINDOW);
+  const hiddenBefore = start;
+  const hiddenAfter = activities.length - start - shown.length;
+  return (
+    <div aria-hidden="true" className="mt-3 flex items-center">
+      {hiddenBefore > 0 && (
+        <span
+          data-strip-more="before"
+          className="mr-1.5 shrink-0 rounded-chip bg-slate-100 px-1.5 py-0.5 text-caption font-semibold text-slate-500"
+        >
+          +{hiddenBefore}
+        </span>
+      )}
+      {shown.map((a, i) => {
+        const pos = start + i;
+        const skipped = a.status === 'skipped';
+        const isNext = pos === pivot && a.status === 'planned';
+        return (
+          <Fragment key={a.id}>
+            {i > 0 && (
+              <span className="h-0 min-w-1 flex-1 border-t-2 border-dashed border-slate-200" />
+            )}
+            <span
+              className={`grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full text-[11px] font-bold ${
+                skipped
+                  ? 'border-2 border-dashed border-slate-400 bg-white text-slate-400'
+                  : isNext
+                    ? 'bg-accent-400 text-accent-950'
+                    : a.status === 'done'
+                      ? 'bg-brand-700 text-white'
+                      : 'bg-slate-200 text-slate-600'
+              } ${isNext ? 'ring-2 ring-offset-1 ring-accent-500' : ''}`}
+            >
+              {a.status === 'done' ? (
+                <Check size={12} strokeWidth={3} />
+              ) : (
+                <span className={skipped ? 'line-through' : ''}>{pos + 1}</span>
+              )}
+            </span>
+          </Fragment>
+        );
+      })}
+      {hiddenAfter > 0 && (
+        <span
+          data-strip-more="after"
+          className="ml-1.5 shrink-0 rounded-chip bg-slate-100 px-1.5 py-0.5 text-caption font-semibold text-slate-500"
+        >
+          +{hiddenAfter}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The strip's text companion: exact counts in words, in the same three-state language
+ * (đã đi / chưa đi / bỏ qua). Out-of-order check-offs are legitimate — without numbers the
+ * decorative strip alone reads "scrambled" on such days; the counts both explain the mix at
+ * a glance and double as the strip's legend (same colours) and its accessible equivalent.
+ */
+function StripSummary({ activities }: { activities: Activity[] }) {
+  const done = activities.filter((a) => a.status === 'done').length;
+  const skipped = activities.filter((a) => a.status === 'skipped').length;
+  const left = activities.length - done - skipped;
+  // Same pivot as TodayStrip: the amber "next" dot gets its own legend entry (review UI-4).
+  const hasNext = activities.some((a) => a.status === 'planned');
+  return (
+    <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-caption text-slate-500">
+      <span className="inline-flex items-center gap-1">
+        <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-brand-700" />
+        Đã đi {done}
+      </span>
+      <span className="inline-flex items-center gap-1">
+        {/* slate-200 alone is ~1.2:1 on white — the border keeps the swatch visible. */}
+        <span
+          aria-hidden="true"
+          className="h-2.5 w-2.5 rounded-full border border-slate-400 bg-slate-200"
+        />
+        Chưa đi {left}
+      </span>
+      {hasNext && (
+        <span className="inline-flex items-center gap-1">
+          <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-accent-400" />
+          Tiếp theo
+        </span>
+      )}
+      <span className="inline-flex items-center gap-1">
+        <span
+          aria-hidden="true"
+          className="h-2.5 w-2.5 rounded-full border border-dashed border-slate-400 bg-white"
+        />
+        Bỏ qua {skipped}
+      </span>
+    </p>
+  );
+}
+
 /** The trip happening now: day N/M, next planned activity today, spent so far, big CTA. */
 function OngoingCard(props: CardProps) {
   const { trip } = props;
@@ -269,38 +428,55 @@ function OngoingCard(props: CardProps) {
   // one the user hasn't checked off is still genuinely next on their list).
   const next = day?.activities.find((a) => a.status === 'planned');
   const href = tripPath(trip.id);
+  const descId = useId();
   return (
-    <div className="relative rounded-card border border-brand-200 bg-white p-4 shadow-sm">
-      <div className="flex items-start justify-between gap-2 pr-9">
-        <div className="min-w-0">
-          <p className="truncate text-lg font-semibold">{trip.name}</p>
-          <p className="text-sm text-slate-500">
-            Ngày {dayIndex + 1}/{trip.days.length} · {formatDateRange(trip.startDate, trip.endDate)}
-          </p>
+    <div className="relative">
+      {/* F7: the WHOLE card is one link (like the upcoming/past cards) — the "Xem lịch hôm
+          nay" button look is a span inside it, so nothing interactive is ever nested. The
+          aria-label keeps the accessible name short ("trip — ngày N trên M") instead of
+          the entire card text; the ⋯ menu is a sibling outside the link. The aria-label
+          replaces the computed name, so the next stop and the amount spent are linked back
+          as the description (review UI-4) — still announced, without the decorative bits. */}
+      <a
+        href={href}
+        onClick={linkClick(href)}
+        aria-label={`${trip.name} — ngày ${dayIndex + 1} trên ${trip.days.length}`}
+        aria-describedby={`${descId}-next ${descId}-spent`}
+        className="group block rounded-card border border-brand-200 bg-white p-4 shadow-sm outline-none transition hover:shadow-md focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
+      >
+        <div className="flex items-center justify-between gap-2 pr-9">
+          <p className="min-w-0 truncate text-lg font-semibold">{trip.name}</p>
+          <ChevronRight
+            size={20}
+            aria-hidden="true"
+            className="shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-brand-700"
+          />
         </div>
-      </div>
-      <p className="mt-3 text-sm text-slate-700">
-        {next ? (
-          <>
-            Tiếp theo <b className="tabular-nums">{next.startTime ?? 'trong ngày'}</b> ·{' '}
-            {next.title}
-          </>
-        ) : (
-          'Không còn hoạt động nào hôm nay'
-        )}
-      </p>
-      <div className="mt-4 flex items-center justify-between gap-3">
-        <a
-          href={href}
-          onClick={linkClick(href)}
-          className="flex min-h-11 items-center rounded-btn bg-brand-600 px-4 font-semibold text-white hover:bg-brand-700"
-        >
-          Xem lịch hôm nay →
-        </a>
-        <span className="text-sm text-slate-500">
-          Đã chi <b className="text-slate-800 tabular-nums">{formatVndShort(spent(trip))}</b>
-        </span>
-      </div>
+        <p className="text-sm text-slate-500">
+          Ngày {dayIndex + 1}/{trip.days.length} · {formatDateRange(trip.startDate, trip.endDate)}
+        </p>
+        <DayDots total={trip.days.length} todayIndex={dayIndex} />
+        {day && <TodayStrip activities={day.activities} />}
+        {day && day.activities.length > 0 && <StripSummary activities={day.activities} />}
+        <p id={`${descId}-next`} className="mt-2.5 text-sm text-slate-700">
+          {next ? (
+            <>
+              Tiếp theo <b className="tabular-nums">{next.startTime ?? 'trong ngày'}</b> ·{' '}
+              {next.title}
+            </>
+          ) : (
+            'Không còn hoạt động nào hôm nay'
+          )}
+        </p>
+        <div className="mt-3.5 flex items-center justify-between gap-3">
+          <span className="flex min-h-11 items-center rounded-btn bg-accent-400 px-4 font-semibold text-accent-950 group-hover:bg-accent-500">
+            Xem lịch hôm nay →
+          </span>
+          <span id={`${descId}-spent`} className="text-sm text-slate-500">
+            Đã chi <b className="text-slate-800 tabular-nums">{formatVndShort(spent(trip))}</b>
+          </span>
+        </div>
+      </a>
       <CardMenu {...props} />
     </div>
   );
@@ -321,7 +497,7 @@ function TripCard(props: CardProps & { status: 'upcoming' | 'past' }) {
       <a
         href={href}
         onClick={linkClick(href)}
-        className={`block ${status === 'past' ? 'opacity-90' : ''}`}
+        className={`block rounded-card outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 ${status === 'past' ? 'opacity-90' : ''}`}
       >
         {/* No overflow-hidden on the card — it clipped the ⋯ menu (review UI-1 #1);
             the strip carries the rounding instead. */}
@@ -335,7 +511,7 @@ function TripCard(props: CardProps & { status: 'upcoming' | 'past' }) {
           {status === 'upcoming' ? (
             <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
               {phase.phase === 'before' && (
-                <span className="rounded-full bg-tomato-50 px-2 py-0.5 text-xs font-medium text-tomato-700">
+                <span className="rounded-full bg-accent-50 px-2 py-0.5 text-xs font-medium text-accent-700">
                   còn {phase.daysUntil} ngày
                 </span>
               )}

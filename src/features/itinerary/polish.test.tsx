@@ -326,7 +326,7 @@ describe('Hôm nay before the trip uses the brand tokens (B4)', () => {
     fireEvent.click(nav().getByRole('button', { name: 'Hôm nay' }));
     const html = document.querySelector('main')!.innerHTML;
     expect(html).not.toMatch(/\b(from|to|text|bg)-(sky|indigo)-/);
-    expect(html).toContain('bg-tomato-600');
+    expect(html).toContain('bg-accent-400');
     expect(html).not.toContain('bg-gradient');
   });
 });

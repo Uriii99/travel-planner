@@ -91,8 +91,8 @@ describe('F6 · touch targets ≥ 24 px', () => {
 
 describe('F14 · one solid "selected" look for pickers', () => {
   it('pickerCls is the solid sea block when active, quiet bordered when idle', () => {
-    expect(pickerCls(true)).toContain('bg-brand-600');
-    expect(pickerCls(true)).toContain('text-white');
+    expect(pickerCls(true)).toContain('bg-brand-400');
+    expect(pickerCls(true)).toContain('text-brand-900');
     expect(pickerCls(false)).toContain('border-field');
     expect(pickerCls(false)).not.toContain('bg-brand-600');
   });
@@ -107,8 +107,8 @@ describe('F14 · one solid "selected" look for pickers', () => {
     const pay = screen.getByRole('button', { name: 'Chuyển khoản' });
     for (const el of [cat, pay]) {
       expect(el.getAttribute('aria-pressed')).toBe('true');
-      expect(el.className).toContain('bg-brand-600');
-      expect(el.className).toContain('text-white');
+      expect(el.className).toContain('bg-brand-400');
+      expect(el.className).toContain('text-brand-900');
     }
     expect(cat.className).not.toContain('slate-700');
     expect(pay.className).not.toContain('slate-700');
@@ -355,6 +355,33 @@ describe('shared menu keyboard (GĐ 8 UI-3)', () => {
     expect(menu.className).toContain('bottom-full');
     expect(menu.className).toContain('overflow-y-auto');
     expect(trigger.getAttribute('aria-controls')).toBe(menu.id);
+  });
+
+  it('AccountMenu: an item that opens a confirm first parks focus on the account button (review UI-4)', () => {
+    render(<AccountMenu />);
+    const trigger = screen.getByRole('button', { name: 'Tài khoản bob' });
+    for (const name of [
+      'Thoát',
+      /Thoát trên các thiết bị khác/,
+      /Thoát và xóa dữ liệu/,
+      /Xóa tài khoản/,
+    ]) {
+      fireEvent.click(trigger);
+      const seen: (Element | null)[] = [];
+      const proto = HTMLDialogElement.prototype;
+      const show = proto.showModal;
+      proto.showModal = function (this: HTMLDialogElement) {
+        seen.push(document.activeElement); // what the native dialog will restore on close
+        show.call(this);
+      };
+      try {
+        fireEvent.click(screen.getByRole('menuitem', { name }));
+      } finally {
+        proto.showModal = show;
+      }
+      expect(seen[0], String(name)).toBe(trigger);
+      fireEvent.click(screen.getByRole('button', { name: 'Hủy' }));
+    }
   });
 
   it('CardMenu: an item that opens a dialog first parks focus on ⋯ (dialog returns it there)', () => {

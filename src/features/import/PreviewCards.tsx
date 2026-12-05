@@ -115,7 +115,7 @@ function RowCard({
       <button
         type="button"
         onClick={() => onOpen(r.key)}
-        className={`min-w-0 flex-1 space-y-1 rounded-chip py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${r.include ? '' : 'opacity-60'}`}
+        className={`min-w-0 flex-1 space-y-1 rounded-chip py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-brand-700 ${r.include ? '' : 'opacity-60'}`}
       >
         <span className="sr-only">Sửa dòng: </span>
         <span className="block font-semibold break-words text-slate-800">

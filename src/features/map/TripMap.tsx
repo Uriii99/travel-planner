@@ -266,7 +266,7 @@ function popupContent(a: Activity & { place: Place }, n: number): HTMLElement {
     link.href = href;
     link.target = '_blank';
     link.rel = 'noopener';
-    link.className = 'text-brand-600 hover:underline';
+    link.className = 'text-brand-700 hover:underline';
     link.textContent = label;
     links.append(link);
   }

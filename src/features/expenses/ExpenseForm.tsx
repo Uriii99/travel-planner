@@ -200,7 +200,7 @@ export function ExpenseForm({
             type="button"
             onClick={save}
             disabled={!canSave}
-            className="min-h-12 w-full rounded-btn bg-brand-600 text-base font-semibold text-white outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 active:bg-brand-700 disabled:opacity-40"
+            className="min-h-12 w-full rounded-btn bg-brand-400 text-base font-semibold text-brand-900 outline-none focus-visible:ring-2 focus-visible:ring-brand-700 active:bg-brand-500 disabled:opacity-40"
           >
             {editing ? 'Lưu thay đổi' : 'Ghi lại'}
           </button>

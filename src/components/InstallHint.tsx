@@ -93,7 +93,7 @@ export function InstallHint() {
                 setPrompt(null);
               });
             }}
-            className="mt-2 rounded-btn bg-brand-600 px-3 py-1.5 font-medium text-white hover:bg-brand-700"
+            className="mt-2 rounded-btn bg-brand-400 px-3 py-1.5 font-medium text-brand-900 hover:bg-brand-500"
           >
             Cài đặt
           </button>

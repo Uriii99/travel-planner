@@ -40,7 +40,7 @@ export function ImportSteps({
                 type="button"
                 onClick={() => onGo(s.key)}
                 aria-label={`Quay lại bước ${s.label}`}
-                className="min-h-9 rounded-chip px-2 font-medium text-brand-700 underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand-500/40"
+                className="min-h-9 rounded-chip px-2 font-medium text-brand-700 underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand-700"
               >
                 {text}
               </button>

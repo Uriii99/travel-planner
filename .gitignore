@@ -49,3 +49,6 @@ AGENTS.md
 .idea/
 .DS_Store
 Thumbs.db
+
+# local-only aqua mockup experiment (docs/ui-ux-plan/mockup-aqua/)
+docs/ui-ux-plan/mockup-aqua/

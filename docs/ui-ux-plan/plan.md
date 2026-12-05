@@ -200,9 +200,10 @@ Mượn từ B hai chi tiết rẻ: ô icon theo loại ở dòng chi tiêu, tab
      --ease-out: sẽ ghi đè ease-out của Tailwind (review PR #47) */
   /* thời lượng: :root { --motion-fast: 120ms; --motion-base: 200ms; --motion-exit: 140ms }
      → dùng duration-(--motion-fast); Tailwind v4 không có namespace --duration-* */
-  /* màu theo ngày (marker + số), lặp sau 5, luôn kèm số; chữ trắng 4.9–7.9:1 */
+  /* màu theo ngày (marker + số), luôn kèm số; chữ trắng 4.9–7.9:1.
+     UI-4 sửa đổi (quyết định 1e): bỏ day-5 tím #6d28d9 — lặp sau 4, chỉ còn hue coastal */
   --color-day-1: #0e7490; --color-day-2: #c9402a; --color-day-3: #8a5f25;
-  --color-day-4: #047857; --color-day-5: #6d28d9;
+  --color-day-4: #047857;
 }
 ```
 
@@ -266,10 +267,12 @@ Mọi phase:
 - **Làm:** một thứ tự nút **Chỉ đường → Đã đi → Bỏ qua** và một nút chính (F8); nhãn nút không rớt dòng ở 360 px (F18: rút gọn khoảng đệm / icon trên dòng); chip giờ trung tính (F23).
 - **File:** `today/TodayView.tsx`.
 - **Kiểm:** 3 trạng thái "trước chuyến" / "đang đi" / "xong ngày"; `ui2.test.tsx` (theo nhãn).
+- **Đã làm trước trong UI-4 revision (khỏi làm lại):** hero pha đang đi = amber `accent` (màu "lúc này"), nút **Đã đi** = aqua primary, thẻ "đã kết thúc" phẳng `brand-800`. UI-5 còn đúng F8, F18, F23.
 
 ### Phase 6 · Chi tiêu — `phase-8: UI-6` → `v0.8.5`
 - **Làm:**
-  - "Còn lại" là số chính; nút thêm cùng màu FAB (F13).
+  - ~~"Còn lại" là số chính~~ → **F13 sửa đổi (chủ dự án chốt sau khi soi hình 2 hướng): "Đã chi" giữ vai trò hero** (số lớn, đối chứng được với khoản đã ghi) + **"Còn lại Xđ" cỡ vừa ngay dưới hero** (brand-700 đậm — trả lời "còn được tiêu bao nhiêu" không phải lục ở legend nữa); vượt ngân sách thì hero chuyển đỏ + dòng phụ "Đã vượt Xđ" đỏ đậm — cảnh báo bằng chữ rõ nghĩa, không cần diễn giải số âm như hướng B thuần. Nút thêm cùng màu FAB giữ nguyên (đã aqua từ revision).
+  - *Đã làm trước trong UI-4 revision (khỏi làm lại):* token `--color-cat-*`, thanh phân bổ nhiều đoạn + legend có số tiền, chip danh mục phân màu, nút thêm theo màu FAB. UI-6 còn trọng tâm F12 (chip lọc) và F17 (biểu đồ theo ngày có nhãn) + áp F13 sửa đổi vào code.
   - **Chip lọc xuống dòng** thay 3 `<select>`, **cùng state lọc**, chip có `aria-pressed` (F12).
   - Ô icon danh mục.
   - Biểu đồ "Theo ngày": nhãn số trực tiếp + ký hiệu "vượt" ngoài màu đỏ, giá trị đọc được bằng bàn phím (F17).
@@ -321,7 +324,7 @@ Sau 7 đợt, checklist chỉ còn **dark mode** và **hoàn tác khi xóa chi t
 **4 quyết định đã chốt (kèm lý do):**
 
 - **1a) Một nút chính duy nhất trên thẻ hoạt động:** "Chỉ đường" khi hoạt động có địa điểm, "Sửa" khi không có; mọi thao tác còn lại (Sửa/Chi phí/Google Maps/Link/Xóa) trong menu ⋯. Lý do: thao tác lúc đang đi bằng điện thoại một tay — một hành động rõ ràng, không rủi ro bấm nhầm; desktop vẫn sửa nhanh qua bảng.
-- **1b) Chấm số màu theo NGÀY** (`--color-day-1..5`, lặp sau 5 ngày bằng modulo), dùng chung tab ngày / chấm thẻ / ActivityTable / marker + đường lộ trình bản đồ. Trạng thái KHÔNG chỉ bằng màu: đã đi = ✓ thay số; bỏ qua = chấm viền màu ngày trên nền trắng, số gạch ngang + chữ "Bỏ qua" (không làm mờ — số trắng trên nền mờ < 4.5:1); chưa đi = số. Không còn tô theo STATUS_BG cho chấm số.
+- **1b) Chấm số màu theo NGÀY** (`--color-day-1..5`, lặp sau 5 ngày bằng modulo — *UI-4 quyết định 1e sửa: còn 1..4, lặp sau 4*), dùng chung tab ngày / chấm thẻ / ActivityTable / marker + đường lộ trình bản đồ. Trạng thái KHÔNG chỉ bằng màu: đã đi = ✓ thay số; bỏ qua = chấm viền màu ngày trên nền trắng, số gạch ngang + chữ "Bỏ qua" (không làm mờ — số trắng trên nền mờ < 4.5:1); chưa đi = số. Không còn tô theo STATUS_BG cho chấm số.
 - **1c) Độ rộng desktop (F24):** header + thanh tab + tab Lịch trình của TripPage `max-w-7xl`; các tab một cột (Hôm nay/Chi tiêu/Đặt chỗ/Hành lý) cùng `max-w-3xl` căn giữa; chuyển tab không làm header/nav đổi độ rộng. Mobile không đổi. *(TripsPage giữ `max-w-5xl` — header và lưới thẻ `lg:grid-cols-3` của nó đã thẳng mép nhau; ép max-w-3xl sẽ vỡ lưới 3 cột.)*
 - **1d) Menu dùng chung = hook `useMenuKeyboard` + helper `menuItemCls(tone)`** trong ui.ts — KHÔNG làm component `<Menu>`: mỗi nơi giữ markup riêng (khác nhau về header, disabled state, vị trí), chỉ gom hành vi bàn phím. Lý do: ba menu (AccountMenu, CardMenu, menu ⋯ thẻ) có cấu trúc khác nhau đủ lớn để component chung hoá sinh prop phức tạp, trong khi phần dễ sai — điều hướng phím — là giống hệt nhau.
 
@@ -334,6 +337,30 @@ Sau 7 đợt, checklist chỉ còn **dark mode** và **hoàn tác khi xóa chi t
 - **F24 — độ rộng:** TripPage header/nav/Lịch trình `max-w-7xl`; Hôm nay/Chi tiêu/Đặt chỗ/Hành lý `max-w-2xl`→`max-w-3xl` căn giữa; không tab nào làm header đổi độ rộng (đo 1280: width không đổi khi chuyển tab). Mobile giữ nguyên.
 - **Test:** `src/features/itinerary/itineraryUi3.test.tsx` mới (27 test sau 3 vòng review; menu hook trên 3 menu, nút chính/menu ⋯ đúng nhãn không trùng, chấm ngày modulo 5 — ngày 6 về màu ngày 1, ✓/"Bỏ qua" không chỉ màu, DayTabs phím + roving tabindex, marker attrs + Enter chọn + class ngày, DAY_COLORS khớp index.css, độ rộng khung). polish.test.tsx/ui2.test.tsx/today cập nhật theo vai trò menuitem mới (sửa — không xóa). Mutation test: phá modulo `% 5`→`% 4` trong `dayBgCls` → test đỏ đúng, revert.
 - **Chụp 360/390/1280/ngang 844×390/1366×450** (dữ liệu 8 ngày, 6 hoạt động): không tràn ngang mọi khung (overflow-x = 0), menu ⋯ không bị cắt, header width không đổi khi chuyển tab ở 1280.
+
+### Kết quả UI-4 (đã làm)
+
+**Quyết định đã chốt (kèm lý do):**
+
+- **1a) Cả thẻ "Đang đi" là MỘT link** tới kế hoạch (giống thẻ Sắp tới/Đã qua): "Xem lịch hôm nay →" chỉ còn là `<span>` trông như nút bên trong link — không lồng phần tử tương tác. Link có `aria-label` ngắn (`<tên> — ngày N trên M`) thay vì đọc cả đống chữ trong thẻ; nút ⋯ (CardMenu) nằm NGOÀI `<a>` như TripCard — bấm ⋯ không điều hướng. Lý do: một điểm chạm lớn cho hành động chiếm 95% (mở kế hoạch), đúng pattern card-link phổ biến và không vi phạm HTML (a trong a).
+- **1b) Thanh tiến độ ngày = các thanh `flex-1`**: ngày qua đặc / hôm nay đặc + ring / ngày tới rỗng viền — khác HÌNH DẠNG không chỉ màu; `role="img"` + aria-label "Ngày N trên M". Chọn nén flex-1 thay vì giới hạn "+N": mọi thanh tự chia độ rộng thẻ nên 4 ngày hay 60 ngày đều vừa đúng một hàng — không cần logic cửa sổ, không tràn ngang theo cấu trúc, không mất thông tin ngày nào. Trình đọc màn hình đọc nhãn thay vì 60 thanh vô nghĩa.
+- **1c) Dải lộ trình hôm nay — NGÔN NGỮ TRẠNG THÁI, đúng mockup gốc (sửa đổi 1e)**: đã đi = teal đặc + ✓ trắng, tiếp theo = amber đặc + ring — *revision đổi tomato → amber theo palette Aqua Splash* — (nhấn ấm duy nhất, không chỉ màu), chưa tới = xám nhạt `slate-200` + số đậm `slate-600` (bản a11y của chữ-trắng-trên-xám trong mockup vốn chỉ ~1.6:1), bỏ qua = đĩa trắng viền xám + số gạch. Dải cùng "thứ tiếng" với thanh tiến độ ngày phía trên (teal = quá khứ, amber = hiện tại, nhạt = tương lai). Không theo màu ngày vì trong một thẻ mọi chấm cùng một ngày — màu ngày ở đây không mang thông tin, chỉ tạo khối màu nhiễu (và điểm Tiếp theo tomato chìm hẳn vào ngày 2 đỏ nâu). Quá 9 chấm: cửa sổ 9 chấm neo ngay trước điểm "Tiếp theo" + chip "+N" (prefix cố định sẽ chôn điểm quan trọng nhất vào ngày dày hoạt động). Ngày trống không hiện dải. Dải `aria-hidden` vì dòng "Tiếp theo …" đã nói bằng chữ.
+
+**UI-4 revision · Palette Aqua Splash (chủ dự án chốt từ mockup docs/ui-ux-plan/mockup-aqua/, sau khi soi 4 màn):** toàn app chuyển tông — nút chính/FAB/ngày đang chọn = aqua sáng `#85CED1` với chữ mực `#0F3D42` (6.65:1, không bao giờ chữ trắng vì chỉ đạt ~1.9:1), hover `#6BBEC2`; link/brand-text trên nền sáng `#176B70` hover `#115256`; canvas lạnh `#F4F9F9` thay cát kem; màu "lúc này" tomato-đỏ → amber (hero Hôm nay, CTA Xem lịch hôm nay, thanh/chấm hôm nay — accent-400 + mực accent-950 8.26:1); tomato chỉ còn dải trang trí tomato-300 trên thẻ. Logo giữ nguyên hình, ô nền đổi gradient `#85CED1→#5FB7BC`. Test contrast canh các cặp mới trong contrast.test.ts.
+- **1d) TripsPage giữ `max-w-5xl`** (chốt từ UI-3): lưới thẻ `lg:grid-cols-3` cần độ rộng, header và lưới đã thẳng mép nhau.
+
+- **1e) Sửa đổi màu toàn cục (chốt khi review ảnh chụp UI-4 — thay một phần quyết định màu ngày của UI-1/UI-3)**: khung danh sách ban đầu có 7–8 hue trong một màn (teal + tím + tomato + cát + xanh lá…) — nhiễu. Hai thay đổi:
+  - *Dải lộ trình trong thẻ Đang đi chuyển trung tính* (xem 1c): dải là trang trí (`aria-hidden`) nhưng chiếm vùng màu lớn nhất khung; màu ngày ở đây không mang thông tin gì thêm vì ngày hôm nay là cố định — khác tab ngày/chấm thẻ/bản đồ nơi màu ngày thật sự nhóm các hoạt động cùng ngày.
+  - *Hệ màu ngày còn 4 thay vì 5* (`--color-day-1..4`, mod 4): tím `#6d28d9` là hue duy nhất ngoài palette "Biển & hoàng hôn". Màu lặp nhanh hơn (ngày 1 ≡ ngày 5) nhưng không mất thông tin vì mọi chấm/marker luôn kèm số thứ tự; 4 hue coastal đủ phân biệt và dịu hơn hẳn.
+  - *Re-hue brand sang aqua (Pantone Aqua Splash)*: thang brand cyan `#0e7490`… → aqua-teal `#1e7d82`… (brand-300 `#85d1d4` ≈ Aqua Splash thật, chỉ dùng cho nền nhẹ vì chữ trắng trên nó ~1.9:1); day-1 theo brand mới. Độ sáng từng bậc giữ tương đương cyan nên mọi cặp tương phản đang đạt vẫn đạt (contrast.test.ts canh).
+- **1f) Thẻ ngân sách trắng + màu danh mục (chốt từ mockup ảnh chụp, phạm vi vượt TripsPage — đụng đất UI-6):** thẻ tổng chi chuyển từ khối brand đậm sang **thẻ trắng viền mảnh** — nhãn caps "ĐÃ CHI / NGÂN SÁCH", số hero đen `/ ngân sách`, thanh phân bổ **nhiều đoạn theo danh mục** trên track aqua nhạt `brand-100`, legend chấm màu + tên + số tiền, "còn X" brand-700 (vượt → đỏ). Thêm 12 token `--color-cat-*` (base đậm cho chữ/icon + fill tươi cho thanh) cho danh mục chi tiêu: đỏ-hồng tươi Ăn uống `#F0617A`, aqua Vé `#3FC1C9`, amber Di chuyển `#EBAE45`, xanh mint Lưu trú `#3DBE8B`, xám Mua sắm/Khác — **xóa màu tím** khỏi chip danh mục. Họ màu gốc giữ nguyên chỉ tươi sáng hơn (chốt của chủ dự án: "đỏ → đỏ hồng tươi"). Chip danh mục trong danh sách chi + thanh "Theo danh mục" dùng chung token.
+- **1g) Tinh chỉnh trên localhost thật (chốt):** (i) rãnh hai bên trang `px-4` → **`px-3`** ở TripsPage + khung TripPage — trên 390 px nội dung rộng thêm 8 px; các trang còn lại chuẩn hóa khi tới phase của nó (bài học: thanh sticky Hành lý `-mx-4` đã phải sửa thành `-mx-3` — mọi negative-margin ăn theo gutter phải kiểm lại khi đổi gutter); (ii) thẻ "đã kết thúc" trong Hôm nay: gradient slate (vi phạm cấm gradient tối) → **phẳng `brand-800`** chữ trắng, cột số Đã đi sage-300 / Chưa đi accent-300; (iii) dải lộ trình: "bỏ qua" thêm **viền nét đứt** để tách hẳn "chưa tới" (trước đọc gần như nhau); (iv) thêm **dòng tóm tắt chữ** dưới dải — `Đã đi N · Chưa đi N · Bỏ qua N` đếm trên toàn bộ hoạt động của ngày, kèm chấm màu mini đúng trạng thái (kiêm chú thích + accessible text) — vì tick lộn thứ tự là hợp lệ, không có con số thì dải "xào trộn" đọc như lỗi.
+
+**Việc đã làm:**
+
+- `TripsPage.tsx`: OngoingCard viết lại theo mockup A — tiêu đề + chevron, "Ngày N/M · khoảng ngày", `DayDots` (thanh tiến độ), `TodayStrip` (dải lộ trình, cửa sổ `STRIP_WINDOW = 9`), dòng "Tiếp theo", hàng "Xem lịch hôm nay" (span giả nút, tomato-600 theo mockup `var(--now)`, group-hover đậm hơn) + "Đã chi". Logic "Tiếp theo"/"Đã chi" giữ nguyên. Focus ring `focus-visible:ring-brand-600` bao trọn thẻ (brand-600 trên trắng 5.36:1 ≥ 3:1); TripCard thêm cùng ring cho nhất quán — Tab qua thẻ = 1 điểm dừng link + 1 cho ⋯.
+- Test `src/features/trips/tripsUi4.test.tsx` (12 test): một link duy nhất không lồng tương tác, ⋯ ngoài link, thứ tự focus link → ⋯, số thanh = số ngày (30 ngày đều flex-1), ✓/viền/ring trên dải, cửa sổ "+N", ngày trống không dải, ngày 6 về màu ngày 1, menu Esc trả focus. `ui1.test.tsx` cập nhật theo cấu trúc mới (sửa — không xóa).
+- **Bài học mutation test**: lần đầu seed 5 done + 10 planned — điểm "Tiếp theo" vẫn lọt prefix cố định nên test KHÔNG đỏ khi phá. Sửa seed thành 9 done + 6 planned (điểm Tiếp theo ngoài prefix) → mutant `start = 0` đỏ đúng. Đây là minh chứng quy trình thử phá bắt được test yếu.
 - **Sửa sau 3 vòng review (PR #49):**
   - Menu dùng chung: Tab ra ngoài thì đóng (`focusout`); mở menu focus mục đầu với `preventScroll`; ↑ khi focus đang ở nút ⋯ tới mục **cuối**; Space mở được mục dạng link (Google Maps, Link). `menuOpensUp()` + `MENU_ROOM` dùng chung: menu ⋯ thẻ hoạt động và thẻ kế hoạch tự mở **ngược lên** khi gần mép dưới, có `max-h` + cuộn; cả 3 menu có tên (`aria-label`).
   - Bản đồ: dời địa điểm thì marker vẽ lại đúng chỗ (`dataKey` stringify cả cấu trúc); đường lộ trình tạo với màu ngày hiện tại (style tải muộn); chú giải = màu ngày + ✓ + viền "Bỏ qua" (bỏ `STATUS_BG`); ngày toàn điểm "bỏ qua" vẫn hiện bản đồ + chú giải; nhãn vùng cùng số với nút bản đồ, thêm ", N điểm bỏ qua".

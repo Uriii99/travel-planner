@@ -137,7 +137,7 @@ export function ChecklistView({ trip }: { trip: Trip }) {
       {/* Progress stays in view while scrolling a long list (spec §5.5). Sits under the
           56 px header; on desktop also under the sticky tab bar. */}
       <div
-        className="sticky top-14 max-lg:[@media(max-height:480px)]:top-10 -mx-4 space-y-2 bg-paper/95 px-4 py-2 backdrop-blur lg:top-[7.0625rem]"
+        className="sticky top-14 max-lg:[@media(max-height:480px)]:top-10 -mx-3 space-y-2 bg-paper/95 px-3 py-2 backdrop-blur lg:top-[7.0625rem]"
         style={{ zIndex: Z.stickyBar }}
         data-testid="checklist-progress"
       >
@@ -199,7 +199,7 @@ export function ChecklistView({ trip }: { trip: Trip }) {
                 templateItems.length === 0 ||
                 templateItems.length > MAX_TEMPLATE_ITEMS
               }
-              className="shrink-0 rounded-btn bg-brand-600 px-3 text-sm font-semibold text-white disabled:opacity-40"
+              className="shrink-0 rounded-btn bg-brand-400 px-3 text-sm font-semibold text-brand-900 disabled:opacity-40"
             >
               Lưu mẫu
             </button>
@@ -285,7 +285,7 @@ export function ChecklistView({ trip }: { trip: Trip }) {
                     aria-pressed={item.checked}
                     aria-label={item.checked ? `Bỏ tick ${item.text}` : `Tick ${item.text}`}
                     // 44 px touch target around a 28 px box (spec §1.2 rule 1).
-                    className="-my-1 -ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-chip outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
+                    className="-my-1 -ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-chip outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
                   >
                     <span
                       className={`flex h-7 w-7 items-center justify-center rounded-chip border ${
@@ -320,7 +320,7 @@ export function ChecklistView({ trip }: { trip: Trip }) {
           tab bar (the FAB is lifted above it on this tab); on desktop sticky at the end of
           the list. Enter adds and keeps typing in the item field. */}
       <div
-        className="fixed inset-x-0 bottom-[calc(3.8125rem+env(safe-area-inset-bottom))] max-lg:[@media(max-height:480px)]:bottom-[calc(2.8125rem+env(safe-area-inset-bottom))] border-t border-slate-200 bg-white px-4 py-2 lg:sticky lg:inset-x-auto lg:bottom-0 lg:rounded-card lg:border lg:px-2"
+        className="fixed inset-x-0 bottom-[calc(3.8125rem+env(safe-area-inset-bottom))] max-lg:[@media(max-height:480px)]:bottom-[calc(2.8125rem+env(safe-area-inset-bottom))] border-t border-slate-200 bg-white px-3 py-2 lg:sticky lg:inset-x-auto lg:bottom-0 lg:rounded-card lg:border lg:px-2"
         style={{ zIndex: Z.dockedBar }}
         data-testid="checklist-add-bar"
       >
@@ -372,7 +372,7 @@ export function ChecklistView({ trip }: { trip: Trip }) {
               onClick={add}
               disabled={!text.trim() || full}
               aria-label="Thêm món"
-              className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-btn bg-brand-600 text-white disabled:opacity-40"
+              className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-btn bg-brand-400 text-brand-900 disabled:opacity-40"
             >
               <Plus size={18} />
             </button>
