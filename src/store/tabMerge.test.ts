@@ -1,4 +1,4 @@
-﻿import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { Trip } from '../types/trip';
 import { addActivity, createTrip, updateTripInfo } from './tripOps';
 import { reconcileTabs } from './tabMerge';
@@ -10,8 +10,8 @@ const add = (t: Trip, title: string) => addActivity(t, t.days[0]!.id, { title, c
 const titles = (t: Trip | undefined) => t?.days[0]!.activities.map((a) => a.title);
 
 describe('reconcileTabs (issue #43)', () => {
-  it('the reported race: both tabs add to the same trip â†’ a conflict, nothing silently lost', () => {
-    const base = trip('PhÃº Quá»‘c');
+  it('the reported race: both tabs add to the same trip → a conflict, nothing silently lost', () => {
+    const base = trip('Phú Quốc');
     const alpha = add(base, 'Alpha'); // the other tab, already stored
     const beta = add(base, 'Beta'); // this tab, about to write
     const r = reconcileTabs([base], [alpha], [beta]);
@@ -31,7 +31,7 @@ describe('reconcileTabs (issue #43)', () => {
     expect(r.shown).toEqual(r.stored);
   });
 
-  it('only the other tab changed â†’ take it (the old reload behaviour)', () => {
+  it('only the other tab changed → take it (the old reload behaviour)', () => {
     const a = trip('A');
     const theirs = updateTripInfo(a, { name: 'A2', startDate: a.startDate, endDate: a.endDate });
     const r = reconcileTabs([a], [theirs], [a]);
@@ -41,19 +41,15 @@ describe('reconcileTabs (issue #43)', () => {
 
   it('trips created in either tab are kept; identical edits are not a conflict', () => {
     const a = trip('A');
-    const mineNew = trip('Má»›i á»Ÿ tab nÃ y');
-    const theirsNew = trip('Má»›i á»Ÿ tab kia');
+    const mineNew = trip('Mới ở tab này');
+    const theirsNew = trip('Mới ở tab kia');
     const same = add(a, 'X');
     const r = reconcileTabs([a], [same, theirsNew], [same, mineNew]);
     expect(r.conflicts).toEqual([]);
-    expect(r.stored.map((t) => t.name).sort()).toEqual([
-      'A',
-      'Má»›i á»Ÿ tab kia',
-      'Má»›i á»Ÿ tab nÃ y',
-    ]);
+    expect(r.stored.map((t) => t.name).sort()).toEqual(['A', 'Mới ở tab kia', 'Mới ở tab này']);
   });
 
-  it('deleted here while edited there â†’ a conflict (mine = null), not a silent delete', () => {
+  it('deleted here while edited there → a conflict (mine = null), not a silent delete', () => {
     const a = trip('A');
     const r = reconcileTabs([a], [add(a, 'edited there')], []);
     expect(r.conflicts).toEqual([{ id: a.id, mine: null, theirs: expect.any(Object) }]);
