@@ -101,28 +101,32 @@ describe('F7 — the ongoing card is ONE link (1a)', () => {
   });
 });
 
-describe('day-progress bars (1b)', () => {
-  it('one bar per day; past solid / today ringed / future hollow — shape differs, not only colour', () => {
+describe('trip-progress bar (1b)', () => {
+  it('one continuous bar, three zones: teal past / amber today / pale track — never a row of segments', () => {
     useTrips.setState({ trips: [ongoingTrip('Đà Lạt', 4, 1)], hydrated: true } as never);
     render(<TripsPage />);
-    const dots = screen.getByRole('img', { name: 'Ngày 2 trên 4' });
-    const bars = [...dots.querySelectorAll('span')];
-    expect(bars).toHaveLength(4);
-    expect(bars[0]!.className).toContain('bg-brand-700'); // past: solid
-    expect(bars[0]!.className).not.toContain('border');
-    expect(bars[1]!.className).toContain('ring-2'); // today: ringed — a SHAPE difference
-    expect(bars[2]!.className).toContain('border');
-    expect(bars[2]!.className).not.toContain('bg-brand-700'); // future: hollow
-    expect(bars[3]!.className).toContain('border');
+    const bar = screen.getByRole('img', { name: 'Ngày 2 trên 4' });
+    // Review round 2: per-day segments stacked above the activity-dot strip read as two
+    // aligned rows of one system (a false parallel — the axes share nothing). One bar,
+    // three zones: past teal, today amber, the pale track itself is the future.
+    const zones = [...bar.querySelectorAll('span')];
+    expect(zones).toHaveLength(2); // one past day + today; the future is the track colour
+    expect(zones[0]!.className).toContain('bg-brand-700');
+    expect(zones[0]!.style.width).toBe('25%'); // 1 of 4 days behind
+    expect(zones[1]!.className).toContain('bg-accent-400');
+    expect(zones[1]!.style.width).toBe('25%'); // today is one day-slice
+    expect(bar.className).toContain('bg-slate-200'); // future = track
+    expect(bar.className).toContain('overflow-hidden');
   });
 
-  it('every bar is flex-1: all 30 days share one row, no truncation', () => {
+  it('scales to any trip length without windowing or truncation', () => {
     useTrips.setState({ trips: [ongoingTrip('Xuyên Việt', 30, 14)], hydrated: true } as never);
     render(<TripsPage />);
-    const dots = screen.getByRole('img', { name: 'Ngày 15 trên 30' });
-    const bars = [...dots.querySelectorAll('span')];
-    expect(bars).toHaveLength(30); // all days shown, no truncation needed
-    for (const b of bars) expect(b.className).toContain('flex-1');
+    const bar = screen.getByRole('img', { name: 'Ngày 15 trên 30' });
+    const zones = [...bar.querySelectorAll('span')];
+    expect(zones).toHaveLength(2);
+    expect(parseFloat(zones[0]!.style.width)).toBeCloseTo((14 / 30) * 100, 3); // 14 days behind
+    expect(parseFloat(zones[1]!.style.width)).toBeCloseTo(100 / 30, 3); // today = one thirtieth
   });
 });
 
@@ -257,24 +261,27 @@ describe('strip text summary — đã đi / chưa đi / bỏ qua in words', () =
 });
 
 describe('review UI-4 (trips list)', () => {
-  it('a 60-day trip fits a 360 px phone card: long trips use a 1 px gap', () => {
+  it('a 60-day trip never overflows: the continuous bar has no per-day segments at all', () => {
     useTrips.setState({ trips: [ongoingTrip('Xuyên Á', 60, 0)], hydrated: true } as never);
     render(<TripsPage />);
-    const dots = screen.getByRole('img', { name: 'Ngày 1 trên 60' });
-    expect(dots.className).toContain('gap-px');
-    expect(dots.className).not.toContain('gap-1');
-    // Non-shrinking minimum: 59 gaps × 1 px + 59 future bars × 2 px border ≈ 177 px, well
-    // inside the ~304 px content box of a 360 px card (gap-1 needed ≈ 354 px).
-    const bordered = [...dots.querySelectorAll('span')].filter((b) =>
-      b.className.includes('border'),
-    ).length;
-    expect(59 * 1 + bordered * 2).toBeLessThan(304);
+    const bar = screen.getByRole('img', { name: 'Ngày 1 trên 60' });
+    // Day 1 of 60: nothing behind, today is one sixtieth — the bar is two spans whatever
+    // the trip length, so the 360 px overflow problem of the segmented row cannot recur.
+    expect([...bar.querySelectorAll('span')]).toHaveLength(1);
+    expect(bar.querySelector('span')!.className).toContain('bg-accent-400');
+    expect(bar.className).not.toMatch(/gap-/);
   });
 
-  it('short trips keep the roomier gap-1', () => {
-    useTrips.setState({ trips: [ongoingTrip('Đà Lạt', 4, 1)], hydrated: true } as never);
-    render(<TripsPage />);
-    expect(screen.getByRole('img', { name: 'Ngày 2 trên 4' }).className).toContain('gap-1');
+  it('the "+N" overflow chips keep clear of the neighbouring dots (review round 2)', () => {
+    const statuses = Array.from({ length: 15 }, (_, i) => (i < 3 ? 'done' : 'planned'));
+    const trip = withActivities(ongoingTrip('Đà Lạt', 3, 1), statuses, 1);
+    useTrips.setState({ trips: [trip], hydrated: true } as never);
+    const { container } = render(<TripsPage />);
+    const before = container.querySelector('[data-strip-more="before"]');
+    if (before) expect(before.className).toContain('mr-2.5');
+    const after = container.querySelector('[data-strip-more="after"]');
+    if (after) expect(after.className).toContain('ml-2.5');
+    expect(before ?? after).toBeTruthy(); // 15 activities always overflow the 9-dot window
   });
 
   it('the card link still announces the next stop and the amount spent (aria-describedby)', () => {

@@ -269,31 +269,30 @@ type CardProps = {
  * need ≈ 180 px. Screen readers get the full state from the aria-label instead of 60
  * meaningless bars.
  */
-const DAY_DOTS_TIGHT = 20;
-
+/**
+ * Trip-progress bar (decision 1b — UI-4 review round 2): ONE continuous bar, three zones in
+ * the familiar language — teal = days behind, amber = today, pale = days ahead. The first
+ * version drew one segment per day: a row of N segments stacked directly above the strip of
+ * per-activity dots read as two aligned rows of the SAME system, and reviewers compared
+ * positions that share no axis (a ✓ on today's last activity sits under some far-future day
+ * segment purely by x-coordinate). A continuous bar can never be positionally compared to
+ * discrete dots — that was the real defect; the two rows measure different axes by design
+ * (trip days vs. today's activities) and cannot share one data source. The "Ngày N/M" text
+ * above already carries the exact numbers the segments could never be counted by eye.
+ */
 function DayDots({ total, todayIndex }: { total: number; todayIndex: number }) {
+  const pastPct = (todayIndex / total) * 100;
+  const todayPct = 100 / total;
   return (
     <div
       role="img"
       aria-label={`Ngày ${todayIndex + 1} trên ${total}`}
-      className={`mt-2.5 flex items-center ${total > DAY_DOTS_TIGHT ? 'gap-px' : 'gap-1'}`}
+      className="mt-2.5 flex h-1.5 overflow-hidden rounded-full bg-slate-200"
     >
-      {Array.from({ length: total }, (_, i) => {
-        const state = i < todayIndex ? 'past' : i === todayIndex ? 'today' : 'future';
-        return (
-          <span
-            key={i}
-            aria-hidden="true"
-            className={`h-1.5 min-w-0 flex-1 rounded-full ${
-              state === 'past'
-                ? 'bg-brand-700'
-                : state === 'today'
-                  ? 'bg-accent-400 ring-2 ring-accent-500/40'
-                  : 'border border-slate-300 bg-transparent'
-            }`}
-          />
-        );
-      })}
+      {pastPct > 0 && (
+        <span aria-hidden="true" className="bg-brand-700" style={{ width: `${pastPct}%` }} />
+      )}
+      <span aria-hidden="true" className="bg-accent-400" style={{ width: `${todayPct}%` }} />
     </div>
   );
 }
@@ -328,7 +327,7 @@ function TodayStrip({ activities }: { activities: Activity[] }) {
       {hiddenBefore > 0 && (
         <span
           data-strip-more="before"
-          className="mr-1.5 shrink-0 rounded-chip bg-slate-100 px-1.5 py-0.5 text-caption font-semibold text-slate-500"
+          className="mr-2.5 shrink-0 rounded-chip bg-slate-100 px-1.5 py-0.5 text-caption font-semibold text-slate-500"
         >
           +{hiddenBefore}
         </span>
@@ -365,7 +364,7 @@ function TodayStrip({ activities }: { activities: Activity[] }) {
       {hiddenAfter > 0 && (
         <span
           data-strip-more="after"
-          className="ml-1.5 shrink-0 rounded-chip bg-slate-100 px-1.5 py-0.5 text-caption font-semibold text-slate-500"
+          className="ml-2.5 shrink-0 rounded-chip bg-slate-100 px-1.5 py-0.5 text-caption font-semibold text-slate-500"
         >
           +{hiddenAfter}
         </span>
