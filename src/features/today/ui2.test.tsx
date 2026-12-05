@@ -414,7 +414,10 @@ describe('itinerary', () => {
       render(<TripPage id={trip.id} />);
       fireEvent.click(screen.getAllByRole('tab')[1]!);
       expect(screen.getByText('Chưa có hoạt động nào trong ngày này')).toBeDefined();
-      expect(screen.getAllByRole('button', { name: /Thêm hoạt động/ })).toHaveLength(1); // no duplicate
+      // Exactly one INLINE offer (empty card vs below-list dedupe) — the FAB is the same
+      // action but a different, always-present element (contextual FAB decision).
+      expect(screen.getAllByRole('button', { name: /Thêm hoạt động/ })).toHaveLength(2);
+      expect(document.querySelectorAll('[data-fab]')).toHaveLength(1);
       expect(screen.getByRole('button', { name: /Nhập vào ngày này/ })).toBeDefined();
     });
   });

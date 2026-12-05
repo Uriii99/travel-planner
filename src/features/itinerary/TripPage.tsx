@@ -60,7 +60,7 @@ import { isDayDropId, resolveDrop } from './dnd';
 import { SortableActivityCard } from './SortableActivityCard';
 import { AccountMenu } from '../../components/AccountMenu';
 import { OfflineBar, SyncStatus } from '../../components/SyncStatus';
-import { FAB_CLS, FAB_HIGH_CLS } from '../../components/ui';
+import { FAB_CLS } from '../../components/ui';
 import { btnPrimary, btnSecondary } from '../../components/ui';
 import { EmptyState } from '../../components/EmptyState';
 import { safeHttpUrl } from '../../lib/url';
@@ -177,15 +177,19 @@ export function TripPage({ id }: { id: string }) {
         )}
       </main>
 
-      {/* One-thumb floating expense button, just above the bottom tab bar on phones.
-          Hidden on the Chi tiêu tab (it has its own add button) and during a conflict. */}
-      {screen !== 'expenses' && (
+      {/* Contextual FAB (owner decision, replaces "FAB on every tab" of review 1.7): the
+          floating add button follows the tab's OWN primary add action — Chi tiêu gets
+          "+ Chi tiêu", Lịch trình gets "+ Hoạt động" (rendered inside Itinerary), the
+          other tabs have their add actions inline already (Hôm nay: per-card "Ghi chi
+          phí"; Đặt chỗ/Hành lý: their own add bars) so nothing floats there. Still hidden
+          during a sync conflict — it would sit on the resolution buttons. */}
+      {screen === 'expenses' && (
         <button
+          data-fab=""
           onClick={() => setExpenseForm({})}
           aria-label="Ghi chi tiêu"
           style={{ zIndex: Z.fab, display: hasConflicts ? 'none' : undefined }}
-          // Hành lý docks its add bar above the tab bar on phones: lift the FAB over it.
-          className={screen === 'checklist' ? FAB_HIGH_CLS : FAB_CLS}
+          className={FAB_CLS}
         >
           <Plus size={20} />
           Chi tiêu
@@ -329,6 +333,7 @@ function Itinerary({
   onLogExpense: (activity: Activity) => void;
 }) {
   const updateTrip = useTrips((s) => s.updateTrip);
+  const hasConflicts = useSync((st) => Object.keys(st.conflicts).length > 0);
   const [importing, setImporting] = useState(false);
   const update = (fn: (t: Trip) => Trip) => updateTrip(trip.id, fn);
 
@@ -663,6 +668,22 @@ function Itinerary({
           <ImportDialog trip={trip} defaultDate={day.date} onClose={() => setImporting(false)} />
         </Suspense>
       )}
+
+      {/* The plan tab's contextual FAB: one tap to the very same ActivityDialog the inline
+          "Thêm hoạt động" buttons open (same flow, same defaults for the viewed day) —
+          reachable even at the bottom of a long day list. Hidden during a sync conflict,
+          same as the expense one. */}
+      <button
+        data-fab=""
+        type="button"
+        onClick={() => setEditing({})}
+        aria-label="Thêm hoạt động"
+        style={{ zIndex: Z.fab, display: hasConflicts ? 'none' : undefined }}
+        className={FAB_CLS}
+      >
+        <Plus size={20} />
+        Hoạt động
+      </button>
 
       {editing && (
         <ActivityDialog

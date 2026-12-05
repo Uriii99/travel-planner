@@ -255,6 +255,39 @@ describe('F24 · width contract', () => {
   });
 });
 
+describe('contextual FAB per tab (owner decision — replaces FAB-everywhere)', () => {
+  const nav = () => screen.getByRole('navigation', { name: 'Chế độ xem kế hoạch' });
+
+  it('Lịch trình: "+ Hoạt động" floats and opens the same add dialog as the inline button', () => {
+    const trip = seed();
+    render(<TripPage id={trip.id} />);
+    fireEvent.click(within(nav()).getByRole('button', { name: 'Lịch trình' }));
+    const fab = document.querySelector('[data-fab]')!;
+    expect(fab.textContent).toContain('Hoạt động');
+    expect(fab.className).toContain('fixed');
+    expect(fab.className).toContain('bg-brand-400'); // Aqua Splash, owner-specified
+    fireEvent.click(fab);
+    expect(screen.getByRole('dialog')).toBeDefined(); // the one shared ActivityDialog flow
+  });
+
+  it('Chi tiêu: "+ Chi tiêu" floats — Hôm nay / Đặt chỗ / Hành lý have no FAB at all', () => {
+    const trip = seed();
+    render(<TripPage id={trip.id} />);
+    fireEvent.click(within(nav()).getByRole('button', { name: 'Chi tiêu' }));
+    const fab = document.querySelector('[data-fab]')!;
+    expect(fab.textContent).toContain('Chi tiêu');
+    expect(fab.className).toContain('fixed');
+    for (const tab of ['Hôm nay', 'Đặt chỗ', 'Hành lý']) {
+      fireEvent.click(within(nav()).getByRole('button', { name: tab }));
+      expect(document.querySelectorAll('[data-fab]'), tab).toHaveLength(0);
+    }
+    // …and the plan tab shows its own FAB instead, never the expense one.
+    fireEvent.click(within(nav()).getByRole('button', { name: 'Lịch trình' }));
+    expect(document.querySelectorAll('[data-fab]')).toHaveLength(1);
+    expect(document.querySelector('[data-fab]')!.textContent).toContain('Hoạt động');
+  });
+});
+
 describe('F9 · menu does not start a drag; delete flows through the menu', () => {
   it('opening the ⋯ menu leaves the drag handle untouched and delete fires from the menu', () => {
     const onDelete = vi.fn();
