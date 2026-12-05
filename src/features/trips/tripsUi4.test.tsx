@@ -101,32 +101,61 @@ describe('F7 — the ongoing card is ONE link (1a)', () => {
   });
 });
 
-describe('trip-progress bar (1b)', () => {
-  it('one continuous bar, three zones: teal past / amber today / pale track — never a row of segments', () => {
-    useTrips.setState({ trips: [ongoingTrip('Đà Lạt', 4, 1)], hydrated: true } as never);
+describe('trip-progress bar (1b) — synced with the strip status language', () => {
+  it('one segment per day, painted by actual completion: settled days teal, empty/unsettled pale', () => {
+    let trip = ongoingTrip('Đà Lạt', 4, 1);
+    trip = withActivities(trip, ['done', 'skipped'], 0); // day 1: fully settled
+    trip = withActivities(trip, ['done', 'planned'], 1); // day 2 (today): half settled
+    // days 3-4: no activities at all — free days are pale, there is nothing to complete
+    useTrips.setState({ trips: [trip], hydrated: true } as never);
     render(<TripsPage />);
     const bar = screen.getByRole('img', { name: 'Ngày 2 trên 4' });
-    // Review round 2: per-day segments stacked above the activity-dot strip read as two
-    // aligned rows of one system (a false parallel — the axes share nothing). One bar,
-    // three zones: past teal, today amber, the pale track itself is the future.
-    const zones = [...bar.querySelectorAll('span')];
-    expect(zones).toHaveLength(2); // one past day + today; the future is the track colour
-    expect(zones[0]!.className).toContain('bg-brand-700');
-    expect(zones[0]!.style.width).toBe('25%'); // 1 of 4 days behind
-    expect(zones[1]!.className).toContain('bg-accent-400');
-    expect(zones[1]!.style.width).toBe('25%'); // today is one day-slice
-    expect(bar.className).toContain('bg-slate-200'); // future = track
-    expect(bar.className).toContain('overflow-hidden');
+    const segs = [...bar.querySelectorAll(':scope > span')];
+    expect(segs).toHaveLength(4);
+    const fill = (el: Element) => el.querySelector('span')?.style.width ?? null;
+    expect(fill(segs[0]!)).toBe('100%'); // fully settled → solid teal
+    expect(fill(segs[1]!)).toBe('50%'); // half settled → proportional fill
+    expect(fill(segs[2]!)).toBeNull(); // free day → pale, no fill
+    expect(fill(segs[3]!)).toBeNull();
+    for (const el of segs) expect(el.className).toContain('bg-slate-200'); // pale track base
+    expect(segs[0]!.querySelector('span')!.className).toContain('bg-brand-700');
   });
 
-  it('scales to any trip length without windowing or truncation', () => {
-    useTrips.setState({ trips: [ongoingTrip('Xuyên Việt', 30, 14)], hydrated: true } as never);
+  it('today carries the amber ring — the fill stays teal, colour keeps one meaning', () => {
+    const trip = withActivities(ongoingTrip('Đà Lạt', 3, 1), ['done', 'planned'], 1);
+    useTrips.setState({ trips: [trip], hydrated: true } as never);
     render(<TripsPage />);
-    const bar = screen.getByRole('img', { name: 'Ngày 15 trên 30' });
-    const zones = [...bar.querySelectorAll('span')];
-    expect(zones).toHaveLength(2);
-    expect(parseFloat(zones[0]!.style.width)).toBeCloseTo((14 / 30) * 100, 3); // 14 days behind
-    expect(parseFloat(zones[1]!.style.width)).toBeCloseTo(100 / 30, 3); // today = one thirtieth
+    const segs = [
+      ...screen.getByRole('img', { name: 'Ngày 2 trên 3' }).querySelectorAll(':scope > span'),
+    ];
+    expect(segs[1]!.className).toContain('ring-accent-500/60'); // today = ringed
+    expect(segs[0]!.className).not.toContain('ring-2'); // other days are not
+    expect(segs[1]!.querySelector('span')!.className).toContain('bg-brand-700');
+    expect(segs[1]!.querySelector('span')!.className).not.toContain('bg-accent');
+  });
+
+  it('counts done AND skipped as settled — both mean the day was handled', () => {
+    const trip = withActivities(ongoingTrip('Đà Lạt', 3, 1), ['skipped', 'skipped'], 1);
+    useTrips.setState({ trips: [trip], hydrated: true } as never);
+    render(<TripsPage />);
+    const segs = [
+      ...screen.getByRole('img', { name: 'Ngày 2 trên 3' }).querySelectorAll(':scope > span'),
+    ];
+    expect(segs[1]!.querySelector('span')!.style.width).toBe('100%');
+  });
+
+  it('a 60-day trip still fits: long trips switch to the 1 px gap, one segment per day', () => {
+    useTrips.setState({ trips: [ongoingTrip('Xuyên Á', 60, 0)], hydrated: true } as never);
+    render(<TripsPage />);
+    const bar = screen.getByRole('img', { name: 'Ngày 1 trên 60' });
+    expect(bar.className).toContain('gap-px');
+    expect(bar.querySelectorAll(':scope > span')).toHaveLength(60);
+  });
+
+  it('short trips keep the roomier gap-1', () => {
+    useTrips.setState({ trips: [ongoingTrip('Đà Lạt', 4, 1)], hydrated: true } as never);
+    render(<TripsPage />);
+    expect(screen.getByRole('img', { name: 'Ngày 2 trên 4' }).className).toContain('gap-1');
   });
 });
 
@@ -261,17 +290,6 @@ describe('strip text summary — đã đi / chưa đi / bỏ qua in words', () =
 });
 
 describe('review UI-4 (trips list)', () => {
-  it('a 60-day trip never overflows: the continuous bar has no per-day segments at all', () => {
-    useTrips.setState({ trips: [ongoingTrip('Xuyên Á', 60, 0)], hydrated: true } as never);
-    render(<TripsPage />);
-    const bar = screen.getByRole('img', { name: 'Ngày 1 trên 60' });
-    // Day 1 of 60: nothing behind, today is one sixtieth — the bar is two spans whatever
-    // the trip length, so the 360 px overflow problem of the segmented row cannot recur.
-    expect([...bar.querySelectorAll('span')]).toHaveLength(1);
-    expect(bar.querySelector('span')!.className).toContain('bg-accent-400');
-    expect(bar.className).not.toMatch(/gap-/);
-  });
-
   it('the "+N" overflow chips keep clear of the neighbouring dots (review round 2)', () => {
     const statuses = Array.from({ length: 15 }, (_, i) => (i < 3 ? 'done' : 'planned'));
     const trip = withActivities(ongoingTrip('Đà Lạt', 3, 1), statuses, 1);

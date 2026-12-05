@@ -261,38 +261,50 @@ type CardProps = {
 };
 
 /**
- * Day-progress bars (decision 1b): one bar per day, past solid / today ringed / future
- * hollow — the shape differs, never colour alone. Bars are `flex-1`, so they divide the
- * card width between themselves in one row, no "+N" or windowing. The gaps and the future
- * bars' 1 px border do NOT shrink (min width ≈ 6n − 4 px with gap-1): a 60-day trip
- * overflowed a 360 px phone card (review UI-4), so long trips use a 1 px gap — 60 days then
- * need ≈ 180 px. Screen readers get the full state from the aria-label instead of 60
- * meaningless bars.
+ * Day-progress bars (decision 1b — review round 4, owner-approved): one segment per day
+ * again, but every segment is painted by that day's ACTUAL completion — the same status
+ * language as the activity strip below, fed by the same data. Settled (done or skipped)
+ * share = teal fill inside the pale track: all settled → solid teal, part settled → a
+ * proportional fill, nothing settled (or a free day with no activities — nothing to
+ * complete) → pale. Today is marked by an amber ring (the "now" accent), never by a
+ * different fill colour, so colour keeps one meaning everywhere: teal = settled.
+ * This replaces both earlier takes: date-painted segments (past/today/future) lied about
+ * completion, and the continuous bar hid the per-day resolution the owner wants to scan.
+ * Segments are `flex-1` in one row — no windowing; long trips switch to a 1 px gap so a
+ * 60-day trip still fits a 360 px card. Screen readers get the exact numbers in words.
  */
-/**
- * Trip-progress bar (decision 1b — UI-4 review round 2): ONE continuous bar, three zones in
- * the familiar language — teal = days behind, amber = today, pale = days ahead. The first
- * version drew one segment per day: a row of N segments stacked directly above the strip of
- * per-activity dots read as two aligned rows of the SAME system, and reviewers compared
- * positions that share no axis (a ✓ on today's last activity sits under some far-future day
- * segment purely by x-coordinate). A continuous bar can never be positionally compared to
- * discrete dots — that was the real defect; the two rows measure different axes by design
- * (trip days vs. today's activities) and cannot share one data source. The "Ngày N/M" text
- * above already carries the exact numbers the segments could never be counted by eye.
- */
-function DayDots({ total, todayIndex }: { total: number; todayIndex: number }) {
-  const pastPct = (todayIndex / total) * 100;
-  const todayPct = 100 / total;
+const DAY_DOTS_TIGHT = 20;
+
+function DayDots({ days, todayIndex }: { days: Trip['days']; todayIndex: number }) {
+  const total = days.length;
   return (
     <div
       role="img"
       aria-label={`Ngày ${todayIndex + 1} trên ${total}`}
-      className="mt-2.5 flex h-1.5 overflow-hidden rounded-full bg-slate-200"
+      className={`mt-2.5 flex items-center ${total > DAY_DOTS_TIGHT ? 'gap-px' : 'gap-1'}`}
     >
-      {pastPct > 0 && (
-        <span aria-hidden="true" className="bg-brand-700" style={{ width: `${pastPct}%` }} />
-      )}
-      <span aria-hidden="true" className="bg-accent-400" style={{ width: `${todayPct}%` }} />
+      {days.map((d, i) => {
+        const acts = d.activities;
+        const settled = acts.filter((a) => a.status !== 'planned').length;
+        const frac = acts.length === 0 ? 0 : settled / acts.length;
+        const isToday = i === todayIndex;
+        return (
+          <span
+            key={d.id}
+            aria-hidden="true"
+            className={`relative h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-slate-200 ${
+              isToday ? 'ring-2 ring-accent-500/60' : ''
+            }`}
+          >
+            {frac > 0 && (
+              <span
+                className="absolute inset-y-0 left-0 rounded-full bg-brand-700"
+                style={{ width: `${frac * 100}%` }}
+              />
+            )}
+          </span>
+        );
+      })}
     </div>
   );
 }
@@ -454,7 +466,7 @@ function OngoingCard(props: CardProps) {
         <p className="text-sm text-slate-500">
           Ngày {dayIndex + 1}/{trip.days.length} · {formatDateRange(trip.startDate, trip.endDate)}
         </p>
-        <DayDots total={trip.days.length} todayIndex={dayIndex} />
+        <DayDots days={trip.days} todayIndex={dayIndex} />
         {day && <TodayStrip activities={day.activities} />}
         {day && day.activities.length > 0 && <StripSummary activities={day.activities} />}
         <p id={`${descId}-next`} className="mt-2.5 text-sm text-slate-700">
