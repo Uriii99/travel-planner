@@ -283,18 +283,15 @@ function DayDots({ days, todayIndex }: { days: Trip['days']; todayIndex: number 
       aria-label={`Ngày ${todayIndex + 1} trên ${total}`}
       className={`mt-2.5 flex items-center ${total > DAY_DOTS_TIGHT ? 'gap-px' : 'gap-1'}`}
     >
-      {days.map((d, i) => {
+      {days.map((d) => {
         const acts = d.activities;
         const settled = acts.filter((a) => a.status !== 'planned').length;
         const frac = acts.length === 0 ? 0 : settled / acts.length;
-        const isToday = i === todayIndex;
         return (
           <span
             key={d.id}
             aria-hidden="true"
-            className={`relative h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-slate-200 ${
-              isToday ? 'ring-2 ring-accent-500' : ''
-            }`}
+            className="relative h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-slate-200"
           >
             {frac > 0 && (
               <span
@@ -394,9 +391,7 @@ function TodayStrip({ activities }: { activities: Activity[] }) {
 function StripSummary({ activities }: { activities: Activity[] }) {
   const done = activities.filter((a) => a.status === 'done').length;
   const skipped = activities.filter((a) => a.status === 'skipped').length;
-  const left = activities.length - done - skipped;
-  // Same pivot as TodayStrip: the amber "next" dot gets its own legend entry (review UI-4).
-  const hasNext = activities.some((a) => a.status === 'planned');
+  const left = activities.length - done - skipped; // "chưa đi" includes the next stop
   return (
     <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-caption text-slate-500">
       <span className="inline-flex items-center gap-1">
@@ -411,12 +406,6 @@ function StripSummary({ activities }: { activities: Activity[] }) {
         />
         Chưa đi {left}
       </span>
-      {hasNext && (
-        <span className="inline-flex items-center gap-1">
-          <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-accent-400" />
-          Tiếp theo
-        </span>
-      )}
       <span className="inline-flex items-center gap-1">
         <span
           aria-hidden="true"

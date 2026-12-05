@@ -121,15 +121,16 @@ describe('trip-progress bar (1b) — synced with the strip status language', () 
     expect(segs[0]!.querySelector('span')!.className).toContain('bg-brand-700');
   });
 
-  it('today carries the amber ring — the fill stays teal, colour keeps one meaning', () => {
+  it('no ring or accent anywhere — the fill is the only signal, teal keeps one meaning', () => {
     const trip = withActivities(ongoingTrip('Đà Lạt', 3, 1), ['done', 'planned'], 1);
     useTrips.setState({ trips: [trip], hydrated: true } as never);
     render(<TripsPage />);
     const segs = [
       ...screen.getByRole('img', { name: 'Ngày 2 trên 3' }).querySelectorAll(':scope > span'),
     ];
-    expect(segs[1]!.className).toContain('ring-accent-500'); // today = ringed
-    expect(segs[0]!.className).not.toContain('ring-2'); // other days are not
+    // Owner decision (review round 4): the amber ring was visual noise — "Ngày N/M" and the
+    // fill already say where today is, so today is just another completion-painted segment.
+    for (const el of segs) expect(el.className).not.toContain('ring-2');
     expect(segs[1]!.querySelector('span')!.className).toContain('bg-brand-700');
     expect(segs[1]!.querySelector('span')!.className).not.toContain('bg-accent');
   });
@@ -264,21 +265,16 @@ describe('strip text summary — đã đi / chưa đi / bỏ qua in words', () =
     expect(card.textContent).toContain('Bỏ qua 1');
   });
 
-  it('review UI-4: the legend covers the amber "Tiếp theo" dot and a visible "Chưa đi" swatch', () => {
+  it('the legend is exactly three states — đã đi / chưa đi / bỏ qua — never a "Tiếp theo" entry', () => {
     const trip = withActivities(ongoingTrip('Đà Lạt', 3, 1), ['done', 'planned', 'planned'], 1);
     useTrips.setState({ trips: [trip], hydrated: true } as never);
     render(<TripsPage />);
-    const next = screen.getByText('Tiếp theo', { selector: 'span' });
-    expect(next.querySelector('.bg-accent-400')).toBeTruthy();
+    // Owner decision (round 4): three states only, as originally approved — the amber dot
+    // is already explained by the "Tiếp theo …" text line beneath the strip. The next stop
+    // counts inside "Chưa đi".
+    expect(screen.queryByText('Tiếp theo', { selector: 'span' })).toBeNull();
     const left = screen.getByText(/Chưa đi 2/);
     expect(left.querySelector('.bg-slate-200')!.className).toContain('border-slate-400');
-  });
-
-  it('no "Tiếp theo" legend entry once nothing is left to visit', () => {
-    const trip = withActivities(ongoingTrip('Đà Lạt', 3, 1), ['done', 'skipped'], 1);
-    useTrips.setState({ trips: [trip], hydrated: true } as never);
-    render(<TripsPage />);
-    expect(screen.queryByText('Tiếp theo', { selector: 'span' })).toBeNull();
   });
 
   it('no summary on an activity-free day', () => {
