@@ -8,6 +8,9 @@ type Props = {
   index: number;
   /** 0-based day index — the order dot takes the day's colour (decision 1b). */
   dayIndex: number;
+  /** First / last card of the day: no rail above / below the order dot. */
+  first?: boolean;
+  last?: boolean;
   selected: boolean;
   onSelect: () => void;
   onEdit: () => void;

@@ -162,9 +162,13 @@ function DayTab({ day, index, active, isToday, onSelect }: TabProps) {
       <div className="flex items-center gap-1.5 text-sm font-semibold whitespace-nowrap">
         {/* Day-colour dot (1b): the same colour as the order dots on the cards, the table
             and the map markers of this day — decorative, the text carries the meaning. */}
+        {/* On the active tab the fill is brand-600 — the same hex as day 1 — so the dot
+            gets a white ring there or it vanishes on day 1, 6, 11… (review UI-3). */}
         <span
           aria-hidden="true"
-          className={`h-2.5 w-2.5 shrink-0 rounded-full ${dayBgCls(index)}`}
+          className={`h-2.5 w-2.5 shrink-0 rounded-full ${dayBgCls(index)} ${
+            active ? 'ring-2 ring-white' : ''
+          }`}
         />
         Ngày {index + 1} · {formatDayMonth(day.date)}
       </div>

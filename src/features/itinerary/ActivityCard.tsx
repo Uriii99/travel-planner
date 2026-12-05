@@ -25,7 +25,8 @@ import { hasHiddenMore, isClamped } from '../../lib/clamp';
 import { directionsUrl, googleMapsUrl } from '../../lib/maps';
 import { formatVndShort } from '../../lib/money';
 import { safeHttpUrl } from '../../lib/url';
-import { menuOpensUp, useMenuKeyboard } from '../../lib/useMenuKeyboard';
+import { LG_QUERY } from '../../lib/useMediaQuery';
+import { menuPlacement, useMenuKeyboard, type MenuPlacement } from '../../lib/useMenuKeyboard';
 import { Z } from '../../lib/z';
 import { menuItemCls } from '../../components/ui';
 import type { Activity, ActivityCategory } from '../../types/trip';
@@ -81,11 +82,25 @@ export function NumberBadge({
   );
 }
 
+/**
+ * Fixed chrome over the trip page that a menu must not slide under: sticky header (+ the
+ * tab bar on desktop) on top; bottom nav + the "Chi tiêu" FAB on phones (the FAB sits on
+ * the right, where the menu opens). Kept with the layout numbers in TripPage / FAB_CLS.
+ */
+function chromeInsets() {
+  if (window.matchMedia?.(LG_QUERY).matches) return { top: 112, bottom: 16 };
+  const landscape = window.innerHeight <= 480;
+  return { top: landscape ? 48 : 64, bottom: landscape ? 104 : 140 };
+}
+
 type Props = {
   activity: Activity;
   index: number;
   /** 0-based index of the day this card belongs to — drives the dot colour (1b). */
   dayIndex: number;
+  /** Timeline ends: the first card has no rail above its dot, the last none below. */
+  first?: boolean;
+  last?: boolean;
   selected: boolean;
   onSelect: () => void;
   onEdit: () => void;
@@ -112,6 +127,8 @@ export function ActivityCard({
   activity: a,
   index,
   dayIndex,
+  first = false,
+  last = false,
   selected,
   onSelect,
   onEdit,
@@ -153,9 +170,9 @@ export function ActivityCard({
   // Open upwards when the space below the trigger cannot hold the menu (last cards above
   // the bottom nav): the menu then never needs a page scroll to be seen, which would
   // otherwise trip the scroll-to-close listener below.
-  const [menuUp, setMenuUp] = useState(false);
+  const [place, setPlace] = useState<MenuPlacement>({ up: false, maxH: 'max-h-80' });
   const toggleMenu = () => {
-    if (!menuOpen) setMenuUp(menuOpensUp(menuTriggerRef.current));
+    if (!menuOpen) setPlace(menuPlacement(menuTriggerRef.current, chromeInsets()));
     setMenuOpen((o) => !o);
   };
   const menuRootRef = useRef<HTMLDivElement>(null);
@@ -188,7 +205,11 @@ export function ActivityCard({
   }, [menuOpen, closeMenu]);
 
   const link = safeHttpUrl(a.link);
-  const run = (fn: (() => void) | undefined) => () => {
+  const pick = (fn: (() => void) | undefined) => {
+    // Park focus on ⋯ BEFORE the item unmounts: a dialog opened by fn (Sửa, Chi phí)
+    // remembers the focused element and returns focus there on close — with the item
+    // already gone it would fall to <body> (review UI-3).
+    menuTriggerRef.current?.focus({ preventScroll: true });
     closeMenu();
     fn?.();
   };
@@ -211,9 +232,15 @@ export function ActivityCard({
           </div>
         )}
       </div>
-      {/* Order dot on the rail — the rail line itself belongs to the list container. */}
-      <div className="flex w-7 shrink-0 flex-col items-center pt-3">
+      {/* Order dot on the rail. The segment below runs through the gap to the next card
+          (-mb-2.5 = the list's space-y-2.5), so consecutive cards draw one continuous line
+          that starts at the first dot and stops at the last. */}
+      <div className="flex w-7 shrink-0 flex-col items-center">
+        <div aria-hidden="true" className={`h-3 w-0.5 ${first ? '' : 'bg-brand-200'}`} />
         <NumberBadge activity={a} index={index} dayIndex={dayIndex} />
+        {!last && (
+          <div aria-hidden="true" data-rail="" className="-mb-2.5 w-0.5 flex-1 bg-brand-200" />
+        )}
       </div>
 
       <div
@@ -349,7 +376,7 @@ export function ActivityCard({
                     id={menuId}
                     aria-label={`Thao tác với “${a.title}”`}
                     style={{ zIndex: Z.activityMenu }}
-                    className={`absolute right-0 ${menuUp ? 'bottom-full mb-1' : 'top-full mt-1'} max-h-[calc(100dvh-8rem)] w-52 overflow-y-auto rounded-card border border-slate-200 bg-white p-1 shadow-lg`}
+                    className={`absolute right-0 ${place.up ? 'bottom-full mb-1' : 'top-full mt-1'} ${place.maxH} w-52 overflow-y-auto rounded-card border border-slate-200 bg-white p-1 shadow-lg`}
                   >
                     {/* When the primary action is "Sửa" the menu does not repeat it (1a). */}
                     {a.place && (
@@ -358,7 +385,7 @@ export function ActivityCard({
                         role="menuitem"
                         aria-label="Sửa"
                         className={`${menuItemCls('default')} items-center text-slate-700`}
-                        onClick={run(onEdit)}
+                        onClick={() => pick(onEdit)}
                       >
                         <Pencil size={16} aria-hidden="true" /> Sửa
                       </button>
@@ -369,7 +396,7 @@ export function ActivityCard({
                         role="menuitem"
                         aria-label="Chi phí"
                         className={`${menuItemCls('default')} items-center text-slate-700`}
-                        onClick={run(onLogExpense)}
+                        onClick={() => pick(onLogExpense)}
                       >
                         <Wallet size={16} aria-hidden="true" /> Chi phí
                       </button>
@@ -407,7 +434,7 @@ export function ActivityCard({
                         role="menuitem"
                         aria-label={`Xóa ${a.title}`}
                         className={`${menuItemCls('danger')} items-center`}
-                        onClick={run(onDelete)}
+                        onClick={() => pick(onDelete)}
                       >
                         <Trash2 size={16} aria-hidden="true" /> Xóa
                       </button>

@@ -250,6 +250,8 @@ describe('itinerary', () => {
     });
 
     it('skipped activities count neither as on the map nor as missing coordinates', () => {
+      // …but a skipped stop WITH a place is still drawn (outlined marker), so the summary
+      // names it separately (review UI-3) instead of hiding it from the count.
       trip.days[0]!.activities.push(
         act_({ id: 's1', title: 'Bỏ qua có tọa độ', place: PLACE, status: 'skipped' }),
         act_({ id: 's2', title: 'Bỏ qua chưa tọa độ', status: 'skipped' }),
@@ -258,7 +260,7 @@ describe('itinerary', () => {
       render(<TripPage id={trip.id} />);
       expect(
         screen.getByRole('button', {
-          name: 'Xem bản đồ: 1/2 điểm trên bản đồ, 1 chưa có tọa độ',
+          name: 'Xem bản đồ: 1/2 điểm trên bản đồ, 1 chưa có tọa độ, 1 điểm bỏ qua',
         }),
       ).toBeDefined();
       expect(screen.getByText('1 điểm chưa có trên bản đồ')).toBeDefined();

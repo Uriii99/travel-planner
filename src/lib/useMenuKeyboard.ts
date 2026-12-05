@@ -85,7 +85,12 @@ export function useMenuKeyboard({
               : index === -1
                 ? list.length - 1
                 : (index - 1 + list.length) % list.length;
-      list[next]?.focus();
+      const target = list[next];
+      if (!target) return;
+      // Never let the browser scroll the PAGE to the item (scroll-to-close listeners would
+      // shut the menu); reveal it inside the menu's own scroll box instead.
+      target.focus({ preventScroll: true });
+      revealInMenu(target, rootRef.current);
     };
     // relatedTarget is null when focus leaves the document (window switch) or lands on a
     // non-focusable spot — the pointer-down handler covers clicks, and a window switch
@@ -106,18 +111,53 @@ export function useMenuKeyboard({
   }, [open, onClose, rootRef, triggerRef]);
 }
 
-/** Room a popover menu needs below its trigger: 5 rows × 44 px + padding, plus the phone's
- *  bottom nav (~64 px) that covers the lowest part of the viewport. */
-export const MENU_ROOM = 320;
+/** Scroll `item` into view inside the nearest scrollable box between it and `root` —
+ *  never the page (scrollIntoView would move every ancestor, the window included). */
+function revealInMenu(item: HTMLElement, root: HTMLElement | null) {
+  for (let box = item.parentElement; box && box !== root; box = box.parentElement) {
+    if (box.scrollHeight <= box.clientHeight) continue;
+    const ir = item.getBoundingClientRect();
+    const br = box.getBoundingClientRect();
+    if (ir.top < br.top) box.scrollTop -= br.top - ir.top;
+    else if (ir.bottom > br.bottom) box.scrollTop += ir.bottom - br.bottom;
+    return;
+  }
+}
+
+/** Room a full menu needs: 5 rows × 44 px + padding. */
+export const MENU_ROOM = 240;
+
+/** Static max-height steps (Tailwind must see the class names) — px value → class. */
+const MAX_H: readonly (readonly [number, string])[] = [
+  [320, 'max-h-80'],
+  [256, 'max-h-64'],
+  [208, 'max-h-52'],
+  [160, 'max-h-40'],
+  [128, 'max-h-32'],
+];
+
+export type MenuPlacement = { up: boolean; maxH: string };
 
 /**
- * Should a menu about to open from `trigger` drop UPWARDS? Yes when the room below cannot
- * hold it and there is more room above — so opening never needs a page scroll (which
- * would also trip scroll-to-close listeners). Call at open time, from the click handler.
+ * Where a menu about to open from `trigger` goes, measured at open time (from the click
+ * handler): downwards unless the room below — minus what fixed chrome covers there
+ * (`insets`: sticky header on top, bottom nav / FAB below) — cannot hold MENU_ROOM and
+ * there is more room above. `maxH` caps the menu to the room on the chosen side so every
+ * item is reachable by scrolling INSIDE the menu: on a low screen (landscape phone)
+ * neither side may hold it, and a page scroll would close the menu.
  */
-export function menuOpensUp(trigger: HTMLElement | null, room = MENU_ROOM): boolean {
-  if (!trigger) return false;
+export function menuPlacement(
+  trigger: HTMLElement | null,
+  insets: { top: number; bottom: number } = { top: 0, bottom: 0 },
+): MenuPlacement {
+  if (!trigger) return { up: false, maxH: 'max-h-80' };
   const r = trigger.getBoundingClientRect();
-  const below = window.innerHeight - r.bottom;
-  return below < room && r.top > below;
+  const GAP = 8;
+  const below = window.innerHeight - r.bottom - insets.bottom - GAP;
+  const above = r.top - insets.top - GAP;
+  const up = below < MENU_ROOM && above > below;
+  const room = up ? above : below;
+  // Below the last step: two rows visible, the rest scrolls inside the menu.
+  const maxH = MAX_H.find(([px]) => px <= room)?.[1] ?? 'max-h-24';
+  return { up, maxH };
 }

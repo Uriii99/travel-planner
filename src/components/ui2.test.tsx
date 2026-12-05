@@ -357,6 +357,38 @@ describe('shared menu keyboard (GĐ 8 UI-3)', () => {
     expect(trigger.getAttribute('aria-controls')).toBe(menu.id);
   });
 
+  it('CardMenu: an item that opens a dialog first parks focus on ⋯ (dialog returns it there)', () => {
+    const trip = createTrip({ name: 'Quy Nhơn', startDate: '2099-01-01', endDate: '2099-01-03' });
+    useTrips.setState({ trips: [trip], hydrated: true });
+    render(<TripsPage />);
+    const trigger = screen.getByRole('button', { name: /Thao tác với/ });
+    fireEvent.click(trigger);
+    const seen: (Element | null)[] = [];
+    const proto = HTMLDialogElement.prototype;
+    const show = proto.showModal;
+    proto.showModal = function (this: HTMLDialogElement) {
+      seen.push(document.activeElement); // what the native dialog will restore on close
+      show.call(this);
+    };
+    try {
+      fireEvent.click(screen.getByRole('menuitem', { name: /Đổi tên/ }));
+    } finally {
+      proto.showModal = show;
+    }
+    expect(seen[0]).toBe(trigger);
+  });
+
+  it('a past trip fades its content, not the card (no stacking context trapping the menu)', () => {
+    const trip = createTrip({ name: 'Đã đi', startDate: '2020-01-01', endDate: '2020-01-03' });
+    useTrips.setState({ trips: [trip], hydrated: true });
+    render(<TripsPage />);
+    fireEvent.click(screen.getByRole('button', { name: /Đã qua/ }));
+    const trigger = screen.getByRole('button', { name: /Thao tác với “Đã đi”/ });
+    const card = trigger.parentElement!.parentElement!;
+    expect(card.className).not.toContain('opacity');
+    expect(card.querySelector('a')!.className).toContain('opacity-90');
+  });
+
   it('pointer down outside closes the menu', () => {
     const trip = createTrip({ name: 'Quy Nhơn', startDate: '2099-01-01', endDate: '2099-01-03' });
     useTrips.setState({ trips: [trip], hydrated: true });

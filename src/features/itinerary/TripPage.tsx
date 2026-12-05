@@ -376,6 +376,8 @@ function Itinerary({
   // What the map actually DRAWS (skipped included): decides map vs. empty hint + legend,
   // so an all-skipped day still shows its outlined markers and what they mean.
   const drawn = day.activities.some((a) => a.place);
+  // Skipped stops drawn on the map — named on the phone summary so its numbers match it.
+  const skippedOnMap = day.activities.filter((a) => a.status === 'skipped' && a.place).length;
   const openMap = () => {
     setPane('map');
     setMapOpened(true);
@@ -418,7 +420,9 @@ function Itinerary({
 
   const selectDay = (i: number) => {
     // Re-selecting the current day (click, Home on day 1…) keeps the selected activity.
-    if (i === dayIndex) return;
+    // Compared with the RAW index: a stale one (trip shortened → shown clamped) must still
+    // be overwritten by the click, or the view jumps when the trip grows again.
+    if (i === dayIndexRaw) return;
     setDayIndex(i);
     setSelectedId(null);
   };
@@ -476,7 +480,7 @@ function Itinerary({
                 // accessible name.
                 aria-label={`Xem bản đồ: ${onMap}/${mappable.length} điểm trên bản đồ${
                   noCoords.length > 0 ? `, ${noCoords.length} chưa có tọa độ` : ''
-                }`}
+                }${skippedOnMap > 0 ? `, ${skippedOnMap} điểm bỏ qua` : ''}`}
                 className="mb-2 flex min-h-11 w-full items-center gap-2 rounded-btn border border-slate-200 bg-white px-3 text-sm whitespace-nowrap text-slate-600 lg:hidden"
               >
                 <MapIcon size={16} className="shrink-0 text-brand-600" aria-hidden="true" />
@@ -485,6 +489,7 @@ function Itinerary({
                   {noCoords.length > 0 && (
                     <span className="text-amber-700"> · {noCoords.length} chưa tọa độ</span>
                   )}
+                  {skippedOnMap > 0 && <> · {skippedOnMap} bỏ qua</>}
                 </span>
                 <span className="shrink-0 font-medium text-brand-600">Xem bản đồ →</span>
               </button>
@@ -505,16 +510,10 @@ function Itinerary({
               </div>
             )}
             <SortableContext items={day.activities} strategy={verticalListSortingStrategy}>
-              {/* Timeline (mockup A): one continuous rail behind the order dots. The rail
-                  x-centre = time column 44px + gap 10px + half the 28px dot column − 1px;
-                  keep it in sync with ActivityCard's columns if they ever change. */}
+              {/* Timeline (mockup A): each card draws its own rail segments around its
+                  order dot (ActivityCard `first` / `last`), so the rail starts at the first
+                  dot and ENDS at the last one, whatever the last card's height. */}
               <div className={`relative ${view === 'table' ? 'lg:hidden' : ''}`}>
-                {day.activities.length > 1 && (
-                  <div
-                    aria-hidden="true"
-                    className="absolute top-4 bottom-4 left-[67px] w-0.5 rounded bg-brand-200"
-                  />
-                )}
                 <div className="space-y-2.5">
                   {day.activities.map((a, i) => (
                     <SortableActivityCard
@@ -522,6 +521,8 @@ function Itinerary({
                       activity={a}
                       index={i}
                       dayIndex={dayIndex}
+                      first={i === 0}
+                      last={i === day.activities.length - 1}
                       selected={a.id === selectedId}
                       onSelect={() => select(a.id)}
                       onEdit={() => setEditing({ activity: a })}
