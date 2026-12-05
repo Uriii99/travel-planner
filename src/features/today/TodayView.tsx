@@ -637,11 +637,11 @@ function After({ trip, onOpenExpenses }: { trip: Trip; onOpenExpenses: () => voi
 
   return (
     <div className="space-y-4">
-      <section className="rounded-card bg-gradient-to-br from-slate-600 to-slate-800 p-5 text-white">
+      <section className="rounded-card bg-brand-800 p-5 text-white">
         <p className="text-sm opacity-90">{trip.name} đã kết thúc</p>
         <div className="mt-3 grid grid-cols-3 gap-2 text-center">
           <div>
-            <p className="text-2xl font-bold text-emerald-300">{sum.done}</p>
+            <p className="text-2xl font-bold text-sage-300">{sum.done}</p>
             <p className="text-xs opacity-80">Đã đi</p>
           </div>
           <div>
@@ -649,7 +649,7 @@ function After({ trip, onOpenExpenses }: { trip: Trip; onOpenExpenses: () => voi
             <p className="text-xs opacity-80">Bỏ qua</p>
           </div>
           <div>
-            <p className="text-2xl font-bold text-amber-300">{sum.planned}</p>
+            <p className="text-2xl font-bold text-accent-300">{sum.planned}</p>
             <p className="text-xs opacity-80">Chưa đi</p>
           </div>
         </div>

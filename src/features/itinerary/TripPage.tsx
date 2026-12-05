@@ -145,7 +145,7 @@ export function TripPage({ id }: { id: string }) {
           under the FAB). Change FAB_CLS / FAB_LOOK in ui.ts? Change these numbers with them.
           Desktop: bottom-6 + 56px + 12px = 5.75rem (was pb-8 — end-of-list buttons slid under).
           Hanh ly lifts content further with its own pb-24 because FAB_HIGH_CLS sits higher. */}
-      <main className="mx-auto max-w-7xl px-4 py-4 pb-[calc(9rem+env(safe-area-inset-bottom))] max-lg:[@media(max-height:480px)]:pb-[calc(7rem+env(safe-area-inset-bottom))] lg:pb-[calc(5.75rem+env(safe-area-inset-bottom))]">
+      <main className="mx-auto max-w-7xl px-3 py-4 pb-[calc(9rem+env(safe-area-inset-bottom))] max-lg:[@media(max-height:480px)]:pb-[calc(7rem+env(safe-area-inset-bottom))] lg:pb-[calc(5.75rem+env(safe-area-inset-bottom))]">
         {screen === 'today' && (
           <div className="mx-auto max-w-3xl">
             <TodayView
@@ -206,7 +206,7 @@ function TripHeader({ trip }: { trip: Trip }) {
       className="sticky top-0 border-b border-slate-200 bg-white"
       style={{ zIndex: Z.header }}
     >
-      <div className="mx-auto flex h-14 max-w-7xl items-center gap-3 px-4 max-lg:[@media(max-height:480px)]:h-10">
+      <div className="mx-auto flex h-14 max-w-7xl items-center gap-3 px-3 max-lg:[@media(max-height:480px)]:h-10">
         <a
           href="/"
           onClick={linkClick('/')}

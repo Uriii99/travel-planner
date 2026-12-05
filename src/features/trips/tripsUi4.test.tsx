@@ -211,3 +211,30 @@ describe('⋃ menu on the ongoing card', () => {
     expect(document.activeElement).toBe(trigger);
   });
 });
+
+describe('strip text summary — đã đi / chưa đi / bỏ qua in words', () => {
+  it('counts every activity of the day (not only the visible window) in three states', () => {
+    const statuses: Activity['status'][] = [
+      'done',
+      'done',
+      'skipped',
+      'planned',
+      'planned',
+      'planned',
+    ];
+    const trip = withActivities(ongoingTrip('Đà Lạt', 3, 1), statuses, 1);
+    useTrips.setState({ trips: [trip], hydrated: true } as never);
+    render(<TripsPage />);
+    const card = screen.getByRole('link', { name: 'Đà Lạt — ngày 2 trên 3' });
+    expect(card.textContent).toContain('Đã đi 2');
+    expect(card.textContent).toContain('Chưa đi 3');
+    expect(card.textContent).toContain('Bỏ qua 1');
+  });
+
+  it('no summary on an activity-free day', () => {
+    useTrips.setState({ trips: [ongoingTrip('Đà Lạt', 3, 1)], hydrated: true } as never);
+    render(<TripsPage />);
+    expect(screen.queryByText(/Đã đi \d/)).toBeNull();
+    expect(screen.queryByText(/Bỏ qua \d/)).toBeNull();
+  });
+});

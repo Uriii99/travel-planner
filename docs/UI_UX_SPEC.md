@@ -36,7 +36,7 @@ Giữ bảng màu đã duyệt từ mockup (đang dùng trong code), chỉ **đ�
 
 | Token (đề xuất) | Giá trị | Dùng cho | Nguồn hiện tại |
 | :--- | :--- | :--- | :--- |
-| `brand-50…900` | **Aqua Splash** — `400` = `#85CED1` nền nút chính (chữ mực `brand-900` `#0F3D42` = 6.65:1, **không bao giờ chữ trắng**), `500` = `#6BBEC2` hover, `700` = `#176B70` chữ link/brand trên nền sáng (6.23:1), `800` = `#115256` hover, `100` = `#E3F4F5` nền chip nhẹ (chủ dự án chốt trong phase-8 từ mockup `docs/ui-ux-plan/mockup-aqua/`, thay thang cyan đậm "Biển & hoàng hôn") | Nút chính, FAB, link, ngày đang chọn, ô logo, `theme-color` PWA (`#176B70`), marker "chưa đi", đường lộ trình, khối tổng chi | `@theme` trong `src/index.css` |
+| `brand-50…900` | **Aqua Splash** — `400` = `#85CED1` nền nút chính (chữ mực `brand-900` `#0F3D42` = 6.65:1, **không bao giờ chữ trắng**), `500` = `#6BBEC2` hover, `700` = `#176B70` chữ link/brand trên nền sáng (6.23:1), `800` = `#115256` hover, `100` = `#E3F4F5` nền chip nhẹ (chủ dự án chốt trong phase-8 từ mockup `docs/ui-ux-plan/mockup-aqua/`, thay thang cyan đậm "Biển & hoàng hôn") | Nút chính, FAB, link, ngày đang chọn, ô logo, `theme-color` PWA (`#176B70`), marker "chưa đi", đường lộ trình | `@theme` trong `src/index.css` |
 | `tomato-50…900` | **cam san hô hoàng hôn** | Chỉ còn **trang trí** từ phase-8: dải màu san hô nhạt (`tomato-300`) trên một số thẻ kế hoạch. Màu "lúc này" đã chuyển sang amber `accent` (xem dưới). **Không** dùng cho lỗi (lỗi vẫn `red`) | `@theme` |
 | `sage-50…900` | **xanh cây cọ**, `500` = `#059669` (icon 3.77:1), `600` = `#047857` (chữ trắng 5.48:1) | Hành lý / tiến độ / đã đi | `@theme` |
 | `ink` / `ink-muted` | slate-800 / slate-500 | Chữ chính / phụ | khắp nơi |
@@ -52,6 +52,8 @@ Giữ bảng màu đã duyệt từ mockup (đang dùng trong code), chỉ **đ�
 | `pick` | `#dc2626` | Điểm đang chọn trên bản đồ | `.mk-pick` |
 
 Màu loại hoạt động (giữ nguyên, nền 10% + chữ đậm): Tham quan `#0ea5e9` · Ăn uống `#f97316` · Di chuyển `#8b5cf6` · Lưu trú `#10b981` · Mua sắm `#ec4899` · Khác `#64748b` (`src/features/itinerary/categories.ts`).
+
+Màu danh mục **chi tiêu** (phase-8 revision, `--color-cat-*` trong `index.css` — mỗi danh mục một cặp: base đậm cho chữ/icon + fill tươi cho thanh/khối; họ màu gốc giữ nguyên chỉ tươi sáng hơn): Ăn uống đỏ-hồng `#F0617A` · Vé tham quan aqua `#3FC1C9` · Di chuyển amber `#EBAE45` · Lưu trú xanh mint `#3DBE8B` · Mua sắm / Khác xám-teal trung tính — **không còn tím** trong chip danh mục (`src/features/expenses/categories.ts`).
 
 **Nguyên tắc "Aqua Splash" (phase-8 revision, kế thừa "Biển & hoàng hôn"):** màu gợi một chuyến ra biển — **aqua** `#85CED1` làm chủ đạo (nút chính, FAB, ngày đang chọn) với **chữ mực đậm** `#0F3D42` thay chữ trắng vì aqua là màu sáng; **cát/nắng** amber làm màu "lúc này" (Hôm nay, tiếp theo, còn N ngày); **cây cọ** (hành lý, đã đi) trên nền trắng ánh xanh ngọc lạnh `#F4F9F9`. Khối màu **phẳng** (không gradient tối, không kính mờ ngoài ảnh đăng nhập); mỗi khu một màu với ô icon đặc; dải băng dính cát là chi tiết "làm tay". Logo và icon PWA dùng cùng bảng màu (`brand-mark.svg` nền `#85CED1→#5FB7BC`).
 
@@ -251,7 +253,7 @@ SẮP TỚI
 
 ### 5.1. Hôm nay (màn quan trọng nhất)
 
-**Hiện tại (sau UI-2, `src/features/today/TodayView.tsx`):** theo pha — *trước*: đếm ngược, đặt chỗ sắp tới, tiến độ hành lý, xem trước ngày 1 (giữ nguyên); *sau*: tóm tắt + link báo cáo (giữ nguyên); *đang đi* — ✅ làm theo thiết kế dưới:
+**Hiện tại (sau UI-2 + revision phase-8, `src/features/today/TodayView.tsx`):** theo pha — *revision phase-8: hero "đang đi" = khối amber `accent` (màu "lúc này", thay nền brand), nút **Đã đi** = aqua primary, thẻ "đã kết thúc" phẳng `brand-800` với cột số Đã đi sage-300 / Chưa đi accent-300 (thay gradient slate bị cấm)*; — *trước*: đếm ngược, đặt chỗ sắp tới, tiến độ hành lý, xem trước ngày 1 (giữ nguyên); *sau*: tóm tắt + link báo cáo (giữ nguyên); *đang đi* — ✅ làm theo thiết kế dưới:
 - Dải đầu (nền `brand`): Ngày N/M · thứ ngày · số hoạt động đã đi · đã chi hôm nay.
 - ✅ Thẻ **"Tiếp theo"** (`pickNext` trong `lib/todayLogic.ts`): đang diễn ra → sắp tới theo giờ → không giờ ("Trong ngày") → còn trễ; nhãn Đang diễn ra / Tiếp theo / Trong ngày / Chưa đánh dấu; giờ `text-3xl tabular-nums` + "(còn X phút)"; tên, địa điểm (hoặc "Có link Google Maps"), ghi chú 2 dòng; hàng nút cao 48 px ở **đáy thẻ**: Chỉ đường (place → `directionsUrl`; chưa có tọa độ nhưng có link Google Maps, kể cả `maps.app.goo.gl` → mở link) · Đã đi · Bỏ qua; dưới cùng "Ghi chi phí cho …".
 - ✅ Đã đi / Bỏ qua → đổi ngay + toast "Đã đi: <tên> · Hoàn tác" (cả ở thẻ Tiếp theo lẫn danh sách).
@@ -304,7 +306,7 @@ Còn lại hôm nay (3)  — danh sách gọn, bấm để làm "tiếp theo"
 ### 5.4. Chi tiêu & Báo cáo
 
 **Hiện tại (sau UI-3) — ✅ đề xuất dưới đã làm:**
-- Đầu tab (`BudgetReport.tsx`): **Đã chi** `text-3xl tabular-nums`, rồi **Còn lại** (hoặc "Đã vượt", hoặc "—  Chưa đặt ngân sách") · **Hôm nay** (ghi "Ngoài ngày chuyến đi" khi hôm nay không thuộc chuyến) + thanh ngân sách (vàng 80% / đỏ vượt — `budgetLevel` cũ); dưới đó nút **Ghi chi tiêu** (tab này ẩn FAB — trước UI-3 khi đã có khoản chi thì tab không còn nút thêm).
+- Đầu tab (`BudgetReport.tsx`) — **thẻ trắng viền mảnh** (phase-8 revision, thay khối brand đậm): nhãn caps "ĐÃ CHI / NGÂN SÁCH", **Đã chi** hero `text-3xl tabular-nums` + `/ ngân sách`, **Còn lại Xđ cỡ vừa ngay dưới hero** (brand-700; vượt → hero đỏ + "Đã vượt Xđ" đỏ đậm — F13 sửa đổi đã chốt, xem plan UI-6) · **Hôm nay** caption mờ (ghi "Ngoài ngày chuyến đi" khi không thuộc chuyến) + **thanh phân bổ nhiều đoạn theo danh mục** trên track aqua nhạt + legend chấm màu + tên + số tiền; dưới đó nút **Ghi chi tiêu** (tab này ẩn FAB).
 - "Xem báo cáo" / "Thu gọn báo cáo" (`aria-expanded`) mở toàn bộ báo cáo GĐ 4 không đổi phép tính: TB/ngày, lớn nhất, sao chép tóm tắt, CSV, theo hình thức / danh mục / ngày, dự kiến vs thực tế, top 5. Mở sẵn khi chuyến đã qua; hiện cả khi mới có chi phí dự kiến.
 - Form ghi chi (`ExpenseForm.tsx`): `MoneyInput` là ô đầu, có focus ngay khi mở (`data-autofocus`, `Dialog` focus sau `showModal` — `autoFocus` của React chạy lúc dialog còn đóng), Enter = lưu; danh mục là lưới nút icon + chữ cao 56 px; nhớ hình thức trả lần trước; nút "Ghi lại" dính đáy sheet; lưu khoản mới → toast "Đã ghi 50.000đ · Hoàn tác" (hoàn tác = xóa khoản vừa ghi). Đo trên Chrome headless: FAB → gõ "50k" → chọn loại → Ghi lại.
 - ✅ v0.7 (B19) Dòng khoản chi dưới `sm`: chip loại xuống dòng phụ cạnh hình thức trả, tên tối đa 3 dòng (2 từ `sm`) — 360 px không còn cắt tên còn vài chữ.

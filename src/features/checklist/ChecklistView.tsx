@@ -137,7 +137,7 @@ export function ChecklistView({ trip }: { trip: Trip }) {
       {/* Progress stays in view while scrolling a long list (spec §5.5). Sits under the
           56 px header; on desktop also under the sticky tab bar. */}
       <div
-        className="sticky top-14 max-lg:[@media(max-height:480px)]:top-10 -mx-4 space-y-2 bg-paper/95 px-4 py-2 backdrop-blur lg:top-[7.0625rem]"
+        className="sticky top-14 max-lg:[@media(max-height:480px)]:top-10 -mx-3 space-y-2 bg-paper/95 px-3 py-2 backdrop-blur lg:top-[7.0625rem]"
         style={{ zIndex: Z.stickyBar }}
         data-testid="checklist-progress"
       >
@@ -320,7 +320,7 @@ export function ChecklistView({ trip }: { trip: Trip }) {
           tab bar (the FAB is lifted above it on this tab); on desktop sticky at the end of
           the list. Enter adds and keeps typing in the item field. */}
       <div
-        className="fixed inset-x-0 bottom-[calc(3.8125rem+env(safe-area-inset-bottom))] max-lg:[@media(max-height:480px)]:bottom-[calc(2.8125rem+env(safe-area-inset-bottom))] border-t border-slate-200 bg-white px-4 py-2 lg:sticky lg:inset-x-auto lg:bottom-0 lg:rounded-card lg:border lg:px-2"
+        className="fixed inset-x-0 bottom-[calc(3.8125rem+env(safe-area-inset-bottom))] max-lg:[@media(max-height:480px)]:bottom-[calc(2.8125rem+env(safe-area-inset-bottom))] border-t border-slate-200 bg-white px-3 py-2 lg:sticky lg:inset-x-auto lg:bottom-0 lg:rounded-card lg:border lg:px-2"
         style={{ zIndex: Z.dockedBar }}
         data-testid="checklist-add-bar"
       >

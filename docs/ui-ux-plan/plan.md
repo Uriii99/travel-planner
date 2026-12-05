@@ -267,10 +267,12 @@ Mọi phase:
 - **Làm:** một thứ tự nút **Chỉ đường → Đã đi → Bỏ qua** và một nút chính (F8); nhãn nút không rớt dòng ở 360 px (F18: rút gọn khoảng đệm / icon trên dòng); chip giờ trung tính (F23).
 - **File:** `today/TodayView.tsx`.
 - **Kiểm:** 3 trạng thái "trước chuyến" / "đang đi" / "xong ngày"; `ui2.test.tsx` (theo nhãn).
+- **Đã làm trước trong UI-4 revision (khỏi làm lại):** hero pha đang đi = amber `accent` (màu "lúc này"), nút **Đã đi** = aqua primary, thẻ "đã kết thúc" phẳng `brand-800`. UI-5 còn đúng F8, F18, F23.
 
 ### Phase 6 · Chi tiêu — `phase-8: UI-6` → `v0.8.5`
 - **Làm:**
-  - "Còn lại" là số chính; nút thêm cùng màu FAB (F13).
+  - ~~"Còn lại" là số chính~~ → **F13 sửa đổi (chủ dự án chốt sau khi soi hình 2 hướng): "Đã chi" giữ vai trò hero** (số lớn, đối chứng được với khoản đã ghi) + **"Còn lại Xđ" cỡ vừa ngay dưới hero** (brand-700 đậm — trả lời "còn được tiêu bao nhiêu" không phải lục ở legend nữa); vượt ngân sách thì hero chuyển đỏ + dòng phụ "Đã vượt Xđ" đỏ đậm — cảnh báo bằng chữ rõ nghĩa, không cần diễn giải số âm như hướng B thuần. Nút thêm cùng màu FAB giữ nguyên (đã aqua từ revision).
+  - *Đã làm trước trong UI-4 revision (khỏi làm lại):* token `--color-cat-*`, thanh phân bổ nhiều đoạn + legend có số tiền, chip danh mục phân màu, nút thêm theo màu FAB. UI-6 còn trọng tâm F12 (chip lọc) và F17 (biểu đồ theo ngày có nhãn) + áp F13 sửa đổi vào code.
   - **Chip lọc xuống dòng** thay 3 `<select>`, **cùng state lọc**, chip có `aria-pressed` (F12).
   - Ô icon danh mục.
   - Biểu đồ "Theo ngày": nhãn số trực tiếp + ký hiệu "vượt" ngoài màu đỏ, giá trị đọc được bằng bàn phím (F17).
@@ -351,6 +353,8 @@ Sau 7 đợt, checklist chỉ còn **dark mode** và **hoàn tác khi xóa chi t
   - *Dải lộ trình trong thẻ Đang đi chuyển trung tính* (xem 1c): dải là trang trí (`aria-hidden`) nhưng chiếm vùng màu lớn nhất khung; màu ngày ở đây không mang thông tin gì thêm vì ngày hôm nay là cố định — khác tab ngày/chấm thẻ/bản đồ nơi màu ngày thật sự nhóm các hoạt động cùng ngày.
   - *Hệ màu ngày còn 4 thay vì 5* (`--color-day-1..4`, mod 4): tím `#6d28d9` là hue duy nhất ngoài palette "Biển & hoàng hôn". Màu lặp nhanh hơn (ngày 1 ≡ ngày 5) nhưng không mất thông tin vì mọi chấm/marker luôn kèm số thứ tự; 4 hue coastal đủ phân biệt và dịu hơn hẳn.
   - *Re-hue brand sang aqua (Pantone Aqua Splash)*: thang brand cyan `#0e7490`… → aqua-teal `#1e7d82`… (brand-300 `#85d1d4` ≈ Aqua Splash thật, chỉ dùng cho nền nhẹ vì chữ trắng trên nó ~1.9:1); day-1 theo brand mới. Độ sáng từng bậc giữ tương đương cyan nên mọi cặp tương phản đang đạt vẫn đạt (contrast.test.ts canh).
+- **1f) Thẻ ngân sách trắng + màu danh mục (chốt từ mockup ảnh chụp, phạm vi vượt TripsPage — đụng đất UI-6):** thẻ tổng chi chuyển từ khối brand đậm sang **thẻ trắng viền mảnh** — nhãn caps "ĐÃ CHI / NGÂN SÁCH", số hero đen `/ ngân sách`, thanh phân bổ **nhiều đoạn theo danh mục** trên track aqua nhạt `brand-100`, legend chấm màu + tên + số tiền, "còn X" brand-700 (vượt → đỏ). Thêm 12 token `--color-cat-*` (base đậm cho chữ/icon + fill tươi cho thanh) cho danh mục chi tiêu: đỏ-hồng tươi Ăn uống `#F0617A`, aqua Vé `#3FC1C9`, amber Di chuyển `#EBAE45`, xanh mint Lưu trú `#3DBE8B`, xám Mua sắm/Khác — **xóa màu tím** khỏi chip danh mục. Họ màu gốc giữ nguyên chỉ tươi sáng hơn (chốt của chủ dự án: "đỏ → đỏ hồng tươi"). Chip danh mục trong danh sách chi + thanh "Theo danh mục" dùng chung token.
+- **1g) Tinh chỉnh trên localhost thật (chốt):** (i) rãnh hai bên trang `px-4` → **`px-3`** ở TripsPage + khung TripPage — trên 390 px nội dung rộng thêm 8 px; các trang còn lại chuẩn hóa khi tới phase của nó (bài học: thanh sticky Hành lý `-mx-4` đã phải sửa thành `-mx-3` — mọi negative-margin ăn theo gutter phải kiểm lại khi đổi gutter); (ii) thẻ "đã kết thúc" trong Hôm nay: gradient slate (vi phạm cấm gradient tối) → **phẳng `brand-800`** chữ trắng, cột số Đã đi sage-300 / Chưa đi accent-300; (iii) dải lộ trình: "bỏ qua" thêm **viền nét đứt** để tách hẳn "chưa tới" (trước đọc gần như nhau); (iv) thêm **dòng tóm tắt chữ** dưới dải — `Đã đi N · Chưa đi N · Bỏ qua N` đếm trên toàn bộ hoạt động của ngày, kèm chấm màu mini đúng trạng thái (kiêm chú thích + accessible text) — vì tick lộn thứ tự là hợp lệ, không có con số thì dải "xào trộn" đọc như lỗi.
 
 **Việc đã làm:**
 

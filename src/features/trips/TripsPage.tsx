@@ -100,7 +100,7 @@ export function TripsPage() {
         className="sticky top-0 border-b border-slate-200 bg-white/95 backdrop-blur"
         style={{ zIndex: Z.header }}
       >
-        <div className="mx-auto flex h-14 max-w-5xl items-center gap-2 px-4 max-lg:[@media(max-height:480px)]:h-10">
+        <div className="mx-auto flex h-14 max-w-5xl items-center gap-2 px-3 max-lg:[@media(max-height:480px)]:h-10">
           <BrandMark className="h-7 w-7 shrink-0 rounded-[22%]" />
           <span className="min-w-0 flex-1 truncate font-semibold text-brand-800">
             Sổ Tay Kế Hoạch
@@ -111,7 +111,7 @@ export function TripsPage() {
         <OfflineBar />
       </header>
 
-      <div className="mx-auto max-w-5xl px-4 py-5 pb-28">
+      <div className="mx-auto max-w-5xl px-3 py-5 pb-28">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-display font-bold">Kế hoạch của tôi</h1>
@@ -330,7 +330,7 @@ function TodayStrip({ activities }: { activities: Activity[] }) {
             <span
               className={`grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full text-[11px] font-bold ${
                 skipped
-                  ? 'border-2 border-slate-400 bg-white text-slate-500'
+                  ? 'border-2 border-dashed border-slate-400 bg-white text-slate-400'
                   : isNext
                     ? 'bg-accent-400 text-accent-950'
                     : a.status === 'done'
@@ -353,6 +353,37 @@ function TodayStrip({ activities }: { activities: Activity[] }) {
         </span>
       )}
     </div>
+  );
+}
+
+/**
+ * The strip's text companion: exact counts in words, in the same three-state language
+ * (đã đi / chưa đi / bỏ qua). Out-of-order check-offs are legitimate — without numbers the
+ * decorative strip alone reads "scrambled" on such days; the counts both explain the mix at
+ * a glance and double as the strip's legend (same colours) and its accessible equivalent.
+ */
+function StripSummary({ activities }: { activities: Activity[] }) {
+  const done = activities.filter((a) => a.status === 'done').length;
+  const skipped = activities.filter((a) => a.status === 'skipped').length;
+  const left = activities.length - done - skipped;
+  return (
+    <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-caption text-slate-500">
+      <span className="inline-flex items-center gap-1">
+        <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-brand-700" />
+        Đã đi {done}
+      </span>
+      <span className="inline-flex items-center gap-1">
+        <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-slate-200" />
+        Chưa đi {left}
+      </span>
+      <span className="inline-flex items-center gap-1">
+        <span
+          aria-hidden="true"
+          className="h-2.5 w-2.5 rounded-full border border-dashed border-slate-400 bg-white"
+        />
+        Bỏ qua {skipped}
+      </span>
+    </p>
   );
 }
 
@@ -392,6 +423,7 @@ function OngoingCard(props: CardProps) {
         </p>
         <DayDots total={trip.days.length} todayIndex={dayIndex} />
         {day && <TodayStrip activities={day.activities} />}
+        {day && day.activities.length > 0 && <StripSummary activities={day.activities} />}
         <p className="mt-2.5 text-sm text-slate-700">
           {next ? (
             <>
