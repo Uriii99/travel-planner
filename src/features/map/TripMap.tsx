@@ -53,18 +53,12 @@ export default function TripMap({
   const points: Placed[] = activities
     .map((a, i) => ({ a, n: i + 1 }))
     .filter((p): p is Placed => Boolean(p.a.place));
-  const dataKey = JSON.stringify(
-    `${dayIndex}|` +
-      points.map((p) => [
-        p.a.id,
-        p.n,
-        p.a.status,
-        p.a.title,
-        p.a.startTime,
-        p.a.endTime,
-        p.a.place,
-      ]),
-  );
+  // One JSON.stringify over the whole structure: concatenating a string with the array
+  // would stringify `place` as "[object Object]" and moving a place would not redraw.
+  const dataKey = JSON.stringify([
+    dayIndex,
+    points.map((p) => [p.a.id, p.n, p.a.status, p.a.title, p.a.startTime, p.a.endTime, p.a.place]),
+  ]);
   const fitKey = `${dayId}|${points.map((p) => `${p.a.place.lat},${p.a.place.lng}`).join(';')}`;
   const latest = useRef(points);
   const selectedIdRef = useRef(selectedId);
@@ -76,6 +70,13 @@ export default function TripMap({
   // Route coordinates of the current day, kept so the line can be drawn whenever the
   // style finishes loading (it may load after the markers, or never when offline).
   const routeRef = useRef<number[][]>([]);
+  // Day colour for the route layer at creation time: the layer may be added after the map
+  // was already handed over (style error first, then a late load), when the colour effect
+  // below has already run and found no layer.
+  const dayIndexRef = useRef(dayIndex);
+  useEffect(() => {
+    dayIndexRef.current = dayIndex;
+  });
 
   // Create the map once. Markers don't need the style, so the map is handed over as soon
   // as the style loads OR fails (offline, service down): the itinerary still shows.
@@ -89,8 +90,8 @@ export default function TripMap({
         source: ROUTE_SOURCE,
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          // = --color-brand-600 (MapLibre paint cannot read CSS variables).
-          'line-color': '#0e7490',
+          // = --color-day-N (MapLibre paint cannot read CSS variables).
+          'line-color': dayColorHex(dayIndexRef.current),
           'line-width': 3,
           'line-opacity': 0.7,
           'line-dasharray': [2, 2],

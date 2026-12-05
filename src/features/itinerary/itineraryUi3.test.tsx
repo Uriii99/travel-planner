@@ -3,12 +3,12 @@
  * GĐ 8 UI-3 "Lịch trình": day colours (1b), the F9 card contract, DayTabs keyboard +
  * edge fade (F16), keyboard-usable map markers (F5) and the width contract (F24).
  */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAuth } from '../../store/auth';
 import { useSync } from '../../store/sync';
-import { createTrip } from '../../store/tripOps';
+import { addActivity, createTrip } from '../../store/tripOps';
 import { useTrips } from '../../store/trips';
 import { stubDialog, stubMatchMedia } from '../../test/jsdom';
 import type { Activity, Trip } from '../../types/trip';
@@ -198,8 +198,17 @@ describe('F24 · width contract', () => {
     expect(navInner ?? document.querySelector('.max-w-7xl.gap-1')).toBeTruthy();
     const main = document.querySelector('main');
     expect(main?.className).toContain('max-w-7xl');
-    // The plan tab is the wide one; the single-column wrappers exist for the rest.
-    expect(document.querySelectorAll('main .max-w-3xl').length).toBeGreaterThanOrEqual(0);
+    const nav = () => screen.getByRole('navigation', { name: 'Chế độ xem kế hoạch' });
+    // The plan tab is the wide one (list + map) — no one-column wrapper there.
+    fireEvent.click(within(nav()).getByRole('button', { name: 'Lịch trình' }));
+    expect(document.querySelector('main > .max-w-3xl')).toBeNull();
+    // Every one-column tab sits in the SAME 3xl wrapper while header/nav keep 7xl.
+    for (const tab of ['Hôm nay', 'Đặt chỗ', 'Chi tiêu', 'Hành lý']) {
+      fireEvent.click(within(nav()).getByRole('button', { name: tab }));
+      expect(document.querySelector('main > .max-w-3xl'), tab).toBeTruthy();
+      expect(document.querySelector('header .max-w-7xl'), tab).toBeTruthy();
+      expect(document.querySelector('main')?.className, tab).toContain('max-w-7xl');
+    }
   });
 });
 
@@ -225,5 +234,95 @@ describe('F9 · menu does not start a drag; delete flows through the menu', () =
     expect(onDelete).toHaveBeenCalledTimes(1);
     // Menu closed after the action.
     expect(screen.queryAllByRole('menuitem')).toHaveLength(0);
+  });
+
+  it('Tab out of the ⋯ menu closes it; focus moving inside keeps it open', () => {
+    render(
+      <>
+        <ActivityCard
+          activity={act_({
+            id: 'a',
+            title: 'Eo Gió',
+            place: { name: 'Eo Gió', lat: 13.9, lng: 109.3 },
+          })}
+          index={0}
+          dayIndex={0}
+          selected={false}
+          onSelect={() => {}}
+          onEdit={() => {}}
+          onDelete={() => {}}
+        />
+        <button type="button">Sau thẻ</button>
+      </>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Thao tác với/ }));
+    const [first, second] = screen.getAllByRole('menuitem') as [HTMLElement, HTMLElement];
+    expect(document.activeElement).toBe(first);
+    // Moving between items (and back to the trigger) stays inside the root → still open.
+    fireEvent.focusOut(first, { relatedTarget: second });
+    expect(screen.getAllByRole('menuitem').length).toBeGreaterThan(0);
+    // Leaving for a window switch (relatedTarget null) does not close it either.
+    fireEvent.focusOut(first, { relatedTarget: null });
+    expect(screen.getAllByRole('menuitem').length).toBeGreaterThan(0);
+    // Tabbing on to the next control outside the card's menu closes it.
+    fireEvent.focusOut(first, { relatedTarget: screen.getByRole('button', { name: 'Sau thẻ' }) });
+    expect(screen.queryAllByRole('menuitem')).toHaveLength(0);
+  });
+});
+
+describe('review fixes UI-3', () => {
+  it('a skipped stop keeps a marker, dimmed + struck (not a full day colour like planned)', () => {
+    const el = markerElement(2, 'skipped', { dayIndex: 0, title: 'Kỳ Co', statusLabel: 'Bỏ qua' });
+    expect(el.firstElementChild!.className).toContain('mk-skipped');
+    const css = readFileSync('src/index.css', 'utf8');
+    const rule = /\.mk-skipped\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(rule).toMatch(/opacity:\s*0\.6/);
+    expect(rule).toMatch(/text-decoration:\s*line-through/);
+  });
+
+  it('the edge fade re-measures when days are added (the strip box itself does not resize)', () => {
+    const trip = seed();
+    const { container, rerender } = render(
+      <DayTabs days={trip.days.slice(0, 3)} current={0} today="" onSelect={() => {}} />,
+    );
+    const el = container.querySelector('[role="tablist"]') as HTMLElement;
+    expect(el.className).not.toMatch(/mask-[lxr]-from/);
+    // More days → wider content, same strip width; no scroll/resize event fires.
+    Object.defineProperty(el, 'scrollLeft', { value: 0, configurable: true });
+    Object.defineProperty(el, 'clientWidth', { value: 200, configurable: true });
+    Object.defineProperty(el, 'scrollWidth', { value: 600, configurable: true });
+    rerender(<DayTabs days={trip.days} current={0} today="" onSelect={() => {}} />);
+    expect(el.className).toContain('mask-r-from-88%');
+  });
+
+  it('table view delete hands focus to the next row’s Xóa, not "Thêm hoạt động"', () => {
+    vi.useFakeTimers();
+    const base = seed();
+    const dayId = base.days[0]!.id;
+    let trip = addActivity(base, dayId, { title: 'Ghềnh Ráng', category: 'sight' });
+    trip = addActivity(trip, dayId, { title: 'Eo Gió', category: 'sight' });
+    useTrips.setState({ trips: [trip] });
+    const [first, second] = trip.days[0]!.activities as [Activity, Activity];
+    // Desktop: CSS hides the card list (lg:hidden) in table view — mirror that here.
+    const proto = HTMLElement.prototype;
+    const had = Object.getOwnPropertyDescriptor(proto, 'checkVisibility');
+    Object.defineProperty(proto, 'checkVisibility', {
+      configurable: true,
+      value(this: HTMLElement) {
+        return !this.closest('[class~="lg:hidden"]');
+      },
+    });
+    try {
+      render(<TripPage id={trip.id} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Bảng' }));
+      const del = document.querySelector<HTMLElement>(`[data-delete-for="${first.id}"]`)!;
+      fireEvent.click(del);
+      vi.runAllTimers();
+      expect(document.activeElement?.getAttribute('data-delete-for')).toBe(second.id);
+    } finally {
+      if (had) Object.defineProperty(proto, 'checkVisibility', had);
+      else Reflect.deleteProperty(proto, 'checkVisibility');
+      vi.useRealTimers();
+    }
   });
 });

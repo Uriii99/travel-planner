@@ -53,7 +53,9 @@ export function DayTabs({ days, current, today, onSelect }: Props) {
       el.removeEventListener('scroll', measure);
       ro.disconnect();
     };
-  }, []);
+    // Re-measure when days are added/removed: the strip's own box may not resize, but
+    // its scrollWidth does, and the ResizeObserver only watches the strip.
+  }, [days.length]);
 
   const maskCls =
     fade === 'both'

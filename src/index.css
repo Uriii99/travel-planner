@@ -206,8 +206,12 @@ body {
     transform 0.15s,
     box-shadow 0.15s;
 }
-/* F5/1b: marker colour = DAY colour, status is the glyph (✓) — never colour-only. The
-   old status backgrounds are gone; skipped activities have no marker at all. */
+/* F5/1b: marker colour = DAY colour, status is the glyph (✓) — never colour-only.
+   Skipped stops keep their marker but dimmed + struck, like the order dot on the card. */
+.mk-skipped {
+  opacity: 0.6;
+  text-decoration: line-through;
+}
 .mk-day-1 {
   background: var(--color-day-1);
 }

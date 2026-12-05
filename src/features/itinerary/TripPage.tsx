@@ -244,14 +244,18 @@ function TripHeader({ trip }: { trip: Trip }) {
 
 const TripMap = lazy(() => import('../map/TripMap'));
 
-/** After a card/table delete: focus the neighbour's ⋯ menu trigger (cards), else the
- *  first visible "Thêm hoạt động" — keeps keyboard users oriented near the removal point. */
+/** After a card/table delete: focus the neighbour's visible ⋯ menu trigger (cards) or
+ *  "Xóa" (table) — CSS hides one of the two views — else the first visible "Thêm hoạt
+ *  động". Keeps keyboard users oriented near the removal point. */
 function focusAfterDelete(neighbourId: string | undefined) {
   const visible = (el: HTMLElement) => (el.checkVisibility ? el.checkVisibility() : true);
   const pick = (selector: string) =>
     [...document.querySelectorAll<HTMLElement>(selector)].find(visible);
   const target =
-    (neighbourId && pick(`[data-menu-for="${CSS.escape(neighbourId)}"]`)) ||
+    (neighbourId &&
+      pick(
+        `[data-menu-for="${CSS.escape(neighbourId)}"], [data-delete-for="${CSS.escape(neighbourId)}"]`,
+      )) ||
     pick('[data-add-activity]');
   target?.focus();
 }

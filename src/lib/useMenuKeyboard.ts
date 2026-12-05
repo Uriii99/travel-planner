@@ -10,6 +10,8 @@ import { useEffect, type RefObject } from 'react';
  *  - ArrowDown/ArrowUp cycle through items SKIPPING disabled ones, Home/End jump;
  *  - Escape closes and hands focus back to the trigger;
  *  - pointer-down outside closes (mouse/touch parity);
+ *  - Tab/Shift+Tab (or any focus move) out of the menu closes it, so an open popover is
+ *    never left floating over content the keyboard user has moved on to;
  *  - all listeners are removed on close/unmount.
  *
  * The menu items must carry role="menuitem" inside rootRef. The hook deliberately does
@@ -64,11 +66,21 @@ export function useMenuKeyboard({
               : (index - 1 + list.length) % list.length;
       list[next]?.focus();
     };
+    // relatedTarget is null when focus leaves the document (window switch) or lands on a
+    // non-focusable spot — the pointer-down handler covers clicks, and a window switch
+    // should not close the menu, so only an element outside the root counts.
+    const onFocusOut = (e: FocusEvent) => {
+      const to = e.relatedTarget;
+      if (to instanceof Node && !rootRef.current?.contains(to)) onClose();
+    };
+    const root = rootRef.current;
     document.addEventListener('pointerdown', onPointerDown);
     document.addEventListener('keydown', onKey);
+    root?.addEventListener('focusout', onFocusOut);
     return () => {
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('keydown', onKey);
+      root?.removeEventListener('focusout', onFocusOut);
     };
   }, [open, onClose, rootRef, triggerRef]);
 }
