@@ -39,7 +39,7 @@ export class SectionBoundary extends Component<{ label: string; children: ReactN
             <button
               type="button"
               onClick={reloadPage}
-              className="min-h-11 rounded-xl border border-field bg-white px-4 font-medium text-slate-700"
+              className="min-h-11 rounded-btn border border-field bg-white px-4 font-medium text-slate-700"
             >
               Tải lại
             </button>

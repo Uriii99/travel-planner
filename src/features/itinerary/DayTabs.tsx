@@ -62,7 +62,7 @@ function DayTab({ day, index, active, isToday, onSelect }: TabProps) {
       aria-selected={active}
       data-day-index={index}
       onClick={onSelect}
-      className={`shrink-0 rounded-lg border px-3 py-2 text-left transition ${
+      className={`shrink-0 rounded-chip border px-3 py-2 text-left transition ${
         active
           ? 'border-brand-600 bg-brand-600 text-white'
           : target

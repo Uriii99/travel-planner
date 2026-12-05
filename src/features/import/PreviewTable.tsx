@@ -20,7 +20,7 @@ function costPatch(r: ImportRow, text: string): Partial<ImportRow> {
   return { cost: c.cost, warnings: c.warning ? [...warnings, c.warning] : warnings };
 }
 // border-field: these are form controls (F25, WCAG 1.4.11 ≥ 3:1) — slate-200 was ~1.2:1.
-const cell = 'w-full rounded-md border border-field bg-white px-1.5 py-1 text-sm';
+const cell = 'w-full rounded-chip border border-field bg-white px-1.5 py-1 text-sm';
 
 /**
  * Editable preview of imported rows. Every edit goes through `onChange` (the parent keeps
@@ -85,7 +85,7 @@ export function PreviewTable({
   }, []);
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-slate-200">
+    <div className="overflow-x-auto rounded-card border border-slate-200">
       {/* Fixed column widths: with auto layout the one width-less column ("Hoạt động") got
           whatever was left — two letters. The name now comes first and is the widest; the
           table scrolls sideways instead of squeezing. */}
@@ -201,7 +201,7 @@ export function PreviewTable({
                   {r.place ? (
                     <span
                       title={`${r.place.lat.toFixed(5)}, ${r.place.lng.toFixed(5)}`}
-                      className="flex items-center gap-1 rounded-md bg-emerald-50 px-1.5 py-1 text-xs text-emerald-800"
+                      className="flex items-center gap-1 rounded-chip bg-emerald-50 px-1.5 py-1 text-xs text-emerald-800"
                     >
                       <MapPin size={12} className="shrink-0" />
                       <span className="min-w-0 flex-1 truncate">{r.place.name}</span>
@@ -233,7 +233,7 @@ export function PreviewTable({
                         aria-label="Tìm tọa độ"
                         disabled={!(r.placeText || r.title).trim()}
                         onClick={() => void findPlace(r)}
-                        className="shrink-0 rounded-md border border-slate-200 px-1.5 text-slate-500 hover:bg-slate-100 disabled:opacity-40"
+                        className="shrink-0 rounded-chip border border-slate-200 px-1.5 text-slate-500 hover:bg-slate-100 disabled:opacity-40"
                       >
                         {lookup?.key === r.key && lookup.status === 'loading' ? (
                           <LoaderCircle size={14} className="animate-spin" />
@@ -244,7 +244,7 @@ export function PreviewTable({
                     </div>
                   )}
                   {lookup?.key === r.key && lookup.status !== 'loading' && (
-                    <div className="mt-1 rounded-md border border-slate-200 bg-white text-xs shadow-sm">
+                    <div className="mt-1 rounded-chip border border-slate-200 bg-white text-xs shadow-sm">
                       {lookup.status === 'error' && (
                         <p className="px-2 py-1 text-red-600">Không tìm được, thử lại sau.</p>
                       )}

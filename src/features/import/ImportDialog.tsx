@@ -1,7 +1,7 @@
 import { Check, ClipboardPaste, FileUp, LoaderCircle, Undo2 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
-import { ConfirmDialog, Dialog, inputCls, labelCls } from '../../components/Dialog';
-import { btnPrimary, btnSecondary } from '../../components/ui';
+import { ConfirmDialog, Dialog, labelCls } from '../../components/Dialog';
+import { btnPrimary, btnSecondary, INPUT_CLS } from '../../components/ui';
 import { addDays, formatDateRange, todayInVietnam } from '../../lib/dates';
 import {
   annotateForTarget,
@@ -348,7 +348,7 @@ export default function ImportDialog({
         onClose();
       }}
       title={trip ? `Nhập vào “${trip.name}”` : 'Nhập lịch trình'}
-      size={step.name === 'preview' || step.name === 'map' ? 'sm:max-w-6xl' : 'sm:max-w-lg'}
+      size={step.name === 'preview' || step.name === 'map' ? 'sm:max-w-6xl' : 'sm:max-w-md'}
     >
       <div className="space-y-4">
         {step.name !== 'done' && (
@@ -359,7 +359,7 @@ export default function ImportDialog({
           />
         )}
         {error && (
-          <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+          <p role="alert" className="rounded-chip bg-red-50 px-3 py-2 text-sm text-red-700">
             {error}
           </p>
         )}
@@ -389,7 +389,7 @@ export default function ImportDialog({
                   setPasted(value.slice(0, a) + tsv + value.slice(b));
                 }}
                 placeholder={'Ngày 1 – 10/3\n8h Ăn sáng (50k)\n9h30 – 11h Hồ Xuân Hương'}
-                className={`${inputCls} font-mono text-xs`}
+                className={`${INPUT_CLS} font-mono text-xs`}
               />
               <button
                 type="button"
@@ -457,7 +457,7 @@ export default function ImportDialog({
 
         {step.name === 'preview' && (
           <>
-            <fieldset className="space-y-2 rounded-xl bg-slate-50 p-3 text-sm">
+            <fieldset className="space-y-2 rounded-card bg-slate-50 p-3 text-sm">
               <legend className="sr-only">Nhập vào đâu</legend>
               {trip && (
                 <label className="flex items-center gap-2">
@@ -488,7 +488,7 @@ export default function ImportDialog({
                 <div className="ml-6 grid gap-2 sm:grid-cols-2">
                   <input
                     aria-label="Tên kế hoạch"
-                    className={inputCls}
+                    className={INPUT_CLS}
                     value={newName || label}
                     maxLength={MAX_NAME_LENGTH}
                     onChange={(e) => setNewName(e.target.value)}
@@ -497,7 +497,7 @@ export default function ImportDialog({
                     <span className="whitespace-nowrap">Ngày 1 là</span>
                     <DateInput
                       aria-label="Ngày bắt đầu"
-                      className={inputCls}
+                      className={INPUT_CLS}
                       value={newStart || defaultStart}
                       onChange={setNewStart}
                       showWeekday
@@ -523,7 +523,7 @@ export default function ImportDialog({
             </fieldset>
 
             {undated > 0 && (
-              <div className="flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              <div className="flex flex-wrap items-center gap-2 rounded-chip bg-amber-50 px-3 py-2 text-sm text-amber-900">
                 <span>
                   {undated} dòng đang chọn chưa có ngày (vd đặt chỗ mua trước ngày đi). Gán ngày cho
                   các dòng này:
@@ -533,7 +533,7 @@ export default function ImportDialog({
                     aria-label="Ngày cho các dòng chưa có ngày"
                     value={bulkDate || startForPreview}
                     onChange={setBulkDate}
-                    className="rounded-md border border-amber-300 bg-white px-1.5 py-1"
+                    className="rounded-btn border border-amber-300 bg-white px-1.5 py-1"
                     showWeekday
                   />
                 </span>
@@ -552,7 +552,10 @@ export default function ImportDialog({
             {rows.length >= IMPORT_LIMITS.rows && (
               // Every reader stops at the cap (review PR #13): say so instead of
               // silently dropping the rest of a long file.
-              <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+              <p
+                role="status"
+                className="rounded-chip bg-amber-50 px-3 py-2 text-sm text-amber-800"
+              >
                 Chỉ đọc {IMPORT_LIMITS.rows} dòng đầu — phần sau của file chưa được nhập. Tách file
                 thành nhiều phần nếu cần nhập hết.
               </p>
@@ -580,7 +583,7 @@ export default function ImportDialog({
             </div>
 
             {visible.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500">
+              <p className="rounded-card border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500">
                 {filter === 'warn' ? 'Không còn dòng nào có cảnh báo.' : 'Không có dòng bỏ chọn.'}{' '}
                 <button
                   type="button"
@@ -712,7 +715,7 @@ function MapStep({
         <label className="flex items-center gap-2 text-sm">
           Sheet
           <select
-            className={inputCls}
+            className={INPUT_CLS}
             value={sheet}
             onChange={(e) => onSheet(Number(e.target.value))}
           >
@@ -726,7 +729,7 @@ function MapStep({
         </label>
       )}
       {summary && (
-        <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+        <p role="alert" className="rounded-chip bg-amber-50 px-3 py-2 text-sm text-amber-900">
           Sheet này là <strong>bảng thống kê theo tháng</strong> (chỉ có số tổng), không có từng
           hoạt động hay khoản chi để nhập — chọn sheet khác.
         </p>
@@ -740,7 +743,7 @@ function MapStep({
         Dòng đầu là tiêu đề cột
       </label>
       <p className="text-sm text-slate-600">Chọn ý nghĩa của từng cột (đã tự đoán, sửa nếu sai):</p>
-      <div className="overflow-x-auto rounded-xl border border-slate-200">
+      <div className="overflow-x-auto rounded-card border border-slate-200">
         <table className="text-left text-sm">
           <thead className="bg-slate-50">
             <tr>
@@ -751,7 +754,7 @@ function MapStep({
                   </span>
                   <select
                     aria-label={`Cột ${colName(i)}`}
-                    className="mt-1 w-full rounded-md border border-field bg-white px-1.5 py-1"
+                    className="mt-1 w-full rounded-btn border border-field bg-white px-1.5 py-1"
                     value={f}
                     onChange={(e) => {
                       const field = e.target.value as ColumnField;

@@ -16,7 +16,7 @@ import {
 import { useState } from 'react';
 import { ConfirmDialog } from '../../components/Dialog';
 import { EmptyState } from '../../components/EmptyState';
-import { btnPrimary } from '../../components/ui';
+import { btnPrimary, CARD_CLS } from '../../components/ui';
 import { daysBetween, formatDayMonth, nowInVietnamLocal, weekdayVi } from '../../lib/dates';
 import { googleMapsUrl } from '../../lib/maps';
 import { formatVnd } from '../../lib/money';
@@ -94,7 +94,7 @@ export function BookingsView({ trip }: { trip: Trip }) {
           onClick={() => setForm({})}
           disabled={full}
           title={full ? 'Đã đủ số đặt chỗ tối đa — xóa bớt để thêm mới' : undefined}
-          className={`${btnPrimary} min-h-11 rounded-xl`}
+          className={`${btnPrimary} lg:min-h-11`}
         >
           <Plus size={16} />
           Thêm đặt chỗ
@@ -124,7 +124,7 @@ export function BookingsView({ trip }: { trip: Trip }) {
             type="button"
             onClick={() => setPastOpen((v) => !v)}
             aria-expanded={pastOpen}
-            className="flex min-h-11 w-full items-center justify-between rounded-xl px-1 text-sm font-semibold text-slate-500 outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
+            className="flex min-h-11 w-full items-center justify-between rounded-btn px-1 text-sm font-semibold text-slate-500 outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
           >
             Đã qua ({past.length})
             <ChevronDown size={18} className={pastOpen ? 'rotate-180' : ''} />
@@ -181,14 +181,11 @@ function TicketCard({
   const endTime = b.end ? timeOf(b.end) : '';
 
   return (
-    <article
-      aria-label={b.title}
-      className="overflow-hidden rounded-2xl border border-slate-200 bg-white"
-    >
+    <article aria-label={b.title} className={`overflow-hidden ${CARD_CLS}`}>
       <div className="p-3">
         <div className="flex items-start justify-between gap-2">
           <div className="flex min-w-0 items-start gap-2.5">
-            <span className="mt-0.5 rounded-lg bg-brand-50 p-1.5 text-brand-700">
+            <span className="mt-0.5 rounded-chip bg-brand-50 p-1.5 text-brand-700">
               <Icon size={16} aria-hidden="true" />
             </span>
             <div className="min-w-0">
@@ -201,7 +198,7 @@ function TicketCard({
               type="button"
               onClick={onEdit}
               aria-label={`Sửa ${b.title}`}
-              className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
+              className="flex h-11 w-11 items-center justify-center rounded-chip text-slate-500 hover:bg-slate-100"
             >
               <Pencil size={16} />
             </button>
@@ -209,7 +206,7 @@ function TicketCard({
               type="button"
               onClick={() => onDelete(b)}
               aria-label={`Xóa ${b.title}`}
-              className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-500"
+              className="flex h-11 w-11 items-center justify-center rounded-chip text-slate-500 hover:bg-red-50 hover:text-red-500"
             >
               <Trash2 size={16} />
             </button>
@@ -264,7 +261,7 @@ function TicketCard({
                 href={googleMapsUrl(b.place)}
                 target="_blank"
                 rel="noreferrer"
-                className="flex min-h-9 items-center gap-1 rounded-lg bg-brand-50 px-2.5 text-xs font-medium text-brand-700"
+                className="flex min-h-9 items-center gap-1 rounded-chip bg-brand-50 px-2.5 text-xs font-medium text-brand-700"
               >
                 <MapPin size={13} />
                 <span className="max-w-48 truncate">{b.place.name}</span>
@@ -291,7 +288,7 @@ function TicketCard({
             type="button"
             onClick={() => void copy()}
             aria-label={`Chép mã ${b.code}`}
-            className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl px-4 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
+            className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded-btn px-4 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
               copied === 'ok'
                 ? 'bg-emerald-600 text-white'
                 : 'border border-field bg-white text-slate-700 active:bg-slate-100'

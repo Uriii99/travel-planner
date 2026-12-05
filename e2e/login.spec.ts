@@ -40,9 +40,14 @@ test.describe('its own session', () => {
     expect(errors, 'console errors while signed in').toEqual([]);
 
     await page.getByRole('button', { name: `Tài khoản ${username}` }).click();
-    // Signing out reloads the page too — same race, same wait.
+    await page.getByRole('menuitem', { name: 'Thoát', exact: true }).click();
+    // F20 (GĐ 8 UI-2): sign-out confirms in the app's ConfirmDialog first — the dialog's
+    // confirm button is the click that actually signs out and reloads.
     await clickAndReload(page, () =>
-      page.getByRole('menuitem', { name: 'Thoát', exact: true }).click(),
+      page
+        .getByRole('dialog', { name: 'Thoát tài khoản' })
+        .getByRole('button', { name: 'Thoát', exact: true })
+        .click(),
     );
     await expect(page.getByRole('tab', { name: 'Đăng nhập' })).toBeVisible();
     expect(await sessionCookie(context)).toBeUndefined();

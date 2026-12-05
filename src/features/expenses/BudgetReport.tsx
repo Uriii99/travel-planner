@@ -1,6 +1,6 @@
 import { ChevronDown, Copy, Download, Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { btnPrimary, btnSecondary, HERO_SEA_CLS, TAPE_CLS } from '../../components/ui';
+import { btnPrimary, btnSecondary, CARD_CLS, HERO_SEA_CLS, TAPE_CLS } from '../../components/ui';
 import { daysBetween, formatDayMonth, todayInVietnam } from '../../lib/dates';
 import { getTripPhase } from '../../lib/tripPhase';
 import { expensesOn, sumExpenses } from '../../lib/todayLogic';
@@ -146,7 +146,7 @@ export function BudgetReport({ trip, onAdd }: { trip: Trip; onAdd?: () => void }
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
           aria-controls="budget-report"
-          className="flex min-h-11 w-full items-center justify-between rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
+          className="flex min-h-11 w-full items-center justify-between rounded-btn border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
         >
           {open ? 'Thu gọn báo cáo' : 'Xem báo cáo'}
           <ChevronDown
@@ -160,7 +160,9 @@ export function BudgetReport({ trip, onAdd }: { trip: Trip; onAdd?: () => void }
         <div id="budget-report" className="space-y-3">
           {hasExpenses && (
             <>
-              <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">
+              <div
+                className={`${CARD_CLS} flex items-center justify-between px-3 py-2 text-xs text-slate-600`}
+              >
                 <span>
                   TB <b className="tabular-nums">{formatVndShort(stats.avgPerDay)}</b>/ngày
                 </span>
@@ -174,7 +176,7 @@ export function BudgetReport({ trip, onAdd }: { trip: Trip; onAdd?: () => void }
                 <button
                   type="button"
                   onClick={() => void copySummary()}
-                  className={`${btnSecondary} min-h-10 flex-1 text-xs`}
+                  className={`${btnSecondary} flex-1 text-xs lg:min-h-10`}
                 >
                   <Copy size={13} />
                   {copied === 'ok'
@@ -192,7 +194,7 @@ export function BudgetReport({ trip, onAdd }: { trip: Trip; onAdd?: () => void }
                       'text/csv;charset=utf-8',
                     )
                   }
-                  className={`${btnSecondary} min-h-10 flex-1 text-xs`}
+                  className={`${btnSecondary} flex-1 text-xs lg:min-h-10`}
                 >
                   <Download size={13} />
                   Xuất CSV
@@ -246,11 +248,11 @@ function ReportDetails({
   return (
     <>
       {trip.expenses.length > 0 && (
-        <div className="rounded-xl border border-slate-200 bg-white p-3">
+        <div className={`${CARD_CLS} p-3`}>
           <p className="mb-1.5 text-xs font-semibold text-slate-500">Theo hình thức thanh toán</p>
           <div className="grid grid-cols-3 gap-1.5 text-center">
             {(['cash', 'transfer', 'card'] as const).map((m) => (
-              <div key={m} className="rounded-lg bg-slate-50 py-1.5">
+              <div key={m} className="rounded-chip bg-slate-50 py-1.5">
                 <p className="text-caption text-slate-500">{PAYMENT_METHOD_LABEL[m]}</p>
                 <p className="text-sm font-semibold">{formatVndShort(pay[m])}</p>
               </div>
@@ -260,7 +262,7 @@ function ReportDetails({
       )}
 
       {Object.keys(cats).length > 0 && (
-        <div className="rounded-xl border border-slate-200 bg-white p-3">
+        <div className={`${CARD_CLS} p-3`}>
           <p className="mb-1.5 text-xs font-semibold text-slate-500">Theo danh mục</p>
           <div className="space-y-1.5">
             {(Object.keys(EXPENSE_CATEGORY_LABEL) as ExpenseCategory[])
@@ -290,7 +292,7 @@ function ReportDetails({
       )}
 
       {pvaDay.length > 0 && (
-        <div className="rounded-xl border border-slate-200 bg-white p-3">
+        <div className={`${CARD_CLS} p-3`}>
           <p className="mb-1.5 text-xs font-semibold text-slate-500">
             Theo ngày <span className="font-normal">(xám: dự kiến · xanh/đỏ: thực tế)</span>
           </p>
@@ -324,7 +326,7 @@ function ReportDetails({
       )}
 
       {planned > 0 && (
-        <div className="rounded-xl border border-slate-200 bg-white p-3">
+        <div className={`${CARD_CLS} p-3`}>
           <p className="mb-1.5 text-xs font-semibold text-slate-500">
             Dự kiến ({formatVndShort(planned)}) vs thực tế ({formatVndShort(stats.total)})
           </p>
@@ -364,7 +366,7 @@ function ReportDetails({
       )}
 
       {top.length > 0 && (
-        <div className="rounded-xl border border-slate-200 bg-white p-3">
+        <div className={`${CARD_CLS} p-3`}>
           <p className="mb-1.5 text-xs font-semibold text-slate-500">Khoản chi lớn nhất</p>
           <ol className="space-y-1 text-sm">
             {top.map((e, i) => (

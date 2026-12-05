@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { DateInput } from '../../components/DateInput';
 import { Dialog } from '../../components/Dialog';
 import { MoneyInput } from '../../components/MoneyInput';
+import { pickerCls } from '../../components/ui';
 import { todayInVietnam } from '../../lib/dates';
 import { formatVnd, readMoney } from '../../lib/money';
 import { showToast } from '../../store/toast';
@@ -115,7 +116,7 @@ export function ExpenseForm({
           value={raw}
           onChange={setRaw}
           onEnter={save}
-          className="mt-1 w-full rounded-xl border border-field px-3 py-3 text-lg font-semibold outline-none focus:border-brand-500"
+          className="mt-1 w-full rounded-btn border border-field px-3 py-3 text-lg font-semibold outline-none focus:border-brand-500"
         />
 
         <p className="mt-1 text-sm font-medium" id="exp-cat-label">
@@ -130,11 +131,9 @@ export function ExpenseForm({
                 type="button"
                 onClick={() => setCategory(c)}
                 aria-pressed={category === c}
-                className={`flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl border text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
-                  category === c
-                    ? 'border-brand-600 bg-brand-600 text-white'
-                    : 'border-field bg-white text-slate-600 active:bg-slate-100'
-                }`}
+                className={`flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs ${pickerCls(
+                  category === c,
+                )}`}
               >
                 <Icon size={20} aria-hidden="true" />
                 {EXPENSE_CATEGORY_LABEL[c]}
@@ -151,11 +150,7 @@ export function ExpenseForm({
               type="button"
               onClick={() => setMethod(m)}
               aria-pressed={method === m}
-              className={`min-h-10 rounded-xl border text-sm font-medium ${
-                method === m
-                  ? 'border-slate-700 bg-slate-700 text-white'
-                  : 'border-field bg-white text-slate-600 active:bg-slate-100'
-              }`}
+              className={`min-h-10 text-sm ${pickerCls(method === m)}`}
             >
               {PAYMENT_METHOD_LABEL[m]}
             </button>
@@ -173,7 +168,7 @@ export function ExpenseForm({
               id="exp-date"
               value={date}
               onChange={setDate}
-              className={`mt-1 w-full rounded-xl border px-3 py-2.5 text-sm outline-none focus:border-brand-500 ${dateOk ? 'border-field' : 'border-red-400'}`}
+              className={`mt-1 w-full rounded-btn border px-3 py-2.5 text-sm outline-none focus:border-brand-500 ${dateOk ? 'border-field' : 'border-red-400'}`}
             />
             {!dateOk && (
               <p className="mt-0.5 text-xs font-medium text-red-600">Ngày không hợp lệ</p>
@@ -189,7 +184,7 @@ export function ExpenseForm({
               maxLength={2000}
               onChange={(e) => setNote(e.target.value)}
               placeholder="Tuỳ chọn — vd bún chả Obama"
-              className="mt-1 w-full rounded-xl border border-field px-3 py-2.5 text-sm outline-none focus:border-brand-500"
+              className="mt-1 w-full rounded-btn border border-field px-3 py-2.5 text-sm outline-none focus:border-brand-500"
             />
           </div>
         </div>
@@ -205,7 +200,7 @@ export function ExpenseForm({
             type="button"
             onClick={save}
             disabled={!canSave}
-            className="min-h-12 w-full rounded-xl bg-brand-600 text-base font-semibold text-white outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 active:bg-brand-700 disabled:opacity-40"
+            className="min-h-12 w-full rounded-btn bg-brand-600 text-base font-semibold text-white outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 active:bg-brand-700 disabled:opacity-40"
           >
             {editing ? 'Lưu thay đổi' : 'Ghi lại'}
           </button>

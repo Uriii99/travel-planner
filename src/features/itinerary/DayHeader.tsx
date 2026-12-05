@@ -1,7 +1,8 @@
 import { ArrowDownWideNarrow, LayoutList, Pencil, Route, Table } from 'lucide-react';
-import { useState, type FormEvent, type ReactNode } from 'react';
-import { Dialog, inputCls } from '../../components/Dialog';
-import { btnPrimary, btnSecondary } from '../../components/ui';
+import { useState, type FormEvent } from 'react';
+import { Dialog } from '../../components/Dialog';
+import { Segment, Segmented } from '../../components/Segmented';
+import { btnPrimary, btnSecondary, INPUT_CLS } from '../../components/ui';
 import { formatDayMonth, weekdayVi } from '../../lib/dates';
 import { dayRouteUrls } from '../../lib/maps';
 import { formatVnd } from '../../lib/money';
@@ -28,23 +29,23 @@ export function DayHeader({ day, index, view, onViewChange, onRename, onSortByTi
     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
       <div className="min-w-0">
         <div className="flex items-center gap-1">
-          <h2 className="truncate font-semibold">{day.title || `Ngày ${index + 1}`}</h2>
+          <h2 className="truncate text-title font-semibold">{day.title || `Ngày ${index + 1}`}</h2>
           <button
             type="button"
             onClick={() => setRenaming(true)}
-            className="rounded-md p-1 text-slate-500 hover:bg-slate-200/70 hover:text-slate-700"
+            className="inline-flex min-h-6 min-w-6 items-center justify-center rounded-chip p-1 text-slate-500 hover:bg-slate-200/70 hover:text-slate-700"
             title="Đặt tên ngày"
             aria-label="Đặt tên ngày"
           >
             <Pencil size={14} />
           </button>
         </div>
-        <div className="text-xs text-slate-500">
+        <div className="text-caption text-slate-500">
           {acts.length} hoạt động · dự kiến {formatVnd(planned)}
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <div className="hidden rounded-lg bg-slate-200/70 p-1 lg:flex">
+        <Segmented label="Kiểu xem lịch trình" className="hidden lg:flex">
           <Segment active={view === 'cards'} onClick={() => onViewChange('cards')}>
             <LayoutList size={14} />
             Thẻ
@@ -53,12 +54,12 @@ export function DayHeader({ day, index, view, onViewChange, onRename, onSortByTi
             <Table size={14} />
             Bảng
           </Segment>
-        </div>
+        </Segmented>
         {canSort && (
           <button
             type="button"
             onClick={onSortByTime}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm hover:bg-slate-50"
+            className="inline-flex items-center gap-1.5 rounded-btn border border-slate-200 bg-white px-3 py-1.5 text-sm hover:bg-slate-50"
             title="Sắp xếp hoạt động theo giờ bắt đầu (không có giờ xếp cuối)"
           >
             <ArrowDownWideNarrow size={14} />
@@ -80,31 +81,8 @@ export function DayHeader({ day, index, view, onViewChange, onRename, onSortByTi
   );
 }
 
-export function Segment({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm ${
-        active ? 'bg-white font-medium shadow-sm' : 'text-slate-500'
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
-
 const routeBtn =
-  'inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm hover:bg-slate-50';
+  'inline-flex items-center gap-1.5 rounded-btn border border-slate-200 bg-white px-3 py-1.5 text-sm hover:bg-slate-50';
 
 function DayRouteLinks({ day }: { day: Day }) {
   const places = day.activities.filter((a) => a.status !== 'skipped').flatMap((a) => a.place ?? []);
@@ -181,7 +159,7 @@ function RenameDayDialog({ day, index, onClose, onSave }: RenameProps) {
           onChange={(e) => setTitle(e.target.value)}
           placeholder="vd Đến nơi & dạo trung tâm"
           aria-label="Tên ngày"
-          className={inputCls}
+          className={INPUT_CLS}
         />
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className={btnSecondary}>

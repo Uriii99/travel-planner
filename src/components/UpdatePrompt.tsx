@@ -64,7 +64,7 @@ export function UpdatePrompt() {
       role="status"
       aria-label="Có bản mới"
       style={{ zIndex: Z.updatePrompt }}
-      className="fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] mx-auto flex max-w-md items-center gap-2 rounded-xl border border-brand-200 bg-white px-3 py-2 shadow-lg lg:bottom-6"
+      className="fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] mx-auto flex max-w-md items-center gap-2 rounded-card border border-brand-200 bg-white px-3 py-2 shadow-lg lg:bottom-6"
     >
       <RefreshCw size={18} className="shrink-0 text-brand-600" aria-hidden="true" />
       <p className="min-w-0 flex-1 text-sm font-medium text-slate-800">Có bản mới.</p>

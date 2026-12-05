@@ -6,10 +6,10 @@ import { useTrips } from '../store/trips';
  * Conflict / invalid-data banners. The status pill itself lives in the page headers
  * (SyncStatus). Banners sit above the bottom tab bar + safe area on phones.
  */
-const CARD = 'rounded-xl border border-red-200 bg-white p-4 shadow-lg';
+const CARD = 'rounded-card border border-red-200 bg-white p-4 shadow-lg';
 /** min-h-11: 44 px touch targets — these banners show on phones (skill touch-target-size). */
 const BTN_BASE =
-  'min-h-11 flex-1 rounded-lg px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40';
+  'min-h-11 flex-1 rounded-btn px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40';
 const BTN_MAIN = `${BTN_BASE} bg-brand-600 font-medium text-white hover:bg-brand-700`;
 const BTN_ALT = `${BTN_BASE} border border-field bg-white text-slate-700 hover:bg-slate-50`;
 
@@ -32,7 +32,7 @@ export function SyncBadge() {
           className="fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] mx-auto max-h-[calc(100dvh-10rem)] max-w-md space-y-2 overflow-y-auto overscroll-contain lg:bottom-6"
         >
           {invalidEntries.length > 0 && (
-            <div className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 shadow-lg">
+            <div className="rounded-card border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 shadow-lg">
               <p className="font-semibold">Dữ liệu kế hoạch không hợp lệ</p>
               <p className="mt-0.5">
                 Máy chủ từ chối dữ liệu của {invalidEntries.length} kế hoạch (thường do khoản chi

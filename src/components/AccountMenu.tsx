@@ -6,6 +6,8 @@ import { useAuth } from '../store/auth';
 import { useSync } from '../store/sync';
 import { showToast } from '../store/toast';
 import { DeleteAccountDialog } from './DeleteAccountDialog';
+import { ConfirmDialog } from './Dialog';
+import { MENU_ITEM_CLS, MENU_ITEM_TONE } from './ui';
 
 /**
  * Circular account button for the page header: first letter of the username, opening a
@@ -21,6 +23,9 @@ export function AccountMenu() {
   const offline = !useSync((s) => s.online);
   const [open, setOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  // F20: the three sign-out actions confirm in the app's own ConfirmDialog instead of
+  // window.confirm — same look as every other destructive/important choice in the app.
+  const [confirm, setConfirm] = useState<'logout' | 'wipe' | 'others' | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const firstItemRef = useRef<HTMLButtonElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -60,35 +65,100 @@ export function AccountMenu() {
     };
   }, [open]);
 
+  // Issue 5 (review UI-2): subscribed, not a getState() snapshot — the wipe warning must
+  // update if a sync finishes (or new work dirties a trip) while the dialog is open.
+  const wipeDirtyCount = useSync(
+    (s) => Object.values(s.meta).filter((m) => m.dirty || m.pendingDelete).length,
+  );
+
   if (!username) return null;
+
+  /**
+   * Hand focus back to the account button once the dialog is gone. Deferred: a native
+   * <dialog> returns focus to whoever opened it SYNCHRONOUSLY inside close() — the menu
+   * item is detached by then, so focus would land on <body> and override anything we set
+   * before the close. After the timeout ours is the last word (found via keyboard test).
+   */
+  const focusTriggerSoon = () => setTimeout(() => triggerRef.current?.focus(), 0);
+
+  const closeConfirm = () => {
+    setConfirm(null);
+    focusTriggerSoon();
+  };
 
   /**
    * S1 — lost phone / forgot to sign out somewhere: every OTHER device of this account is
    * signed out at its next sync; this one stays in. Nothing local is touched anywhere.
    */
   const signOutOthers = async () => {
-    const ok = window.confirm(
-      'Thoát tài khoản trên mọi thiết bị khác?\n\n' +
-        'Các máy đó phải đăng nhập lại ở lần đồng bộ tới (máy đang mất mạng: khi có mạng lại). ' +
-        'Dữ liệu chưa đồng bộ trên các máy đó không mất — đăng nhập lại là gửi lên. ' +
-        'Máy này vẫn giữ đăng nhập.',
-    );
-    if (!ok) return;
-    setOpen(false);
+    // The menu item is disabled while offline, but the network can drop AFTER the confirm
+    // dialog opened (review UI-2) — re-check at the moment of truth instead of trusting it.
+    if (!useSync.getState().online) {
+      showToast('Cần mạng để thoát trên các máy khác.');
+      return;
+    }
     const err = await logoutOthers();
     showToast(err ?? 'Đã thoát trên các thiết bị khác.');
   };
 
-  const wipeAndLogout = () => {
-    // Shared-machine wipe (review 2.9): unpushed work would be destroyed, so warn first.
-    const dirtyCount = Object.values(useSync.getState().meta).filter(
-      (m) => m.dirty || m.pendingDelete,
-    ).length;
-    const warning =
-      dirtyCount > 0
-        ? `Còn ${dirtyCount} kế hoạch chưa đồng bộ — xóa là MẤT LUÔN các thay đổi đó trên máy này.\n\nXóa dữ liệu trên máy này và thoát?`
-        : 'Xóa toàn bộ dữ liệu kế hoạch lưu trên máy này rồi thoát?\n(Dữ liệu trên server không bị ảnh hưởng — đăng nhập lại sẽ tải về.)';
-    if (window.confirm(warning)) void logout(true);
+  // Shared-machine wipe (review 2.9): unpushed work would be destroyed, so the confirm text
+  // warns about the unsynced count — read live from the store via the useSync selector
+  // above, updating even while the confirm dialog is open (review UI-2, issue 5).
+  const wipeMessage =
+    wipeDirtyCount > 0 ? (
+      <>
+        <p className="font-medium text-red-700">
+          Còn {wipeDirtyCount} kế hoạch chưa đồng bộ — xóa là MẤT LUÔN các thay đổi đó trên máy này.
+        </p>
+        <p className="mt-2">Xóa dữ liệu trên máy này và thoát?</p>
+      </>
+    ) : (
+      <>
+        <p>Xóa toàn bộ dữ liệu kế hoạch lưu trên máy này rồi thoát?</p>
+        <p className="mt-2 text-slate-500">
+          Dữ liệu trên server không bị ảnh hưởng — đăng nhập lại sẽ tải về.
+        </p>
+      </>
+    );
+
+  const confirmProps = {
+    logout: {
+      title: 'Thoát tài khoản',
+      message: (
+        <>
+          <p>Thoát khỏi tài khoản trên máy này?</p>
+          <p className="mt-2 text-slate-500">
+            Dữ liệu trên máy vẫn giữ nguyên — đăng nhập lại là dùng tiếp.
+          </p>
+        </>
+      ),
+      confirmLabel: 'Thoát',
+      tone: 'primary' as const,
+      onConfirm: () => void logout(),
+    },
+    wipe: {
+      title: 'Thoát và xóa dữ liệu',
+      message: wipeMessage,
+      confirmLabel: 'Xóa và thoát',
+      tone: 'danger' as const,
+      onConfirm: () => void logout(true),
+    },
+    others: {
+      title: 'Thoát trên các thiết bị khác',
+      message: (
+        <>
+          <p>Thoát tài khoản trên mọi thiết bị khác?</p>
+          <p className="mt-2">
+            Các máy đó phải đăng nhập lại ở lần đồng bộ tới (máy đang mất mạng: khi có mạng lại). Dữ
+            liệu chưa đồng bộ trên các máy đó không mất — đăng nhập lại là gửi lên.
+          </p>
+          <p className="mt-2 text-slate-500">Máy này vẫn giữ đăng nhập.</p>
+        </>
+      ),
+      confirmLabel: 'Thoát trên các máy khác',
+      tone: 'primary' as const,
+      onConfirm: () => void signOutOthers(),
+    },
   };
 
   return (
@@ -107,7 +177,7 @@ export function AccountMenu() {
       </button>
       {open && (
         <div
-          className="absolute right-0 top-12 w-72 rounded-xl border border-slate-200 bg-white p-2 shadow-lg"
+          className="absolute right-0 top-12 w-72 rounded-card border border-slate-200 bg-white p-2 shadow-lg"
           style={{ zIndex: Z.accountMenu }}
         >
           <div role="menu" aria-label="Tài khoản">
@@ -118,10 +188,13 @@ export function AccountMenu() {
               type="button"
               role="menuitem"
               ref={firstItemRef}
-              onClick={() => void logout()}
+              onClick={() => {
+                setOpen(false);
+                setConfirm('logout');
+              }}
               // Plain sign-out is the safe, everyday action: neutral. Red is kept for the one
               // item that destroys data on this device (review v0.7.3).
-              className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-slate-700 hover:bg-slate-50"
+              className={`${MENU_ITEM_CLS} ${MENU_ITEM_TONE.default} items-center font-medium text-slate-700`}
             >
               <LogOut size={16} aria-hidden="true" />
               Thoát
@@ -129,9 +202,12 @@ export function AccountMenu() {
             <button
               type="button"
               role="menuitem"
-              onClick={() => void signOutOthers()}
+              onClick={() => {
+                setOpen(false);
+                setConfirm('others');
+              }}
               disabled={offline}
-              className="flex w-full items-start gap-2 rounded-lg px-3 py-2.5 text-left text-sm text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+              className={`${MENU_ITEM_CLS} ${MENU_ITEM_TONE.default} items-start text-slate-600 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent`}
             >
               <MonitorSmartphone size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
               <span>
@@ -144,8 +220,11 @@ export function AccountMenu() {
             <button
               type="button"
               role="menuitem"
-              onClick={wipeAndLogout}
-              className="flex w-full items-start gap-2 rounded-lg px-3 py-2.5 text-left text-sm text-red-600 hover:bg-red-50"
+              onClick={() => {
+                setOpen(false);
+                setConfirm('wipe');
+              }}
+              className={`${MENU_ITEM_CLS} ${MENU_ITEM_TONE.danger} items-start text-red-600`}
             >
               <Trash2 size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
               <span>
@@ -163,7 +242,7 @@ export function AccountMenu() {
                 setOpen(false);
                 setDeleting(true);
               }}
-              className="flex w-full items-start gap-2 rounded-lg px-3 py-2.5 text-left text-sm text-red-700 hover:bg-red-50"
+              className={`${MENU_ITEM_CLS} ${MENU_ITEM_TONE.danger} items-start text-red-700`}
             >
               <UserX size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
               <span>
@@ -179,13 +258,22 @@ export function AccountMenu() {
           </p>
         </div>
       )}
+      {confirm && (
+        <ConfirmDialog
+          open
+          title={confirmProps[confirm].title}
+          message={confirmProps[confirm].message}
+          confirmLabel={confirmProps[confirm].confirmLabel}
+          tone={confirmProps[confirm].tone}
+          onConfirm={confirmProps[confirm].onConfirm}
+          onClose={closeConfirm}
+        />
+      )}
       {deleting && (
         <DeleteAccountDialog
           onClose={() => {
             setDeleting(false);
-            // The menu item that opened it is gone: hand focus back to the account button
-            // instead of dropping keyboard users at the top of the page.
-            triggerRef.current?.focus();
+            focusTriggerSoon();
           }}
         />
       )}

@@ -1,0 +1,325 @@
+// @vitest-environment jsdom
+/**
+ * GĐ 8 UI-2 (phase-8): touch targets ≥ 24 px (F6), the one solid "selected" look for
+ * pickers (F14), the three sign-out actions in the app's own ConfirmDialog (F20 — no
+ * window.confirm anywhere) and the shared <Segmented> control.
+ */
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { api } from '../lib/api';
+import { useAuth } from '../store/auth';
+import { useSync } from '../store/sync';
+import { useToast } from '../store/toast';
+import { createTrip } from '../store/tripOps';
+import { useTrips } from '../store/trips';
+import { stubDialog, stubMatchMedia } from '../test/jsdom';
+import { AccountMenu } from './AccountMenu';
+import { Segment, Segmented } from './Segmented';
+import {
+  btnDanger,
+  btnGhost,
+  btnPrimary,
+  btnSecondary,
+  FAB_CLS,
+  MENU_ITEM_CLS,
+  MENU_ITEM_TONE,
+  pickerCls,
+} from './ui';
+import { DayHeader } from '../features/itinerary/DayHeader';
+import { TripPage } from '../features/itinerary/TripPage';
+import { TripsPage } from '../features/trips/TripsPage';
+import { StartSkeleton } from './StartSkeleton';
+import { ExpenseForm } from '../features/expenses/ExpenseForm';
+import type { Trip } from '../types/trip';
+
+vi.mock('../store/templates', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../store/templates')>()),
+  loadTemplates: async () => {},
+}));
+
+function seed(): Trip {
+  const trip = createTrip({ name: 'Quy Nhơn', startDate: '2026-08-08', endDate: '2026-08-10' });
+  useTrips.setState({ trips: [trip], hydrated: true });
+  return trip;
+}
+
+beforeEach(() => {
+  stubMatchMedia(false);
+  stubDialog();
+  localStorage.clear();
+  useToast.setState({ toast: null });
+  useSync.setState({ online: true });
+  useAuth.setState({
+    status: 'authed',
+    user: { id: 'u1', username: 'bob' },
+    unreachable: false,
+    serverError: false,
+    expired: false,
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+describe('F6 · touch targets ≥ 24 px', () => {
+  it('the rename-day button carries min-h-6/min-w-6 (24 × 24 px)', () => {
+    const trip = seed();
+    render(
+      <DayHeader
+        day={trip.days[0]!}
+        index={0}
+        view="cards"
+        onViewChange={() => {}}
+        onRename={() => {}}
+        onSortByTime={() => {}}
+      />,
+    );
+    const btn = screen.getByRole('button', { name: 'Đặt tên ngày' });
+    expect(btn.className).toContain('min-h-6');
+    expect(btn.className).toContain('min-w-6');
+  });
+
+  it('every button variant is at least 44 px tall below lg (max-lg:min-h-11)', () => {
+    // The guarantee lives in the shared primitives — assert there, not on one instance
+    // that could carry its own height class and mask a regression (review UI-2).
+    for (const cls of [btnPrimary, btnSecondary, btnGhost, btnDanger]) {
+      expect(cls).toContain('max-lg:min-h-11');
+    }
+  });
+});
+
+describe('F14 · one solid "selected" look for pickers', () => {
+  it('pickerCls is the solid sea block when active, quiet bordered when idle', () => {
+    expect(pickerCls(true)).toContain('bg-brand-600');
+    expect(pickerCls(true)).toContain('text-white');
+    expect(pickerCls(false)).toContain('border-field');
+    expect(pickerCls(false)).not.toContain('bg-brand-600');
+  });
+
+  it('expense category and payment method share the exact same active classes', () => {
+    const trip = seed();
+    render(<ExpenseForm trip={trip} prefill={{}} onClose={() => {}} />);
+    // Pick one of each: both must turn into the same solid block (was brand vs slate-700).
+    fireEvent.click(screen.getByRole('button', { name: 'Ăn uống' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Chuyển khoản' }));
+    const cat = screen.getByRole('button', { name: 'Ăn uống' });
+    const pay = screen.getByRole('button', { name: 'Chuyển khoản' });
+    for (const el of [cat, pay]) {
+      expect(el.getAttribute('aria-pressed')).toBe('true');
+      expect(el.className).toContain('bg-brand-600');
+      expect(el.className).toContain('text-white');
+    }
+    expect(cat.className).not.toContain('slate-700');
+    expect(pay.className).not.toContain('slate-700');
+    // The dense payment grid keeps small labels — lost in the first pickerCls pass (review).
+    expect(pay.className).toContain('text-sm');
+  });
+});
+
+describe('F20 · sign-out actions confirm in the app ConfirmDialog', () => {
+  const openMenu = () => {
+    render(<AccountMenu />);
+    fireEvent.click(screen.getByRole('button', { name: 'Tài khoản bob' }));
+  };
+
+  it('plain "Thoát": Hủy does not sign out; confirm signs out WITHOUT the wipe', async () => {
+    const logout = vi.spyOn(useAuth.getState(), 'logout').mockResolvedValue(undefined);
+    openMenu();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Thoát' }));
+    // The app's dialog, in the primary (non-destructive) tone — sign-out is not a red button.
+    screen.getByRole('dialog', { name: 'Thoát tài khoản' });
+    fireEvent.click(screen.getByRole('button', { name: 'Hủy' }));
+    expect(logout).not.toHaveBeenCalled();
+
+    // Re-open and confirm.
+    fireEvent.click(screen.getByRole('button', { name: 'Tài khoản bob' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Thoát' }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Thoát' }));
+    });
+    expect(logout).toHaveBeenCalledTimes(1);
+    expect(logout).toHaveBeenCalledWith(); // no `true` — the local data stays
+  });
+
+  it('"Thoát và xóa dữ liệu" warns about unsynced trips and wipes on confirm', async () => {
+    useSync.setState({
+      meta: { t1: { syncedVersion: 0, dirty: true, pendingDelete: false, conflict: false } },
+    });
+    const logout = vi.spyOn(useAuth.getState(), 'logout').mockResolvedValue(undefined);
+    openMenu();
+    fireEvent.click(screen.getByRole('menuitem', { name: /Thoát và xóa dữ liệu/ }));
+    const dlg = screen.getByRole('dialog', { name: 'Thoát và xóa dữ liệu' });
+    expect(dlg.textContent).toMatch(/1 kế hoạch chưa đồng bộ/);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Xóa và thoát' }));
+    });
+    expect(logout).toHaveBeenCalledWith(true);
+  });
+
+  it('cancelling hands focus back to the account button (the menu item is gone)', async () => {
+    openMenu();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Thoát' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hủy' }));
+    // Deferred past the native <dialog> close(): the browser's own focus restoration runs
+    // synchronously in close() and would otherwise win over the hand-back.
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 10));
+    });
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Tài khoản bob' }));
+  });
+
+  it('no window.confirm is involved anywhere in the menu', () => {
+    const confirm = vi.spyOn(window, 'confirm');
+    vi.spyOn(api, 'logoutOthers').mockResolvedValue({ ok: true });
+    openMenu();
+    fireEvent.click(screen.getByRole('menuitem', { name: /Thoát trên các thiết bị khác/ }));
+    screen.getByRole('dialog', { name: 'Thoát trên các thiết bị khác' });
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('the wipe warning is reactive: a trip dirtied while the dialog is open shows up', () => {
+    useSync.setState({ meta: {} });
+    openMenu();
+    fireEvent.click(screen.getByRole('menuitem', { name: /Thoát và xóa dữ liệu/ }));
+    const dlg = screen.getByRole('dialog', { name: 'Thoát và xóa dữ liệu' });
+    expect(dlg.textContent).not.toMatch(/kế hoạch chưa đồng bộ/);
+    act(() => {
+      useSync.setState({
+        meta: { t1: { syncedVersion: 0, dirty: true, pendingDelete: false, conflict: false } },
+      });
+    });
+    expect(dlg.textContent).toMatch(/1 kế hoạch chưa đồng bộ/);
+  });
+
+  it('"Thoát trên các thiết bị khác" does not fire when the network drops mid-dialog', async () => {
+    const spy = vi.spyOn(api, 'logoutOthers').mockResolvedValue({ ok: true });
+    openMenu();
+    fireEvent.click(screen.getByRole('menuitem', { name: /Thoát trên các thiết bị khác/ }));
+    // Online when the dialog opened — then the signal drops before the confirm tap.
+    act(() => {
+      useSync.setState({ online: false });
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Thoát trên các máy khác' }));
+    });
+    expect(spy).not.toHaveBeenCalled();
+    expect(useToast.getState().toast?.message).toMatch(/Cần mạng/);
+  });
+});
+
+describe('F19 · landscape phone frame', () => {
+  const tokens = (cls: string) => cls.split(/\s+/).filter(Boolean);
+  // Parse the numbers out of the STATIC class strings (Tailwind can only see literals, so
+  // ui.ts keeps them verbatim — the test re-derives the formula instead of hardcoding it).
+  const num = (cls: string, re: RegExp) => {
+    const m = cls.match(re);
+    if (!m) throw new Error(`pattern ${re} not found in: ${cls.slice(0, 120)}`);
+    return parseFloat(m[1]!);
+  };
+  const CLEARANCE_REM = 0.75; // 12 px gap between the FAB's top edge and the content end
+
+  it('main bottom padding matches the floating FAB (pb ≥ FAB bottom + height + 12px)', () => {
+    const trip = seed();
+    render(<TripPage id={trip.id} />);
+    const main = document.querySelector('main');
+    expect(main).toBeTruthy();
+    const cls = main!.className;
+
+    // Exact tokens first — substring matching must not confuse pb with its prefixed variants.
+    expect(tokens(cls)).toContain('pb-[calc(9rem+env(safe-area-inset-bottom))]');
+    expect(tokens(cls)).toContain(
+      'max-lg:[@media(max-height:480px)]:pb-[calc(7rem+env(safe-area-inset-bottom))]',
+    );
+    expect(tokens(cls)).toContain('lg:pb-[calc(5.75rem+env(safe-area-inset-bottom))]');
+
+    // Then the formula itself, parsed from BOTH sides so editing either one is caught.
+    // Portrait: bare bottom-[calc(Xrem…)] / h-N; landscape: the 480px-prefixed variants.
+    const cases = [
+      {
+        mode: 'portrait phone',
+        bottom: num(FAB_CLS, /(?:^|\s)bottom-\[calc\(([\d.]+)rem/),
+        height: num(FAB_CLS, /(?:^|\s)h-(\d+)(?:\s|$)/) * 0.25,
+        pb: num(cls, /(?:^|\s)pb-\[calc\(([\d.]+)rem/),
+      },
+      {
+        mode: 'landscape phone',
+        bottom: num(FAB_CLS, /480px\)\]:bottom-\[calc\(([\d.]+)rem/),
+        height: num(FAB_CLS, /480px\)\]:h-(\d+)(?:\s|$)/) * 0.25,
+        pb: num(cls, /480px\)\]:pb-\[calc\(([\d.]+)rem/),
+      },
+      {
+        mode: 'desktop',
+        bottom: num(FAB_CLS, /lg:bottom-(\d+)(?:\s|$)/) * 0.25,
+        height: num(FAB_CLS, /(?:^|\s)h-(\d+)(?:\s|$)/) * 0.25,
+        pb: num(cls, /lg:pb-\[calc\(([\d.]+)rem/),
+      },
+    ];
+    for (const c of cases) {
+      expect(
+        c.pb + 1e-9,
+        `${c.mode}: pb ${c.pb}rem must clear FAB bottom ${c.bottom}rem + height ${c.height}rem + ${CLEARANCE_REM}rem`,
+      ).toBeGreaterThanOrEqual(c.bottom + c.height + CLEARANCE_REM);
+    }
+  });
+
+  it('every route header agrees on the landscape h-10 variant (no 16px skeleton jump)', () => {
+    const LANDSCAPE_H = 'max-lg:[@media(max-height:480px)]:h-10';
+    const trip = seed();
+
+    const { unmount: u1 } = render(<StartSkeleton />);
+    const skeletonHeader = document.querySelector('.h-14');
+    expect(skeletonHeader?.className.split(/\s+/)).toContain(LANDSCAPE_H);
+    u1();
+
+    const { unmount: u2 } = render(<TripPage id={trip.id} />);
+    const tripHeaderInner = document.querySelector('header .h-14');
+    expect(tripHeaderInner?.className.split(/\s+/)).toContain(LANDSCAPE_H);
+    u2();
+
+    render(<TripsPage />);
+    const tripsHeaderInner = document.querySelector('header .h-14');
+    expect(tripsHeaderInner?.className.split(/\s+/)).toContain(LANDSCAPE_H);
+  });
+});
+
+describe('menu items (review round 3)', () => {
+  it('MENU_ITEM_CLS carries the shared focus ring like BTN_BASE/picker items', () => {
+    expect(MENU_ITEM_CLS.split(/\s+/)).toContain('focus-visible:ring-2');
+    expect(MENU_ITEM_CLS.split(/\s+/)).toContain('outline-none');
+  });
+
+  it('the card menu danger row hovers red, never slate', () => {
+    // Far-future dates: the card must land in the expanded "Sắp tới" group — a past trip
+    // starts collapsed and its ⋯ button is not in the DOM.
+    const trip = createTrip({ name: 'Quy Nhơn', startDate: '2099-01-01', endDate: '2099-01-03' });
+    useTrips.setState({ trips: [trip], hydrated: true });
+    render(<TripsPage />);
+    fireEvent.click(screen.getByRole('button', { name: /Thao tác với/ }));
+    const del = screen.getByRole('menuitem', { name: /Xóa kế hoạch/ });
+    const cls = del.className.split(/\s+/);
+    expect(cls).toContain('hover:bg-red-50');
+    expect(cls).not.toContain('hover:bg-slate-50');
+    // tones are exclusive by construction: the two tones never share a class
+    expect(MENU_ITEM_TONE.default).not.toBe(MENU_ITEM_TONE.danger);
+  });
+});
+
+describe('Segmented control', () => {
+  it('exposes aria-pressed on the thumbs and a labelled group', () => {
+    render(
+      <Segmented label="Kiểu xem">
+        <Segment active onClick={() => {}}>
+          Thẻ
+        </Segment>
+        <Segment active={false} onClick={() => {}}>
+          Bảng
+        </Segment>
+      </Segmented>,
+    );
+    expect(screen.getByRole('group', { name: 'Kiểu xem' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Thẻ' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Bảng' }).getAttribute('aria-pressed')).toBe('false');
+  });
+});

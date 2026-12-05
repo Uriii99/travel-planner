@@ -51,7 +51,8 @@ import type { Activity, Trip } from '../../types/trip';
 import { ActivityDialog } from './ActivityDialog';
 import { ActivityTable } from './ActivityTable';
 import { STATUS_BG, STATUS_LABEL } from './categories';
-import { DayHeader, Segment, type ListView } from './DayHeader';
+import { DayHeader, type ListView } from './DayHeader';
+import { Segment, Segmented } from '../../components/Segmented';
 import { DayTabs } from './DayTabs';
 import { isDayDropId, resolveDrop } from './dnd';
 import { SortableActivityCard } from './SortableActivityCard';
@@ -104,7 +105,7 @@ export function TripPage({ id }: { id: string }) {
         className="fixed inset-x-0 bottom-0 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] lg:sticky lg:top-14 lg:bottom-auto lg:border-t-0 lg:border-b lg:pb-0"
         style={{ zIndex: Z.bottomNav }}
       >
-        <div className="mx-auto flex max-w-7xl gap-1 px-2 py-1.5 lg:gap-6 lg:px-4 lg:py-0">
+        <div className="mx-auto flex max-w-7xl gap-1 px-2 py-1.5 max-lg:[@media(max-height:480px)]:py-1 lg:gap-6 lg:px-4 lg:py-0">
           {
             // Issue #10: the planner (the trip's base) reads first, left to right; an
             // ongoing trip still OPENS on Hôm nay (initial screen above) — only the order changes.
@@ -123,7 +124,7 @@ export function TripPage({ id }: { id: string }) {
                 aria-current={screen === key}
                 // Desktop: underlined tabs like the login screen — the old solid teal block
                 // took a fifth of the bar and outweighed the page itself.
-                className={`flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl text-caption font-medium outline-none focus-visible:ring-2 focus-visible:ring-brand-500 lg:-mb-px lg:flex-none lg:flex-row lg:gap-1.5 lg:rounded-none lg:border-b-[3px] lg:px-1 lg:text-sm ${
+                className={`flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-btn text-caption font-medium outline-none focus-visible:ring-2 focus-visible:ring-brand-500 max-lg:[@media(max-height:480px)]:min-h-9 max-lg:[@media(max-height:480px)]:gap-0 lg:-mb-px lg:flex-none lg:flex-row lg:gap-1.5 lg:rounded-none lg:border-b-[3px] lg:px-1 lg:text-sm ${
                   screen === key
                     ? 'bg-tomato-50 text-tomato-700 lg:border-tomato-500 lg:bg-transparent lg:text-brand-800'
                     : 'text-slate-500 hover:bg-slate-100 lg:border-transparent lg:text-slate-500 lg:hover:bg-transparent lg:hover:text-slate-800'
@@ -136,7 +137,13 @@ export function TripPage({ id }: { id: string }) {
           }
         </div>
       </nav>
-      <main className="mx-auto max-w-7xl px-4 py-4 pb-[calc(9rem+env(safe-area-inset-bottom))] lg:pb-8">
+      {/* Bottom padding clears the floating "+ Chi tieu" FAB — formula: pb = FAB bottom
+          + FAB height + 12 px gap. Portrait: 4.75rem + 56px + 12px = 9rem. Landscape phone:
+          3.75rem + 40px + 12px = 7rem (review UI-2: was 5.5rem — the day-end content slid
+          under the FAB). Change FAB_CLS / FAB_LOOK in ui.ts? Change these numbers with them.
+          Desktop: bottom-6 + 56px + 12px = 5.75rem (was pb-8 — end-of-list buttons slid under).
+          Hanh ly lifts content further with its own pb-24 because FAB_HIGH_CLS sits higher. */}
+      <main className="mx-auto max-w-7xl px-4 py-4 pb-[calc(9rem+env(safe-area-inset-bottom))] max-lg:[@media(max-height:480px)]:pb-[calc(7rem+env(safe-area-inset-bottom))] lg:pb-[calc(5.75rem+env(safe-area-inset-bottom))]">
         {screen === 'today' && (
           <div className="mx-auto max-w-2xl">
             <TodayView
@@ -197,11 +204,11 @@ function TripHeader({ trip }: { trip: Trip }) {
       className="sticky top-0 border-b border-slate-200 bg-white"
       style={{ zIndex: Z.header }}
     >
-      <div className="mx-auto flex h-14 max-w-7xl items-center gap-3 px-4">
+      <div className="mx-auto flex h-14 max-w-7xl items-center gap-3 px-4 max-lg:[@media(max-height:480px)]:h-10">
         <a
           href="/"
           onClick={linkClick('/')}
-          className="rounded-lg p-1.5 hover:bg-slate-100"
+          className="rounded-chip p-1.5 hover:bg-slate-100"
           title="Danh sách kế hoạch"
           aria-label="Danh sách kế hoạch"
         >
@@ -216,7 +223,7 @@ function TripHeader({ trip }: { trip: Trip }) {
         <button
           type="button"
           onClick={() => setImporting(true)}
-          className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"
+          className="rounded-chip p-2 text-slate-500 hover:bg-slate-100"
           title="Nhập lịch trình vào kế hoạch này (Google Sheet, Excel, Word, văn bản)"
           aria-label="Nhập lịch trình"
         >
@@ -391,7 +398,7 @@ function Itinerary({
 
   return (
     <>
-      <div className="mb-3 grid grid-cols-2 rounded-lg bg-slate-200/70 p-1 lg:hidden">
+      <Segmented label="Lịch trình hoặc bản đồ" className="mb-3 grid grid-cols-2 lg:hidden">
         <Segment active={pane === 'list'} onClick={() => setPane('list')}>
           <List size={14} />
           Lịch trình
@@ -400,7 +407,7 @@ function Itinerary({
           <MapIcon size={14} />
           Bản đồ
         </Segment>
-      </div>
+      </Segmented>
 
       <DndContext
         sensors={sensors}
@@ -443,7 +450,7 @@ function Itinerary({
                 aria-label={`Xem bản đồ: ${onMap}/${mappable.length} điểm trên bản đồ${
                   noCoords.length > 0 ? `, ${noCoords.length} chưa có tọa độ` : ''
                 }`}
-                className="mb-2 flex min-h-11 w-full items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm whitespace-nowrap text-slate-600 lg:hidden"
+                className="mb-2 flex min-h-11 w-full items-center gap-2 rounded-btn border border-slate-200 bg-white px-3 text-sm whitespace-nowrap text-slate-600 lg:hidden"
               >
                 <MapIcon size={16} className="shrink-0 text-brand-600" aria-hidden="true" />
                 <span className="min-w-0 flex-1 truncate text-left" data-testid="map-summary">
@@ -461,7 +468,7 @@ function Itinerary({
                   <span
                     key={b.id}
                     title={b.code ? `Mã: ${b.code}` : undefined}
-                    className="flex items-center gap-1 rounded-lg bg-accent-50 px-2 py-1 text-xs font-medium text-accent-800 ring-1 ring-accent-200"
+                    className="flex items-center gap-1 rounded-chip bg-accent-50 px-2 py-1 text-xs font-medium text-accent-800 ring-1 ring-accent-200"
                   >
                     <Ticket size={12} />
                     {b.start.length > 10 ? `${b.start.slice(11, 16)} ` : ''}
@@ -529,7 +536,7 @@ function Itinerary({
                 type="button"
                 data-add-activity=""
                 onClick={() => setEditing({})}
-                className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-field py-3 text-sm font-medium text-slate-500 hover:border-brand-400 hover:text-brand-600"
+                className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-btn border-2 border-dashed border-field py-3 text-sm font-medium text-slate-500 hover:border-brand-400 hover:text-brand-600"
               >
                 <Plus size={16} />
                 Thêm hoạt động
@@ -543,7 +550,7 @@ function Itinerary({
                 // map of half of South-East Asia (and the map library is not loaded).
                 <div
                   data-testid="map-empty"
-                  className="flex flex-col items-center rounded-xl border-2 border-dashed border-slate-300 bg-white/60 px-6 py-10 text-center"
+                  className="flex flex-col items-center rounded-card border-2 border-dashed border-slate-300 bg-white/60 px-6 py-10 text-center"
                 >
                   <MapIcon size={28} className="text-slate-300" aria-hidden="true" />
                   <p className="mt-2 font-medium text-slate-600">Chưa có điểm nào trên bản đồ</p>
@@ -553,7 +560,7 @@ function Itinerary({
                   </p>
                 </div>
               ) : (
-                <div className="isolate h-[calc(100dvh-250px)] min-h-72 overflow-hidden rounded-xl border border-slate-200 bg-slate-200 lg:h-[calc(100dvh-160px)]">
+                <div className="isolate h-[calc(100dvh-250px)] min-h-72 overflow-hidden rounded-card border border-slate-200 bg-slate-200 lg:h-[calc(100dvh-160px)]">
                   {loadMap && (
                     <SectionBoundary label="bản đồ">
                       <Suspense fallback={null}>
@@ -571,7 +578,7 @@ function Itinerary({
               )}
               {onMap > 0 && <MapLegend />}
               {noCoords.length > 0 && (
-                <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm">
+                <div className="mt-3 rounded-card border border-amber-200 bg-amber-50 p-3 text-sm">
                   <p className="font-medium text-amber-900">
                     {noCoords.length} điểm chưa có trên bản đồ
                   </p>

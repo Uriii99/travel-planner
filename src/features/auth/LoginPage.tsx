@@ -33,7 +33,7 @@ import { INVALID_INPUT, useAuth } from '../../store/auth';
 
 // pl-11: room for the leading field icon (FieldIcon). Base 16 px text — no zoom on iOS.
 const inputCls =
-  'w-full rounded-xl border border-field bg-white py-3 pr-3.5 pl-11 text-base outline-none placeholder:text-slate-500 focus:border-brand-500 focus:ring-2 focus:ring-brand-200';
+  'w-full rounded-btn border border-field bg-white py-3 pr-3.5 pl-11 text-base outline-none placeholder:text-slate-500 focus:border-brand-500 focus:ring-2 focus:ring-brand-200';
 /** Keyboard focus ring for buttons and links (mouse clicks stay ring-free). */
 const focusRing =
   'outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2';
@@ -71,7 +71,7 @@ function Notice({
   return (
     <p
       role={role}
-      className={`flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm ${colours} ${className}`}
+      className={`flex items-start gap-2 rounded-chip px-3 py-2.5 text-sm ${colours} ${className}`}
     >
       <Icon size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
       <span>{children}</span>
@@ -144,7 +144,7 @@ function PasswordInput({
           title={show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
           // 40 px target (skill: touch target) inside the 50 px field. The label itself says
           // the state (Hiện/Ẩn) — no aria-pressed on top, or it would be announced twice.
-          className={`absolute top-1/2 right-1 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-600 ${focusRing} focus-visible:ring-offset-0`}
+          className={`absolute top-1/2 right-1 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-chip text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-600 ${focusRing} focus-visible:ring-offset-0`}
         >
           {show ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
         </button>
@@ -269,7 +269,7 @@ export function LoginPage() {
         <button
           type="button"
           onClick={() => switchMode('login')}
-          className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-600 py-3 font-semibold text-white shadow-sm transition-colors hover:bg-brand-700 ${focusRing}`}
+          className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-btn bg-brand-600 py-3 font-semibold text-white shadow-sm transition-colors hover:bg-brand-700 ${focusRing}`}
         >
           <LogIn size={18} aria-hidden="true" />
           Quay lại đăng nhập
@@ -319,11 +319,11 @@ export function LoginPage() {
         </div>
       ) : (
         <div className="mb-5 flex items-center justify-between">
-          <h2 className="font-semibold">Đặt lại mật khẩu</h2>
+          <h2 className="text-title font-semibold">Đặt lại mật khẩu</h2>
           <button
             type="button"
             onClick={() => switchMode('login')}
-            className={`flex min-h-11 items-center gap-1 rounded-md text-sm font-medium text-brand-600 hover:underline ${focusRing}`}
+            className={`flex min-h-11 items-center gap-1 rounded-chip text-sm font-medium text-brand-600 hover:underline ${focusRing}`}
           >
             <ArrowLeft size={16} aria-hidden="true" />
             Đăng nhập
@@ -437,7 +437,7 @@ export function LoginPage() {
             <button
               type="button"
               onClick={() => switchMode('reset')}
-              className={`min-h-11 rounded-md text-sm font-medium text-brand-600 hover:underline ${focusRing}`}
+              className={`min-h-11 rounded-chip text-sm font-medium text-brand-600 hover:underline ${focusRing}`}
             >
               Quên mật khẩu?
             </button>
@@ -459,7 +459,7 @@ export function LoginPage() {
           type="submit"
           disabled={busy}
           aria-busy={busy || undefined}
-          className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-600 py-3 font-semibold text-white shadow-sm transition-colors hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60 ${focusRing}`}
+          className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-btn bg-brand-600 py-3 font-semibold text-white shadow-sm transition-colors hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60 ${focusRing}`}
         >
           {/* The spinner takes the icon's place: same width, the label does not jump. */}
           {busy ? (
@@ -484,7 +484,7 @@ export function LoginPage() {
             <button
               type="button"
               onClick={() => switchMode(mode === 'login' ? 'register' : 'login')}
-              className={`rounded-md font-medium text-brand-600 hover:underline ${focusRing}`}
+              className={`rounded-chip font-medium text-brand-600 hover:underline ${focusRing}`}
             >
               {mode === 'login' ? 'Đăng ký ngay' : 'Đăng nhập'}
             </button>
@@ -601,7 +601,7 @@ function Shell({ children }: { children: React.ReactNode }) {
           <p className="absolute bottom-2 left-3 text-caption text-white/70">{APP_VERSION}</p>
         </section>
         <main className="flex items-center justify-center px-10">
-          <div className="relative w-full max-w-md rounded-2xl bg-white p-8 pb-12 shadow-xl shadow-slate-900/5">
+          <div className="relative w-full max-w-md rounded-card bg-white p-8 pb-12 shadow-xl shadow-slate-900/5">
             {children}
             <span className={`${SECURE_CHIP} absolute -bottom-4 left-1/2 -translate-x-1/2`}>
               <ShieldCheck size={14} aria-hidden="true" />
@@ -634,7 +634,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         </header>
         {/* "Bảo mật & Offline" sits half-sunk into the card's bottom edge, as on desktop —
             floating as a 4th (white) chip it looked foreign among the glass ones. */}
-        <div className="relative w-full max-w-md rounded-2xl bg-white/95 p-6 pb-9 shadow-xl shadow-slate-900/10 backdrop-blur sm:p-8 sm:pb-11">
+        <div className="relative w-full max-w-md rounded-card bg-white/95 p-6 pb-9 shadow-xl shadow-slate-900/10 backdrop-blur sm:p-8 sm:pb-11">
           {children}
           <span className={`${SECURE_CHIP} absolute -bottom-4 left-1/2 -translate-x-1/2`}>
             <ShieldCheck size={14} aria-hidden="true" />

@@ -106,7 +106,7 @@ function Before({ trip, daysUntil }: { trip: Trip; daysUntil: number }) {
       </section>
 
       {total > 0 && (
-        <section className="rounded-2xl border border-sage-200 bg-sage-50 p-4">
+        <section className="rounded-card border border-sage-200 bg-sage-50 p-4">
           <h2 className="flex items-center gap-2 font-medium">
             <SectionIcon icon={ListChecks} cls="bg-sage-500 text-white" /> Hành lý
           </h2>
@@ -123,7 +123,7 @@ function Before({ trip, daysUntil }: { trip: Trip; daysUntil: number }) {
       )}
 
       {upcoming.length > 0 && (
-        <section className="rounded-2xl border border-brand-100 bg-brand-50 p-4">
+        <section className="rounded-card border border-brand-100 bg-brand-50 p-4">
           <h2 className="flex items-center gap-2 font-medium">
             <SectionIcon icon={CalendarClock} cls="bg-brand-700 text-white" /> Đặt chỗ sắp tới
           </h2>
@@ -136,7 +136,7 @@ function Before({ trip, daysUntil }: { trip: Trip; daysUntil: number }) {
       )}
 
       {firstDay && firstDay.activities.length > 0 && (
-        <section className="rounded-2xl border border-accent-200 bg-accent-50 p-4">
+        <section className="rounded-card border border-accent-200 bg-accent-50 p-4">
           <h2 className="flex items-center gap-2 font-medium">
             <SectionIcon icon={MapPin} cls="bg-accent-400 text-accent-950" /> Ngày đầu tiên
           </h2>
@@ -165,7 +165,7 @@ function Before({ trip, daysUntil }: { trip: Trip; daysUntil: number }) {
 function BookingRow({ booking: b }: { booking: Booking }) {
   const Icon = BOOKING_ICON[b.type] ?? Bed;
   return (
-    <li className="flex items-center gap-3 rounded-xl bg-white/80 px-3 py-2.5">
+    <li className="flex items-center gap-3 rounded-card bg-white/80 px-3 py-2.5">
       <Icon size={17} className="shrink-0 text-slate-500" />
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium">{b.title}</p>
@@ -188,7 +188,7 @@ function SectionIcon({ icon: Icon, cls }: { icon: LucideIcon; cls: string }) {
   return (
     <span
       aria-hidden="true"
-      className={`flex h-7 w-7 items-center justify-center rounded-lg ${cls}`}
+      className={`flex h-7 w-7 items-center justify-center rounded-chip ${cls}`}
     >
       <Icon size={15} />
     </span>
@@ -291,7 +291,7 @@ function During({
       )}
 
       {todayBookings.length > 0 && (
-        <section className="rounded-2xl border bg-white p-3">
+        <section className="rounded-card border bg-white p-3">
           <ul className="space-y-2">
             {todayBookings.map((b) => (
               <BookingRow key={b.id} booking={b} />
@@ -301,7 +301,7 @@ function During({
       )}
 
       {acts.length === 0 && (
-        <p className="rounded-2xl border-2 border-dashed py-8 text-center text-sm text-slate-500">
+        <p className="rounded-card border-2 border-dashed py-8 text-center text-sm text-slate-500">
           Hôm nay chưa có hoạt động nào — ngày tự do!
         </p>
       )}
@@ -379,7 +379,7 @@ function NextCard({
   return (
     <section
       aria-label="Hoạt động tiếp theo"
-      className="rounded-2xl border-2 border-brand-200 bg-white p-4 shadow-sm"
+      className="rounded-card border-2 border-brand-200 bg-white p-4 shadow-sm"
     >
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-semibold tracking-wide text-brand-700 uppercase">
@@ -411,26 +411,26 @@ function NextCard({
             href={href}
             target="_blank"
             rel="noreferrer"
-            className="flex min-h-12 items-center justify-center gap-1.5 rounded-xl bg-brand-600 font-semibold text-white active:bg-brand-700"
+            className="flex min-h-12 items-center justify-center gap-1.5 rounded-btn bg-brand-600 font-semibold text-white active:bg-brand-700"
           >
             <Navigation size={17} /> Chỉ đường
           </a>
         ) : (
-          <span className="flex min-h-12 items-center justify-center rounded-xl bg-slate-100 px-2 text-center text-xs text-slate-500">
+          <span className="flex min-h-12 items-center justify-center rounded-btn bg-slate-100 px-2 text-center text-xs text-slate-500">
             Chưa có địa điểm
           </span>
         )}
         <button
           type="button"
           onClick={() => onStatus('done')}
-          className="flex min-h-12 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 font-semibold text-white active:bg-emerald-700"
+          className="flex min-h-12 items-center justify-center gap-1.5 rounded-btn bg-emerald-600 font-semibold text-white active:bg-emerald-700"
         >
           <Check size={18} /> Đã đi
         </button>
         <button
           type="button"
           onClick={() => onStatus('skipped')}
-          className="flex min-h-12 min-w-12 items-center justify-center gap-1 rounded-xl border border-field px-3 text-sm text-slate-600 active:bg-slate-100"
+          className="flex min-h-12 min-w-12 items-center justify-center gap-1 rounded-btn border border-field px-3 text-sm text-slate-600 active:bg-slate-100"
         >
           <SkipForward size={16} /> Bỏ qua
         </button>
@@ -438,7 +438,7 @@ function NextCard({
       <button
         type="button"
         onClick={onLogExpense}
-        className="mt-2 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-accent-300 text-sm font-medium text-accent-800 active:bg-accent-50"
+        className="mt-2 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-btn border border-accent-300 text-sm font-medium text-accent-800 active:bg-accent-50"
       >
         <Wallet size={15} /> Ghi chi phí cho “{a.title}”
       </button>
@@ -463,7 +463,7 @@ function DayDone({
   return (
     <p
       role="status"
-      className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
+      className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-card border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
     >
       <CheckCircle2 size={16} className="shrink-0 text-emerald-600" />
       <b>Xong ngày {dayNumber}</b>
@@ -510,12 +510,12 @@ function TodayCard({
 
   return (
     <section
-      className={`rounded-2xl border bg-white p-3.5 ${
+      className={`rounded-card border bg-white p-3.5 ${
         isCurrent ? 'border-emerald-400 ring-2 ring-emerald-200' : ''
       } ${done ? 'opacity-75' : ''} ${skipped ? 'border-dashed opacity-70' : ''}`}
     >
       <div className="flex items-start gap-3">
-        <span className={`mt-0.5 rounded-lg px-2 py-1 text-xs font-medium ${cat.chip}`}>
+        <span className={`mt-0.5 rounded-chip px-2 py-1 text-xs font-medium ${cat.chip}`}>
           {formatTimeRange(a.startTime, a.endTime) || 'Trong ngày'}
         </span>
         <div className="min-w-0 flex-1">
@@ -543,7 +543,7 @@ function TodayCard({
         {!done && !skipped && (
           <button
             onClick={() => onStatus('done')}
-            className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 text-sm font-medium text-white active:bg-emerald-700"
+            className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-btn bg-emerald-600 text-sm font-medium text-white active:bg-emerald-700"
           >
             <Check size={17} /> Đã đi
           </button>
@@ -551,7 +551,7 @@ function TodayCard({
         {!done && !skipped && (
           <button
             onClick={() => onStatus('skipped')}
-            className="flex min-h-11 items-center justify-center gap-1 rounded-xl border border-field px-3 text-sm text-slate-600 active:bg-slate-100"
+            className="flex min-h-11 items-center justify-center gap-1 rounded-btn border border-field px-3 text-sm text-slate-600 active:bg-slate-100"
           >
             <SkipForward size={15} /> Bỏ qua
           </button>
@@ -561,7 +561,7 @@ function TodayCard({
             href={directionsHref(a)!}
             target="_blank"
             rel="noreferrer"
-            className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-brand-600 text-sm font-medium text-white active:bg-brand-700"
+            className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-btn bg-brand-600 text-sm font-medium text-white active:bg-brand-700"
           >
             <Navigation size={15} /> Chỉ đường
           </a>
@@ -600,7 +600,7 @@ function TodayCard({
         <div className="mt-2 flex items-center gap-2">
           <select
             aria-label="Chọn ngày đích"
-            className="min-h-11 flex-1 rounded-xl border border-field px-3 text-sm"
+            className="min-h-11 flex-1 rounded-btn border border-field px-3 text-sm"
             defaultValue=""
             onChange={(e) => {
               if (e.target.value) {
@@ -637,7 +637,7 @@ function After({ trip, onOpenExpenses }: { trip: Trip; onOpenExpenses: () => voi
 
   return (
     <div className="space-y-4">
-      <section className="rounded-2xl bg-gradient-to-br from-slate-600 to-slate-800 p-5 text-white">
+      <section className="rounded-card bg-gradient-to-br from-slate-600 to-slate-800 p-5 text-white">
         <p className="text-sm opacity-90">{trip.name} đã kết thúc</p>
         <div className="mt-3 grid grid-cols-3 gap-2 text-center">
           <div>
@@ -655,7 +655,7 @@ function After({ trip, onOpenExpenses }: { trip: Trip; onOpenExpenses: () => voi
         </div>
       </section>
 
-      <section className="rounded-2xl border bg-white p-4">
+      <section className="rounded-card border bg-white p-4">
         <h2 className="flex items-center gap-2 font-medium">
           <Wallet size={17} className="text-brand-600" /> Chi tiêu
         </h2>
@@ -670,7 +670,7 @@ function After({ trip, onOpenExpenses }: { trip: Trip; onOpenExpenses: () => voi
         )}
         <button
           onClick={onOpenExpenses}
-          className="mt-3 w-full rounded-xl bg-brand-600 py-2.5 text-sm font-medium text-white active:bg-brand-700"
+          className="mt-3 w-full rounded-btn bg-brand-600 py-2.5 text-sm font-medium text-white active:bg-brand-700"
         >
           Xem báo cáo chi tiêu
         </button>
@@ -724,7 +724,7 @@ function JournalEditor({ initial, onSave }: { initial: string; onSave: (j: strin
       onBlur={flush}
       placeholder="Ghi lại cảm nhận, tips, giá thực trả…"
       rows={3}
-      className="mt-2 w-full rounded-xl border border-field bg-slate-50 px-3 py-2 text-sm outline-none focus:border-brand-400"
+      className="mt-2 w-full rounded-btn border border-field bg-slate-50 px-3 py-2 text-sm outline-none focus:border-brand-400"
     />
   );
 }
