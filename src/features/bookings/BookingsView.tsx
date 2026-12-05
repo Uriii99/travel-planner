@@ -16,7 +16,7 @@ import {
 import { useState } from 'react';
 import { ConfirmDialog } from '../../components/Dialog';
 import { EmptyState } from '../../components/EmptyState';
-import { btnPrimary } from '../../components/ui';
+import { btnPrimary, CARD_CLS } from '../../components/ui';
 import { daysBetween, formatDayMonth, nowInVietnamLocal, weekdayVi } from '../../lib/dates';
 import { googleMapsUrl } from '../../lib/maps';
 import { formatVnd } from '../../lib/money';
@@ -94,7 +94,7 @@ export function BookingsView({ trip }: { trip: Trip }) {
           onClick={() => setForm({})}
           disabled={full}
           title={full ? 'Đã đủ số đặt chỗ tối đa — xóa bớt để thêm mới' : undefined}
-          className={`${btnPrimary} min-h-11`}
+          className={btnPrimary}
         >
           <Plus size={16} />
           Thêm đặt chỗ
@@ -181,10 +181,7 @@ function TicketCard({
   const endTime = b.end ? timeOf(b.end) : '';
 
   return (
-    <article
-      aria-label={b.title}
-      className="overflow-hidden rounded-card border border-slate-200 bg-white"
-    >
+    <article aria-label={b.title} className={`overflow-hidden ${CARD_CLS}`}>
       <div className="p-3">
         <div className="flex items-start justify-between gap-2">
           <div className="flex min-w-0 items-start gap-2.5">

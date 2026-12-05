@@ -7,6 +7,7 @@ import { useSync } from '../store/sync';
 import { showToast } from '../store/toast';
 import { DeleteAccountDialog } from './DeleteAccountDialog';
 import { ConfirmDialog } from './Dialog';
+import { MENU_ITEM_CLS } from './ui';
 
 /**
  * Circular account button for the page header: first letter of the username, opening a
@@ -100,8 +101,9 @@ export function AccountMenu() {
     showToast(err ?? 'Đã thoát trên các thiết bị khác.');
   };
 
-  // Shared-machine wipe (review 2.9): unpushed work would be destroyed, so the confirm
-  // text is computed when the menu item is tapped and warns about the unsynced count.
+  // Shared-machine wipe (review 2.9): unpushed work would be destroyed, so the confirm text
+  // warns about the unsynced count — read live from the store via the useSync selector
+  // above, updating even while the confirm dialog is open (review UI-2, issue 5).
   const wipeMessage =
     wipeDirtyCount > 0 ? (
       <>
@@ -192,7 +194,7 @@ export function AccountMenu() {
               }}
               // Plain sign-out is the safe, everyday action: neutral. Red is kept for the one
               // item that destroys data on this device (review v0.7.3).
-              className="flex w-full items-center gap-2 rounded-btn px-3 py-2.5 text-left text-sm font-medium text-slate-700 hover:bg-slate-50"
+              className={`${MENU_ITEM_CLS} items-center font-medium text-slate-700 hover:bg-slate-50`}
             >
               <LogOut size={16} aria-hidden="true" />
               Thoát
@@ -205,7 +207,7 @@ export function AccountMenu() {
                 setConfirm('others');
               }}
               disabled={offline}
-              className="flex w-full items-start gap-2 rounded-btn px-3 py-2.5 text-left text-sm text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+              className={`${MENU_ITEM_CLS} items-start text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent`}
             >
               <MonitorSmartphone size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
               <span>
@@ -222,7 +224,7 @@ export function AccountMenu() {
                 setOpen(false);
                 setConfirm('wipe');
               }}
-              className="flex w-full items-start gap-2 rounded-btn px-3 py-2.5 text-left text-sm text-red-600 hover:bg-red-50"
+              className={`${MENU_ITEM_CLS} items-start text-red-600 hover:bg-red-50`}
             >
               <Trash2 size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
               <span>
@@ -240,7 +242,7 @@ export function AccountMenu() {
                 setOpen(false);
                 setDeleting(true);
               }}
-              className="flex w-full items-start gap-2 rounded-btn px-3 py-2.5 text-left text-sm text-red-700 hover:bg-red-50"
+              className={`${MENU_ITEM_CLS} items-start text-red-700 hover:bg-red-50`}
             >
               <UserX size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
               <span>

@@ -15,7 +15,7 @@ import {
 import { BrandMark } from '../../components/BrandMark';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { ConfirmDialog } from '../../components/Dialog';
-import { btnPrimary, btnSecondary } from '../../components/ui';
+import { btnPrimary, btnSecondary, MENU_ITEM_CLS } from '../../components/ui';
 import { EmptyState } from '../../components/EmptyState';
 import { InstallHint } from '../../components/InstallHint';
 import { OfflineBar, SyncStatus } from '../../components/SyncStatus';
@@ -380,8 +380,7 @@ function CardMenu({ trip, onEdit, onDelete, onDuplicate, onExport }: CardProps) 
       document.removeEventListener('keydown', onKey);
     };
   }, [open]);
-  const item =
-    'flex w-full items-center gap-2 rounded-chip px-3 py-2.5 text-left text-sm hover:bg-slate-50';
+  const item = `${MENU_ITEM_CLS} items-center hover:bg-slate-50`;
   const run = (fn: () => void) => () => {
     setOpen(false);
     fn();

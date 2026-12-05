@@ -97,6 +97,14 @@ export const PICKER_ITEM_CLS =
 export const PICKER_ITEM_ACTIVE_CLS = 'border-brand-600 bg-brand-600 text-white';
 export const PICKER_ITEM_IDLE_CLS = 'border-field bg-white text-slate-600 active:bg-slate-100';
 
+/**
+ * One menu-item look (F11, review UI-2): every role="menuitem" row across popover menus
+ * (account menu, trip card menu …) shares layout/radius/padding/typography. Alignment and
+ * hover colour stay with the instance — single-line rows add `items-center`, rows with a
+ * sublabel add `items-start`, danger rows hover red instead of slate.
+ */
+export const MENU_ITEM_CLS = 'flex w-full gap-2 rounded-btn px-3 py-2.5 text-left text-sm';
+
 /** pickerCls(true/false) — the full picker button classes for the two states. */
 export const pickerCls = (active: boolean) =>
   `${PICKER_ITEM_CLS} ${active ? PICKER_ITEM_ACTIVE_CLS : PICKER_ITEM_IDLE_CLS}`;

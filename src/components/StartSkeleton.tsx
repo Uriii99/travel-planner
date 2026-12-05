@@ -10,7 +10,9 @@ export function StartSkeleton() {
       <p role="status" className="sr-only">
         Đang tải dữ liệu…
       </p>
-      <div className="flex h-14 items-center gap-3 border-b border-slate-200 bg-white px-4">
+      {/* Gate for ANY route at startup (App.tsx) — a direct /trip/… link opens here before
+          TripPage, so mirror its compact landscape-phone header or the page jumps 16 px. */}
+      <div className="flex h-14 items-center gap-3 border-b border-slate-200 bg-white px-4 max-lg:[@media(max-height:480px)]:h-10">
         <div className="h-6 w-6 rounded-full bg-slate-200" />
         <div className="h-4 w-40 rounded bg-slate-200 motion-safe:animate-pulse" />
       </div>

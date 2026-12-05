@@ -551,7 +551,7 @@ function TodayCard({
         {!done && !skipped && (
           <button
             onClick={() => onStatus('skipped')}
-            className="flex min-h-11 items-center justify-center gap-1 rounded-card border border-field px-3 text-sm text-slate-600 active:bg-slate-100"
+            className="flex min-h-11 items-center justify-center gap-1 rounded-btn border border-field px-3 text-sm text-slate-600 active:bg-slate-100"
           >
             <SkipForward size={15} /> Bỏ qua
           </button>

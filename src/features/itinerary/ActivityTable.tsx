@@ -1,4 +1,5 @@
 import { Link2, MapPin, Navigation, Pencil, Trash2 } from 'lucide-react';
+import { CARD_CLS } from '../../components/ui';
 import { formatTimeRange } from '../../lib/dates';
 import { directionsUrl } from '../../lib/maps';
 import { formatVnd } from '../../lib/money';
@@ -27,7 +28,7 @@ const iconBtn = 'inline-flex h-8 w-8 items-center justify-center rounded-chip te
  */
 export function ActivityTable({ activities, selectedId, onSelect, onEdit, onDelete }: Props) {
   return (
-    <div className="rounded-card border border-slate-200 bg-white">
+    <div className={CARD_CLS}>
       <table className="w-full table-fixed text-sm" data-testid="activity-table">
         <colgroup>
           <col className="w-9" />

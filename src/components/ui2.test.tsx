@@ -17,6 +17,7 @@ import { AccountMenu } from './AccountMenu';
 import { Segment, Segmented } from './Segmented';
 import { btnDanger, btnGhost, btnPrimary, btnSecondary, pickerCls } from './ui';
 import { DayHeader } from '../features/itinerary/DayHeader';
+import { TripPage } from '../features/itinerary/TripPage';
 import { ExpenseForm } from '../features/expenses/ExpenseForm';
 import type { Trip } from '../types/trip';
 
@@ -194,6 +195,24 @@ describe('F20 · sign-out actions confirm in the app ConfirmDialog', () => {
     });
     expect(spy).not.toHaveBeenCalled();
     expect(useToast.getState().toast?.message).toMatch(/Cần mạng/);
+  });
+});
+
+describe('F19 · landscape phone frame', () => {
+  it('main bottom padding matches the floating FAB (pb = FAB bottom + height + 12px)', () => {
+    const trip = seed();
+    render(<TripPage id={trip.id} />);
+    const main = document.querySelector('main');
+    // Landscape phone: FAB bottom 3.75rem (60px) + h-10 (40px) + 12px = 112px = 7rem
+    // (review UI-2: the day-end content slid under the FAB at the old 5.5rem).
+    expect(main?.className).toContain(
+      'max-lg:[@media(max-height:480px)]:pb-[calc(7rem+env(safe-area-inset-bottom))]',
+    );
+    // Portrait keeps 9rem: 4.75rem (76px) + h-14 (56px) + 12px = 144px.
+    expect(main?.className).toContain('pb-[calc(9rem+env(safe-area-inset-bottom))]');
+    // Desktop: bottom-6 (24px) + h-14 (56px) + 12px = 92px = 5.75rem — found overlapped in a
+    // real 1366px screenshot (the map pane's last "Tìm tọa độ" sat under the FAB).
+    expect(main?.className).toContain('lg:pb-[calc(5.75rem+env(safe-area-inset-bottom))]');
   });
 });
 
