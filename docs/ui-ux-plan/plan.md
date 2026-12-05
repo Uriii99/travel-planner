@@ -281,6 +281,7 @@ Mọi phase:
   - ~~"Còn lại" là số chính~~ → **F13 sửa đổi (chủ dự án chốt sau khi soi hình 2 hướng): "Đã chi" giữ vai trò hero** (số lớn, đối chứng được với khoản đã ghi) + **"Còn lại Xđ" cỡ vừa ngay dưới hero** (brand-700 đậm — trả lời "còn được tiêu bao nhiêu" không phải lục ở legend nữa); vượt ngân sách thì hero chuyển đỏ + dòng phụ "Đã vượt Xđ" đỏ đậm — cảnh báo bằng chữ rõ nghĩa, không cần diễn giải số âm như hướng B thuần. Nút thêm cùng màu FAB giữ nguyên (đã aqua từ revision).
   - *Đã làm trước trong UI-4 revision (khỏi làm lại):* token `--color-cat-*`, thanh phân bổ nhiều đoạn + legend có số tiền, chip danh mục phân màu, nút thêm theo màu FAB. UI-6 còn trọng tâm F12 (chip lọc) và F17 (biểu đồ theo ngày có nhãn) + áp F13 sửa đổi vào code.
   - **Chip lọc xuống dòng** thay 3 `<select>`, **cùng state lọc**, chip có `aria-pressed` (F12).
+  - **Để sau — cần chủ dự án chốt (review PR #51, finding "quick expense"):** từ khi FAB theo ngữ cảnh tab, Hôm nay/Đặt chỗ/Hành lý không còn nút ghi chi tiêu 1 chạm. "Ghi chi phí" trên thẻ Hôm nay luôn gắn vào một hoạt động, nên khoản chi không thuộc hoạt động nào (taxi, nước, ăn vặt) và ngày tự do/trước/sau chuyến phải chuyển sang tab Chi tiêu. Phương án khi làm: giữ thêm FAB `+ Chi tiêu` ở tab Hôm nay (main tab đó quay lại đệm đáy 9rem), hoặc một nút "Ghi chi tiêu" inline trên màn Hôm nay. Chưa sửa ở UI-5.
   - Ô icon danh mục.
   - Biểu đồ "Theo ngày": nhãn số trực tiếp + ký hiệu "vượt" ngoài màu đỏ, giá trị đọc được bằng bàn phím (F17).
 - **File:** `BudgetReport.tsx`, `ExpensesView.tsx`.
