@@ -49,12 +49,14 @@ export function DayTabs({ days, current, today, onSelect }: Props) {
       return () => el.removeEventListener('scroll', measure);
     const ro = new ResizeObserver(measure);
     ro.observe(el);
+    // Tabs change width on their own (" · Trống" appears/disappears, fonts settle) while
+    // the strip box stays put — watch every tab so scrollWidth changes re-measure too.
+    for (const tab of el.children) ro.observe(tab);
     return () => {
       el.removeEventListener('scroll', measure);
       ro.disconnect();
     };
-    // Re-measure when days are added/removed: the strip's own box may not resize, but
-    // its scrollWidth does, and the ResizeObserver only watches the strip.
+    // Re-run when days are added/removed: new tabs need observing and scrollWidth moved.
   }, [days.length]);
 
   const maskCls =

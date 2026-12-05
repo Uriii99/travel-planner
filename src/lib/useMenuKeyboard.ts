@@ -36,7 +36,10 @@ export function useMenuKeyboard({
           [],
       );
     // Focus the first actionable item so keyboard/screen-reader users start inside the menu.
-    items()[0]?.focus();
+    // preventScroll: a focus-induced page scroll would reach scroll-to-close listeners
+    // (ActivityCard) and shut the menu the instant it opened; menus place themselves so
+    // they fit the viewport instead.
+    items()[0]?.focus({ preventScroll: true });
 
     const onPointerDown = (e: PointerEvent) => {
       if (!rootRef.current?.contains(e.target as Node)) onClose();

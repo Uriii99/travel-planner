@@ -217,8 +217,10 @@ export default function TripMap({
     if (entry) map.easeTo({ center: entry.marker.getLngLat(), duration: 400 });
   }, [map, selectTick]);
 
-  const onMap = activities.filter((a) => a.status !== 'skipped' && a.place).length;
-  const total = activities.filter((a) => a.status !== 'skipped').length;
+  // Count what is DRAWN: skipped stops keep an (outlined) marker and a Tab stop, so the
+  // label must include them or it disagrees with the markers a screen reader reaches.
+  const onMap = points.length;
+  const total = activities.length;
   return (
     <div
       ref={container}

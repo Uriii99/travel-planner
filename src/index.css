@@ -207,11 +207,7 @@ body {
     box-shadow 0.15s;
 }
 /* F5/1b: marker colour = DAY colour, status is the glyph (✓) — never colour-only.
-   Skipped stops keep their marker but dimmed + struck, like the order dot on the card. */
-.mk-skipped {
-  opacity: 0.6;
-  text-decoration: line-through;
-}
+   Skipped stops keep their marker, outlined + struck like the order dot on the card. */
 .mk-day-1 {
   background: var(--color-day-1);
 }
@@ -226,6 +222,34 @@ body {
 }
 .mk-day-5 {
   background: var(--color-day-5);
+}
+/* Skipped: white disc, day-coloured ring + struck number (after .mk-day-N so it wins).
+   Not an opacity fade — a faded fill drops the white number below 4.5:1 (review UI-3). */
+.mk-skipped {
+  background: #fff;
+  border-width: 3px;
+  line-height: 22px;
+  text-decoration: line-through;
+}
+.mk-skipped.mk-day-1 {
+  color: var(--color-day-1);
+  border-color: var(--color-day-1);
+}
+.mk-skipped.mk-day-2 {
+  color: var(--color-day-2);
+  border-color: var(--color-day-2);
+}
+.mk-skipped.mk-day-3 {
+  color: var(--color-day-3);
+  border-color: var(--color-day-3);
+}
+.mk-skipped.mk-day-4 {
+  color: var(--color-day-4);
+  border-color: var(--color-day-4);
+}
+.mk-skipped.mk-day-5 {
+  color: var(--color-day-5);
+  border-color: var(--color-day-5);
 }
 /* Keyboard focus on a marker: the ring lives on the inner disc so it follows the circle
    (the outer box is MapLibre's positioning shell). 3:1 against the light basemap. */

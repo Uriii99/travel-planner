@@ -3,7 +3,7 @@
  * GĐ 8 UI-3 "Lịch trình": day colours (1b), the F9 card contract, DayTabs keyboard +
  * edge fade (F16), keyboard-usable map markers (F5) and the width contract (F24).
  */
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAuth } from '../../store/auth';
@@ -74,16 +74,19 @@ describe('1b · day colours on the order dot', () => {
     expect(render_('planned', 5).className).toContain('bg-(--color-day-1)');
   });
 
-  it('status is never colour-only: done = ✓, skipped = struck dimmed number', () => {
+  it('status is never colour-only: done = ✓, skipped = struck number on an outlined dot', () => {
     const done = render_('done', 0);
     expect(done.textContent).not.toBe('1');
     expect(done.querySelector('svg')).toBeTruthy(); // the Check glyph
     const skipped = render_('skipped', 0);
-    expect(skipped.className).toContain('opacity-60');
+    // Outlined, not faded: an opacity fade drops the white number below 4.5:1.
+    expect(skipped.className).not.toContain('opacity');
+    expect(skipped.className).toContain('bg-white');
     expect(skipped.querySelector('.line-through')).toBeTruthy();
     // …and both keep the DAY colour, not a status colour.
     expect(done.className).toContain('bg-(--color-day-1)');
-    expect(skipped.className).toContain('bg-(--color-day-1)');
+    expect(skipped.className).toContain('border-(--color-day-1)');
+    expect(skipped.className).toContain('text-(--color-day-1)');
   });
 
   it('DAY_COLORS matches --color-day-N in index.css one to one', () => {
@@ -271,13 +274,20 @@ describe('F9 · menu does not start a drag; delete flows through the menu', () =
 });
 
 describe('review fixes UI-3', () => {
-  it('a skipped stop keeps a marker, dimmed + struck (not a full day colour like planned)', () => {
+  it('a skipped stop keeps a marker, outlined + struck (not a full day colour like planned)', () => {
     const el = markerElement(2, 'skipped', { dayIndex: 0, title: 'Kỳ Co', statusLabel: 'Bỏ qua' });
     expect(el.firstElementChild!.className).toContain('mk-skipped');
     const css = readFileSync('src/index.css', 'utf8');
     const rule = /\.mk-skipped\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
-    expect(rule).toMatch(/opacity:\s*0\.6/);
+    expect(rule).toMatch(/background:\s*#fff/);
     expect(rule).toMatch(/text-decoration:\s*line-through/);
+    expect(rule).not.toMatch(/opacity/);
+    // Day colour carries over to ring + number, after .mk-day-N so it wins the cascade.
+    for (let n = 1; n <= 5; n++) {
+      const dayRule = css.match(new RegExp(String.raw`\.mk-skipped\.mk-day-${n}\s*\{([^}]*)\}`));
+      expect(dayRule?.[1], `day ${n}`).toContain(`color: var(--color-day-${n})`);
+      expect(css.indexOf(`.mk-skipped.mk-day-${n}`)).toBeGreaterThan(css.indexOf(`.mk-day-${n} {`));
+    }
   });
 
   it('the edge fade re-measures when days are added (the strip box itself does not resize)', () => {
@@ -323,6 +333,113 @@ describe('review fixes UI-3', () => {
       if (had) Object.defineProperty(proto, 'checkVisibility', had);
       else Reflect.deleteProperty(proto, 'checkVisibility');
       vi.useRealTimers();
+    }
+  });
+});
+
+describe('review fixes UI-3 (round 2)', () => {
+  const card = (over: Partial<Activity> = {}) =>
+    render(
+      <ActivityCard
+        activity={act_({ id: 'a', title: 'Eo Gió', ...over })}
+        index={0}
+        dayIndex={0}
+        selected={false}
+        onSelect={() => {}}
+        onEdit={() => {}}
+        onDelete={() => {}}
+      />,
+    );
+
+  it('opening the ⋯ menu focuses without scrolling the page, so the scroll-close never fires', () => {
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    card({ place: { name: 'Eo Gió', lat: 13.9, lng: 109.3 } });
+    fireEvent.click(screen.getByRole('button', { name: /Thao tác với/ }));
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    // A page scroll that does happen still closes it (spec UI-3).
+    expect(screen.getAllByRole('menuitem').length).toBeGreaterThan(0);
+    fireEvent.scroll(document);
+    expect(screen.queryAllByRole('menuitem')).toHaveLength(0);
+  });
+
+  it('a card near the bottom of the screen opens its menu upwards', () => {
+    const at = (top: number) =>
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+        top,
+        bottom: top + 36,
+      } as DOMRect);
+    Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true });
+    at(700);
+    card();
+    const trigger = screen.getByRole('button', { name: /Thao tác với/ });
+    fireEvent.click(trigger);
+    expect(screen.getByRole('menu').className).toContain('bottom-full');
+    fireEvent.click(trigger); // close
+    vi.restoreAllMocks();
+    at(100);
+    fireEvent.click(trigger);
+    expect(screen.getByRole('menu').className).toContain('top-full');
+  });
+
+  it('an end time without a start keeps its dash ("–10:00"), a full range does not', () => {
+    card({ endTime: '10:00' });
+    expect(screen.getByText('–10:00')).toBeTruthy();
+    cleanup();
+    card({ startTime: '08:00', endTime: '10:00' });
+    expect(screen.getByText('08:00')).toBeTruthy();
+    expect(screen.getByText('10:00')).toBeTruthy();
+  });
+
+  it('the map legend explains day colour + glyphs, not the old status colours', () => {
+    const base = seed();
+    const trip = addActivity(base, base.days[1]!.id, {
+      title: 'Kỳ Co',
+      category: 'sight',
+      place: { name: 'Kỳ Co', lat: 13.6, lng: 109.3 },
+    });
+    useTrips.setState({ trips: [trip] });
+    render(<TripPage id={trip.id} />);
+    fireEvent.click(screen.getAllByRole('tab')[1]!);
+    expect(screen.getByText('Màu ngày 2')).toBeTruthy();
+    const dot = screen.getByText('Màu ngày 2').firstElementChild!;
+    expect(dot.className).toContain('bg-(--color-day-2)');
+    expect(document.querySelector('.bg-sage-600')).toBeNull(); // old "done" colour
+  });
+
+  it('the edge fade re-measures when a TAB changes width (strip box and day count unchanged)', () => {
+    const observed: Element[] = [];
+    let fire = () => {};
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(cb: () => void) {
+          fire = cb;
+        }
+        observe(el: Element) {
+          observed.push(el);
+        }
+        disconnect() {}
+        unobserve() {}
+      },
+    );
+    try {
+      const { days } = seed();
+      const { container } = render(
+        <DayTabs days={days} current={0} today="" onSelect={() => {}} />,
+      );
+      const el = container.querySelector('[role="tablist"]') as HTMLElement;
+      for (const tab of screen.getAllByRole('tab')) expect(observed).toContain(tab);
+      Object.defineProperty(el, 'scrollLeft', { value: 0, configurable: true });
+      Object.defineProperty(el, 'clientWidth', { value: 200, configurable: true });
+      Object.defineProperty(el, 'scrollWidth', { value: 600, configurable: true });
+      act(() => fire());
+      expect(el.className).toContain('mask-r-from-88%');
+      // " · Trống" disappears → content now fits: the fade must go.
+      Object.defineProperty(el, 'scrollWidth', { value: 200, configurable: true });
+      act(() => fire());
+      expect(el.className).not.toMatch(/mask-[lxr]-from/);
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 });

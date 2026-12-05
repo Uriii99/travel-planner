@@ -30,7 +30,7 @@ import { Z } from '../../lib/z';
 import { menuItemCls } from '../../components/ui';
 import type { Activity, ActivityCategory } from '../../types/trip';
 import { CATEGORIES } from './categories';
-import { dayBgCls } from './dayColors';
+import { dayBgCls, dayOutlineCls } from './dayColors';
 
 export function CategoryChip({ category }: { category: ActivityCategory }) {
   const c = CATEGORIES[category];
@@ -63,11 +63,14 @@ export function NumberBadge({
   small?: boolean;
 }) {
   const skipped = activity.status === 'skipped';
+  // Skipped = outlined disc in the day colour on white with a struck number — NOT an
+  // opacity fade: a faded fill drops the white number below 4.5:1 (review UI-3). The day
+  // colour on white has the same ratio as white on the day colour (tested ≥ 4.5:1).
   return (
     <span
-      className={`inline-flex shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white ${
+      className={`inline-flex shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
         small ? 'h-6 w-6' : 'h-7 w-7'
-      } ${dayBgCls(dayIndex)} ${skipped ? 'opacity-60' : ''}`}
+      } ${skipped ? `border-2 bg-white ${dayOutlineCls(dayIndex)}` : `text-white ${dayBgCls(dayIndex)}`}`}
     >
       {activity.status === 'done' ? (
         <Check size={14} />
@@ -77,6 +80,10 @@ export function NumberBadge({
     </span>
   );
 }
+
+/** Room the ⋯ menu needs below its trigger: 5 rows × 44 px + padding, plus the phone's
+ *  bottom nav (~64 px) that covers the lowest part of the viewport. */
+const MENU_ROOM = 320;
 
 type Props = {
   activity: Activity;
@@ -147,6 +154,18 @@ export function ActivityCard({
   // lifting mid-menu is nonsense) and when the page scrolls under it.
   const menuId = useId();
   const [menuOpen, setMenuOpen] = useState(false);
+  // Open upwards when the space below the trigger cannot hold the menu (last cards above
+  // the bottom nav): the menu then never needs a page scroll to be seen, which would
+  // otherwise trip the scroll-to-close listener below.
+  const [menuUp, setMenuUp] = useState(false);
+  const toggleMenu = () => {
+    const r = menuTriggerRef.current?.getBoundingClientRect();
+    if (!menuOpen && r) {
+      const below = window.innerHeight - r.bottom;
+      setMenuUp(below < MENU_ROOM && r.top > below);
+    }
+    setMenuOpen((o) => !o);
+  };
   const menuRootRef = useRef<HTMLDivElement>(null);
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
@@ -168,7 +187,9 @@ export function ActivityCard({
     // Capture phase: scroll does not bubble. A scroll INSIDE the menu itself must not
     // close it — only the page/list moving underneath does (spec UI-3).
     const onScroll = (e: Event) => {
-      if (!menuRootRef.current?.contains(e.target as Node)) closeMenu();
+      const t = e.target;
+      // The page itself scrolls with target = document (a Node) — window is not one.
+      if (!(t instanceof Node) || !menuRootRef.current?.contains(t)) closeMenu();
     };
     window.addEventListener('scroll', onScroll, true);
     return () => window.removeEventListener('scroll', onScroll, true);
@@ -187,10 +208,16 @@ export function ActivityCard({
       id={`card-${a.id}`}
       className={`flex gap-2.5 ${dragging ? 'relative z-10' : ''}`}
     >
-      {/* Time column on the rail (mockup A): start bold, end quieter below. */}
+      {/* Time column on the rail (mockup A): start bold, end quieter below. An end time
+          without a start keeps its leading dash ("–10:00", as formatTimeRange) so it is
+          not read as a start time. */}
       <div className="w-11 shrink-0 pt-3 text-right tabular-nums">
         {a.startTime && <div className="text-small font-bold text-slate-700">{a.startTime}</div>}
-        {a.endTime && <div className="text-caption text-slate-500">{a.endTime}</div>}
+        {a.endTime && (
+          <div className="text-caption text-slate-500">
+            {a.startTime ? a.endTime : `–${a.endTime}`}
+          </div>
+        )}
       </div>
       {/* Order dot on the rail — the rail line itself belongs to the list container. */}
       <div className="flex w-7 shrink-0 flex-col items-center pt-3">
@@ -314,7 +341,7 @@ export function ActivityCard({
                 <button
                   ref={menuTriggerRef}
                   type="button"
-                  onClick={() => setMenuOpen((o) => !o)}
+                  onClick={toggleMenu}
                   aria-expanded={menuOpen}
                   aria-haspopup="menu"
                   aria-controls={menuOpen ? menuId : undefined}
@@ -329,7 +356,7 @@ export function ActivityCard({
                     role="menu"
                     id={menuId}
                     style={{ zIndex: Z.activityMenu }}
-                    className="absolute right-0 top-full mt-1 w-52 rounded-card border border-slate-200 bg-white p-1 shadow-lg"
+                    className={`absolute right-0 ${menuUp ? 'bottom-full mb-1' : 'top-full mt-1'} max-h-[calc(100dvh-8rem)] w-52 overflow-y-auto rounded-card border border-slate-200 bg-white p-1 shadow-lg`}
                   >
                     {/* When the primary action is "Sửa" the menu does not repeat it (1a). */}
                     {a.place && (

@@ -138,4 +138,18 @@ describe('TripMap (review UI-3)', () => {
     expect(fake.layers[0]!.paint['line-color']).toBe(dayColorHex(2));
     expect(dayColorHex(2)).not.toBe(dayColorHex(0));
   });
+
+  it('the region label counts the markers actually drawn — skipped stops included', () => {
+    const acts: Activity[] = [
+      { ...stop(21, 105.8), id: 'a' },
+      { ...stop(21.1, 105.9), id: 'b' },
+      { ...stop(21.2, 106), id: 'c', status: 'skipped' },
+      { id: 'd', title: 'Chưa có chỗ', category: 'sight', status: 'planned' },
+    ];
+    const { getByRole } = render(<TripMap {...props} dayIndex={0} activities={acts} />);
+    expect(fake.markers.filter((m) => !m.removed)).toHaveLength(3);
+    expect(getByRole('region').getAttribute('aria-label')).toBe(
+      'Bản đồ ngày 1: 3/4 điểm có tọa độ',
+    );
+  });
 });

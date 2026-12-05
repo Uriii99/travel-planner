@@ -3,6 +3,7 @@ import {
   Backpack,
   CalendarPlus,
   CalendarCheck,
+  Check,
   FileUp,
   List,
   Map as MapIcon,
@@ -50,7 +51,8 @@ import { useTrip, useTrips } from '../../store/trips';
 import type { Activity, Trip } from '../../types/trip';
 import { ActivityDialog } from './ActivityDialog';
 import { ActivityTable } from './ActivityTable';
-import { STATUS_BG, STATUS_LABEL } from './categories';
+import { STATUS_LABEL } from './categories';
+import { dayBgCls, dayOutlineCls } from './dayColors';
 import { DayHeader, type ListView } from './DayHeader';
 import { Segment, Segmented } from '../../components/Segmented';
 import { DayTabs } from './DayTabs';
@@ -279,15 +281,30 @@ const dndAccessibility = {
   },
 };
 
-function MapLegend() {
+/** Legend for the day-coloured markers (1b): colour = the day, status = the glyph. */
+function MapLegend({ dayIndex }: { dayIndex: number }) {
   return (
-    <div className="mt-2 flex gap-3 text-xs text-slate-500">
-      {(Object.keys(STATUS_BG) as (keyof typeof STATUS_BG)[]).map((status) => (
-        <span key={status} className="inline-flex items-center gap-1">
-          <span className={`h-2.5 w-2.5 rounded-full ${STATUS_BG[status]}`} />
-          {STATUS_LABEL[status]}
+    <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-500">
+      <span className="inline-flex items-center gap-1">
+        <span aria-hidden="true" className={`h-2.5 w-2.5 rounded-full ${dayBgCls(dayIndex)}`} />
+        Màu ngày {dayIndex + 1}
+      </span>
+      <span className="inline-flex items-center gap-1">
+        <span
+          aria-hidden="true"
+          className={`inline-flex h-3.5 w-3.5 items-center justify-center rounded-full text-white ${dayBgCls(dayIndex)}`}
+        >
+          <Check size={9} strokeWidth={3} />
         </span>
-      ))}
+        {STATUS_LABEL.done}
+      </span>
+      <span className="inline-flex items-center gap-1">
+        <span
+          aria-hidden="true"
+          className={`h-2.5 w-2.5 rounded-full border-2 bg-white ${dayOutlineCls(dayIndex)}`}
+        />
+        {STATUS_LABEL.skipped}
+      </span>
     </div>
   );
 }
@@ -351,7 +368,8 @@ function Itinerary({
   const dayIndex = Math.min(dayIndexRaw, trip.days.length - 1);
   const day = trip.days[dayIndex]!;
   const dayBookings = trip.bookings.filter((b) => b.start.slice(0, 10) === day.date);
-  // Skipped activities have no marker, so they count neither as on-map nor as missing.
+  // Skipped activities stay on the map (outlined marker) but are not stops still to
+  // visit: the map button and the "chưa tọa độ" hint count only the remaining ones.
   const mappable = day.activities.filter((a) => a.status !== 'skipped');
   const onMap = mappable.filter((a) => a.place).length;
   const noCoords = mappable.filter((a) => !a.place);
@@ -594,7 +612,7 @@ function Itinerary({
                   )}
                 </div>
               )}
-              {onMap > 0 && <MapLegend />}
+              {onMap > 0 && <MapLegend dayIndex={dayIndex} />}
               {noCoords.length > 0 && (
                 <div className="mt-3 rounded-card border border-amber-200 bg-amber-50 p-3 text-sm">
                   <p className="font-medium text-amber-900">
