@@ -292,7 +292,7 @@ function OngoingCard(props: CardProps) {
         <a
           href={href}
           onClick={linkClick(href)}
-          className="flex min-h-11 items-center rounded-card bg-brand-600 px-4 font-semibold text-white hover:bg-brand-700"
+          className="flex min-h-11 items-center rounded-btn bg-brand-600 px-4 font-semibold text-white hover:bg-brand-700"
         >
           Xem lịch hôm nay →
         </a>

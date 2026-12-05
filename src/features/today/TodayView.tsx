@@ -411,26 +411,26 @@ function NextCard({
             href={href}
             target="_blank"
             rel="noreferrer"
-            className="flex min-h-12 items-center justify-center gap-1.5 rounded-card bg-brand-600 font-semibold text-white active:bg-brand-700"
+            className="flex min-h-12 items-center justify-center gap-1.5 rounded-btn bg-brand-600 font-semibold text-white active:bg-brand-700"
           >
             <Navigation size={17} /> Chỉ đường
           </a>
         ) : (
-          <span className="flex min-h-12 items-center justify-center rounded-card bg-slate-100 px-2 text-center text-xs text-slate-500">
+          <span className="flex min-h-12 items-center justify-center rounded-btn bg-slate-100 px-2 text-center text-xs text-slate-500">
             Chưa có địa điểm
           </span>
         )}
         <button
           type="button"
           onClick={() => onStatus('done')}
-          className="flex min-h-12 items-center justify-center gap-1.5 rounded-card bg-emerald-600 font-semibold text-white active:bg-emerald-700"
+          className="flex min-h-12 items-center justify-center gap-1.5 rounded-btn bg-emerald-600 font-semibold text-white active:bg-emerald-700"
         >
           <Check size={18} /> Đã đi
         </button>
         <button
           type="button"
           onClick={() => onStatus('skipped')}
-          className="flex min-h-12 min-w-12 items-center justify-center gap-1 rounded-card border border-field px-3 text-sm text-slate-600 active:bg-slate-100"
+          className="flex min-h-12 min-w-12 items-center justify-center gap-1 rounded-btn border border-field px-3 text-sm text-slate-600 active:bg-slate-100"
         >
           <SkipForward size={16} /> Bỏ qua
         </button>
@@ -438,7 +438,7 @@ function NextCard({
       <button
         type="button"
         onClick={onLogExpense}
-        className="mt-2 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-card border border-accent-300 text-sm font-medium text-accent-800 active:bg-accent-50"
+        className="mt-2 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-btn border border-accent-300 text-sm font-medium text-accent-800 active:bg-accent-50"
       >
         <Wallet size={15} /> Ghi chi phí cho “{a.title}”
       </button>
@@ -543,7 +543,7 @@ function TodayCard({
         {!done && !skipped && (
           <button
             onClick={() => onStatus('done')}
-            className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-card bg-emerald-600 text-sm font-medium text-white active:bg-emerald-700"
+            className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-btn bg-emerald-600 text-sm font-medium text-white active:bg-emerald-700"
           >
             <Check size={17} /> Đã đi
           </button>
@@ -561,7 +561,7 @@ function TodayCard({
             href={directionsHref(a)!}
             target="_blank"
             rel="noreferrer"
-            className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-card bg-brand-600 text-sm font-medium text-white active:bg-brand-700"
+            className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-btn bg-brand-600 text-sm font-medium text-white active:bg-brand-700"
           >
             <Navigation size={15} /> Chỉ đường
           </a>
@@ -600,7 +600,7 @@ function TodayCard({
         <div className="mt-2 flex items-center gap-2">
           <select
             aria-label="Chọn ngày đích"
-            className="min-h-11 flex-1 rounded-card border border-field px-3 text-sm"
+            className="min-h-11 flex-1 rounded-btn border border-field px-3 text-sm"
             defaultValue=""
             onChange={(e) => {
               if (e.target.value) {
@@ -670,7 +670,7 @@ function After({ trip, onOpenExpenses }: { trip: Trip; onOpenExpenses: () => voi
         )}
         <button
           onClick={onOpenExpenses}
-          className="mt-3 w-full rounded-card bg-brand-600 py-2.5 text-sm font-medium text-white active:bg-brand-700"
+          className="mt-3 w-full rounded-btn bg-brand-600 py-2.5 text-sm font-medium text-white active:bg-brand-700"
         >
           Xem báo cáo chi tiêu
         </button>
@@ -724,7 +724,7 @@ function JournalEditor({ initial, onSave }: { initial: string; onSave: (j: strin
       onBlur={flush}
       placeholder="Ghi lại cảm nhận, tips, giá thực trả…"
       rows={3}
-      className="mt-2 w-full rounded-card border border-field bg-slate-50 px-3 py-2 text-sm outline-none focus:border-brand-400"
+      className="mt-2 w-full rounded-btn border border-field bg-slate-50 px-3 py-2 text-sm outline-none focus:border-brand-400"
     />
   );
 }

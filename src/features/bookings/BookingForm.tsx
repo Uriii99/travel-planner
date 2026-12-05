@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Dialog, labelCls } from '../../components/Dialog';
-import { INPUT_CLS, pickerCls } from '../../components/ui';
-import { btnPrimary } from '../../components/ui';
+import { btnPrimary, INPUT_CLS, pickerCls } from '../../components/ui';
 import { DateInput } from '../../components/DateInput';
 import { MoneyInput } from '../../components/MoneyInput';
 import { TimeInput } from '../../components/TimeInput';

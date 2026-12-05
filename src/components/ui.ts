@@ -5,17 +5,18 @@
 
 /**
  * FAB look: amber accent (not red — red means danger here), dark text for contrast.
- * Landscape phones (F19, height ≤ 480 px): shrinks to h-10 so the floating layer stops
- * eating the short viewport — the bottom-sheet padding in TripPage shrinks with it.
+ * Landscape PHONES (F19, height ≤ 480 px, max-lg only — desktop windows keep the full
+ * size at any height, review UI-2): shrinks to h-10 so the floating layer stops eating
+ * the short viewport — the bottom-sheet padding in TripPage shrinks with it.
  */
 const FAB_LOOK =
-  'flex h-14 items-center gap-1.5 rounded-full bg-accent-400 px-5 font-semibold text-accent-950 shadow-lg shadow-accent-900/25 outline-none hover:bg-accent-300 active:bg-accent-500 focus-visible:ring-2 focus-visible:ring-accent-600 focus-visible:ring-offset-2 [@media(max-height:480px)]:h-10 [@media(max-height:480px)]:px-4';
+  'flex h-14 items-center gap-1.5 rounded-full bg-accent-400 px-5 font-semibold text-accent-950 shadow-lg shadow-accent-900/25 outline-none hover:bg-accent-300 active:bg-accent-500 focus-visible:ring-2 focus-visible:ring-accent-600 focus-visible:ring-offset-2 max-lg:[@media(max-height:480px)]:h-10 max-lg:[@media(max-height:480px)]:px-4';
 
 /** "+ Chi tiêu" FAB inside a trip: just above the bottom tab bar (+ safe area) on phones. */
-export const FAB_CLS = `fixed right-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] [@media(max-height:480px)]:bottom-[calc(2.75rem+env(safe-area-inset-bottom))] lg:bottom-6 ${FAB_LOOK}`;
+export const FAB_CLS = `fixed right-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] max-lg:[@media(max-height:480px)]:bottom-[calc(3.75rem+env(safe-area-inset-bottom))] lg:bottom-6 ${FAB_LOOK}`;
 
 /** FAB lifted above the Hành lý tab's docked "add item" bar on phones (UI-3). */
-export const FAB_HIGH_CLS = `fixed right-3 bottom-[calc(8.75rem+env(safe-area-inset-bottom))] [@media(max-height:480px)]:bottom-[calc(6.75rem+env(safe-area-inset-bottom))] lg:bottom-6 ${FAB_LOOK}`;
+export const FAB_HIGH_CLS = `fixed right-3 bottom-[calc(8.75rem+env(safe-area-inset-bottom))] max-lg:[@media(max-height:480px)]:bottom-[calc(7.5rem+env(safe-area-inset-bottom))] lg:bottom-6 ${FAB_LOOK}`;
 
 /** Same FAB on screens without a bottom tab bar (trips list). */
 export const FAB_FREE_CLS = `fixed right-3 bottom-[calc(1.25rem+env(safe-area-inset-bottom))] lg:bottom-6 ${FAB_LOOK}`;

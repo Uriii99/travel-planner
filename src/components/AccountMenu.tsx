@@ -64,6 +64,12 @@ export function AccountMenu() {
     };
   }, [open]);
 
+  // Issue 5 (review UI-2): subscribed, not a getState() snapshot — the wipe warning must
+  // update if a sync finishes (or new work dirties a trip) while the dialog is open.
+  const wipeDirtyCount = useSync(
+    (s) => Object.values(s.meta).filter((m) => m.dirty || m.pendingDelete).length,
+  );
+
   if (!username) return null;
 
   /**
@@ -84,15 +90,18 @@ export function AccountMenu() {
    * signed out at its next sync; this one stays in. Nothing local is touched anywhere.
    */
   const signOutOthers = async () => {
+    // The menu item is disabled while offline, but the network can drop AFTER the confirm
+    // dialog opened (review UI-2) — re-check at the moment of truth instead of trusting it.
+    if (!useSync.getState().online) {
+      showToast('Cần mạng để thoát trên các máy khác.');
+      return;
+    }
     const err = await logoutOthers();
     showToast(err ?? 'Đã thoát trên các thiết bị khác.');
   };
 
   // Shared-machine wipe (review 2.9): unpushed work would be destroyed, so the confirm
   // text is computed when the menu item is tapped and warns about the unsynced count.
-  const wipeDirtyCount = Object.values(useSync.getState().meta).filter(
-    (m) => m.dirty || m.pendingDelete,
-  ).length;
   const wipeMessage =
     wipeDirtyCount > 0 ? (
       <>

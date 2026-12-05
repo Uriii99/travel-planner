@@ -15,7 +15,7 @@ import { useTrips } from '../store/trips';
 import { stubDialog, stubMatchMedia } from '../test/jsdom';
 import { AccountMenu } from './AccountMenu';
 import { Segment, Segmented } from './Segmented';
-import { pickerCls } from './ui';
+import { btnDanger, btnGhost, btnPrimary, btnSecondary, pickerCls } from './ui';
 import { DayHeader } from '../features/itinerary/DayHeader';
 import { ExpenseForm } from '../features/expenses/ExpenseForm';
 import type { Trip } from '../types/trip';
@@ -69,12 +69,12 @@ describe('F6 · touch targets ≥ 24 px', () => {
     expect(btn.className).toContain('min-w-6');
   });
 
-  it('action buttons are at least 44 px tall below lg (max-lg:min-h-11)', () => {
-    const trip = seed();
-    render(<ExpenseForm trip={trip} prefill={{}} onClose={() => {}} />);
-    // MoneyInput's large field is not a button — check the save button of the form instead.
-    const save = screen.getByRole('button', { name: 'Ghi lại' });
-    expect(save.className).toMatch(/min-h-1[12]/);
+  it('every button variant is at least 44 px tall below lg (max-lg:min-h-11)', () => {
+    // The guarantee lives in the shared primitives — assert there, not on one instance
+    // that could carry its own height class and mask a regression (review UI-2).
+    for (const cls of [btnPrimary, btnSecondary, btnGhost, btnDanger]) {
+      expect(cls).toContain('max-lg:min-h-11');
+    }
   });
 });
 
@@ -101,6 +101,8 @@ describe('F14 · one solid "selected" look for pickers', () => {
     }
     expect(cat.className).not.toContain('slate-700');
     expect(pay.className).not.toContain('slate-700');
+    // The dense payment grid keeps small labels — lost in the first pickerCls pass (review).
+    expect(pay.className).toContain('text-sm');
   });
 });
 
@@ -163,6 +165,35 @@ describe('F20 · sign-out actions confirm in the app ConfirmDialog', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: /Thoát trên các thiết bị khác/ }));
     screen.getByRole('dialog', { name: 'Thoát trên các thiết bị khác' });
     expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('the wipe warning is reactive: a trip dirtied while the dialog is open shows up', () => {
+    useSync.setState({ meta: {} });
+    openMenu();
+    fireEvent.click(screen.getByRole('menuitem', { name: /Thoát và xóa dữ liệu/ }));
+    const dlg = screen.getByRole('dialog', { name: 'Thoát và xóa dữ liệu' });
+    expect(dlg.textContent).not.toMatch(/kế hoạch chưa đồng bộ/);
+    act(() => {
+      useSync.setState({
+        meta: { t1: { syncedVersion: 0, dirty: true, pendingDelete: false, conflict: false } },
+      });
+    });
+    expect(dlg.textContent).toMatch(/1 kế hoạch chưa đồng bộ/);
+  });
+
+  it('"Thoát trên các thiết bị khác" does not fire when the network drops mid-dialog', async () => {
+    const spy = vi.spyOn(api, 'logoutOthers').mockResolvedValue({ ok: true });
+    openMenu();
+    fireEvent.click(screen.getByRole('menuitem', { name: /Thoát trên các thiết bị khác/ }));
+    // Online when the dialog opened — then the signal drops before the confirm tap.
+    act(() => {
+      useSync.setState({ online: false });
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Thoát trên các máy khác' }));
+    });
+    expect(spy).not.toHaveBeenCalled();
+    expect(useToast.getState().toast?.message).toMatch(/Cần mạng/);
   });
 });
 

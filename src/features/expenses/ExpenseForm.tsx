@@ -150,7 +150,7 @@ export function ExpenseForm({
               type="button"
               onClick={() => setMethod(m)}
               aria-pressed={method === m}
-              className={`min-h-10 ${pickerCls(method === m)}`}
+              className={`min-h-10 text-sm ${pickerCls(method === m)}`}
             >
               {PAYMENT_METHOD_LABEL[m]}
             </button>
@@ -184,7 +184,7 @@ export function ExpenseForm({
               maxLength={2000}
               onChange={(e) => setNote(e.target.value)}
               placeholder="Tuỳ chọn — vd bún chả Obama"
-              className="mt-1 w-full rounded-card border border-field px-3 py-2.5 text-sm outline-none focus:border-brand-500"
+              className="mt-1 w-full rounded-btn border border-field px-3 py-2.5 text-sm outline-none focus:border-brand-500"
             />
           </div>
         </div>
