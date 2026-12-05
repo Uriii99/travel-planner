@@ -12,11 +12,12 @@ import { cachedUserId, clearCachedUser, isEphemeralUser, setCachedUser } from '.
 import { useAuth } from '../store/auth';
 import { useSync } from '../store/sync';
 import { useToast } from '../store/toast';
-import { stubMatchMedia } from '../test/jsdom';
+import { stubDialog, stubMatchMedia } from '../test/jsdom';
 import { AccountMenu } from './AccountMenu';
 
 beforeEach(() => {
   stubMatchMedia(false);
+  stubDialog();
   clearCachedUser();
   useToast.setState({ toast: null });
   useSync.setState({ online: true });
@@ -51,33 +52,36 @@ describe('S1 · Thoát trên các thiết bị khác', () => {
     ]);
   });
 
-  it('Hủy in the confirm → no API call', () => {
+  it('Hủy in the confirm → no API call (F20: app ConfirmDialog, not window.confirm)', () => {
     const call = vi.spyOn(api, 'logoutOthers');
-    vi.spyOn(window, 'confirm').mockReturnValue(false);
     fireEvent.click(openMenu());
+    // The app's own dialog — the browser's window.confirm is gone.
+    screen.getByRole('dialog', { name: 'Thoát trên các thiết bị khác' });
+    fireEvent.click(screen.getByRole('button', { name: 'Hủy' }));
     expect(call).not.toHaveBeenCalled();
+    expect(useAuth.getState().status).toBe('authed');
   });
 
   it('the confirm says other devices re-login at their next sync and keep unsynced data', async () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     vi.spyOn(api, 'logoutOthers').mockResolvedValue({ ok: true });
     const item = openMenu();
+    fireEvent.click(item);
+    const dlg = screen.getByRole('dialog', { name: 'Thoát trên các thiết bị khác' });
+    expect(dlg.textContent).toMatch(/đăng nhập lại ở lần đồng bộ tới/);
+    expect(dlg.textContent).toMatch(/không mất/);
     await act(async () => {
-      fireEvent.click(item);
+      fireEvent.click(screen.getByRole('button', { name: 'Thoát trên các máy khác' }));
     });
-    const text = confirm.mock.calls[0]![0] as string;
-    expect(text).toMatch(/đăng nhập lại ở lần đồng bộ tới/);
-    expect(text).toMatch(/không mất/);
     expect(useToast.getState().toast?.message).toBe('Đã thoát trên các thiết bị khác.');
     expect(useAuth.getState().status).toBe('authed'); // this device stays in
   });
 
   it('a failure is a toast — this device is NOT signed out', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     vi.spyOn(api, 'logoutOthers').mockRejectedValue(new TypeError('Failed to fetch'));
     const item = openMenu();
+    fireEvent.click(item);
     await act(async () => {
-      fireEvent.click(item);
+      fireEvent.click(screen.getByRole('button', { name: 'Thoát trên các máy khác' }));
     });
     expect(useToast.getState().toast?.message).toBe(
       'Không kết nối được máy chủ — thử lại khi có mạng.',

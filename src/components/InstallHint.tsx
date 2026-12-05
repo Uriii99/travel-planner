@@ -73,7 +73,7 @@ export function InstallHint() {
   if (dismissed || visits < 2 || isStandalone() || (!prompt && !isIos())) return null;
 
   return (
-    <div className="mb-5 flex items-start gap-3 rounded-2xl border border-brand-200 bg-brand-50 p-3 text-sm text-brand-900">
+    <div className="mb-5 flex items-start gap-3 rounded-card border border-brand-200 bg-brand-50 p-3 text-sm text-brand-900">
       <Download size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <p className="font-medium">Thêm Sổ Tay vào màn hình chính</p>
@@ -93,7 +93,7 @@ export function InstallHint() {
                 setPrompt(null);
               });
             }}
-            className="mt-2 rounded-lg bg-brand-600 px-3 py-1.5 font-medium text-white hover:bg-brand-700"
+            className="mt-2 rounded-btn bg-brand-600 px-3 py-1.5 font-medium text-white hover:bg-brand-700"
           >
             Cài đặt
           </button>
@@ -103,7 +103,7 @@ export function InstallHint() {
         type="button"
         aria-label="Không nhắc nữa"
         onClick={dismiss}
-        className="shrink-0 rounded-lg p-1 text-brand-700 hover:bg-brand-100"
+        className="inline-flex min-h-6 min-w-6 shrink-0 items-center justify-center rounded-chip p-1 text-brand-700 hover:bg-brand-100"
       >
         <X size={16} />
       </button>

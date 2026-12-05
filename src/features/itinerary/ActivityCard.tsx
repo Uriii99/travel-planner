@@ -53,7 +53,7 @@ export function NumberBadge({
 /** Card actions: icon-only 44 px targets on phones (B5 — the labelled row ran onto two
  *  lines at 360–390 px), icon + label from `sm` up. The label is the accessible name. */
 const actionCls =
-  'inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-md px-1.5 text-xs whitespace-nowrap text-slate-600 hover:bg-slate-100 sm:min-h-0 sm:min-w-0 sm:py-1';
+  'inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-chip px-1.5 text-xs whitespace-nowrap text-slate-600 hover:bg-slate-100 sm:min-h-0 sm:min-w-0 sm:py-1';
 const actionLabelCls = 'hidden sm:inline';
 
 function ActivityLinks({ activity }: { activity: Activity }) {
@@ -163,7 +163,7 @@ export function ActivityCard({
       {...containerProps}
       id={`card-${a.id}`}
       onClick={onSelect}
-      className={`group flex cursor-pointer gap-3 rounded-xl border bg-white p-3 transition ${
+      className={`group flex cursor-pointer gap-3 rounded-card border bg-white p-3 transition ${
         selected
           ? 'border-brand-500 ring-2 ring-brand-100'
           : 'border-slate-200 hover:border-brand-300'
@@ -177,7 +177,7 @@ export function ActivityCard({
           type="button"
           {...handleProps}
           onClick={(e) => e.stopPropagation()}
-          className="flex h-11 w-11 cursor-grab touch-none items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-600 active:cursor-grabbing"
+          className="flex h-11 w-11 cursor-grab touch-none items-center justify-center rounded-chip text-slate-500 hover:bg-slate-100 hover:text-slate-600 active:cursor-grabbing"
           title="Kéo để đổi thứ tự / thả lên tab ngày để chuyển ngày"
           aria-label={`Kéo ${a.title}`}
         >

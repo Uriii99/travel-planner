@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Dialog, inputCls, labelCls } from '../../components/Dialog';
+import { Dialog, labelCls } from '../../components/Dialog';
+import { INPUT_CLS, pickerCls } from '../../components/ui';
 import { btnPrimary } from '../../components/ui';
 import { DateInput } from '../../components/DateInput';
 import { MoneyInput } from '../../components/MoneyInput';
@@ -69,11 +70,7 @@ export function BookingForm({
               type="button"
               onClick={() => set({ type: t })}
               aria-pressed={v.type === t}
-              className={`min-h-10 rounded-xl border text-xs font-medium ${
-                v.type === t
-                  ? 'border-brand-600 bg-brand-600 text-white'
-                  : 'border-field bg-white text-slate-600 active:bg-slate-100'
-              }`}
+              className={`min-h-10 text-xs ${pickerCls(v.type === t)}`}
             >
               {BOOKING_TYPE_LABEL[t]}
             </button>
@@ -88,7 +85,7 @@ export function BookingForm({
             id="bk-title"
             autoFocus
             data-autofocus
-            className={inputCls}
+            className={INPUT_CLS}
             value={v.title}
             maxLength={500}
             onChange={(e) => set({ title: e.target.value })}
@@ -110,7 +107,7 @@ export function BookingForm({
                 value={v.start.slice(0, 10)}
                 onChange={(d) => set({ start: joinDateTime(d, v.start.slice(11, 16)) })}
                 showWeekday
-                className={inputCls}
+                className={INPUT_CLS}
               />
             </div>
             <div className="w-28 shrink-0">
@@ -123,7 +120,7 @@ export function BookingForm({
                 onChange={(t) =>
                   set({ start: joinDateTime(v.start.slice(0, 10) || trip.startDate, t) })
                 }
-                className={inputCls}
+                className={INPUT_CLS}
               />
             </div>
           </div>
@@ -143,7 +140,7 @@ export function BookingForm({
                 allowEmpty
                 onChange={(d) => set({ end: joinDateTime(d, v.end.slice(11, 16)) })}
                 showWeekday
-                className={inputCls}
+                className={INPUT_CLS}
               />
             </div>
             <div className="w-28 shrink-0">
@@ -159,7 +156,7 @@ export function BookingForm({
                     end: t ? joinDateTime(v.end.slice(0, 10) || v.start.slice(0, 10), t) : '',
                   })
                 }
-                className={inputCls}
+                className={INPUT_CLS}
               />
             </div>
           </div>
@@ -172,7 +169,7 @@ export function BookingForm({
             </label>
             <input
               id="bk-code"
-              className={`${inputCls} font-mono`}
+              className={`${INPUT_CLS} font-mono`}
               value={v.code}
               maxLength={100}
               placeholder="vd 7KLM2P"
@@ -186,7 +183,7 @@ export function BookingForm({
             </label>
             <MoneyInput
               id="bk-cost"
-              className={inputCls}
+              className={INPUT_CLS}
               value={v.cost}
               placeholder="vd 1tr5"
               errorText="Chưa hiểu giá — thử 1tr5, 850k"
@@ -214,7 +211,7 @@ export function BookingForm({
           </label>
           <input
             id="bk-note"
-            className={inputCls}
+            className={INPUT_CLS}
             value={v.note}
             maxLength={5000}
             onChange={(e) => set({ note: e.target.value })}

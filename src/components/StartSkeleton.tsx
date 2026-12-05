@@ -17,7 +17,7 @@ export function StartSkeleton() {
       <div className="mx-auto max-w-3xl space-y-3 px-4 py-5" aria-hidden="true">
         <div className="h-5 w-32 rounded bg-slate-200 motion-safe:animate-pulse" />
         {[0, 1, 2].map((i) => (
-          <div key={i} className="space-y-2.5 rounded-2xl border border-slate-200 bg-white p-4">
+          <div key={i} className="space-y-2.5 rounded-card border border-slate-200 bg-white p-4">
             <div className="h-4 w-3/5 rounded bg-slate-200 motion-safe:animate-pulse" />
             <div className="h-3 w-2/5 rounded bg-slate-100 motion-safe:animate-pulse" />
             <div className="h-3 w-1/4 rounded bg-slate-100 motion-safe:animate-pulse" />

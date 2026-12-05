@@ -1,6 +1,7 @@
 import { Trash2 } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { ConfirmDialog, Dialog, inputCls, labelCls } from '../../components/Dialog';
+import { ConfirmDialog, Dialog, labelCls } from '../../components/Dialog';
+import { INPUT_CLS } from '../../components/ui';
 import { TimeInput } from '../../components/TimeInput';
 import { useTimeFields } from '../../lib/useTimeFields';
 import { btnPrimary, btnSecondary } from '../../components/ui';
@@ -60,7 +61,7 @@ export function ActivityDialog({ days, dayId, activity, onClose, onSave, onDelet
       open
       onClose={onClose}
       title={activity ? 'Sửa hoạt động' : 'Thêm hoạt động'}
-      size="sm:max-w-lg"
+      size="sm:max-w-md"
     >
       <form onSubmit={submit} className="space-y-4" noValidate>
         <Field label="Tên hoạt động" htmlFor="act-title" error={errors.title}>
@@ -72,7 +73,7 @@ export function ActivityDialog({ days, dayId, activity, onClose, onSave, onDelet
             maxLength={TITLE_MAX}
             onChange={(e) => set({ title: e.target.value })}
             placeholder="vd Đi bộ quanh Hồ Xuân Hương"
-            className={inputCls}
+            className={INPUT_CLS}
           />
         </Field>
 
@@ -91,7 +92,7 @@ export function ActivityDialog({ days, dayId, activity, onClose, onSave, onDelet
               value={values.startTime}
               onChange={(startTime) => set({ startTime })}
               onValidityChange={times.track('act-start')}
-              className={inputCls}
+              className={INPUT_CLS}
             />
           </Field>
           <Field label="Giờ kết thúc" htmlFor="act-end">
@@ -101,7 +102,7 @@ export function ActivityDialog({ days, dayId, activity, onClose, onSave, onDelet
               value={values.endTime}
               onChange={(endTime) => set({ endTime })}
               onValidityChange={times.track('act-end')}
-              className={inputCls}
+              className={INPUT_CLS}
             />
           </Field>
           {errors.time && <p className="col-span-2 -mt-2 text-sm text-red-600">{errors.time}</p>}
@@ -121,7 +122,7 @@ export function ActivityDialog({ days, dayId, activity, onClose, onSave, onDelet
                   role="radio"
                   aria-checked={active}
                   onClick={() => set({ category: key })}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm ${
+                  className={`inline-flex items-center gap-1.5 rounded-btn border px-3 py-2 text-sm ${
                     active
                       ? 'border-brand-600 bg-brand-50 font-medium text-brand-700'
                       : 'border-slate-200 hover:bg-slate-50'
@@ -144,7 +145,7 @@ export function ActivityDialog({ days, dayId, activity, onClose, onSave, onDelet
               value={values.cost}
               onChange={(e) => set({ cost: e.target.value })}
               placeholder="vd 50k, 1tr2"
-              className={inputCls}
+              className={INPUT_CLS}
             />
             {!errors.cost && (
               <p
@@ -163,7 +164,7 @@ export function ActivityDialog({ days, dayId, activity, onClose, onSave, onDelet
               id="act-day"
               value={values.dayId}
               onChange={(e) => set({ dayId: e.target.value })}
-              className={inputCls}
+              className={INPUT_CLS}
             >
               {days.map((d, i) => (
                 <option key={d.id} value={d.id}>
@@ -183,7 +184,7 @@ export function ActivityDialog({ days, dayId, activity, onClose, onSave, onDelet
             value={values.note}
             onChange={(e) => set({ note: e.target.value })}
             placeholder="Tùy chọn"
-            className={inputCls}
+            className={INPUT_CLS}
           />
         </Field>
 
@@ -195,7 +196,7 @@ export function ActivityDialog({ days, dayId, activity, onClose, onSave, onDelet
             value={values.link}
             onChange={(e) => set({ link: e.target.value })}
             placeholder="https://…"
-            className={inputCls}
+            className={INPUT_CLS}
           />
         </Field>
 
@@ -204,7 +205,7 @@ export function ActivityDialog({ days, dayId, activity, onClose, onSave, onDelet
             <button
               type="button"
               onClick={() => setConfirmDelete(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50"
+              className="inline-flex items-center gap-1.5 rounded-btn px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50"
             >
               <Trash2 size={16} />
               Xóa

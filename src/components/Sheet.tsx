@@ -16,7 +16,7 @@ export function Sheet({
   onClose,
   title,
   children,
-  size = 'sm:max-w-lg',
+  size = 'sm:max-w-md',
 }: {
   open: boolean;
   onClose: () => void;

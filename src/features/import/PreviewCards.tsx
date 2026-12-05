@@ -5,7 +5,8 @@ import { Chip } from '../../components/Chip';
 import { DateInput } from '../../components/DateInput';
 import { TimeInput } from '../../components/TimeInput';
 import { useTimeFields } from '../../lib/useTimeFields';
-import { inputCls, labelCls } from '../../components/Dialog';
+import { labelCls } from '../../components/Dialog';
+import { INPUT_CLS } from '../../components/ui';
 import { MoneyInput } from '../../components/MoneyInput';
 import { Sheet } from '../../components/Sheet';
 import { formatDateVi, formatTimeRange, weekdayVi } from '../../lib/dates';
@@ -98,7 +99,7 @@ function RowCard({
   return (
     <article
       data-testid="preview-card"
-      className={`flex gap-1 rounded-xl border bg-white py-2 pr-3 pl-1 ${
+      className={`flex gap-1 rounded-card border bg-white py-2 pr-3 pl-1 ${
         r.include ? 'border-slate-200' : 'border-dashed border-slate-300 bg-slate-50'
       }`}
     >
@@ -114,7 +115,7 @@ function RowCard({
       <button
         type="button"
         onClick={() => onOpen(r.key)}
-        className={`min-w-0 flex-1 space-y-1 rounded-lg py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${r.include ? '' : 'opacity-60'}`}
+        className={`min-w-0 flex-1 space-y-1 rounded-chip py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${r.include ? '' : 'opacity-60'}`}
       >
         <span className="sr-only">Sửa dòng: </span>
         <span className="block font-semibold break-words text-slate-800">
@@ -226,7 +227,7 @@ function RowSheet({
     onClose();
   };
 
-  const field = `${inputCls} text-base sm:text-sm`;
+  const field = `${INPUT_CLS} text-base sm:text-sm`;
   return (
     <Sheet open onClose={onClose} title="Sửa dòng">
       <div className="space-y-3">
@@ -301,14 +302,14 @@ function RowSheet({
         <div>
           <span className={labelCls}>Địa điểm</span>
           {draft.place ? (
-            <span className="flex items-center gap-1.5 rounded-lg bg-emerald-50 px-2.5 py-2 text-sm text-emerald-800">
+            <span className="flex items-center gap-1.5 rounded-chip bg-emerald-50 px-2.5 py-2 text-sm text-emerald-800">
               <MapPin size={14} className="shrink-0" />
               <span className="min-w-0 flex-1 break-words">{draft.place.name} · có tọa độ</span>
               <button
                 type="button"
                 aria-label="Bỏ tọa độ"
                 onClick={() => set({ place: undefined })}
-                className="flex h-9 w-9 items-center justify-center rounded-lg"
+                className="flex h-9 w-9 items-center justify-center rounded-chip"
               >
                 <X size={16} />
               </button>
@@ -338,7 +339,7 @@ function RowSheet({
             </div>
           )}
           {lookup && lookup.status !== 'loading' && (
-            <div className="mt-1 rounded-lg border border-slate-200 bg-white text-sm">
+            <div className="mt-1 rounded-btn border border-slate-200 bg-white text-sm">
               {lookup.status === 'error' && (
                 <p className="px-3 py-2 text-red-600">Không tìm được, thử lại sau.</p>
               )}

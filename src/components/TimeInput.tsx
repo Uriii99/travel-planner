@@ -193,11 +193,11 @@ function TimePicker({
   );
 
   return desktop ? (
-    <Dialog open onClose={onClose} title={title} size="sm:max-w-xs">
+    <Dialog open onClose={onClose} title={title} size="sm:max-w-sm">
       {body}
     </Dialog>
   ) : (
-    <Sheet open onClose={onClose} title={title} size="sm:max-w-xs">
+    <Sheet open onClose={onClose} title={title} size="sm:max-w-sm">
       {body}
     </Sheet>
   );
@@ -249,7 +249,7 @@ function Drum({
       {/* Middle band = the chosen row. */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-1/2 h-11 -translate-y-1/2 rounded-xl border-y-2 border-brand-500 bg-brand-50"
+        className="pointer-events-none absolute inset-x-0 top-1/2 h-11 -translate-y-1/2 rounded-btn border-y-2 border-brand-500 bg-brand-50"
       />
       <div
         ref={ref}
@@ -277,7 +277,7 @@ function Drum({
             choose(e.key === 'Home' ? 0 : count - 1);
           }
         }}
-        className="scrollbar-none relative h-[220px] snap-y snap-mandatory overflow-y-auto overscroll-contain rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
+        className="scrollbar-none relative h-[220px] snap-y snap-mandatory overflow-y-auto overscroll-contain rounded-btn outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
       >
         <div className="py-[88px]">
           {Array.from({ length: count }, (_, i) => (

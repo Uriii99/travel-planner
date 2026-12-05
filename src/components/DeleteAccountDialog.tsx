@@ -2,8 +2,8 @@ import { TriangleAlert } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useAuth } from '../store/auth';
 import { useSync } from '../store/sync';
-import { Dialog, inputCls, labelCls } from './Dialog';
-import { btnDanger, btnSecondary } from './ui';
+import { Dialog, labelCls } from './Dialog';
+import { btnDanger, btnSecondary, INPUT_CLS } from './ui';
 
 /**
  * Issue #45: delete the signed-in account for good. Irreversible, so it asks for the exact
@@ -53,7 +53,7 @@ export function DeleteAccountDialog({ onClose }: { onClose: () => void }) {
   return (
     <Dialog open onClose={onClose} title="Xóa tài khoản">
       <form onSubmit={submit} noValidate className="space-y-4">
-        <div className="flex gap-2 rounded-lg bg-red-50 px-3 py-2.5 text-sm text-red-800">
+        <div className="flex gap-2 rounded-chip bg-red-50 px-3 py-2.5 text-sm text-red-800">
           <TriangleAlert size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
           <p>
             Xóa <b>vĩnh viễn</b> tài khoản <b>{username}</b> cùng toàn bộ kế hoạch, lịch trình, chi
@@ -86,7 +86,7 @@ export function DeleteAccountDialog({ onClose }: { onClose: () => void }) {
             }}
             aria-invalid={nameError ? true : undefined}
             aria-describedby={nameError ? 'del-username-error' : undefined}
-            className={`${inputCls} ${nameError ? 'border-red-400!' : ''}`}
+            className={`${INPUT_CLS} ${nameError ? 'border-red-400!' : ''}`}
           />
           {nameError && (
             <p id="del-username-error" className="mt-1 text-xs font-medium text-red-600">
@@ -109,7 +109,7 @@ export function DeleteAccountDialog({ onClose }: { onClose: () => void }) {
             }}
             aria-invalid={passwordError ? true : undefined}
             aria-describedby={passwordError ? 'del-password-error' : undefined}
-            className={`${inputCls} ${passwordError ? 'border-red-400!' : ''}`}
+            className={`${INPUT_CLS} ${passwordError ? 'border-red-400!' : ''}`}
           />
           {passwordError && (
             <p id="del-password-error" className="mt-1 text-xs font-medium text-red-600">
@@ -118,7 +118,7 @@ export function DeleteAccountDialog({ onClose }: { onClose: () => void }) {
           )}
         </div>
         {error && (
-          <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+          <p role="alert" className="rounded-chip bg-red-50 px-3 py-2 text-sm text-red-700">
             {error}
           </p>
         )}

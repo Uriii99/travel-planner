@@ -1,6 +1,7 @@
 import { TriangleAlert } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { Dialog, inputCls, labelCls } from '../../components/Dialog';
+import { Dialog, labelCls } from '../../components/Dialog';
+import { INPUT_CLS } from '../../components/ui';
 import { btnDanger, btnPrimary, btnSecondary } from '../../components/ui';
 import { DateInput } from '../../components/DateInput';
 import { MoneyInput } from '../../components/MoneyInput';
@@ -95,7 +96,7 @@ export function TripFormDialog({ trip, onClose, onSubmit }: Props) {
             maxLength={MAX_NAME_LENGTH}
             onChange={(e) => set({ name: e.target.value })}
             placeholder="vd Đà Lạt 3N2Đ"
-            className={inputCls}
+            className={INPUT_CLS}
           />
         </div>
         <div className="grid grid-cols-2 gap-3">
@@ -107,7 +108,7 @@ export function TripFormDialog({ trip, onClose, onSubmit }: Props) {
               id="trip-start"
               value={values.startDate}
               onChange={(v) => set({ startDate: v })}
-              className={inputCls}
+              className={INPUT_CLS}
             />
           </div>
           <div>
@@ -119,7 +120,7 @@ export function TripFormDialog({ trip, onClose, onSubmit }: Props) {
               value={values.endDate}
               min={values.startDate}
               onChange={(v) => set({ endDate: v })}
-              className={inputCls}
+              className={INPUT_CLS}
             />
           </div>
           <div className="col-span-2">
@@ -130,7 +131,7 @@ export function TripFormDialog({ trip, onClose, onSubmit }: Props) {
             <MoneyInput
               id="trip-budget"
               positive
-              className={inputCls}
+              className={INPUT_CLS}
               value={budgetRaw}
               placeholder="vd 5tr, 12.000.000"
               errorText="Chưa hiểu số tiền — thử kiểu 5tr, 12.000.000"
@@ -145,7 +146,7 @@ export function TripFormDialog({ trip, onClose, onSubmit }: Props) {
         {touched && error && <p className="text-sm text-red-600">{error}</p>}
 
         {startMoved && (
-          <fieldset className="space-y-1.5 rounded-lg border border-slate-200 p-3 text-sm">
+          <fieldset className="space-y-1.5 rounded-chip border border-slate-200 p-3 text-sm">
             <legend className="px-1 text-xs font-medium text-slate-500">Lịch trình đã có</legend>
             <label className="flex items-start gap-2">
               <input
@@ -179,7 +180,7 @@ export function TripFormDialog({ trip, onClose, onSubmit }: Props) {
         )}
 
         {confirmLoss && lost.length > 0 && (
-          <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          <div className="rounded-chip border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
             <p className="flex items-center gap-1.5 font-medium">
               <TriangleAlert size={16} /> Các ngày sau sẽ bị xóa cùng hoạt động:
             </p>

@@ -15,7 +15,7 @@ type Props = {
 };
 
 const th = 'px-2 py-2 xl:px-3 text-left font-medium whitespace-nowrap text-slate-500';
-const iconBtn = 'inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-500';
+const iconBtn = 'inline-flex h-8 w-8 items-center justify-center rounded-chip text-slate-500';
 
 /**
  * Desktop itinerary table (T1, spec §5.2), fixed column widths so a long note never
@@ -27,7 +27,7 @@ const iconBtn = 'inline-flex h-8 w-8 items-center justify-center rounded-md text
  */
 export function ActivityTable({ activities, selectedId, onSelect, onEdit, onDelete }: Props) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white">
+    <div className="rounded-card border border-slate-200 bg-white">
       <table className="w-full table-fixed text-sm" data-testid="activity-table">
         <colgroup>
           <col className="w-9" />

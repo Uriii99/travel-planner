@@ -1,6 +1,6 @@
 import { X } from 'lucide-react';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
-import { btnDanger, btnSecondary } from './ui';
+import { btnDanger, btnPrimary, btnSecondary } from './ui';
 
 type Props = {
   open: boolean;
@@ -56,19 +56,19 @@ export function Dialog({ open, onClose, title, children, size = 'sm:max-w-md', t
         if (e.target === e.currentTarget && pressedOnBackdrop.current) onClose();
         pressedOnBackdrop.current = false;
       }}
-      className={`m-0 mt-auto max-h-[92dvh] w-full max-w-full overflow-hidden rounded-t-2xl bg-white p-0 text-slate-800 shadow-xl backdrop:bg-black/40 sm:m-auto sm:rounded-2xl ${size}`}
+      className={`m-0 mt-auto max-h-[92dvh] w-full max-w-full overflow-hidden rounded-t-card bg-white p-0 text-slate-800 shadow-xl backdrop:bg-black/40 sm:m-auto sm:rounded-card ${size}`}
     >
       {open && (
         <div className="flex max-h-[92dvh] flex-col">
           {top}
           <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-5 py-3">
-            <h2 id={titleId} className="text-lg font-semibold">
+            <h2 id={titleId} className="text-title font-semibold">
               {title}
             </h2>
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
+              className="rounded-chip p-1.5 text-slate-500 hover:bg-slate-100"
               aria-label="Đóng"
             >
               <X size={18} />
@@ -88,6 +88,9 @@ type ConfirmProps = {
   confirmLabel: string;
   onConfirm: () => void;
   onClose: () => void;
+  /** danger (default) = irreversible/destructive; primary = a safe action that just
+   *  needs a deliberate tap (UI-2, F20 — plain sign-out is not a red button). */
+  tone?: 'danger' | 'primary';
 };
 
 export function ConfirmDialog({
@@ -97,6 +100,7 @@ export function ConfirmDialog({
   confirmLabel,
   onConfirm,
   onClose,
+  tone = 'danger',
 }: ConfirmProps) {
   return (
     <Dialog open={open} onClose={onClose} title={title} size="sm:max-w-sm">
@@ -113,7 +117,7 @@ export function ConfirmDialog({
             onConfirm();
             onClose();
           }}
-          className={btnDanger}
+          className={tone === 'danger' ? btnDanger : btnPrimary}
         >
           {confirmLabel}
         </button>
@@ -122,6 +126,4 @@ export function ConfirmDialog({
   );
 }
 
-export const inputCls =
-  'w-full rounded-lg border border-field bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100';
 export const labelCls = 'mb-1 block text-xs font-medium text-slate-500';

@@ -1,6 +1,7 @@
 import { Check, Plus, Save, Trash2, X } from 'lucide-react';
+import { INPUT_CLS } from '../../components/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { inputCls } from '../../components/Dialog';
+
 import { Z } from '../../lib/z';
 import { raiseToasts, showToast } from '../../store/toast';
 import {
@@ -155,7 +156,7 @@ export function ChecklistView({ trip }: { trip: Trip }) {
               setTplMsg(null);
             }}
             aria-expanded={tplOpen}
-            className="flex min-h-11 items-center gap-1 rounded-xl border border-field bg-white px-3 text-xs font-medium text-slate-600 active:bg-slate-100"
+            className="flex min-h-11 items-center gap-1 rounded-btn border border-field bg-white px-3 text-xs font-medium text-slate-600 active:bg-slate-100"
           >
             <Save size={14} />
             Mẫu
@@ -180,10 +181,10 @@ export function ChecklistView({ trip }: { trip: Trip }) {
       </div>
 
       {tplOpen && (
-        <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+        <div className="space-y-2 rounded-card border border-slate-200 bg-slate-50 p-3">
           <div className="flex gap-2">
             <input
-              className={inputCls}
+              className={INPUT_CLS}
               aria-label="Tên mẫu"
               placeholder="Lưu danh sách này thành mẫu (vd Đi biển)"
               value={tplName}
@@ -199,7 +200,7 @@ export function ChecklistView({ trip }: { trip: Trip }) {
                 templateItems.length === 0 ||
                 templateItems.length > MAX_TEMPLATE_ITEMS
               }
-              className="shrink-0 rounded-xl bg-brand-600 px-3 text-sm font-semibold text-white disabled:opacity-40"
+              className="shrink-0 rounded-btn bg-brand-600 px-3 text-sm font-semibold text-white disabled:opacity-40"
             >
               Lưu mẫu
             </button>
@@ -216,7 +217,7 @@ export function ChecklistView({ trip }: { trip: Trip }) {
                 {templates.map((tpl) => (
                   <span
                     key={tpl.id}
-                    className="flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-xs shadow-sm"
+                    className="flex items-center gap-1 rounded-chip bg-white px-2 py-1 text-xs shadow-sm"
                   >
                     <button
                       className="min-h-7 font-medium text-brand-700"
@@ -226,7 +227,7 @@ export function ChecklistView({ trip }: { trip: Trip }) {
                     </button>
                     <button
                       aria-label={`Xóa mẫu ${tpl.name}`}
-                      className="rounded p-1 text-slate-500 hover:text-red-500"
+                      className="inline-flex min-h-6 min-w-6 items-center justify-center rounded-chip p-1 text-slate-500 hover:text-red-500"
                       onClick={() => void onDeleteTemplate(tpl.id)}
                     >
                       <X size={12} />
@@ -250,7 +251,7 @@ export function ChecklistView({ trip }: { trip: Trip }) {
       )}
 
       {checklist.length === 0 && (
-        <p className="rounded-xl border-2 border-dashed border-slate-300 px-4 py-8 text-center text-sm text-slate-500">
+        <p className="rounded-card border-2 border-dashed border-slate-300 px-4 py-8 text-center text-sm text-slate-500">
           Chưa có món nào — thêm từng món, hoặc mở “Mẫu” để dùng lại danh sách của kế hoạch trước.
         </p>
       )}
@@ -273,7 +274,7 @@ export function ChecklistView({ trip }: { trip: Trip }) {
                   data-checked={item.checked || undefined}
                   // Packed rows read as done via the tick + strike-through, not by fading the whole row:
                   // opacity-60 on slate-500 text was ~2.5:1 (GĐ 8 UI-1, F2).
-                  className={`flex items-center gap-2 rounded-xl border px-3 py-1.5 ${item.checked ? 'border-slate-200 bg-slate-50' : 'border-slate-200 bg-white'}`}
+                  className={`flex items-center gap-2 rounded-btn border px-3 py-1.5 ${item.checked ? 'border-slate-200 bg-slate-50' : 'border-slate-200 bg-white'}`}
                 >
                   <button
                     onClick={() =>
@@ -285,10 +286,10 @@ export function ChecklistView({ trip }: { trip: Trip }) {
                     aria-pressed={item.checked}
                     aria-label={item.checked ? `Bỏ tick ${item.text}` : `Tick ${item.text}`}
                     // 44 px touch target around a 28 px box (spec §1.2 rule 1).
-                    className="-my-1 -ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
+                    className="-my-1 -ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-chip outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
                   >
                     <span
-                      className={`flex h-7 w-7 items-center justify-center rounded-lg border ${
+                      className={`flex h-7 w-7 items-center justify-center rounded-chip border ${
                         item.checked
                           ? 'border-sage-500 bg-sage-500 text-white'
                           : 'border-field bg-white'
@@ -306,7 +307,7 @@ export function ChecklistView({ trip }: { trip: Trip }) {
                     type="button"
                     onClick={() => updateTrip(trip.id, (t) => deleteChecklistItem(t, item.id))}
                     aria-label={`Xóa ${item.text}`}
-                    className="-my-1 -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:text-red-500"
+                    className="-my-1 -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-chip text-slate-500 hover:text-red-500"
                   >
                     <Trash2 size={15} />
                   </button>
@@ -320,7 +321,7 @@ export function ChecklistView({ trip }: { trip: Trip }) {
           tab bar (the FAB is lifted above it on this tab); on desktop sticky at the end of
           the list. Enter adds and keeps typing in the item field. */}
       <div
-        className="fixed inset-x-0 bottom-[calc(3.8125rem+env(safe-area-inset-bottom))] border-t border-slate-200 bg-white px-4 py-2 lg:sticky lg:inset-x-auto lg:bottom-0 lg:rounded-xl lg:border lg:px-2"
+        className="fixed inset-x-0 bottom-[calc(3.8125rem+env(safe-area-inset-bottom))] border-t border-slate-200 bg-white px-4 py-2 lg:sticky lg:inset-x-auto lg:bottom-0 lg:rounded-card lg:border lg:px-2"
         style={{ zIndex: Z.dockedBar }}
         data-testid="checklist-add-bar"
       >
@@ -333,7 +334,7 @@ export function ChecklistView({ trip }: { trip: Trip }) {
           <div className="flex gap-2">
             <input
               ref={textRef}
-              className={`${inputCls} min-h-11 flex-[2] text-base sm:text-sm`}
+              className={`${INPUT_CLS} min-h-11 flex-[2] text-base sm:text-sm`}
               aria-label="Món cần mang"
               placeholder="Thêm đồ cần mang…"
               enterKeyHint="enter"
@@ -348,7 +349,7 @@ export function ChecklistView({ trip }: { trip: Trip }) {
               }}
             />
             <input
-              className={`${inputCls} min-h-11 flex-1 text-base sm:text-sm`}
+              className={`${INPUT_CLS} min-h-11 flex-1 text-base sm:text-sm`}
               aria-label="Nhóm"
               placeholder="Nhóm"
               list="checklist-groups"
@@ -372,7 +373,7 @@ export function ChecklistView({ trip }: { trip: Trip }) {
               onClick={add}
               disabled={!text.trim() || full}
               aria-label="Thêm món"
-              className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl bg-brand-600 text-white disabled:opacity-40"
+              className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-card bg-brand-600 text-white disabled:opacity-40"
             >
               <Plus size={18} />
             </button>

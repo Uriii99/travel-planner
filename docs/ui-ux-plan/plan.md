@@ -304,6 +304,18 @@ Sau 7 đợt, checklist chỉ còn **dark mode** và **hoàn tác khi xóa chi t
 - `src/lib/contrast.test.ts` đọc token thật trong `index.css` và canh các cặp màu — đã bắt được `field` đầu tiên (#8592a6) chỉ 2.98:1 trên nền giấy.
 - Ở 360 px nhãn thanh tab đáy 12 px vẫn một dòng; không đổi bố cục.
 
+### Kết quả UI-2 (đã làm)
+
+- `components/ui.ts`: thêm `CARD_CLS`, `INPUT_CLS` (gom mọi `inputCls` lặp về một chỗ — 10 file migrate), `SEGMENT_TRACK/ITEM` + `PICKER_*`/`pickerCls()`; `BUTTON_CLS` bo góc `rounded-btn` + `max-lg:min-h-11` (nút hành động ≥ 44 px dưới `lg`); `FAB_*` co lại ở màn thấp.
+- **F6:** nút đổi tên ngày, xóa mẫu hành lý, đóng toast, đóng InstallHint, 2 nút `p-0.5` của SyncStatus ≥ 24 px (`min-h/w-6`); nút chính ≥ 44 px trên cảm ứng qua `BTN_BASE`.
+- **F10:** tiêu đề trang → `text-display` (TripsPage), tiêu đề dialog → `text-title` (Dialog.tsx — mọi hộp thoại), DayHeader/LoginPage theo thang.
+- **F11:** bo góc token hóa trong phạm vi đợt (primitives, khung, form, import): control → `rounded-btn`, panel/card → `rounded-card`, tile nhỏ → `rounded-chip`; dialog gom về `sm`/`md` (import preview giữ `6xl` — bảng dữ liệu rộng, ngoại lệ có chủ đích); độ rộng trang để UI-3 (F24).
+- **F14:** `pickerCls` — một kiểu "đang chọn" solid brand-600 cho picker chọn giá trị (danh mục/thanh toán/loại đặt chỗ); thanh toán bỏ `slate-700`. View-switcher giữ kiểu iOS qua component mới `components/Segmented.tsx` (track + thumb, `aria-pressed`) — DayHeader + TripPage migrate.
+- **F19:** `@media (max-height: 480px)` — header h-14→h-10, tab đáy min-h-12→9, FAB h-14→h-10 và đáy main co 9rem→5.5rem; đo 844×390: không tràn ngang, FAB 40 px không đè tab bar.
+- **F20:** cả 3 mục thoát ("Thoát" — mới có confirm, tone primary; "Thoát và xóa dữ liệu" — danger, cảnh báo số chuyến chưa đồng bộ; "Thoát trên các thiết bị khác" — primary) dùng `ConfirmDialog` — hết `window.confirm` trong app; `ConfirmDialog` có thêm prop `tone` (danger mặc định). Focus quay về nút tài khoản khi đóng.
+- **Test:** `src/components/ui2.test.tsx` (9 test: vùng chạm, picker, 3 confirm thoát + focus, Segmented); `sessionControls.test.tsx` viết lại theo ConfirmDialog (không còn spy `window.confirm`); `e2e/login.spec.ts` bấm qua dialog xác nhận. 834 test vitest pass (test worker auth thỉnh thoảng timeout — đã ghi B1 trong ROADMAP, có sẵn trên main); E2E 7/7.
+- **Chụp 360/390/1280/ngang 844×390:** không tràn ngang mọi viewport (`overflow-x = 0`).
+
 ---
 
 ## 5. Checklist kiểm mỗi PR (rút từ Pre-Delivery Checklist của skill)

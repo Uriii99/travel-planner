@@ -55,7 +55,7 @@ export default function PickMap({ value, near, onPick }: Props) {
   return (
     <div
       ref={container}
-      className="h-60 w-full overflow-hidden rounded-lg border border-slate-200"
+      className="h-60 w-full overflow-hidden rounded-chip border border-slate-200"
     />
   );
 }

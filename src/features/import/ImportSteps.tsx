@@ -40,14 +40,14 @@ export function ImportSteps({
                 type="button"
                 onClick={() => onGo(s.key)}
                 aria-label={`Quay lại bước ${s.label}`}
-                className="min-h-9 rounded-lg px-2 font-medium text-brand-700 underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand-500/40"
+                className="min-h-9 rounded-chip px-2 font-medium text-brand-700 underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand-500/40"
               >
                 {text}
               </button>
             ) : i === at ? (
               <span
                 aria-current="step"
-                className="rounded-lg bg-brand-50 px-2 py-1.5 font-semibold text-brand-800"
+                className="rounded-chip bg-brand-50 px-2 py-1.5 font-semibold text-brand-800"
               >
                 {text}
               </span>

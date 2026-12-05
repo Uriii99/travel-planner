@@ -157,10 +157,15 @@ describe('Xóa tài khoản', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('closing hands focus back to the account button', () => {
+  it('closing hands focus back to the account button', async () => {
     open();
     fireEvent.click(screen.getByRole('button', { name: 'Hủy' }));
     expect(screen.queryByRole('dialog', { name: 'Xóa tài khoản' })).toBeNull();
+    // Deferred past the native <dialog> close(): the browser's own focus restoration runs
+    // synchronously in close() and would otherwise win over the hand-back.
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 10));
+    });
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Tài khoản Bob.T' }));
   });
 });

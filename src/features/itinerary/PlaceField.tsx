@@ -1,7 +1,8 @@
 import { ExternalLink, LoaderCircle, LocateFixed, MapPin, Search, X } from 'lucide-react';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { SectionBoundary } from '../../components/SectionBoundary';
-import { inputCls, labelCls } from '../../components/Dialog';
+import { labelCls } from '../../components/Dialog';
+import { INPUT_CLS } from '../../components/ui';
 import {
   GeoError,
   looksLikeUrl,
@@ -156,7 +157,7 @@ export function PlaceField({ value, onChange, fallbackName, near }: Props) {
       <div className={labelCls}>Địa điểm</div>
 
       {value && (
-        <div className="mb-2 flex items-start gap-2 rounded-lg border border-brand-200 bg-brand-50/60 p-2.5">
+        <div className="mb-2 flex items-start gap-2 rounded-chip border border-brand-200 bg-brand-50/60 p-2.5">
           <MapPin size={16} className="mt-2 shrink-0 text-brand-600" />
           <div className="min-w-0 flex-1">
             <input
@@ -164,7 +165,7 @@ export function PlaceField({ value, onChange, fallbackName, near }: Props) {
               maxLength={200}
               onChange={(e) => onChange({ ...value, name: e.target.value })}
               aria-label="Tên địa điểm"
-              className="w-full rounded-md border border-transparent bg-transparent px-1.5 py-1 text-sm font-medium outline-none hover:border-brand-200 focus:border-brand-400 focus:bg-white"
+              className="w-full rounded-chip border border-transparent bg-transparent px-1.5 py-1 text-sm font-medium outline-none hover:border-brand-200 focus:border-brand-400 focus:bg-white"
             />
             <div className="truncate px-1.5 text-xs text-slate-500">
               {value.address ? `${value.address} · ` : ''}
@@ -175,7 +176,7 @@ export function PlaceField({ value, onChange, fallbackName, near }: Props) {
               <button
                 type="button"
                 onClick={() => setChanging(true)}
-                className="mt-1 inline-flex min-h-9 items-center rounded-md px-1.5 text-xs font-medium text-brand-700 hover:bg-white"
+                className="mt-1 inline-flex min-h-9 items-center rounded-chip px-1.5 text-xs font-medium text-brand-700 hover:bg-white"
               >
                 Đổi địa điểm
               </button>
@@ -185,7 +186,7 @@ export function PlaceField({ value, onChange, fallbackName, near }: Props) {
             href={googleMapsUrl(value)}
             target="_blank"
             rel="noopener"
-            className="rounded-md p-1.5 text-slate-500 hover:bg-white"
+            className="rounded-chip p-1.5 text-slate-500 hover:bg-white"
             title="Xem trên Google Maps"
           >
             <ExternalLink size={16} />
@@ -196,7 +197,7 @@ export function PlaceField({ value, onChange, fallbackName, near }: Props) {
               onChange(null);
               stopChanging();
             }}
-            className="rounded-md p-1.5 text-slate-500 hover:bg-white hover:text-red-600"
+            className="rounded-chip p-1.5 text-slate-500 hover:bg-white hover:text-red-600"
             title="Xóa địa điểm"
             aria-label="Xóa địa điểm"
           >
@@ -233,10 +234,10 @@ export function PlaceField({ value, onChange, fallbackName, near }: Props) {
             }
             aria-label="Tìm địa điểm"
             autoComplete="off"
-            className={`${inputCls} pl-9`}
+            className={`${INPUT_CLS} pl-9`}
           />
           {showDropdown && (
-            <div className="absolute inset-x-0 top-full z-10 mt-1 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg">
+            <div className="absolute inset-x-0 top-full z-10 mt-1 overflow-hidden rounded-chip border border-slate-200 bg-white shadow-lg">
               {lookup.status === 'loading' && (
                 <p className="flex items-center gap-2 px-3 py-2 text-sm text-slate-500">
                   <LoaderCircle size={14} className="animate-spin" />
@@ -276,7 +277,7 @@ export function PlaceField({ value, onChange, fallbackName, near }: Props) {
         <button
           type="button"
           onClick={stopChanging}
-          className="mt-1 inline-flex min-h-9 items-center rounded-md px-1.5 text-xs text-slate-500 hover:bg-slate-100"
+          className="mt-1 inline-flex min-h-9 items-center rounded-chip px-1.5 text-xs text-slate-500 hover:bg-slate-100"
         >
           Thôi, giữ “{value.name}”
         </button>
@@ -286,7 +287,7 @@ export function PlaceField({ value, onChange, fallbackName, near }: Props) {
         type="button"
         onClick={() => setPicking((v) => !v)}
         aria-expanded={picking}
-        className="mt-2 inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-sm text-brand-600 hover:bg-brand-50"
+        className="mt-2 inline-flex items-center gap-1.5 rounded-chip px-1.5 py-1 text-sm text-brand-600 hover:bg-brand-50"
       >
         <LocateFixed size={14} />
         {picking ? 'Ẩn bản đồ' : 'Chọn trên bản đồ'}
@@ -294,7 +295,7 @@ export function PlaceField({ value, onChange, fallbackName, near }: Props) {
       {picking && (
         <div className="mt-1">
           <SectionBoundary label="bản đồ chọn điểm">
-            <Suspense fallback={<div className="h-60 rounded-lg bg-slate-100" />}>
+            <Suspense fallback={<div className="h-60 rounded-chip bg-slate-100" />}>
               <PickMap value={value} near={near} onPick={pickOnMap} />
             </Suspense>
           </SectionBoundary>
