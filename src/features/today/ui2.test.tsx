@@ -264,6 +264,71 @@ describe('"Hôm nay" — Tiếp theo card', () => {
       expect(byId('e').status).toBe('planned');
     });
 
+    it('review UI-5 r2: parallel options at the SAME time are not "earlier" than each other', () => {
+      setDay((list) =>
+        list.map((x) => (x.id === 'e' ? { ...x, startTime: '08:00', endTime: undefined } : x)),
+      );
+      view();
+      const card = screen.getByText('Eo Gió').closest('section')!;
+      fireEvent.click(within(card).getByRole('button', { name: /^Đã đi$/ }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(byId('e').status).toBe('done');
+      expect(byId('b').status).toBe('planned');
+    });
+
+    it('review UI-5 r2: the dialog closes untouched when its entry is settled elsewhere', () => {
+      const r = view();
+      fireEvent.click(hero().getByRole('button', { name: /Đã đi/ })); // Bánh xèo
+      expect(screen.getByRole('dialog')).toBeDefined();
+      act(() => {
+        setDay((list) => list.map((x) => (x.id === 'b' ? { ...x, status: 'skipped' } : x)));
+      });
+      // TodayView takes the trip as a prop: hand it the store's new state (the page does).
+      r.rerender(
+        <TodayView
+          trip={useTrips.getState().trips[0]!}
+          onLogExpense={onLogExpense}
+          onOpenExpenses={() => {}}
+        />,
+      );
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(byId('b').status).toBe('skipped'); // the other device's choice stands
+      expect(byId('e').status).toBe('planned');
+    });
+
+    it('review UI-5 r2: the dialog closes when nothing earlier is left pending', () => {
+      const r = view();
+      fireEvent.click(hero().getByRole('button', { name: /Đã đi/ }));
+      act(() => {
+        setDay((list) => list.map((x) => (x.id === 'e' ? { ...x, status: 'done' } : x)));
+      });
+      // TodayView takes the trip as a prop: hand it the store's new state (the page does).
+      r.rerender(
+        <TodayView
+          trip={useTrips.getState().trips[0]!}
+          onLogExpense={onLogExpense}
+          onOpenExpenses={() => {}}
+        />,
+      );
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(byId('b').status).toBe('planned'); // nothing applied behind the user's back
+    });
+
+    it('review UI-5 r2: undo of a batch keeps a later change to one of its entries', () => {
+      view();
+      fireEvent.click(hero().getByRole('button', { name: /Đã đi/ }));
+      fireEvent.click(screen.getByRole('button', { name: /Trước đó cũng đã đi hết/ }));
+      const undo = useToast.getState().toast!.undo!;
+      act(() => {
+        setDay((list) => list.map((x) => (x.id === 'e' ? { ...x, status: 'skipped' } : x)));
+      });
+      act(() => {
+        undo();
+      });
+      expect(byId('b').status).toBe('planned'); // still as the batch left it → restored
+      expect(byId('e').status).toBe('skipped'); // changed since → kept
+    });
+
     it('review UI-5: the dialog focuses the SAFE choice — a stray Enter changes one entry only', () => {
       view();
       fireEvent.click(hero().getByRole('button', { name: /Bỏ qua/ }));

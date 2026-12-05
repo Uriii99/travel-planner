@@ -379,3 +379,56 @@ describe('review UI-5 (strip key)', () => {
     expect(container.querySelector('[data-next-key]')).toBeNull();
   });
 });
+
+describe('review UI-5 round 2 (card order + today bar)', () => {
+  /** Day 2 of a 3-day trip with the given activities, in this LIST order. */
+  const tripWith = (acts: Partial<Activity>[]) => {
+    let t = ongoingTrip('Đà Lạt', 3, 1);
+    const dayId = t.days[1]!.id;
+    for (const a of acts)
+      t = addActivity(t, dayId, { title: 'x', category: 'sight', status: 'planned', ...a });
+    useTrips.setState({ trips: [t], hydrated: true } as never);
+    return t;
+  };
+  const stripDots = (c: HTMLElement) => [
+    ...c.querySelector('[aria-hidden="true"].mt-3')!.querySelectorAll('.rounded-full'),
+  ];
+
+  it('after a drag-reorder the card reads the day in time order, like Hôm nay', () => {
+    // List order: tonight first, this morning second.
+    tripWith([
+      { title: 'Chợ đêm', startTime: '18:00' },
+      { title: 'Ăn sáng', startTime: '08:00' },
+    ]);
+    const { container } = render(<TripsPage />);
+    const line = screen.getByText(/^Tiếp theo/, { selector: 'p' });
+    expect(line.textContent).toContain('08:00');
+    expect(line.textContent).toContain('Ăn sáng');
+    const dots = stripDots(container);
+    // Time order, itinerary numbers kept: #2 (08:00, next) then #1 (18:00).
+    expect(dots.map((d) => d.textContent)).toEqual(['2', '1']);
+    expect(dots[0]!.className).toContain('bg-accent-400');
+  });
+
+  it('ticking the morning stop reads "done → next" left to right, never done after planned', () => {
+    tripWith([
+      { title: 'Chợ đêm', startTime: '18:00' },
+      { title: 'Ăn sáng', startTime: '08:00', status: 'done' },
+    ]);
+    const { container } = render(<TripsPage />);
+    const dots = stripDots(container);
+    expect(dots[0]!.querySelector('svg')).toBeTruthy(); // ✓ first
+    expect(dots[1]!.className).toContain('bg-accent-400'); // then the next stop
+    expect(screen.getByText(/^Tiếp theo/, { selector: 'p' }).textContent).toContain('Chợ đêm');
+  });
+
+  it("today's day bar is taller (shape cue), the others are not", () => {
+    useTrips.setState({ trips: [ongoingTrip('Xuyên Việt', 30, 11)], hydrated: true } as never);
+    render(<TripsPage />);
+    const bars = [...screen.getByRole('img', { name: 'Ngày 12 trên 30' }).children];
+    const tall = bars.filter((b) => b.className.includes('h-2.5'));
+    expect(tall).toHaveLength(1);
+    expect(bars.indexOf(tall[0]!)).toBe(11);
+    expect(tall[0]!.hasAttribute('data-today')).toBe(true);
+  });
+});

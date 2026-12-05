@@ -139,13 +139,22 @@ export function TripPage({ id }: { id: string }) {
           }
         </div>
       </nav>
-      {/* Bottom padding clears the floating "+ Chi tieu" FAB — formula: pb = FAB bottom
-          + FAB height + 12 px gap. Portrait: 4.75rem + 56px + 12px = 9rem. Landscape phone:
+      {/* Bottom padding, per tab (review UI-5: the FAB is tab-specific now).
+          Tabs WITH a FAB (Lịch trình, Chi tiêu) clear it — formula: pb = FAB bottom + FAB
+          height + 12 px gap. Portrait: 4.75rem + 56px + 12px = 9rem. Landscape phone:
           3.75rem + 40px + 12px = 7rem (review UI-2: was 5.5rem — the day-end content slid
-          under the FAB). Change FAB_CLS / FAB_LOOK in ui.ts? Change these numbers with them.
-          Desktop: bottom-6 + 56px + 12px = 5.75rem (was pb-8 — end-of-list buttons slid under).
-          Hanh ly has no FAB (tab-specific FABs); its own pb-24 clears the docked add bar. */}
-      <main className="mx-auto max-w-7xl px-3 py-4 pb-[calc(9rem+env(safe-area-inset-bottom))] max-lg:[@media(max-height:480px)]:pb-[calc(7rem+env(safe-area-inset-bottom))] lg:pb-[calc(5.75rem+env(safe-area-inset-bottom))]">
+          under the FAB). Desktop: bottom-6 + 56px + 12px = 5.75rem. Change FAB_CLS /
+          FAB_LOOK in ui.ts? Change these numbers with them.
+          Tabs WITHOUT a FAB only clear the bottom tab bar (3.8125rem portrait / 2.8125rem
+          landscape) + ≥ 12 px = the FAB's own bottom offsets 4.75rem / 3.75rem; desktop has
+          no bottom bar → 2rem. Hành lý adds its own pb-24 for the docked add bar. */}
+      <main
+        className={`mx-auto max-w-7xl px-3 py-4 ${
+          screen === 'plan' || screen === 'expenses'
+            ? 'pb-[calc(9rem+env(safe-area-inset-bottom))] max-lg:[@media(max-height:480px)]:pb-[calc(7rem+env(safe-area-inset-bottom))] lg:pb-[calc(5.75rem+env(safe-area-inset-bottom))]'
+            : 'pb-[calc(4.75rem+env(safe-area-inset-bottom))] max-lg:[@media(max-height:480px)]:pb-[calc(3.75rem+env(safe-area-inset-bottom))] lg:pb-[calc(2rem+env(safe-area-inset-bottom))]'
+        }`}
+      >
         {screen === 'today' && (
           <div className="mx-auto max-w-3xl">
             <TodayView

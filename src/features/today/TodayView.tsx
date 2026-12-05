@@ -31,6 +31,7 @@ import {
   formatCountdown,
   formatLate,
   lateMinutes,
+  minutesOf,
   moveTargets,
   pickNext,
   sumExpenses,
@@ -241,33 +242,48 @@ function During({
     const before = new Map(acts.map((x) => [x.id, x.status]));
     update((t) => changes.reduce((nt, c) => updateActivity(nt, c.id, { status: c.status }), t));
     if (!label) return; // the undo path restores quietly — no toast for reverting
+    // Undo restores only entries that still carry the status this batch set — a later
+    // change (re-ticked card, sync from another device) is never overwritten (review UI-5:
+    // a batch can now cover several entries).
+    const statusIn = (t: Trip, id: string) =>
+      t.days.flatMap((d) => d.activities).find((x) => x.id === id)?.status;
     showToast(label, () =>
       update((t) =>
         changes.reduce(
-          (nt, c) => updateActivity(nt, c.id, { status: before.get(c.id) ?? 'planned' }),
+          (nt, c) =>
+            statusIn(nt, c.id) === c.status
+              ? updateActivity(nt, c.id, { status: before.get(c.id) ?? 'planned' })
+              : nt,
           t,
         ),
       ),
     );
   };
 
-  // "Earlier" = before it in the order THIS screen shows (todayOrder: by start time,
-  // untimed last), timed entries only — review UI-5: the raw list order could name (and
-  // settle) tonight's stop when ticking this morning's after a drag-reorder. An untimed
-  // entry ("trong ngày") has no place in the sequence: ticking it never asks, and as
-  // todayOrder puts it last it is never "earlier" than a timed one either.
+  // "Earlier" = a STRICTLY earlier start time, as this screen orders the day (todayOrder:
+  // by start time, untimed last) — review UI-5: the raw list order could name (and
+  // settle) tonight's stop when ticking this morning's after a drag-reorder, and two
+  // parallel options at the same time are not "before" one another. An untimed entry
+  // ("trong ngày") has no place in the sequence: it neither asks nor is swept up.
   const earlierPlannedOf = (a: Activity) => {
     if (!a.startTime) return [];
-    const pos = order.findIndex((i) => acts[i]!.id === a.id);
+    const at = minutesOf(a.startTime);
     return order
-      .slice(0, Math.max(pos, 0))
       .map((i) => acts[i]!)
-      .filter((x) => x.status === 'planned');
+      .filter((x) => x.status === 'planned' && x.startTime && minutesOf(x.startTime) < at);
   };
 
+  // The dialog works on the LIVE entry, not the snapshot taken when it opened (review
+  // UI-5): if it was deleted, settled elsewhere (sync, undo) or nothing earlier is left
+  // pending, the question is moot — close it without touching anything.
+  const live = pending ? acts.find((x) => x.id === pending.activity.id) : undefined;
+  const asking = !!live && live.status === 'planned' && earlierPlannedOf(live).length > 0;
+  if (pending && !asking) setPending(null); // render-phase reset (React-sanctioned pattern)
+
   const settle = (mode: 'all-done' | 'all-skipped' | 'only') => {
-    if (!pending) return;
-    const { activity: a, status } = pending;
+    if (!pending || !live || !asking) return;
+    const a = live;
+    const { status } = pending;
     const earlier = earlierPlannedOf(a);
     const changes = [
       ...(mode === 'only'
@@ -383,18 +399,14 @@ function During({
       {/* Out-of-order guard: one quick tap settles the earlier still-planned entries so the
           day's strip keeps reading in one direction — but "chỉ cái này" stays available
           because real travel does deviate from the plan. */}
-      <Dialog
-        open={pending !== null}
-        onClose={() => setPending(null)}
-        title="Hoạt động trước đó chưa xử lý"
-      >
-        {pending && (
+      <Dialog open={asking} onClose={() => setPending(null)} title="Hoạt động trước đó chưa xử lý">
+        {pending && live && (
           <div className="space-y-3">
             <p className="text-sm text-slate-600">
-              <b>{pending.activity.title}</b> sẽ được đánh dấu{' '}
+              <b>{live.title}</b> sẽ được đánh dấu{' '}
               <b>{pending.status === 'done' ? 'Đã đi' : 'Bỏ qua'}</b>. Còn{' '}
-              <b>{earlierPlannedOf(pending.activity).length}</b> hoạt động trước đó trong hôm nay
-              chưa xử lý — xử lý luôn thể nào?
+              <b>{earlierPlannedOf(live).length}</b> hoạt động trước đó trong hôm nay chưa xử lý —
+              xử lý luôn thể nào?
             </p>
             <div className="space-y-2">
               <button
