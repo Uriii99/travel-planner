@@ -72,7 +72,7 @@ export function BookingForm({
               className={`min-h-10 rounded-xl border text-xs font-medium ${
                 v.type === t
                   ? 'border-brand-600 bg-brand-600 text-white'
-                  : 'border-slate-300 bg-white text-slate-600 active:bg-slate-100'
+                  : 'border-field bg-white text-slate-600 active:bg-slate-100'
               }`}
             >
               {BOOKING_TYPE_LABEL[t]}
@@ -82,7 +82,7 @@ export function BookingForm({
 
         <div>
           <label className={labelCls} htmlFor="bk-title">
-            Tên <span className="font-normal text-slate-400">(vd VN245 HN–Đà Nẵng)</span>
+            Tên <span className="font-normal text-slate-500">(vd VN245 HN–Đà Nẵng)</span>
           </label>
           <input
             id="bk-title"
@@ -131,7 +131,7 @@ export function BookingForm({
         <div>
           <span className={labelCls}>
             {v.type === 'hotel' ? 'Trả phòng' : 'Đến nơi'}{' '}
-            <span className="font-normal text-slate-400">(tuỳ chọn)</span>
+            <span className="font-normal text-slate-500">(tuỳ chọn)</span>
           </span>
           <div className="flex gap-2">
             <div className="min-w-0 flex-1">
@@ -168,7 +168,7 @@ export function BookingForm({
         <div className="flex gap-2">
           <div className="min-w-0 flex-1">
             <label className={labelCls} htmlFor="bk-code">
-              Mã đặt chỗ <span className="font-normal text-slate-400">(tuỳ chọn)</span>
+              Mã đặt chỗ <span className="font-normal text-slate-500">(tuỳ chọn)</span>
             </label>
             <input
               id="bk-code"
@@ -182,7 +182,7 @@ export function BookingForm({
           </div>
           <div className="min-w-0 flex-1">
             <label className={labelCls} htmlFor="bk-cost">
-              Giá <span className="font-normal text-slate-400">(tuỳ chọn)</span>
+              Giá <span className="font-normal text-slate-500">(tuỳ chọn)</span>
             </label>
             <MoneyInput
               id="bk-cost"
@@ -198,7 +198,7 @@ export function BookingForm({
         <div>
           <span className={labelCls}>
             {v.type === 'hotel' ? 'Địa chỉ khách sạn' : 'Địa điểm'}{' '}
-            <span className="font-normal text-slate-400">(tuỳ chọn)</span>
+            <span className="font-normal text-slate-500">(tuỳ chọn)</span>
           </span>
           <PlaceField
             value={v.place}
@@ -210,7 +210,7 @@ export function BookingForm({
 
         <div>
           <label className={labelCls} htmlFor="bk-note">
-            Ghi chú <span className="font-normal text-slate-400">(tuỳ chọn)</span>
+            Ghi chú <span className="font-normal text-slate-500">(tuỳ chọn)</span>
           </label>
           <input
             id="bk-note"

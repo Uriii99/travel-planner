@@ -209,7 +209,7 @@ export function PlaceField({ value, onChange, fallbackName, near }: Props) {
         <div className="relative">
           <Search
             size={16}
-            className="pointer-events-none absolute top-2.5 left-3 text-slate-400"
+            className="pointer-events-none absolute top-2.5 left-3 text-slate-500"
           />
           <input
             ref={searchRef}

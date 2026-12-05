@@ -100,7 +100,7 @@ export function DateInput({
           tabIndex={-1}
           aria-label="Chọn ngày trên lịch"
           onClick={openPicker}
-          className="shrink-0 pl-1 text-slate-400 hover:text-slate-600"
+          className="shrink-0 pl-1 text-slate-500 hover:text-slate-600"
         >
           <CalendarDays size={15} />
         </button>

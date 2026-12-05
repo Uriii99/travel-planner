@@ -112,7 +112,7 @@ export function TimeInput({
           disabled={disabled}
           onClick={() => setOpen(true)}
           aria-label={`${pickerTitle}: mở bảng chọn giờ`}
-          className="-my-2 -mr-2 flex min-h-11 min-w-11 shrink-0 items-center justify-center text-slate-400 hover:text-slate-600 disabled:cursor-not-allowed"
+          className="-my-2 -mr-2 flex min-h-11 min-w-11 shrink-0 items-center justify-center text-slate-500 hover:text-slate-600 disabled:cursor-not-allowed"
         >
           <Clock size={16} aria-hidden="true" />
         </button>
@@ -174,7 +174,7 @@ function TimePicker({
       </p>
       <div className="flex items-center justify-center gap-2">
         <Drum label="Giờ" count={24} value={h} onChange={setH} />
-        <span aria-hidden="true" className="text-2xl font-bold text-slate-400">
+        <span aria-hidden="true" className="text-2xl font-bold text-slate-500">
           :
         </span>
         <Drum label="Phút" count={60} value={m} onChange={setM} />
@@ -288,7 +288,7 @@ function Drum({
               aria-selected={i === value}
               onClick={() => choose(i)}
               className={`flex h-11 cursor-pointer snap-center items-center justify-center text-2xl tabular-nums select-none ${
-                i === value ? 'font-bold text-brand-800' : 'text-slate-400'
+                i === value ? 'font-bold text-brand-800' : 'text-slate-500'
               }`}
             >
               {String(i).padStart(2, '0')}

@@ -146,11 +146,11 @@ function Before({ trip, daysUntil }: { trip: Trip; daysUntil: number }) {
                 {/* A time column only when some activity has a time — a column of "—"
                     pushed every title 5 rem to the right for nothing. */}
                 {shown.some((x) => x.startTime) ? (
-                  <span className="w-20 shrink-0 text-xs text-slate-400 tabular-nums">
+                  <span className="w-20 shrink-0 text-xs text-slate-500 tabular-nums">
                     {formatTimeRange(a.startTime, a.endTime) || '—'}
                   </span>
                 ) : (
-                  <span className="w-5 shrink-0 text-xs text-slate-400 tabular-nums">{i + 1}.</span>
+                  <span className="w-5 shrink-0 text-xs text-slate-500 tabular-nums">{i + 1}.</span>
                 )}
                 <span className="truncate">{a.title}</span>
               </li>
@@ -430,7 +430,7 @@ function NextCard({
         <button
           type="button"
           onClick={() => onStatus('skipped')}
-          className="flex min-h-12 min-w-12 items-center justify-center gap-1 rounded-xl border border-slate-300 px-3 text-sm text-slate-600 active:bg-slate-100"
+          className="flex min-h-12 min-w-12 items-center justify-center gap-1 rounded-xl border border-field px-3 text-sm text-slate-600 active:bg-slate-100"
         >
           <SkipForward size={16} /> Bỏ qua
         </button>
@@ -529,7 +529,7 @@ function TodayCard({
           {late > 0 && (
             <p className="mt-0.5 text-xs font-medium text-amber-600">{formatLate(late)}</p>
           )}
-          {skipped && <p className="mt-0.5 text-xs text-slate-400">Đã bỏ qua</p>}
+          {skipped && <p className="mt-0.5 text-xs text-slate-500">Đã bỏ qua</p>}
         </div>
         {done ? (
           <CheckCircle2 size={20} className="shrink-0 text-emerald-600" />
@@ -551,7 +551,7 @@ function TodayCard({
         {!done && !skipped && (
           <button
             onClick={() => onStatus('skipped')}
-            className="flex min-h-11 items-center justify-center gap-1 rounded-xl border border-slate-300 px-3 text-sm text-slate-600 active:bg-slate-100"
+            className="flex min-h-11 items-center justify-center gap-1 rounded-xl border border-field px-3 text-sm text-slate-600 active:bg-slate-100"
           >
             <SkipForward size={15} /> Bỏ qua
           </button>
@@ -589,7 +589,7 @@ function TodayCard({
         {(done || skipped) && (
           <button
             onClick={() => onStatus('planned')}
-            className="text-slate-400 active:text-slate-600"
+            className="text-slate-500 active:text-slate-600"
           >
             Hoàn tác
           </button>
@@ -600,7 +600,7 @@ function TodayCard({
         <div className="mt-2 flex items-center gap-2">
           <select
             aria-label="Chọn ngày đích"
-            className="min-h-11 flex-1 rounded-xl border border-slate-300 px-3 text-sm"
+            className="min-h-11 flex-1 rounded-xl border border-field px-3 text-sm"
             defaultValue=""
             onChange={(e) => {
               if (e.target.value) {
@@ -724,7 +724,7 @@ function JournalEditor({ initial, onSave }: { initial: string; onSave: (j: strin
       onBlur={flush}
       placeholder="Ghi lại cảm nhận, tips, giá thực trả…"
       rows={3}
-      className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-brand-400"
+      className="mt-2 w-full rounded-xl border border-field bg-slate-50 px-3 py-2 text-sm outline-none focus:border-brand-400"
     />
   );
 }

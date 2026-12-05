@@ -751,7 +751,7 @@ function MapStep({
                   </span>
                   <select
                     aria-label={`Cột ${colName(i)}`}
-                    className="mt-1 w-full rounded-md border border-slate-300 bg-white px-1.5 py-1"
+                    className="mt-1 w-full rounded-md border border-field bg-white px-1.5 py-1"
                     value={f}
                     onChange={(e) => {
                       const field = e.target.value as ColumnField;

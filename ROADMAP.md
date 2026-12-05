@@ -16,10 +16,11 @@ Chia theo giai đoạn, mỗi giai đoạn kết thúc bằng một bản **dùn
 - [x] **GĐ 3. Theo dõi hành trình** — màn Hôm nay, trạng thái, nhập chi tiêu, PWA → tag `v0.3`
 - [ ] **Đi thử thực tế** — dùng app cho một chuyến thật, ghi lại góp ý *(bạn)*
 - [ ] **GĐ 4. Chi tiêu & tiện ích** — tổng kết, báo cáo, đặt chỗ, hành lý → tag `v0.4`
-- [ ] **GĐ 5. Nhập lịch trình** — Google Sheet / CSV / Excel, Word / txt / md / json — xử lý hoàn toàn trên trình duyệt → tag `v0.5` *(đọc ảnh/OCR: GĐ 8)*
+- [ ] **GĐ 5. Nhập lịch trình** — Google Sheet / CSV / Excel, Word / txt / md / json — xử lý hoàn toàn trên trình duyệt → tag `v0.5` *(đọc ảnh/OCR: GĐ 9)*
 - [ ] **GĐ 6. Nâng cấp giao diện (enhance)** — bản sắc "Sổ Tay Hành Trình" (nay là "Sổ Tay Kế Hoạch"), thao tác một tay trên mobile, Hôm nay, trạng thái đồng bộ rõ; 4 đợt UI-1…UI-4 theo [docs/UI_UX_SPEC.md](./docs/UI_UX_SPEC.md) → tag `v0.6` … `v0.6.3`
-- [ ] **GĐ 7. Polish giao diện toàn diện** — gom tồn đọng UI của GĐ 6 + issue người dùng báo (đăng nhập, chọn giờ 24h, hộp thoại, tràn màn nhỏ, luồng nhập) trong một PR → tag `v0.7` *(chốt 01/12/2026: nội dung AI cũ của GĐ 7 gộp vào GĐ 8)*
-- [ ] **GĐ 8. AI & Smart Import + Mở rộng** — AI tạo lịch trình, AI hỗ trợ nhập văn bản không cấu trúc (dùng lại pipeline xem trước của GĐ 5); chia tiền nhóm, chia sẻ, in PDF, R2, đọc chữ từ ảnh (OCR)… → tag `v0.8`
+- [ ] **GĐ 7. Polish giao diện toàn diện** — gom tồn đọng UI của GĐ 6 + issue người dùng báo (đăng nhập, chọn giờ 24h, hộp thoại, tràn màn nhỏ, luồng nhập) trong một PR → tag `v0.7` *(chốt 01/12/2026: nội dung AI cũ của GĐ 7 gộp vào GĐ 9)*
+- [ ] **GĐ 8. Nâng cấp UI/UX — phương án A "Hành trình trên bản đồ"** — chỉ lớp trình bày (token, trợ năng AA, dòng thời gian, màu theo ngày, chip lọc…), giữ nguyên tính năng/API/schema; 7 đợt UI-1…UI-7 theo [docs/ui-ux-plan/plan.md](./docs/ui-ux-plan/plan.md) → tag `v0.8` … `v0.8.6`
+- [ ] **GĐ 9. AI & Smart Import + Mở rộng** — AI tạo lịch trình, AI hỗ trợ nhập văn bản không cấu trúc (dùng lại pipeline xem trước của GĐ 5); chia tiền nhóm, chia sẻ, in PDF, R2, đọc chữ từ ảnh (OCR)… → tag `v0.9` *(đổi số từ GĐ 8 ngày 04/12/2026)*
 
 ---
 
@@ -296,7 +297,7 @@ Mục tiêu: dùng thực tế trong chuyến đi.
 
 Mục tiêu: đã có plan ở Google Sheet / Excel / Word / văn bản → đưa vào app **dưới 2 phút, không gõ lại**. Toàn bộ đọc file chạy **trên trình duyệt** (không gửi file lên server, không API trả phí — vẫn 0đ/tháng), kết quả đi qua màn **Xem trước** rồi mới thành dữ liệu thật.
 
-**Ngoài phạm vi** (ghi rõ để khỏi làm lan man): dán *link* Google Sheet (bắt sheet phải công khai + cần mở CSP/CORS tới Google → dùng "Tải xuống CSV/xlsx" hoặc copy-dán thay thế); `.xls`/`.doc` đời cũ (lưu lại thành `.xlsx`/`.docx`); PDF (`pdfjs-dist` ~36 MB — để sau); ảnh HEIC (trình duyệt không đọc được — chụp màn hình/đổi sang JPG); AI hiểu văn bản tự do (GĐ 8, trước là GĐ 7); **đọc chữ từ ảnh (OCR) — đã chuyển sang GĐ 8** (cần thêm `'wasm-unsafe-eval'` vào CSP và ~4–5 MB dữ liệu; nay có thể copy chữ trong ảnh bằng Google Lens / Live Text của điện thoại rồi dán vào ô "Dán nội dung").
+**Ngoài phạm vi** (ghi rõ để khỏi làm lan man): dán *link* Google Sheet (bắt sheet phải công khai + cần mở CSP/CORS tới Google → dùng "Tải xuống CSV/xlsx" hoặc copy-dán thay thế); `.xls`/`.doc` đời cũ (lưu lại thành `.xlsx`/`.docx`); PDF (`pdfjs-dist` ~36 MB — để sau); ảnh HEIC (trình duyệt không đọc được — chụp màn hình/đổi sang JPG); AI hiểu văn bản tự do (GĐ 9, trước là GĐ 7); **đọc chữ từ ảnh (OCR) — đã chuyển sang GĐ 9** (cần thêm `'wasm-unsafe-eval'` vào CSP và ~4–5 MB dữ liệu; nay có thể copy chữ trong ảnh bằng Google Lens / Live Text của điện thoại rồi dán vào ô "Dán nội dung").
 
 **Thư viện đã chốt** (tra npm registry ngày 2026-11-29; cài với `--before=2026-11-22`; mọi gói chỉ tải khi mở tính năng Nhập). Kích thước **đo thật** sau build:
 
@@ -317,7 +318,7 @@ Mục tiêu: đã có plan ở Google Sheet / Excel / Word / văn bản → đư
 **Hạ tầng & an toàn**
 - [x] Mọi parser chạy trong **một Web Worker module riêng** (`src/lib/import/worker.ts`, Vite build thành file cùng origin — `worker-src 'self'` đủ; worker không tạo worker nào khác) → không treo giao diện; có nút Hủy (terminate worker) và timeout 30 s
 - [x] Code nhập chỉ nạp bằng `import()`/`lazy()` khi mở hộp thoại; chunk mang tiền tố `assets/import-*`, **loại khỏi precache** PWA (`globIgnores`) và cache runtime CacheFirst sau lần dùng đầu. Đo thật so với tag `v0.4`: precache **14 entry, 2198,75 → 2200,70 KiB (+1,95 KiB = nút, `lazy()` và class CSS mới — không có thư viện nào)**; worker bản đồ MapLibre vẫn trong precache
-- [x] CSP **không đổi** ở GĐ 5 (`'wasm-unsafe-eval'` chỉ cần khi làm OCR — GĐ 8)
+- [x] CSP **không đổi** ở GĐ 5 (`'wasm-unsafe-eval'` chỉ cần khi làm OCR — GĐ 9)
 - [x] Giới hạn đầu vào: bảng/tài liệu ≤ **5 MB** (kiểm trước khi đọc); `.docx`/`.xlsx` là file zip → chặn **zip bomb**: đếm byte giải nén **thật** (không tin header), tổng ≤ 50 MB, chỉ giải nén đúng các entry cần
 - [x] Giới hạn nội dung: ≤ 2 000 dòng mỗi lần nhập, ≤ 20 sheet; mỗi ô cắt về giới hạn của `tripSchema` (tên 500, ghi chú 5 000…) kèm cảnh báo; số ngày ≤ 60, ≤ 200 hoạt động/ngày (`LIMITS`)
 - [x] Mọi nội dung nhập coi là **không tin cậy**: chỉ render qua React text, không `dangerouslySetInnerHTML`; XML đọc bằng `saxen` chỉ lấy chữ trong `<w:t>`/`<v>`/`<t>` (bỏ chữ đã xóa, mã field); entity ngoài (`<!ENTITY … SYSTEM>`) không bao giờ được đọc — có test
@@ -463,7 +464,7 @@ Ghi lại khi làm UI-1…UI-4 để **không trộn vào đợt đang làm**. K
 - [x] **B20 · `npm audit` đỏ vì `ws` ≤ 8.22.2 (high, GHSA-37g9-w4hg-h9qr)** — thấy 03/12/2026 khi làm PR kiểm soát phiên; advisory mới, không do code: gói gián tiếp của `wrangler` / `miniflare` / `@cloudflare/vite-plugin` (ghim cứng 8.21.0 / 8.22.0), chỉ dùng lúc dev/build. Chặn CI + bước audit của `deploy.yml` trên mọi nhánh. **Xong ở PR `chore(deps)` này:** `overrides` `ws` `^8.23.0` → 8.23.0 (phát hành 12/11 — **đủ 7 ngày**, cài bằng `--before=2026-11-26`, không cần ngoại lệ). Không dùng gợi ý của `npm audit fix --force` (hạ `@cloudflare/vite-plugin` xuống 0.1.1). Kèm workflow **Audit watch** (dưới) để lần sau biết trước khi deploy bị chặn.
 - [x] **Audit watch** (`.github/workflows/audit-watch.yml` + `scripts/audit-report.mjs`): mỗi sáng 08:00 chạy đúng `npm audit --audit-level=high` như deploy; có high/critical → mở **một** issue nhãn `security-audit` (bảng gói · advisory · ai kéo vào · gợi ý sửa), danh sách đổi → cập nhật + comment, sạch → tự đóng. Chạy tay được ở Actions → Audit watch → Run workflow.
 
-**Chia đợt sửa & số phiên bản (chốt 01/12/2026; sửa cùng ngày: đợt 4 ra `v0.7` theo quyết định chủ dự án, GĐ 7 cũ (AI) gộp vào GĐ 8)**. Chỉ PR người dùng thấy thay đổi mới ra tag; việc thuần test / gói dev / tài liệu dùng tiền tố không ra bản (`release-tag.sh`: chỉ `phase-N:` / `fix:` / `hotfix:` gắn tag và deploy).
+**Chia đợt sửa & số phiên bản (chốt 01/12/2026; sửa cùng ngày: đợt 4 ra `v0.7` theo quyết định chủ dự án, GĐ 7 cũ (AI) gộp vào GĐ 9)**. Chỉ PR người dùng thấy thay đổi mới ra tag; việc thuần test / gói dev / tài liệu dùng tiền tố không ra bản (`release-tag.sh`: chỉ `phase-N:` / `fix:` / `hotfix:` gắn tag và deploy).
 
 | # | PR (tiêu đề) | Gồm | Tag |
 | :--- | :--- | :--- | :--- |
@@ -475,7 +476,7 @@ Ghi lại khi làm UI-1…UI-4 để **không trộn vào đợt đang làm**. K
 
 - **Bằng chứng đợt 4 (nhánh `polish-ui-gd6`, 01/12/2026):** `npm run check` 671/671 test xanh (58 file); `npm audit --audit-level=high` qua (còn 4 moderate đã chấp nhận); precache 14 entry **2282,34 KiB** (+18,5 KiB so với 2263,86 sau v0.6.4 — `TimeInput`, kiểm form đăng nhập, skeleton); `import-ImportDialog` 62,5 KB (ngoài precache). Chrome headless 360/390/1280: không tràn ngang (đo `scrollWidth`), focus đầu hộp thoại, trống quay giờ bắt đúng hàng, hộp "Bỏ N chỗ đã sửa?" nằm trên hộp nhập.
 - Gộp theo khu vực thay vì mỗi mục một bản: từ sau #23 mỗi lần deploy người dùng thấy thanh "Có bản mới" một lần.
-- **Từ `v0.7` không dùng tiêu đề `phase-6:` / `phase-7:` cho việc sửa nữa** — `phase-6:` sẽ gắn `v0.6.N` lên commit mới hơn `v0.7` (số đảo thứ tự), `phase-7:` lại ra `v0.7.N` như `fix:`. Mọi bản sửa sau v0.7 (đợt 3, 5, các tồn đọng) dùng `fix: …` → `v0.7.x`, ghi "backlog GĐ 6/7" trong mô tả PR. GĐ 8 mở bằng `phase-8: …` → `v0.8`.
+- **Từ `v0.7` không dùng tiêu đề `phase-6:` / `phase-7:` cho việc sửa nữa** — `phase-6:` sẽ gắn `v0.6.N` lên commit mới hơn `v0.7` (số đảo thứ tự), `phase-7:` lại ra `v0.7.N` như `fix:`. Mọi bản sửa sau v0.7 (đợt 3, 5, các tồn đọng) dùng `fix: …` → `v0.7.x`, ghi "backlog GĐ 6/7" trong mô tả PR. GĐ 9 mở bằng `phase-9: …` → `v0.9`.
 - Không đổi tên tag cũ (deploy / rollback / message Cloudflare dựa vào tên tag). `v1.0` để dành cho lúc nghiệm thu thật (script hiện chỉ biết `v0.*`).
 
 ---
@@ -489,7 +490,7 @@ Xuất phát từ quan sát của chủ dự án: lâu không vào app vẫn th�
 - [x] **S3 · Quay lại sau lâu thì về trang phù hợp** — vắng mặt > 12 giờ mà đang ở `/trip/…`: đúng một chuyến đang diễn ra → mở chuyến đó (TripPage đã tự chọn tab Hôm nay cho chuyến đang đi), còn lại → danh sách chuyến. Áp dụng cả khi **tải lại** lẫn khi **PWA quay lại từ nền** (trường hợp hay gặp nhất trên điện thoại); bỏ qua nếu đang mở hộp thoại. Mở PWA từ icon vốn đã vào `/` (`start_url`). — **✅ v0.7.x (PR này):** `lib/freshStart.ts` (ngưỡng 12 giờ) + hook `useFreshStart` trong `App`: lúc mở (đọc mốc cũ trước khi ghi) và khi PWA quay lại từ nền; đúng một chuyến đang đi → chuyến đó, còn lại → danh sách; bỏ qua khi đang có hộp thoại mở. Mốc lưu theo user khi ẩn / `pagehide`.
 - [ ] **S4 (tùy chọn, chưa làm) · Trần tuyệt đối của phiên** — ví dụ 90 ngày kể từ lần đăng nhập dù vẫn gia hạn đều, để phiên không sống vô hạn. Chỉ làm khi chủ dự án muốn chặt hơn sau khi có S1–S3.
 - [x] **S5 · Xóa chú thích case-sensitive ở form auth** (chốt 03/12/2026; ✅ làm 04/12/2026 cùng đợt làm lại form đăng nhập — phần polish nút Thoát trong menu tài khoản xong ở đợt polish giao diện app cùng ngày): xóa hẳn hint "Phân biệt chữ hoa/thường — gõ đúng như lúc tạo tài khoản" ở form đăng nhập; xóa cụm "(phân biệt chữ hoa/thường)" ở hint tạo tài khoản (cụm này còn gây nhập nhằng vì dấu `-` cuối danh sách ký tự trông như gạch ngăn cách); KHÔNG giữ lại cả trong câu báo lỗi đăng nhập — chủ dự án chấp nhận đánh đổi ca "gõ đúng mà bị từ chối" không có gợi ý. Gom chung PR với polish màu nút Thoát trong menu tài khoản (đỏ/slate đang ngược mức nguy hiểm + chữ "trên máy này" rớt dòng — review v0.7.3).
-- ✖ **Không làm: tự khóa app sau X phút không dùng** — offline sẽ không mở được lịch trình, phá lý do app tồn tại. Nếu sau này thật sự cần thì cân nhắc khóa PIN local kiểu Zalo ở GĐ 8.
+- ✖ **Không làm: tự khóa app sau X phút không dùng** — offline sẽ không mở được lịch trình, phá lý do app tồn tại. Nếu sau này thật sự cần thì cân nhắc khóa PIN local kiểu Zalo ở GĐ 9.
 
 ---
 
@@ -520,7 +521,27 @@ Soát mọi màn sau đăng nhập theo skill UI/UX (ảnh chụp từng tab, de
 
 ---
 
-## Giai đoạn 8 (phần A) — AI & Smart Import *(GĐ 7 cũ, gộp vào GĐ 8 ngày 01/12/2026 — số 7 đã dùng cho bản polish giao diện `v0.7`)*
+## Giai đoạn 8 — Nâng cấp UI/UX (phương án A "Hành trình trên bản đồ")
+
+Chốt 04/12/2026: chủ dự án chọn **phương án A** trong [docs/ui-ux-plan/plan.md](./docs/ui-ux-plan/plan.md) (audit 24 + 5 phát hiện gắn mã quy tắc skill `ui-ux-pro-max`, mockup, phase plan). Là tính năng lớn nên thành giai đoạn riêng; AI & Smart Import lùi thành GĐ 9.
+
+**Ràng buộc (cả giai đoạn):** chỉ lớp trình bày — **giữ nguyên 100% tính năng**, không đổi route / API / schema D1 / data model, không thêm thư viện UI, không font web, không ảnh mới, CSP như cũ, overlay dùng `src/lib/z.ts`. Mọi E2E phải pass sau mỗi đợt (đổi selector thì sửa test, không xóa).
+
+**Quy trình:** mỗi đợt một nhánh từ `main` mới nhất (`phase-8-ui1` … `phase-8-ui7`), **tiêu đề PR `phase-8: UI-N <tóm tắt>`** → `release.yml` gắn `v0.8`, `v0.8.1` … `v0.8.6`. Mô tả PR kèm ảnh trước/sau 360 / 390 / 1280 / ngang 844×390 (ảnh "trước" ở `docs/ui-ux-plan/before/`) và checklist §5 của plan.
+
+- [x] **UI-1 · Token + trợ năng nền** (`v0.8`) — thang chữ 5 cấp, bo góc 4 mức, bóng, token chuyển động, màu theo ngày trong `@theme`; quy tắc `prefers-reduced-motion` chung (F21); chữ 9–11 px → `text-caption` 12 px (F3, L4); chữ/icon `slate-400` → `slate-500` (F4, L1, L2) và `slate-500` chỉnh thành `#5f6e82` (Tailwind gốc chỉ 4.498:1 trên nền giấy); viền control → token `field` `#808da1` (3.36:1 / 3.18:1 trên giấy; `slate-300` cũ 1.48:1 — F25, L3); chip loại hoạt động cặp `-50`/`-700` ≥ 4.88:1 (F1); món hành lý đã tick không còn mờ (F2); test `src/lib/contrast.test.ts` canh các cặp màu theo token thật.
+- [ ] **UI-2 · Thành phần cơ bản + khung** (`v0.8.1`) — áp token chữ/bo góc/bóng vào `Button`, `Chip`, thẻ, ô nhập, segmented; một kiểu "đang chọn" (F14); vùng chạm ≥ 24 px, nút chính ≥ 44 px (F6); khung gọn khi màn thấp/ngang (F19); `ConfirmDialog` cho Thoát (F20); áp thang chữ (F10) và bo góc (F11).
+- [ ] **UI-3 · Lịch trình** (`v0.8.2`) — dòng thời gian, 1 nút chính + menu ⋯ (F9), chấm màu ngày + mờ mép hàng ngày (F16), bản đồ dùng được bằng bàn phím + nhãn vùng (F5), độ rộng (F24).
+- [ ] **UI-4 · Danh sách kế hoạch** (`v0.8.3`) — cả thẻ "Đang đi" bấm được (F7), tiến độ ngày + dải lộ trình.
+- [ ] **UI-5 · Hôm nay** (`v0.8.4`) — một thứ tự nút + một nút chính (F8), không rớt dòng ở 360 px (F18), chip giờ trung tính (F23).
+- [ ] **UI-6 · Chi tiêu** (`v0.8.5`) — "còn lại" là số chính, một màu cho "ghi chi tiêu" (F13), chip lọc xuống dòng thay 3 select (F12), biểu đồ có nhãn + không chỉ dùng màu (F17).
+- [ ] **UI-7 · Đặt chỗ, Hành lý, hộp thoại, 404** (`v0.8.6`) — bỏ nhãn lặp (F15), thanh bước nhập file, trang 404 (F22).
+
+**Ngoài phạm vi GĐ 8 (đề xuất sau):** khung xương khi tải bản đồ/danh sách, hoàn tác khi xóa chi tiêu/đặt chỗ, khoảng cách/thời gian giữa các điểm, ảnh bìa thật, vuốt trên thẻ, dark mode, đổi tên tab "Hành lý" — xem §6 của plan.
+
+---
+
+## Giai đoạn 9 (phần A) — AI & Smart Import *(GĐ 7 cũ, gộp vào GĐ 8 ngày 01/12/2026 — số 7 đã dùng cho bản polish giao diện `v0.7`; **đổi thành GĐ 9 ngày 04/12/2026** khi đợt nâng cấp UI/UX lên GĐ 8)*
 
 Dùng lại toàn bộ pipeline của GĐ 5 (đọc nguồn → `ImportRow` → Xem trước → `applyImport`); AI chỉ thay bước *chuẩn hóa* cho văn bản/ảnh không có cấu trúc mà parser thường không hiểu.
 
@@ -542,7 +563,7 @@ Dùng lại toàn bộ pipeline của GĐ 5 (đọc nguồn → `ImportRow` → 
 
 ---
 
-## Giai đoạn 8 (phần B) — Mở rộng (khi cần)
+## Giai đoạn 9 (phần B) — Mở rộng (khi cần)
 
 - [ ] **Chia tiền nhóm:**
   - Danh sách thành viên của chuyến đi
@@ -586,16 +607,17 @@ Dùng lại nguyên pipeline của GĐ 5: ảnh → dòng văn bản → `linesT
 | Lưu trữ | Mỗi trip một JSON | Một người dùng, đơn giản, đổi schema dễ |
 | Xung đột | Kiểm tra `version`, trả 409 | Đủ cho 1 người, tránh ghi đè ngầm |
 | Phạm vi | Trong nước, VND, `Asia/Ho_Chi_Minh` | Đúng nhu cầu hiện tại, giảm độ phức tạp |
-| AI | Giai đoạn 8 (gộp từ GĐ 7 cũ, 01/12/2026) | Lõi + theo dõi hành trình quan trọng hơn; nhập file có cấu trúc làm trước ở GĐ 5 không cần AI |
+| AI | Giai đoạn 9 (gộp từ GĐ 7 cũ, 01/12/2026) | Lõi + theo dõi hành trình quan trọng hơn; nhập file có cấu trúc làm trước ở GĐ 5 không cần AI |
 | Nhập lịch trình (GĐ 5) | Đọc file hoàn toàn ở client, trong Web Worker, thư viện lazy-load ngoài precache | 0đ, file không rời máy người dùng, app shell PWA không phình |
 | Đọc Excel | Tự đọc bằng `fflate` (stream đồng bộ) + `saxen`; không SheetJS, không `read-excel-file` | SheetJS trên npm (0.18.5) dính lỗ hổng high; `read-excel-file` tạo worker `blob:` mà CSP chặn và không cho đặt trần giải nén |
 | Đọc Word | `fflate` + `saxen` thay `mammoth` | Chỉ cần chữ + bảng; chạy được trong Web Worker (không có `DOMParser` ở đó); không kéo thêm 7 dependency, không sinh HTML |
-| Nâng cấp giao diện | **GĐ 6** riêng (enhance), 4 đợt UI-1…UI-4, tag `v0.6`…`v0.6.4`; polish toàn diện là GĐ 7 (`v0.7`); AI + Mở rộng ở GĐ 8 | Dùng thật cần một tay + Hôm nay rõ trước khi thêm AI; tách khỏi GĐ 5 để PR GĐ 5 gọn và mỗi đợt UI có bản deploy riêng |
-| OCR ảnh | **Hoãn sang GĐ 8** (khi làm: `tesseract.js` tự host, chỉ tải khi dùng, CSP thêm `'wasm-unsafe-eval'`) | GĐ 5 chốt được mà không nới CSP, không thêm ~4–5 MB; tiếng Việt hay sai dấu, và Google Lens / Live Text trên điện thoại đã copy được chữ trong ảnh để dán vào app |
+| Nâng cấp giao diện | **GĐ 6** riêng (enhance), 4 đợt UI-1…UI-4, tag `v0.6`…`v0.6.4`; polish toàn diện là GĐ 7 (`v0.7`); AI + Mở rộng ở GĐ 9 | Dùng thật cần một tay + Hôm nay rõ trước khi thêm AI; tách khỏi GĐ 5 để PR GĐ 5 gọn và mỗi đợt UI có bản deploy riêng |
+| Nâng cấp UI/UX theo skill | **GĐ 8** (chốt 04/12/2026): phương án A "Hành trình trên bản đồ" — 7 đợt `phase-8: UI-N` → `v0.8`…`v0.8.6`; AI + Mở rộng thành GĐ 9 (`v0.9`) | Tính năng lớn, cần giai đoạn riêng; số phiên bản vẫn đúng thứ tự thời gian |
+| OCR ảnh | **Hoãn sang GĐ 9** (khi làm: `tesseract.js` tự host, chỉ tải khi dùng, CSP thêm `'wasm-unsafe-eval'`) | GĐ 5 chốt được mà không nới CSP, không thêm ~4–5 MB; tiếng Việt hay sai dấu, và Google Lens / Live Text trên điện thoại đã copy được chữ trong ảnh để dán vào app |
 | Link Google Sheet | Không hỗ trợ — dùng copy-dán hoặc tải CSV/xlsx | Phải công khai sheet + mở CSP/CORS tới Google; dán đã đủ nhanh |
 | Chi tiêu | Nhập nhanh ở GĐ3, tổng kết + báo cáo ở GĐ4 | Có dữ liệu thật từ chuyến đầu tiên rồi mới làm báo cáo |
 | Lưu tiền | Số nguyên VND | Tránh lỗi làm tròn số thực |
-| Chia tiền nhóm | Giai đoạn 8 | Chưa cần ngay; schema `Expense` mở rộng thêm trường được |
+| Chia tiền nhóm | Giai đoạn 9 | Chưa cần ngay; schema `Expense` mở rộng thêm trường được |
 | Bản đồ trong app | MapLibre GL + bản đồ vector OpenFreeMap (style `positron`), chỉnh style cho Việt Nam; bỏ Leaflet | Tile ảnh OSM vẽ đường tranh chấp và nhãn tiếng Trung ở Biển Đông, không sửa được. Vector cho phép bỏ mọi ranh giới tranh chấp/trên biển, nhãn tiếng Việt, ghi rõ Hoàng Sa/Trường Sa thuộc Việt Nam. Miễn phí, không key. Chỉ đường giao cho Google Maps |
 | Nguồn bản đồ chuẩn (Vietmap) | Để sau | Có key + chưa rõ phí sau 2 tháng miễn phí; khi tích hợp sẽ có dự phòng quay về OpenFreeMap |
 | Tìm địa điểm | Photon `lang=default` + `bbox` Việt Nam; địa chỉ ghi theo 2 cấp (phường/xã, tỉnh/thành) từ 1/7/2025 | Photon không hỗ trợ `lang=vi` (trả 400); `default` cho tên tiếng Việt ở VN |

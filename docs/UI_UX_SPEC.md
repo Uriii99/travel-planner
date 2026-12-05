@@ -42,6 +42,8 @@ Giữ bảng màu đã duyệt từ mockup (đang dùng trong code), chỉ **đ�
 | `ink` / `ink-muted` | slate-800 / slate-500 | Chữ chính / phụ | khắp nơi |
 | `paper` | `#fdf8ef` (cát kem) nền trang, trắng cho thẻ | Nền trang / thẻ | `@theme`, `body` |
 | `line` | slate-200 | Viền, phân cách — cũng là **màu viền mặc định** (`@layer base` trong `index.css`: Tailwind v4 cho `border` trơn lấy `currentColor`, thẻ ra viền đen) | khắp nơi |
+| `field` (GĐ 8 UI-1) | `#808da1` — 3.36:1 trên trắng, 3.18:1 trên giấy | **Viền control**: ô nhập, ô chọn, ô tick, nút bật/tắt (WCAG 1.4.11 ≥ 3:1; `slate-300` cũ 1.48:1). Nút viền đứt ("Thêm hoạt động") là control nên cũng dùng `field`; chỉ **khung trang trí** viền đứt (ô trống, vùng gợi ý) vẫn `slate-300` | `@theme`, `border-field` |
+| `slate-500` (chỉnh, GĐ 8 UI-1) | `#5f6e82` (Tailwind gốc `#64748b` chỉ 4.498:1 trên giấy) | Chữ phụ — **xám nhạt nhất được dùng cho chữ/icon**; `slate-400` chỉ cho viền/trang trí | `@theme` |
 | `done` | `#16a34a` | Đã đi, đã lưu | `STATUS_BG`, `.mk-done` |
 | `skipped` | `#94a3b8` | Bỏ qua (mờ, không đỏ — bỏ qua không phải lỗi) | `STATUS_BG` |
 | `warn` | amber-50/700 | Offline, cảnh báo nhập, ngân sách ≥ 80% | SyncStatus, OfflineBar, Import |
@@ -81,7 +83,7 @@ Tối thiểu `text-xs` (12 px) cho chữ cần đọc; ô nhập trên mobile �
 - Lưới 4 px (thang Tailwind). Lề trang `px-4`; khoảng giữa thẻ `space-y-2`; trong thẻ `p-3`.
 - Bo góc: thẻ / dialog `rounded-2xl`; nút / ô nhập `rounded-xl`; chip / badge `rounded-full`.
 - Bóng: chỉ cho thứ nổi (FAB, dialog, banner, marker) — thẻ dùng viền `line`, không bóng.
-- Chuyển động ≤ 150 ms, chỉ để báo thay đổi (marker phóng to, dialog mở); tôn trọng `prefers-reduced-motion`.
+- Chuyển động ≤ 150 ms, chỉ để báo thay đổi (marker phóng to, dialog mở); tôn trọng `prefers-reduced-motion` (spinner `animate-spin` được miễn trừ — nó là dấu hiệu duy nhất app đang làm việc). Token (GĐ 8 UI-1): đường cong `ease-brand`; thời lượng `duration-(--motion-fast)` 120 ms · `--motion-base` 200 ms · `--motion-exit` 140 ms (Tailwind v4 không có namespace duration nên không có utility `duration-fast`).
 - Cố định `safe-area-inset-bottom` cho mọi thứ dính đáy (thanh tab, FAB) — iPhone có thanh home.
 
 ### 1.6. Trạng thái tương tác
@@ -390,7 +392,7 @@ Gộp còn **4 đợt** để đỡ mở lại ngữ cảnh và chạy `npm run 
 
 ### 9.1. Quy ước nhánh, tiêu đề PR, tag (theo `scripts/release-tag.sh`)
 
-Các đợt UI là **Giai đoạn 6 — Nâng cấp giao diện (enhance)** trong ROADMAP (polish toàn diện sau UI-4 là GĐ 7 — `v0.7`; AI, Mở rộng, OCR ở GĐ 8):
+Các đợt UI là **Giai đoạn 6 — Nâng cấp giao diện (enhance)** trong ROADMAP (polish toàn diện sau UI-4 là GĐ 7 — `v0.7`; AI, Mở rộng, OCR ở GĐ 9):
 
 | Việc | Quy ước |
 | :--- | :--- |

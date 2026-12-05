@@ -19,7 +19,8 @@ function costPatch(r: ImportRow, text: string): Partial<ImportRow> {
   const warnings = r.warnings.filter((w) => w !== 'bad-cost');
   return { cost: c.cost, warnings: c.warning ? [...warnings, c.warning] : warnings };
 }
-const cell = 'w-full rounded-md border border-slate-200 bg-white px-1.5 py-1 text-sm';
+// border-field: these are form controls (F25, WCAG 1.4.11 ≥ 3:1) — slate-200 was ~1.2:1.
+const cell = 'w-full rounded-md border border-field bg-white px-1.5 py-1 text-sm';
 
 /**
  * Editable preview of imported rows. Every edit goes through `onChange` (the parent keeps
@@ -120,7 +121,7 @@ export function PreviewTable({
             return (
               <tr
                 key={r.key}
-                className={`border-t border-slate-100 align-top ${r.include ? '' : 'bg-slate-50 text-slate-400'}`}
+                className={`border-t border-slate-100 align-top ${r.include ? '' : 'bg-slate-50 text-slate-500'}`}
               >
                 <td className="px-2 py-1.5">
                   <input
@@ -163,7 +164,7 @@ export function PreviewTable({
                   {r.warnings.length > 0 && (
                     <ul className="mt-1 space-y-0.5">
                       {r.warnings.map((w) => (
-                        <li key={w} className="flex items-center gap-1 text-[11px] text-amber-700">
+                        <li key={w} className="flex items-center gap-1 text-caption text-amber-700">
                           <TriangleAlert size={11} className="shrink-0" />
                           {WARNING_TEXT[w]}
                         </li>
@@ -261,7 +262,7 @@ export function PreviewTable({
                           className="block w-full px-2 py-1 text-left hover:bg-slate-50"
                         >
                           <span className="font-medium">{p.name}</span>
-                          {p.address && <span className="block text-slate-400">{p.address}</span>}
+                          {p.address && <span className="block text-slate-500">{p.address}</span>}
                         </button>
                       ))}
                       <button
@@ -289,10 +290,10 @@ export function PreviewTable({
                     className={cell}
                   />
                   {r.cost !== undefined && (
-                    <span className="text-[11px] text-emerald-700">{formatVnd(r.cost)}</span>
+                    <span className="text-caption text-emerald-700">{formatVnd(r.cost)}</span>
                   )}
                   {r.cost !== undefined && (
-                    <label className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-500">
+                    <label className="mt-0.5 flex items-center gap-1 text-caption text-slate-500">
                       <input
                         type="checkbox"
                         checked={r.paid === true}
@@ -419,7 +420,7 @@ export function LinkCell({
   return (
     <div className="mt-1">
       <div className="flex items-center gap-1">
-        <Link2 size={12} className="shrink-0 text-slate-400" />
+        <Link2 size={12} className="shrink-0 text-slate-500" />
         <input
           aria-label="Link Google Maps"
           aria-invalid={bad || undefined}
@@ -434,25 +435,25 @@ export function LinkCell({
               commit();
             }
           }}
-          className={`w-full min-w-0 rounded border px-1 py-0.5 text-[11px] ${bad ? 'border-red-300 text-red-600' : 'border-slate-200'}`}
+          className={`w-full min-w-0 rounded border px-1 py-0.5 text-caption ${bad ? 'border-red-300 text-red-600' : 'border-slate-200'}`}
         />
         {link && /^https?:\/\//i.test(link) && (
           <a
             href={link}
             target="_blank"
             rel="noreferrer noopener"
-            className="shrink-0 text-[11px] font-medium text-brand-600"
+            className="shrink-0 text-caption font-medium text-brand-600"
           >
             Mở
           </a>
         )}
       </div>
-      {bad && <p className="text-[11px] text-red-600">Chỉ nhận link http:// hoặc https://</p>}
+      {bad && <p className="text-caption text-red-600">Chỉ nhận link http:// hoặc https://</p>}
       {!bad && maps && r.place && (
-        <p className="text-[11px] text-emerald-700">Google Maps · có tọa độ — hiện trên bản đồ</p>
+        <p className="text-caption text-emerald-700">Google Maps · có tọa độ — hiện trên bản đồ</p>
       )}
       {!bad && maps && !r.place && isShortMapsLink(link) && (
-        <p className="flex flex-wrap items-center gap-1 text-[11px] text-amber-700">
+        <p className="flex flex-wrap items-center gap-1 text-caption text-amber-700">
           Link rút gọn — chưa có tọa độ
           <button
             type="button"
@@ -467,7 +468,7 @@ export function LinkCell({
       )}
       {!bad && maps && !r.place && !isShortMapsLink(link) && (
         // Issue #2: a link that only names the place — located by name on request.
-        <p className="flex flex-wrap items-center gap-1 text-[11px] text-amber-700">
+        <p className="flex flex-wrap items-center gap-1 text-caption text-amber-700">
           Google Maps · link chỉ có tên, chưa có tọa độ
           <button
             type="button"
@@ -481,7 +482,7 @@ export function LinkCell({
         </p>
       )}
       {!bad && maps && !r.place && choices && (
-        <div className="mt-0.5 text-[11px]" data-testid="link-choices">
+        <div className="mt-0.5 text-caption" data-testid="link-choices">
           {choices.places.length > 0 ? (
             <>
               <p className="text-amber-700">Link chỉ có tên “{choices.query}” — chọn đúng nơi:</p>

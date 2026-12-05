@@ -115,7 +115,7 @@ export function ExpenseForm({
           value={raw}
           onChange={setRaw}
           onEnter={save}
-          className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-3 text-lg font-semibold outline-none focus:border-brand-500"
+          className="mt-1 w-full rounded-xl border border-field px-3 py-3 text-lg font-semibold outline-none focus:border-brand-500"
         />
 
         <p className="mt-1 text-sm font-medium" id="exp-cat-label">
@@ -133,7 +133,7 @@ export function ExpenseForm({
                 className={`flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl border text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
                   category === c
                     ? 'border-brand-600 bg-brand-600 text-white'
-                    : 'border-slate-300 bg-white text-slate-600 active:bg-slate-100'
+                    : 'border-field bg-white text-slate-600 active:bg-slate-100'
                 }`}
               >
                 <Icon size={20} aria-hidden="true" />
@@ -154,7 +154,7 @@ export function ExpenseForm({
               className={`min-h-10 rounded-xl border text-sm font-medium ${
                 method === m
                   ? 'border-slate-700 bg-slate-700 text-white'
-                  : 'border-slate-300 bg-white text-slate-600 active:bg-slate-100'
+                  : 'border-field bg-white text-slate-600 active:bg-slate-100'
               }`}
             >
               {PAYMENT_METHOD_LABEL[m]}
@@ -173,7 +173,7 @@ export function ExpenseForm({
               id="exp-date"
               value={date}
               onChange={setDate}
-              className={`mt-1 w-full rounded-xl border px-3 py-2.5 text-sm outline-none focus:border-brand-500 ${dateOk ? 'border-slate-300' : 'border-red-400'}`}
+              className={`mt-1 w-full rounded-xl border px-3 py-2.5 text-sm outline-none focus:border-brand-500 ${dateOk ? 'border-field' : 'border-red-400'}`}
             />
             {!dateOk && (
               <p className="mt-0.5 text-xs font-medium text-red-600">Ngày không hợp lệ</p>
@@ -189,7 +189,7 @@ export function ExpenseForm({
               maxLength={2000}
               onChange={(e) => setNote(e.target.value)}
               placeholder="Tuỳ chọn — vd bún chả Obama"
-              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-brand-500"
+              className="mt-1 w-full rounded-xl border border-field px-3 py-2.5 text-sm outline-none focus:border-brand-500"
             />
           </div>
         </div>

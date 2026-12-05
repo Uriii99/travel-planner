@@ -136,7 +136,7 @@ export function AccountMenu() {
               <MonitorSmartphone size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
               <span>
                 Thoát trên các thiết bị khác
-                <span className="block text-xs text-slate-400">
+                <span className="block text-xs text-slate-500">
                   {offline ? 'Cần mạng để làm việc này' : 'khi mất máy hoặc quên thoát'}
                 </span>
               </span>
@@ -174,7 +174,7 @@ export function AccountMenu() {
           </div>
           {/* Outside role="menu" (review PR #27): a menu owns menuitems only — plain text
               in it is flagged by a11y checkers and read as part of the menu. */}
-          <p className="mt-1 border-t border-slate-100 px-3 pt-2 pb-1 text-[11px] text-slate-400">
+          <p className="mt-1 border-t border-slate-100 px-3 pt-2 pb-1 text-caption text-slate-500">
             Phiên bản {APP_VERSION}
           </p>
         </div>

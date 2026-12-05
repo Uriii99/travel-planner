@@ -14,7 +14,7 @@ import type { Expense, ExpenseCategory, PaymentMethod, Trip } from '../../types/
 import { filterExpenses } from '../../lib/expenseStats';
 
 const filterCls =
-  'min-h-11 w-full min-w-0 truncate rounded-lg border border-slate-300 bg-white px-2 text-xs';
+  'min-h-11 w-full min-w-0 truncate rounded-lg border border-field bg-white px-2 text-xs';
 
 /**
  * Expenses tab: entries grouped by day (newest first) with per-day totals, edit and
@@ -174,14 +174,14 @@ export function ExpensesView({
                     <p className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
                       {e.note && (
                         <span
-                          className={`rounded px-1.5 py-px text-[11px] font-medium sm:hidden ${CATEGORY_CHIP[e.category]}`}
+                          className={`rounded px-1.5 py-px text-caption font-medium sm:hidden ${CATEGORY_CHIP[e.category]}`}
                         >
                           {EXPENSE_CATEGORY_LABEL[e.category]}
                         </span>
                       )}
                       {PAYMENT_METHOD_LABEL[e.paymentMethod]}
                       {e.source === 'import' && (
-                        <Chip tone="slate" className="px-1.5 py-0 text-[11px]">
+                        <Chip tone="slate" className="px-1.5 py-0 text-caption">
                           từ file
                         </Chip>
                       )}
@@ -194,14 +194,14 @@ export function ExpensesView({
                     onClick={() => onEdit(e)}
                     aria-label="Sửa khoản chi"
                     // 36 px targets (were 27): thumb-sized without crowding the amount.
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-600"
                   >
                     <Pencil size={15} />
                   </button>
                   <button
                     onClick={() => setDeleting(e)}
                     aria-label="Xóa khoản chi"
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-600"
                   >
                     <Trash2 size={15} />
                   </button>

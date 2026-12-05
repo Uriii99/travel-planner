@@ -52,7 +52,7 @@ export function ImportSteps({
                 {text}
               </span>
             ) : (
-              <span className="px-2 py-1.5 text-slate-400">{text}</span>
+              <span className="px-2 py-1.5 text-slate-500">{text}</span>
             )}
           </li>
         );
