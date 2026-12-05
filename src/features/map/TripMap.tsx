@@ -10,9 +10,13 @@ import {
   VN_VIEW,
   whenBasemapSettles,
 } from './maplibre';
+import { dayColorHex } from '../itinerary/dayColors';
+import { STATUS_LABEL } from '../itinerary/categories';
 
 type Props = {
   dayId: string;
+  /** 0-based day index — markers and the route line take the day's colour (1b). */
+  dayIndex: number;
   activities: Activity[];
   selectedId: string | null;
   /** Changes on every selection, including re-selecting the same activity. */
@@ -24,11 +28,21 @@ type Placed = { a: Activity & { place: Place }; n: number };
 
 const ROUTE_SOURCE = 'day-route';
 
-export default function TripMap({ dayId, activities, selectedId, selectTick, onSelect }: Props) {
+export default function TripMap({
+  dayId,
+  dayIndex,
+  activities,
+  selectedId,
+  selectTick,
+  onSelect,
+}: Props) {
   const container = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<Map | null>(null);
   const markers = useRef(
-    new globalThis.Map<string, { marker: Marker; popup: () => HTMLElement }>(),
+    new globalThis.Map<
+      string,
+      { marker: Marker; keydown: (e: KeyboardEvent) => void; popup: () => HTMLElement }
+    >(),
   );
   const onSelectRef = useRef(onSelect);
   useEffect(() => {
@@ -40,7 +54,16 @@ export default function TripMap({ dayId, activities, selectedId, selectTick, onS
     .map((a, i) => ({ a, n: i + 1 }))
     .filter((p): p is Placed => Boolean(p.a.place));
   const dataKey = JSON.stringify(
-    points.map((p) => [p.a.id, p.n, p.a.status, p.a.title, p.a.startTime, p.a.endTime, p.a.place]),
+    `${dayIndex}|` +
+      points.map((p) => [
+        p.a.id,
+        p.n,
+        p.a.status,
+        p.a.title,
+        p.a.startTime,
+        p.a.endTime,
+        p.a.place,
+      ]),
   );
   const fitKey = `${dayId}|${points.map((p) => `${p.a.place.lat},${p.a.place.lng}`).join(';')}`;
   const latest = useRef(points);
@@ -87,18 +110,35 @@ export default function TripMap({ dayId, activities, selectedId, selectTick, onS
   useEffect(() => {
     if (!map) return;
     const pts = latest.current;
-    for (const { marker } of markers.current.values()) marker.remove();
+    // F5: drop the keyboard listeners explicitly before the elements go — a detached
+    // node would be GC'd with its listener anyway, but an explicit remove keeps the
+    // lifecycle obvious and the leak impossible even if a reference survives elsewhere.
+    for (const { marker, keydown } of markers.current.values()) {
+      marker.getElement().removeEventListener('keydown', keydown);
+      marker.remove();
+    }
     markers.current.clear();
     for (const { a, n } of pts) {
-      const el = markerElement(n, a.status);
+      const el = markerElement(n, a.status, {
+        dayIndex,
+        title: a.title,
+        statusLabel: STATUS_LABEL[a.status],
+      });
       el.title = `${n}. ${a.title}`;
       el.addEventListener('click', (e) => {
         // Keep the click from reaching the map, which would close the popup it opens.
         e.stopPropagation();
         onSelectRef.current(a.id);
       });
+      // Enter/Space select exactly like a click (F5); Space must not scroll the page.
+      const keydown = (e: KeyboardEvent) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        onSelectRef.current(a.id);
+      };
+      el.addEventListener('keydown', keydown);
       const marker = new Marker({ element: el }).setLngLat([a.place.lng, a.place.lat]).addTo(map);
-      markers.current.set(a.id, { marker, popup: () => popupContent(a, n) });
+      markers.current.set(a.id, { marker, keydown, popup: () => popupContent(a, n) });
     }
     routeRef.current = pts
       .filter((p) => p.a.status !== 'skipped')
@@ -106,7 +146,15 @@ export default function TripMap({ dayId, activities, selectedId, selectTick, onS
     (map.getSource(ROUTE_SOURCE) as GeoJSONSource | undefined)?.setData(
       routeData(routeRef.current),
     );
-  }, [map, dataKey]);
+    // dayIndex is already encoded in dataKey; listing it satisfies exhaustive-deps.
+  }, [map, dataKey, dayIndex]);
+
+  // Route line takes the day's colour (1b). MapLibre paint cannot read CSS variables,
+  // so the hex comes from the shared DAY_COLORS mirror (kept in sync by a test).
+  useEffect(() => {
+    if (!map || !map.getLayer(ROUTE_SOURCE)) return;
+    map.setPaintProperty(ROUTE_SOURCE, 'line-color', dayColorHex(dayIndex));
+  }, [map, dayIndex]);
 
   // Fit all points when the day or its places change; wait while the map is hidden.
   useEffect(() => {
@@ -168,7 +216,16 @@ export default function TripMap({ dayId, activities, selectedId, selectTick, onS
     if (entry) map.easeTo({ center: entry.marker.getLngLat(), duration: 400 });
   }, [map, selectTick]);
 
-  return <div ref={container} className="h-full w-full" />;
+  const onMap = activities.filter((a) => a.status !== 'skipped' && a.place).length;
+  const total = activities.filter((a) => a.status !== 'skipped').length;
+  return (
+    <div
+      ref={container}
+      role="region"
+      aria-label={`Bản đồ ngày ${dayIndex + 1}: ${onMap}/${total} điểm có tọa độ`}
+      className="h-full w-full"
+    />
+  );
 }
 
 function routeData(coordinates: number[][]) {

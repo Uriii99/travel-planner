@@ -145,7 +145,7 @@ export function TripPage({ id }: { id: string }) {
           Hanh ly lifts content further with its own pb-24 because FAB_HIGH_CLS sits higher. */}
       <main className="mx-auto max-w-7xl px-4 py-4 pb-[calc(9rem+env(safe-area-inset-bottom))] max-lg:[@media(max-height:480px)]:pb-[calc(7rem+env(safe-area-inset-bottom))] lg:pb-[calc(5.75rem+env(safe-area-inset-bottom))]">
         {screen === 'today' && (
-          <div className="mx-auto max-w-2xl">
+          <div className="mx-auto max-w-3xl">
             <TodayView
               trip={trip}
               onLogExpense={(a) => openLogExpense(a)}
@@ -155,17 +155,17 @@ export function TripPage({ id }: { id: string }) {
         )}
         {screen === 'plan' && <Itinerary trip={trip} onLogExpense={openLogExpense} />}
         {screen === 'bookings' && (
-          <div className="mx-auto max-w-2xl">
+          <div className="mx-auto max-w-3xl">
             <BookingsView trip={trip} />
           </div>
         )}
         {screen === 'checklist' && (
-          <div className="mx-auto max-w-2xl">
+          <div className="mx-auto max-w-3xl">
             <ChecklistView trip={trip} />
           </div>
         )}
         {screen === 'expenses' && (
-          <div className="mx-auto max-w-2xl">
+          <div className="mx-auto max-w-3xl">
             <ExpensesView
               trip={trip}
               onAdd={() => setExpenseForm({})}
@@ -244,14 +244,14 @@ function TripHeader({ trip }: { trip: Trip }) {
 
 const TripMap = lazy(() => import('../map/TripMap'));
 
-/** After a card/table delete: focus the neighbour's visible "Xóa" (cards and table both
- *  render one; CSS hides one of them), else the first visible "Thêm hoạt động". */
+/** After a card/table delete: focus the neighbour's ⋯ menu trigger (cards), else the
+ *  first visible "Thêm hoạt động" — keeps keyboard users oriented near the removal point. */
 function focusAfterDelete(neighbourId: string | undefined) {
   const visible = (el: HTMLElement) => (el.checkVisibility ? el.checkVisibility() : true);
   const pick = (selector: string) =>
     [...document.querySelectorAll<HTMLElement>(selector)].find(visible);
   const target =
-    (neighbourId && pick(`[data-delete-for="${CSS.escape(neighbourId)}"]`)) ||
+    (neighbourId && pick(`[data-menu-for="${CSS.escape(neighbourId)}"]`)) ||
     pick('[data-add-activity]');
   target?.focus();
 }
@@ -478,19 +478,31 @@ function Itinerary({
               </div>
             )}
             <SortableContext items={day.activities} strategy={verticalListSortingStrategy}>
-              <div className={`space-y-2 ${view === 'table' ? 'lg:hidden' : ''}`}>
-                {day.activities.map((a, i) => (
-                  <SortableActivityCard
-                    key={a.id}
-                    activity={a}
-                    index={i}
-                    selected={a.id === selectedId}
-                    onSelect={() => select(a.id)}
-                    onEdit={() => setEditing({ activity: a })}
-                    onDelete={() => removeActivity(a)}
-                    onLogExpense={() => onLogExpense(a)}
+              {/* Timeline (mockup A): one continuous rail behind the order dots. The rail
+                  x-centre = time column 44px + gap 10px + half the 28px dot column − 1px;
+                  keep it in sync with ActivityCard's columns if they ever change. */}
+              <div className={`relative ${view === 'table' ? 'lg:hidden' : ''}`}>
+                {day.activities.length > 1 && (
+                  <div
+                    aria-hidden="true"
+                    className="absolute top-4 bottom-4 left-[67px] w-0.5 rounded bg-brand-200"
                   />
-                ))}
+                )}
+                <div className="space-y-2.5">
+                  {day.activities.map((a, i) => (
+                    <SortableActivityCard
+                      key={a.id}
+                      activity={a}
+                      index={i}
+                      dayIndex={dayIndex}
+                      selected={a.id === selectedId}
+                      onSelect={() => select(a.id)}
+                      onEdit={() => setEditing({ activity: a })}
+                      onDelete={() => removeActivity(a)}
+                      onLogExpense={() => onLogExpense(a)}
+                    />
+                  ))}
+                </div>
               </div>
             </SortableContext>
             {day.activities.length === 0 && (
@@ -523,6 +535,7 @@ function Itinerary({
               <div className="hidden lg:block">
                 <ActivityTable
                   activities={day.activities}
+                  dayIndex={dayIndex}
                   selectedId={selectedId}
                   onSelect={select}
                   onEdit={(activity) => setEditing({ activity })}
@@ -566,6 +579,7 @@ function Itinerary({
                       <Suspense fallback={null}>
                         <TripMap
                           dayId={day.id}
+                          dayIndex={dayIndex}
                           activities={day.activities}
                           selectedId={selectedId}
                           selectTick={selectTick}

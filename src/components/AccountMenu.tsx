@@ -1,5 +1,5 @@
 import { LogOut, MonitorSmartphone, Trash2, UserX } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { APP_VERSION } from '../lib/version';
 import { Z } from '../lib/z';
 import { useAuth } from '../store/auth';
@@ -7,7 +7,8 @@ import { useSync } from '../store/sync';
 import { showToast } from '../store/toast';
 import { DeleteAccountDialog } from './DeleteAccountDialog';
 import { ConfirmDialog } from './Dialog';
-import { MENU_ITEM_CLS, MENU_ITEM_TONE } from './ui';
+import { menuItemCls } from './ui';
+import { useMenuKeyboard } from '../lib/useMenuKeyboard';
 
 /**
  * Circular account button for the page header: first letter of the username, opening a
@@ -27,43 +28,10 @@ export function AccountMenu() {
   // window.confirm — same look as every other destructive/important choice in the app.
   const [confirm, setConfirm] = useState<'logout' | 'wipe' | 'others' | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
-  const firstItemRef = useRef<HTMLButtonElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const onClose = useCallback(() => setOpen(false), []);
 
-  useEffect(() => {
-    if (!open) return;
-    // Move focus into the menu so keyboard users land on the first action (review, a11y).
-    firstItemRef.current?.focus();
-    const onPointerDown = (e: PointerEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End')
-        return;
-      const items = Array.from(
-        rootRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [],
-      );
-      if (items.length === 0) return;
-      e.preventDefault();
-      const index = items.indexOf(document.activeElement as HTMLButtonElement);
-      const next =
-        e.key === 'Home'
-          ? 0
-          : e.key === 'End'
-            ? items.length - 1
-            : e.key === 'ArrowDown'
-              ? (index + 1) % items.length
-              : (index - 1 + items.length) % items.length;
-      items[next]?.focus();
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
+  useMenuKeyboard({ open, onClose, rootRef, triggerRef });
 
   // Issue 5 (review UI-2): subscribed, not a getState() snapshot — the wipe warning must
   // update if a sync finishes (or new work dirties a trip) while the dialog is open.
@@ -177,7 +145,7 @@ export function AccountMenu() {
       </button>
       {open && (
         <div
-          className="absolute right-0 top-12 w-72 rounded-card border border-slate-200 bg-white p-2 shadow-lg"
+          className="absolute right-0 top-12 max-h-[calc(100dvh-4rem)] w-72 overflow-y-auto rounded-card border border-slate-200 bg-white p-2 shadow-lg"
           style={{ zIndex: Z.accountMenu }}
         >
           <div role="menu" aria-label="Tài khoản">
@@ -187,14 +155,13 @@ export function AccountMenu() {
             <button
               type="button"
               role="menuitem"
-              ref={firstItemRef}
               onClick={() => {
                 setOpen(false);
                 setConfirm('logout');
               }}
               // Plain sign-out is the safe, everyday action: neutral. Red is kept for the one
               // item that destroys data on this device (review v0.7.3).
-              className={`${MENU_ITEM_CLS} ${MENU_ITEM_TONE.default} items-center font-medium text-slate-700`}
+              className={`${menuItemCls('default')} items-center font-medium text-slate-700`}
             >
               <LogOut size={16} aria-hidden="true" />
               Thoát
@@ -207,7 +174,7 @@ export function AccountMenu() {
                 setConfirm('others');
               }}
               disabled={offline}
-              className={`${MENU_ITEM_CLS} ${MENU_ITEM_TONE.default} items-start text-slate-600 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent`}
+              className={`${menuItemCls('default')} items-start text-slate-600 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent`}
             >
               <MonitorSmartphone size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
               <span>
@@ -224,7 +191,7 @@ export function AccountMenu() {
                 setOpen(false);
                 setConfirm('wipe');
               }}
-              className={`${MENU_ITEM_CLS} ${MENU_ITEM_TONE.danger} items-start text-red-600`}
+              className={`${menuItemCls('danger')} items-start text-red-600`}
             >
               <Trash2 size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
               <span>
@@ -242,7 +209,7 @@ export function AccountMenu() {
                 setOpen(false);
                 setDeleting(true);
               }}
-              className={`${MENU_ITEM_CLS} ${MENU_ITEM_TONE.danger} items-start text-red-700`}
+              className={`${menuItemCls('danger')} items-start text-red-700`}
             >
               <UserX size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
               <span>

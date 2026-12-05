@@ -1,7 +1,8 @@
 import { useDroppable } from '@dnd-kit/core';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { formatDayMonth, weekdayVi } from '../../lib/dates';
 import type { Day } from '../../types/trip';
+import { dayBgCls } from './dayColors';
 import { dayDropId } from './dnd';
 
 type Props = {
@@ -11,8 +12,20 @@ type Props = {
   onSelect: (index: number) => void;
 };
 
+/**
+ * Scrollable day strip (F16, GĐ 8 UI-3). Three behaviours on top of the plain row:
+ *
+ *  - the edge fade appears ONLY on the side that still has content to scroll to
+ *    (scrollLeft/scrollWidth, re-measured on scroll/resize — Tailwind v4.3 mask
+ *    utilities, no inline style);
+ *  - every tab carries the day's colour dot (decision 1b);
+ *  - the tablist follows the ARIA tabs keyboard pattern: roving tabindex (only the
+ *    selected tab is in the Tab order) and ArrowLeft/Right/Home/End with automatic
+ *    activation. Drag-and-drop onto a tab keeps working exactly as before.
+ */
 export function DayTabs({ days, current, today, onSelect }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
+  const [fade, setFade] = useState<'none' | 'left' | 'right' | 'both'>('none');
 
   useEffect(() => {
     scroller.current
@@ -21,12 +34,65 @@ export function DayTabs({ days, current, today, onSelect }: Props) {
       ?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
   }, [current]);
 
+  // Edge-fade state: recompute whenever the user scrolls or the strip/tabs resize.
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const measure = () => {
+      const canLeft = el.scrollLeft > 1;
+      const canRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+      setFade(canLeft && canRight ? 'both' : canRight ? 'right' : canLeft ? 'left' : 'none');
+    };
+    measure();
+    el.addEventListener('scroll', measure, { passive: true });
+    if (typeof ResizeObserver === 'undefined')
+      return () => el.removeEventListener('scroll', measure);
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => {
+      el.removeEventListener('scroll', measure);
+      ro.disconnect();
+    };
+  }, []);
+
+  const maskCls =
+    fade === 'both'
+      ? 'mask-x-from-88%'
+      : fade === 'right'
+        ? 'mask-r-from-88%'
+        : fade === 'left'
+          ? 'mask-l-from-88%'
+          : '';
+
+  // ARIA tabs keyboard pattern — automatic activation: the arrow both moves focus and
+  // switches the day (switching is local and instant, so no separate commit step).
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End')
+      return;
+    e.preventDefault();
+    const last = days.length - 1;
+    const next =
+      e.key === 'Home'
+        ? 0
+        : e.key === 'End'
+          ? last
+          : e.key === 'ArrowRight'
+            ? (current + 1) % days.length
+            : (current - 1 + days.length) % days.length;
+    onSelect(next);
+    // Focus follows the selection — React re-renders first, so defer one tick.
+    setTimeout(() => {
+      scroller.current?.querySelector<HTMLElement>(`[data-day-index="${next}"]`)?.focus();
+    }, 0);
+  };
+
   return (
     <div
       ref={scroller}
       role="tablist"
       aria-label="Các ngày"
-      className="scrollbar-none mb-3 flex gap-2 overflow-x-auto pb-1"
+      onKeyDown={onKeyDown}
+      className={`scrollbar-none mb-3 flex gap-2 overflow-x-auto pb-1 ${maskCls}`}
     >
       {days.map((d, i) => (
         <DayTab
@@ -60,9 +126,10 @@ function DayTab({ day, index, active, isToday, onSelect }: TabProps) {
       type="button"
       role="tab"
       aria-selected={active}
+      tabIndex={active ? 0 : -1}
       data-day-index={index}
       onClick={onSelect}
-      className={`shrink-0 rounded-chip border px-3 py-2 text-left transition ${
+      className={`shrink-0 rounded-chip border px-3 py-2 text-left transition outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
         active
           ? 'border-brand-600 bg-brand-600 text-white'
           : target
@@ -87,7 +154,13 @@ function DayTab({ day, index, active, isToday, onSelect }: TabProps) {
           <span className={active ? 'text-brand-200' : 'text-slate-500 italic'}> · Trống</span>
         )}
       </div>
-      <div className="text-sm font-semibold whitespace-nowrap">
+      <div className="flex items-center gap-1.5 text-sm font-semibold whitespace-nowrap">
+        {/* Day-colour dot (1b): the same colour as the order dots on the cards, the table
+            and the map markers of this day — decorative, the text carries the meaning. */}
+        <span
+          aria-hidden="true"
+          className={`h-2.5 w-2.5 shrink-0 rounded-full ${dayBgCls(index)}`}
+        />
         Ngày {index + 1} · {formatDayMonth(day.date)}
       </div>
     </button>

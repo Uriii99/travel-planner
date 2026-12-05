@@ -13,9 +13,10 @@ import {
   Wallet,
 } from 'lucide-react';
 import { BrandMark } from '../../components/BrandMark';
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useRef, useState } from 'react';
 import { ConfirmDialog } from '../../components/Dialog';
-import { btnPrimary, btnSecondary, MENU_ITEM_CLS, MENU_ITEM_TONE } from '../../components/ui';
+import { btnPrimary, btnSecondary, menuItemCls } from '../../components/ui';
+import { useMenuKeyboard } from '../../lib/useMenuKeyboard';
 import { EmptyState } from '../../components/EmptyState';
 import { InstallHint } from '../../components/InstallHint';
 import { OfflineBar, SyncStatus } from '../../components/SyncStatus';
@@ -367,20 +368,10 @@ function TripCard(props: CardProps & { status: 'upcoming' | 'past' }) {
 function CardMenu({ trip, onEdit, onDelete, onDuplicate, onExport }: CardProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (e: PointerEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
-  const item = `${MENU_ITEM_CLS} ${MENU_ITEM_TONE.default} items-center`;
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const onClose = useCallback(() => setOpen(false), []);
+  useMenuKeyboard({ open, onClose, rootRef, triggerRef });
+  const item = `${menuItemCls('default')} items-center`;
   const run = (fn: () => void) => () => {
     setOpen(false);
     fn();
@@ -390,6 +381,7 @@ function CardMenu({ trip, onEdit, onDelete, onDuplicate, onExport }: CardProps) 
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
+        ref={triggerRef}
         aria-expanded={open}
         aria-haspopup="menu"
         aria-label={`Thao tác với “${trip.name}”`}
@@ -403,18 +395,19 @@ function CardMenu({ trip, onEdit, onDelete, onDuplicate, onExport }: CardProps) 
           style={{ zIndex: Z.cardMenu }}
           className="absolute right-0 mt-1 w-52 rounded-card border border-slate-200 bg-white p-1 shadow-lg"
         >
-          <button role="menuitem" className={item} onClick={run(onEdit)}>
+          <button type="button" role="menuitem" className={item} onClick={run(onEdit)}>
             <Pencil size={16} /> Đổi tên / đổi ngày
           </button>
-          <button role="menuitem" className={item} onClick={run(onDuplicate)}>
+          <button type="button" role="menuitem" className={item} onClick={run(onDuplicate)}>
             <Copy size={16} /> Nhân bản
           </button>
-          <button role="menuitem" className={item} onClick={run(onExport)}>
+          <button type="button" role="menuitem" className={item} onClick={run(onExport)}>
             <Download size={16} /> Xuất file JSON
           </button>
           <button
+            type="button"
             role="menuitem"
-            className={`${MENU_ITEM_CLS} ${MENU_ITEM_TONE.danger} items-center text-red-600`}
+            className={`${menuItemCls('danger')} items-center text-red-600`}
             onClick={run(onDelete)}
           >
             <Trash2 size={16} /> Xóa kế hoạch

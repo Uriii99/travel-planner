@@ -5,19 +5,32 @@ import {
   GripVertical,
   Link2,
   MapPin,
+  MoreVertical,
   Navigation,
   Pencil,
   Trash2,
   Wallet,
 } from 'lucide-react';
-import { useLayoutEffect, useRef, useState, type HTMLAttributes, type Ref } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type HTMLAttributes,
+  type Ref,
+} from 'react';
 import { hasHiddenMore, isClamped } from '../../lib/clamp';
-import { formatTimeRange } from '../../lib/dates';
 import { directionsUrl, googleMapsUrl } from '../../lib/maps';
 import { formatVndShort } from '../../lib/money';
 import { safeHttpUrl } from '../../lib/url';
+import { useMenuKeyboard } from '../../lib/useMenuKeyboard';
+import { Z } from '../../lib/z';
+import { menuItemCls } from '../../components/ui';
 import type { Activity, ActivityCategory } from '../../types/trip';
-import { CATEGORIES, STATUS_BG } from './categories';
+import { CATEGORIES } from './categories';
+import { dayBgCls } from './dayColors';
 
 export function CategoryChip({ category }: { category: ActivityCategory }) {
   const c = CATEGORIES[category];
@@ -32,87 +45,50 @@ export function CategoryChip({ category }: { category: ActivityCategory }) {
   );
 }
 
+/**
+ * Order dot on the timeline rail. Colour carries the DAY (decision 1b — one colour per
+ * day, shared with the day tabs, the table and the map markers); status is never
+ * colour-only: done = ✓ instead of the number, skipped = dimmed/struck number plus the
+ * "Bỏ qua" chip on the card, planned = the plain number.
+ */
 export function NumberBadge({
   activity,
   index,
+  dayIndex,
   small,
 }: {
   activity: Activity;
   index: number;
+  dayIndex: number;
   small?: boolean;
 }) {
+  const skipped = activity.status === 'skipped';
   return (
     <span
-      className={`inline-flex shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white ${small ? 'h-6 w-6' : 'h-7 w-7'} ${STATUS_BG[activity.status]}`}
+      className={`inline-flex shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white ${
+        small ? 'h-6 w-6' : 'h-7 w-7'
+      } ${dayBgCls(dayIndex)} ${skipped ? 'opacity-60' : ''}`}
     >
-      {activity.status === 'done' ? <Check size={14} /> : index + 1}
+      {activity.status === 'done' ? (
+        <Check size={14} />
+      ) : (
+        <span className={skipped ? 'line-through' : ''}>{index + 1}</span>
+      )}
     </span>
-  );
-}
-
-/** Card actions: icon-only 44 px targets on phones (B5 — the labelled row ran onto two
- *  lines at 360–390 px), icon + label from `sm` up. The label is the accessible name. */
-const actionCls =
-  'inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-chip px-1.5 text-xs whitespace-nowrap text-slate-600 hover:bg-slate-100 sm:min-h-0 sm:min-w-0 sm:py-1';
-const actionLabelCls = 'hidden sm:inline';
-
-function ActivityLinks({ activity }: { activity: Activity }) {
-  const { place } = activity;
-  const link = safeHttpUrl(activity.link);
-  return (
-    <>
-      {place && (
-        <>
-          <a
-            href={googleMapsUrl(place)}
-            target="_blank"
-            rel="noopener"
-            aria-label="Google Maps"
-            title="Google Maps"
-            className={actionCls}
-          >
-            <ExternalLink size={16} aria-hidden="true" />
-            <span className={actionLabelCls}>Google Maps</span>
-          </a>
-          <a
-            href={directionsUrl(place)}
-            target="_blank"
-            rel="noopener"
-            aria-label="Chỉ đường"
-            title="Chỉ đường"
-            className={actionCls}
-          >
-            <Navigation size={16} aria-hidden="true" />
-            <span className={actionLabelCls}>Chỉ đường</span>
-          </a>
-        </>
-      )}
-      {link && (
-        <a
-          href={link}
-          target="_blank"
-          rel="noopener"
-          aria-label="Link"
-          title="Link"
-          className={actionCls}
-        >
-          <Link2 size={16} aria-hidden="true" />
-          <span className={actionLabelCls}>Link</span>
-        </a>
-      )}
-    </>
   );
 }
 
 type Props = {
   activity: Activity;
   index: number;
+  /** 0-based index of the day this card belongs to — drives the dot colour (1b). */
+  dayIndex: number;
   selected: boolean;
   onSelect: () => void;
   onEdit: () => void;
-  /** "Xóa" right on the card — deletes at once with an undo toast (TripPage). */
+  /** "Xóa" in the ⋯ menu — deletes at once with an undo toast (TripPage). */
   onDelete?: () => void;
-  /** "Chi phí": opens the expense form prefilled with this activity (GĐ 3 open item). */
+  /** "Chi phí" in the ⋯ menu: opens the expense form prefilled with this activity. */
   onLogExpense?: () => void;
   /** Sortable wiring (ref, style, listeners) supplied by the drag-and-drop wrapper. */
   containerRef?: Ref<HTMLDivElement>;
@@ -122,9 +98,17 @@ type Props = {
   dragging?: boolean;
 };
 
+/**
+ * Timeline card (GĐ 8 UI-3, decision 1a + mockup A): one labelled primary action —
+ * "Chỉ đường" when the activity has a place, "Sửa" otherwise — because the phone is
+ * used one-handed while walking; every other action lives in the ⋯ menu behind the
+ * same accessible names as before. The time column and the order dot sit OUTSIDE the
+ * card on the timeline rail (the rail itself is drawn by TripPage).
+ */
 export function ActivityCard({
   activity: a,
   index,
+  dayIndex,
   selected,
   onSelect,
   onEdit,
@@ -157,149 +141,263 @@ export function ActivityCard({
     return () => ro.disconnect();
   }, [preview, expanded]);
   const hiddenMore = hasHiddenMore(a, cut);
+
+  // ⋯ menu — shared popover behaviour (focus inside, arrows skip disabled, Esc returns
+  // focus here, click-outside closes). Additionally closes when a drag starts (the card
+  // lifting mid-menu is nonsense) and when the page scrolls under it.
+  const menuId = useId();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRootRef = useRef<HTMLDivElement>(null);
+  const menuTriggerRef = useRef<HTMLButtonElement>(null);
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
+  useMenuKeyboard({
+    open: menuOpen,
+    onClose: closeMenu,
+    rootRef: menuRootRef,
+    triggerRef: menuTriggerRef,
+  });
+  // Close the menu when a drag starts — render-time state adjustment (the React-endorsed
+  // alternative to a setState-in-effect cascading render).
+  const [wasDragging, setWasDragging] = useState(dragging);
+  if (dragging !== wasDragging) {
+    setWasDragging(dragging);
+    if (dragging) setMenuOpen(false);
+  }
+  useEffect(() => {
+    if (!menuOpen) return;
+    // Capture phase: scroll does not bubble. A scroll INSIDE the menu itself must not
+    // close it — only the page/list moving underneath does (spec UI-3).
+    const onScroll = (e: Event) => {
+      if (!menuRootRef.current?.contains(e.target as Node)) closeMenu();
+    };
+    window.addEventListener('scroll', onScroll, true);
+    return () => window.removeEventListener('scroll', onScroll, true);
+  }, [menuOpen, closeMenu]);
+
+  const link = safeHttpUrl(a.link);
+  const run = (fn: (() => void) | undefined) => () => {
+    closeMenu();
+    fn?.();
+  };
+
   return (
     <div
       ref={containerRef}
       {...containerProps}
       id={`card-${a.id}`}
-      onClick={onSelect}
-      className={`group flex cursor-pointer gap-3 rounded-card border bg-white p-3 transition ${
-        selected
-          ? 'border-brand-500 ring-2 ring-brand-100'
-          : 'border-slate-200 hover:border-brand-300'
-      } ${dragging ? 'relative z-10 opacity-80 shadow-lg' : ''}`}
+      className={`flex gap-2.5 ${dragging ? 'relative z-10' : ''}`}
     >
-      <div className="-my-1 -ml-2 flex flex-col items-center gap-1">
-        {/* Drag only from this handle (44×44 touch target) — scrolling over the card
-            itself never starts a drag (spec §5.2). */}
-        <button
-          ref={handleRef}
-          type="button"
-          {...handleProps}
-          onClick={(e) => e.stopPropagation()}
-          className="flex h-11 w-11 cursor-grab touch-none items-center justify-center rounded-chip text-slate-500 hover:bg-slate-100 hover:text-slate-600 active:cursor-grabbing"
-          title="Kéo để đổi thứ tự / thả lên tab ngày để chuyển ngày"
-          aria-label={`Kéo ${a.title}`}
-        >
-          <GripVertical size={18} />
-        </button>
-        <NumberBadge activity={a} index={index} />
+      {/* Time column on the rail (mockup A): start bold, end quieter below. */}
+      <div className="w-11 shrink-0 pt-3 text-right tabular-nums">
+        {a.startTime && <div className="text-small font-bold text-slate-700">{a.startTime}</div>}
+        {a.endTime && <div className="text-caption text-slate-500">{a.endTime}</div>}
       </div>
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          {(a.startTime || a.endTime) && (
-            <span className="text-sm font-semibold text-slate-500 tabular-nums">
-              {formatTimeRange(a.startTime, a.endTime)}
-            </span>
-          )}
-          <CategoryChip category={a.category} />
-          {skipped && (
-            <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-caption text-slate-500">
-              Bỏ qua
-            </span>
-          )}
-          {/* Phones: the planned cost joins this line, so the action row below gets the
-              card's full width (B5: five 44 px actions did not fit next to a cost column). */}
-          {a.plannedCost ? (
-            <span className="ml-auto text-sm font-medium whitespace-nowrap text-slate-700 tabular-nums sm:hidden">
-              {formatVndShort(a.plannedCost)}
-            </span>
-          ) : null}
-        </div>
-        <div
-          className={`mt-0.5 font-medium break-words ${skipped ? 'text-slate-500 line-through' : ''}`}
-        >
-          {a.title}
-        </div>
-        {a.place && (
-          <div className="flex items-center gap-1 text-sm text-slate-500">
-            <MapPin size={14} className="shrink-0" />
-            <span className="truncate">{a.place.name}</span>
-          </div>
-        )}
-        {(extra || expanded) && (
-          // The "Xem thêm / Thu gọn" toggle sits with the note it opens (B5: it used to be
-          // one more item in the action row, which then wrapped on phones).
-          <div className="mt-1 flex items-start gap-2">
-            {expanded ? (
-              <div className="min-w-0 flex-1 space-y-1 text-xs whitespace-pre-line text-slate-600">
-                {a.note && <p className="italic">{a.note}</p>}
-                {a.journal && (
-                  <p>
-                    <b>Nhật ký:</b> {a.journal}
-                  </p>
+      {/* Order dot on the rail — the rail line itself belongs to the list container. */}
+      <div className="flex w-7 shrink-0 flex-col items-center pt-3">
+        <NumberBadge activity={a} index={index} dayIndex={dayIndex} />
+      </div>
+
+      <div
+        onClick={onSelect}
+        className={`group min-w-0 flex-1 cursor-pointer rounded-card border bg-white p-3 transition ${
+          selected
+            ? 'border-brand-500 ring-2 ring-brand-100'
+            : 'border-slate-200 hover:border-brand-300'
+        } ${dragging ? 'opacity-80 shadow-lg' : ''}`}
+      >
+        <div className="flex gap-1">
+          {/* Drag only from this handle (44×44 touch target) — scrolling over the card
+              itself never starts a drag (spec §5.2). */}
+          <button
+            ref={handleRef}
+            type="button"
+            {...handleProps}
+            onClick={(e) => e.stopPropagation()}
+            className="-ml-2 flex h-11 w-11 shrink-0 cursor-grab touch-none items-center justify-center self-start rounded-chip text-slate-500 hover:bg-slate-100 hover:text-slate-600 active:cursor-grabbing"
+            title="Kéo để đổi thứ tự / thả lên tab ngày để chuyển ngày"
+            aria-label={`Kéo ${a.title}`}
+          >
+            <GripVertical size={18} aria-hidden="true" />
+          </button>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <CategoryChip category={a.category} />
+              {skipped && (
+                <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-caption text-slate-500">
+                  Bỏ qua
+                </span>
+              )}
+              {a.plannedCost ? (
+                <span className="ml-auto text-sm font-medium whitespace-nowrap text-slate-700 tabular-nums">
+                  {formatVndShort(a.plannedCost)}
+                </span>
+              ) : null}
+            </div>
+            <div
+              className={`mt-0.5 font-medium break-words ${skipped ? 'text-slate-500 line-through' : ''}`}
+            >
+              {a.title}
+            </div>
+            {a.place && (
+              <div className="flex items-center gap-1 text-sm text-slate-500">
+                <MapPin size={14} className="shrink-0" />
+                <span className="truncate">{a.place.name}</span>
+              </div>
+            )}
+            {(extra || expanded) && (
+              // The "Xem thêm / Thu gọn" toggle sits with the note it opens (B5).
+              <div className="mt-1 flex items-start gap-2">
+                {expanded ? (
+                  <div className="min-w-0 flex-1 space-y-1 text-xs whitespace-pre-line text-slate-600">
+                    {a.note && <p className="italic">{a.note}</p>}
+                    {a.journal && (
+                      <p>
+                        <b>Nhật ký:</b> {a.journal}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <div
+                    ref={previewRef}
+                    data-testid="note-preview"
+                    className="line-clamp-1 min-w-0 flex-1 text-xs text-slate-500 italic"
+                  >
+                    {preview}
+                  </div>
+                )}
+                {(hiddenMore || expanded) && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setExpanded((v) => !v);
+                    }}
+                    aria-expanded={expanded}
+                    className="-my-3 inline-flex min-h-11 shrink-0 items-center gap-0.5 px-1 text-xs font-medium text-brand-700"
+                  >
+                    {expanded ? 'Thu gọn' : 'Xem thêm'}
+                    <ChevronDown
+                      size={14}
+                      className={expanded ? 'rotate-180' : ''}
+                      aria-hidden="true"
+                    />
+                  </button>
                 )}
               </div>
-            ) : (
-              <div
-                ref={previewRef}
-                data-testid="note-preview"
-                className="line-clamp-1 min-w-0 flex-1 text-xs text-slate-500 italic"
-              >
-                {preview}
+            )}
+
+            {/* One labelled primary action (F9/1a) + the ⋯ menu with everything else. */}
+            <div className="mt-2 flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+              {a.place ? (
+                <a
+                  href={directionsUrl(a.place)}
+                  target="_blank"
+                  rel="noopener"
+                  aria-label="Chỉ đường"
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-btn border border-brand-600 px-3 text-sm font-medium whitespace-nowrap text-brand-700 outline-none hover:bg-brand-50 focus-visible:ring-2 focus-visible:ring-brand-500/40"
+                >
+                  <Navigation size={15} aria-hidden="true" />
+                  Chỉ đường
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onEdit}
+                  aria-label="Sửa"
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-btn border border-brand-600 px-3 text-sm font-medium whitespace-nowrap text-brand-700 outline-none hover:bg-brand-50 focus-visible:ring-2 focus-visible:ring-brand-500/40"
+                >
+                  <Pencil size={15} aria-hidden="true" />
+                  Sửa
+                </button>
+              )}
+              <div ref={menuRootRef} className="relative ml-auto">
+                <button
+                  ref={menuTriggerRef}
+                  type="button"
+                  onClick={() => setMenuOpen((o) => !o)}
+                  aria-expanded={menuOpen}
+                  aria-haspopup="menu"
+                  aria-controls={menuOpen ? menuId : undefined}
+                  aria-label={`Thao tác với “${a.title}”`}
+                  data-menu-for={a.id}
+                  className="flex h-9 w-9 items-center justify-center rounded-chip text-slate-500 outline-none hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-brand-500/40"
+                >
+                  <MoreVertical size={18} aria-hidden="true" />
+                </button>
+                {menuOpen && (
+                  <div
+                    role="menu"
+                    id={menuId}
+                    style={{ zIndex: Z.activityMenu }}
+                    className="absolute right-0 top-full mt-1 w-52 rounded-card border border-slate-200 bg-white p-1 shadow-lg"
+                  >
+                    {/* When the primary action is "Sửa" the menu does not repeat it (1a). */}
+                    {a.place && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        aria-label="Sửa"
+                        className={`${menuItemCls('default')} items-center text-slate-700`}
+                        onClick={run(onEdit)}
+                      >
+                        <Pencil size={16} aria-hidden="true" /> Sửa
+                      </button>
+                    )}
+                    {onLogExpense && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        aria-label="Chi phí"
+                        className={`${menuItemCls('default')} items-center text-slate-700`}
+                        onClick={run(onLogExpense)}
+                      >
+                        <Wallet size={16} aria-hidden="true" /> Chi phí
+                      </button>
+                    )}
+                    {a.place && (
+                      <a
+                        role="menuitem"
+                        href={googleMapsUrl(a.place)}
+                        target="_blank"
+                        rel="noopener"
+                        aria-label="Google Maps"
+                        className={`${menuItemCls('default')} items-center text-slate-700`}
+                        onClick={closeMenu}
+                      >
+                        <ExternalLink size={16} aria-hidden="true" /> Google Maps
+                      </a>
+                    )}
+                    {link && (
+                      <a
+                        role="menuitem"
+                        href={link}
+                        target="_blank"
+                        rel="noopener"
+                        aria-label="Link"
+                        className={`${menuItemCls('default')} items-center text-slate-700`}
+                        onClick={closeMenu}
+                      >
+                        <Link2 size={16} aria-hidden="true" /> Link
+                      </a>
+                    )}
+                    {onDelete && (
+                      // The undo toast is the safety net instead of a confirm (review #38).
+                      <button
+                        type="button"
+                        role="menuitem"
+                        aria-label={`Xóa ${a.title}`}
+                        className={`${menuItemCls('danger')} items-center`}
+                        onClick={run(onDelete)}
+                      >
+                        <Trash2 size={16} aria-hidden="true" /> Xóa
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
-            )}
-            {(hiddenMore || expanded) && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setExpanded((v) => !v);
-                }}
-                aria-expanded={expanded}
-                className="-my-3 inline-flex min-h-11 shrink-0 items-center gap-0.5 px-1 text-xs font-medium text-brand-700"
-              >
-                {expanded ? 'Thu gọn' : 'Xem thêm'}
-                <ChevronDown
-                  size={14}
-                  className={expanded ? 'rotate-180' : ''}
-                  aria-hidden="true"
-                />
-              </button>
-            )}
+            </div>
           </div>
-        )}
-        <div
-          className="mt-2 -ml-1.5 flex flex-wrap items-center gap-1"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <ActivityLinks activity={a} />
-          {onLogExpense && (
-            <button
-              type="button"
-              onClick={onLogExpense}
-              aria-label="Chi phí"
-              title="Chi phí"
-              className={actionCls}
-            >
-              <Wallet size={16} aria-hidden="true" />
-              <span className={actionLabelCls}>Chi phí</span>
-            </button>
-          )}
-          <button type="button" onClick={onEdit} aria-label="Sửa" title="Sửa" className={actionCls}>
-            <Pencil size={16} aria-hidden="true" />
-            <span className={actionLabelCls}>Sửa</span>
-          </button>
-          {onDelete && (
-            // Pushed to the far end, away from "Sửa" (no mis-taps), quieter than "Sửa" but
-            // still 4.76:1 (slate-500; review PR #38: slate-400 was 2.56:1); red-700 on hover.
-            // The undo toast is the safety net instead of a confirm on every delete.
-            <button
-              type="button"
-              onClick={onDelete}
-              aria-label={`Xóa ${a.title}`}
-              title="Xóa hoạt động"
-              data-delete-for={a.id}
-              className={`${actionCls} ml-auto text-slate-500! hover:bg-red-50! hover:text-red-700!`}
-            >
-              <Trash2 size={16} aria-hidden="true" />
-              <span className={actionLabelCls}>Xóa</span>
-            </button>
-          )}
         </div>
-      </div>
-      <div className="hidden text-sm font-medium whitespace-nowrap text-slate-700 tabular-nums sm:block">
-        {a.plannedCost ? formatVndShort(a.plannedCost) : ''}
       </div>
     </div>
   );

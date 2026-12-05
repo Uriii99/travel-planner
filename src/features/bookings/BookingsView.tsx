@@ -94,7 +94,7 @@ export function BookingsView({ trip }: { trip: Trip }) {
           onClick={() => setForm({})}
           disabled={full}
           title={full ? 'Đã đủ số đặt chỗ tối đa — xóa bớt để thêm mới' : undefined}
-          className={`${btnPrimary} lg:min-h-11`}
+          className={btnPrimary}
         >
           <Plus size={16} />
           Thêm đặt chỗ

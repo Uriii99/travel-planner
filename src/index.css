@@ -206,14 +206,31 @@ body {
     transform 0.15s,
     box-shadow 0.15s;
 }
-.mk-planned {
-  background: var(--color-brand-600);
+/* F5/1b: marker colour = DAY colour, status is the glyph (✓) — never colour-only. The
+   old status backgrounds are gone; skipped activities have no marker at all. */
+.mk-day-1 {
+  background: var(--color-day-1);
 }
-.mk-done {
-  background: var(--color-sage-600);
+.mk-day-2 {
+  background: var(--color-day-2);
 }
-.mk-skipped {
-  background: #94a3b8;
+.mk-day-3 {
+  background: var(--color-day-3);
+}
+.mk-day-4 {
+  background: var(--color-day-4);
+}
+.mk-day-5 {
+  background: var(--color-day-5);
+}
+/* Keyboard focus on a marker: the ring lives on the inner disc so it follows the circle
+   (the outer box is MapLibre's positioning shell). 3:1 against the light basemap. */
+.mk-wrap:focus-visible {
+  outline: none;
+}
+.mk-wrap:focus-visible .mk {
+  outline: 3px solid var(--color-brand-800);
+  outline-offset: 1px;
 }
 .mk-pick {
   background: #dc2626;

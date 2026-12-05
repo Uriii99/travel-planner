@@ -176,7 +176,7 @@ export function BudgetReport({ trip, onAdd }: { trip: Trip; onAdd?: () => void }
                 <button
                   type="button"
                   onClick={() => void copySummary()}
-                  className={`${btnSecondary} flex-1 text-xs lg:min-h-10`}
+                  className={`${btnSecondary} flex-1 text-xs`}
                 >
                   <Copy size={13} />
                   {copied === 'ok'
@@ -194,7 +194,7 @@ export function BudgetReport({ trip, onAdd }: { trip: Trip; onAdd?: () => void }
                       'text/csv;charset=utf-8',
                     )
                   }
-                  className={`${btnSecondary} flex-1 text-xs lg:min-h-10`}
+                  className={`${btnSecondary} flex-1 text-xs`}
                 >
                   <Download size={13} />
                   Xuất CSV

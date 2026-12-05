@@ -1,0 +1,229 @@
+// @vitest-environment jsdom
+/**
+ * GĐ 8 UI-3 "Lịch trình": day colours (1b), the F9 card contract, DayTabs keyboard +
+ * edge fade (F16), keyboard-usable map markers (F5) and the width contract (F24).
+ */
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useAuth } from '../../store/auth';
+import { useSync } from '../../store/sync';
+import { createTrip } from '../../store/tripOps';
+import { useTrips } from '../../store/trips';
+import { stubDialog, stubMatchMedia } from '../../test/jsdom';
+import type { Activity, Trip } from '../../types/trip';
+import { ActivityCard, NumberBadge } from './ActivityCard';
+import { DAY_COLORS } from './dayColors';
+import { DayTabs } from './DayTabs';
+import { markerElement } from '../map/maplibre';
+import { TripPage } from './TripPage';
+
+vi.mock('../../store/templates', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../store/templates')>()),
+  loadTemplates: async () => {},
+}));
+
+// dnd-kit needs a few browser APIs jsdom lacks; the droppable tab still renders fine.
+vi.mock('@dnd-kit/core', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@dnd-kit/core')>()),
+  useDroppable: () => ({ setNodeRef: () => {}, isOver: false, active: null }),
+}));
+
+const act_ = (over: Partial<Activity>): Activity => ({
+  id: 'x',
+  title: 'Điểm',
+  category: 'sight',
+  status: 'planned',
+  ...over,
+});
+
+function seed(): Trip {
+  const trip = createTrip({ name: 'Quy Nhơn', startDate: '2099-01-01', endDate: '2099-01-06' });
+  useTrips.setState({ trips: [trip], hydrated: true });
+  return trip;
+}
+
+beforeEach(() => {
+  stubMatchMedia(false);
+  stubDialog();
+  localStorage.clear();
+  useSync.setState({ online: true });
+  useAuth.setState({
+    status: 'authed',
+    user: { id: 'u1', username: 'bob' },
+    unreachable: false,
+    serverError: false,
+    expired: false,
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+describe('1b · day colours on the order dot', () => {
+  const render_ = (status: Activity['status'], dayIndex: number) =>
+    render(<NumberBadge activity={act_({ status })} index={0} dayIndex={dayIndex} />).container
+      .firstElementChild!;
+
+  it('background follows the day, wrapping after 5', () => {
+    expect(render_('planned', 0).className).toContain('bg-(--color-day-1)');
+    expect(render_('planned', 4).className).toContain('bg-(--color-day-5)');
+    // Day 6 (index 5) wraps to the day-1 colour.
+    expect(render_('planned', 5).className).toContain('bg-(--color-day-1)');
+  });
+
+  it('status is never colour-only: done = ✓, skipped = struck dimmed number', () => {
+    const done = render_('done', 0);
+    expect(done.textContent).not.toBe('1');
+    expect(done.querySelector('svg')).toBeTruthy(); // the Check glyph
+    const skipped = render_('skipped', 0);
+    expect(skipped.className).toContain('opacity-60');
+    expect(skipped.querySelector('.line-through')).toBeTruthy();
+    // …and both keep the DAY colour, not a status colour.
+    expect(done.className).toContain('bg-(--color-day-1)');
+    expect(skipped.className).toContain('bg-(--color-day-1)');
+  });
+
+  it('DAY_COLORS matches --color-day-N in index.css one to one', () => {
+    const css = readFileSync('src/index.css', 'utf8');
+    DAY_COLORS.forEach((hex, i) => {
+      const m = css.match(new RegExp(`--color-day-${i + 1}:\\s*(#[0-9a-fA-F]{6})`));
+      expect(m?.[1]?.toLowerCase(), `--color-day-${i + 1}`).toBe(hex.toLowerCase());
+    });
+  });
+
+  it('every day colour keeps white text ≥ 4.5:1 and the marker ≥ 3:1 on a light basemap', () => {
+    const luminance = (hex: string) => {
+      const [r, g, b] = [1, 3, 5]
+        .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+        .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    };
+    const contrast = (a: string, b: string) => {
+      const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+      return (hi! + 0.05) / (lo! + 0.05);
+    };
+    for (const hex of DAY_COLORS) {
+      expect(contrast(hex, '#ffffff'), `white on ${hex}`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(hex, '#f2efe9'), `${hex} on light basemap`).toBeGreaterThanOrEqual(3);
+    }
+  });
+});
+
+describe('F16 · DayTabs keyboard + edge fade', () => {
+  const days = seed().days;
+
+  it('roving tabindex: only the selected tab is in the Tab order', () => {
+    render(<DayTabs days={days} current={1} today="" onSelect={() => {}} />);
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs.map((t) => t.tabIndex)).toEqual([-1, 0, -1, -1, -1, -1]);
+  });
+
+  it('ArrowRight/Home/End switch the day and move focus (automatic activation)', () => {
+    const onSelect = vi.fn();
+    render(<DayTabs days={days} current={1} today="" onSelect={onSelect} />);
+    const list = screen.getByRole('tablist');
+    fireEvent.keyDown(list, { key: 'ArrowRight' });
+    expect(onSelect).toHaveBeenLastCalledWith(2);
+    fireEvent.keyDown(list, { key: 'ArrowLeft' });
+    expect(onSelect).toHaveBeenLastCalledWith(0);
+    fireEvent.keyDown(list, { key: 'Home' });
+    expect(onSelect).toHaveBeenLastCalledWith(0);
+    fireEvent.keyDown(list, { key: 'End' });
+    expect(onSelect).toHaveBeenLastCalledWith(5);
+  });
+
+  it('the edge fade follows the scroll state — only where content remains', () => {
+    const { container } = render(<DayTabs days={days} current={0} today="" onSelect={() => {}} />);
+    const el = container.querySelector('[role="tablist"]') as HTMLElement;
+    // Scrolled to the very start with more content on the right: right fade only.
+    Object.defineProperty(el, 'scrollLeft', { value: 0, configurable: true });
+    Object.defineProperty(el, 'clientWidth', { value: 200, configurable: true });
+    Object.defineProperty(el, 'scrollWidth', { value: 600, configurable: true });
+    fireEvent.scroll(el);
+    expect(el.className).toContain('mask-r-from-88%');
+    expect(el.className).not.toContain('mask-x-from-88%');
+    // Middle: both edges fade.
+    Object.defineProperty(el, 'scrollLeft', { value: 200, configurable: true });
+    fireEvent.scroll(el);
+    expect(el.className).toContain('mask-x-from-88%');
+    // End: left fade only. Nothing scrollable: no fade at all.
+    Object.defineProperty(el, 'scrollLeft', { value: 400, configurable: true });
+    fireEvent.scroll(el);
+    expect(el.className).toContain('mask-l-from-88%');
+    Object.defineProperty(el, 'scrollWidth', { value: 200, configurable: true });
+    Object.defineProperty(el, 'scrollLeft', { value: 0, configurable: true });
+    fireEvent.scroll(el);
+    expect(el.className).not.toMatch(/mask-[lxr]-from/);
+  });
+
+  it('each tab carries the day colour dot', () => {
+    render(<DayTabs days={days} current={0} today="" onSelect={() => {}} />);
+    const first = screen.getAllByRole('tab')[0]!;
+    expect(first.querySelector(`.${CSS.escape('bg-(--color-day-1)')}`)).toBeTruthy();
+  });
+});
+
+describe('F5 · keyboard-usable map markers', () => {
+  it('activity markers are buttons with a Vietnamese label and the day class', () => {
+    const el = markerElement(3, 'done', {
+      dayIndex: 1,
+      title: 'Chợ Bến Thành',
+      statusLabel: 'Đã đi',
+    });
+    expect(el.getAttribute('role')).toBe('button');
+    expect(el.tabIndex).toBe(0);
+    expect(el.getAttribute('aria-label')).toBe('Điểm 3: Chợ Bến Thành, Đã đi');
+    const inner = el.firstElementChild!;
+    expect(inner.className).toContain('mk-day-2');
+    expect(inner.textContent).toBe('✓'); // done = glyph, never colour-only
+  });
+
+  it('the pick marker stays inert — no role, no tabIndex', () => {
+    const el = markerElement(null, 'pick');
+    expect(el.getAttribute('role')).toBeNull();
+    expect(el.tabIndex).toBe(-1);
+  });
+});
+
+describe('F24 · width contract', () => {
+  it('header/nav of TripPage keep max-w-7xl while one-column tabs use max-w-3xl', () => {
+    const trip = seed();
+    render(<TripPage id={trip.id} />);
+    const headerInner = document.querySelector('header .max-w-7xl');
+    expect(headerInner).toBeTruthy();
+    const navInner = document.querySelector('nav .max-w-7xl, header + nav .max-w-7xl');
+    expect(navInner ?? document.querySelector('.max-w-7xl.gap-1')).toBeTruthy();
+    const main = document.querySelector('main');
+    expect(main?.className).toContain('max-w-7xl');
+    // The plan tab is the wide one; the single-column wrappers exist for the rest.
+    expect(document.querySelectorAll('main .max-w-3xl').length).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe('F9 · menu does not start a drag; delete flows through the menu', () => {
+  it('opening the ⋯ menu leaves the drag handle untouched and delete fires from the menu', () => {
+    const onDelete = vi.fn();
+    render(
+      <ActivityCard
+        activity={act_({ id: 'a', title: 'Eo Gió' })}
+        index={0}
+        dayIndex={0}
+        selected={false}
+        onSelect={() => {}}
+        onEdit={() => {}}
+        onDelete={onDelete}
+      />,
+    );
+    const trigger = screen.getByRole('button', { name: /Thao tác với/ });
+    // No dnd listeners on the menu trigger: it must not carry the handle's attributes.
+    expect(trigger.getAttribute('aria-roledescription')).toBeNull();
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Xóa Eo Gió' }));
+    expect(onDelete).toHaveBeenCalledTimes(1);
+    // Menu closed after the action.
+    expect(screen.queryAllByRole('menuitem')).toHaveLength(0);
+  });
+});

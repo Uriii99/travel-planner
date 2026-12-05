@@ -22,7 +22,6 @@ import {
   btnSecondary,
   FAB_CLS,
   MENU_ITEM_CLS,
-  MENU_ITEM_TONE,
   pickerCls,
 } from './ui';
 import { DayHeader } from '../features/itinerary/DayHeader';
@@ -284,6 +283,59 @@ describe('F19 · landscape phone frame', () => {
   });
 });
 
+describe('shared menu keyboard (GĐ 8 UI-3)', () => {
+  it('AccountMenu arrows SKIP the disabled item while offline', () => {
+    useSync.setState({ online: false });
+    render(<AccountMenu />);
+    fireEvent.click(screen.getByRole('button', { name: 'Tài khoản bob' }));
+    const items = screen
+      .getAllByRole('menuitem')
+      .filter((el) => !(el as HTMLButtonElement).disabled);
+    // focus starts on the first actionable item; ArrowDown must land on the NEXT non-disabled one
+    expect(document.activeElement).toBe(items[0]);
+    fireEvent.keyDown(document, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(items[1]);
+    expect((document.activeElement as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('AccountMenu Escape closes and returns focus to the trigger', () => {
+    render(<AccountMenu />);
+    const trigger = screen.getByRole('button', { name: 'Tài khoản bob' });
+    fireEvent.click(trigger);
+    expect(screen.queryAllByRole('menuitem').length).toBeGreaterThan(0);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryAllByRole('menuitem')).toHaveLength(0);
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('CardMenu opens with focus inside, Home/End jump, Escape returns focus to the … button', () => {
+    const trip = createTrip({ name: 'Quy Nhơn', startDate: '2099-01-01', endDate: '2099-01-03' });
+    useTrips.setState({ trips: [trip], hydrated: true });
+    render(<TripsPage />);
+    const trigger = screen.getByRole('button', { name: /Thao tác với/ });
+    fireEvent.click(trigger);
+    const first = screen.getByRole('menuitem', { name: /Đổi tên/ });
+    expect(document.activeElement).toBe(first);
+    fireEvent.keyDown(document, { key: 'End' });
+    expect((document.activeElement as HTMLElement).textContent).toMatch(/Xóa kế hoạch/);
+    fireEvent.keyDown(document, { key: 'Home' });
+    expect(document.activeElement).toBe(first);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryAllByRole('menuitem')).toHaveLength(0);
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('pointer down outside closes the menu', () => {
+    const trip = createTrip({ name: 'Quy Nhơn', startDate: '2099-01-01', endDate: '2099-01-03' });
+    useTrips.setState({ trips: [trip], hydrated: true });
+    render(<TripsPage />);
+    fireEvent.click(screen.getByRole('button', { name: /Thao tác với/ }));
+    expect(screen.queryAllByRole('menuitem').length).toBeGreaterThan(0);
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryAllByRole('menuitem')).toHaveLength(0);
+  });
+});
+
 describe('menu items (review round 3)', () => {
   it('MENU_ITEM_CLS carries the shared focus ring like BTN_BASE/picker items', () => {
     expect(MENU_ITEM_CLS.split(/\s+/)).toContain('focus-visible:ring-2');
@@ -301,8 +353,6 @@ describe('menu items (review round 3)', () => {
     const cls = del.className.split(/\s+/);
     expect(cls).toContain('hover:bg-red-50');
     expect(cls).not.toContain('hover:bg-slate-50');
-    // tones are exclusive by construction: the two tones never share a class
-    expect(MENU_ITEM_TONE.default).not.toBe(MENU_ITEM_TONE.danger);
   });
 });
 

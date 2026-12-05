@@ -41,14 +41,29 @@ export function whenBasemapSettles(m: MapLibreMap, fn: () => void) {
 /**
  * Round numbered marker. The outer element is positioned by MapLibre (it owns its
  * transform); the inner one carries our classes, so colours need no inline style.
+ *
+ * F5 (GĐ 8 UI-3): activity markers are real keyboard targets — role="button", tabIndex,
+ * a Vietnamese aria-label naming the stop and its state. The colour carries the DAY
+ * (decision 1b: .mk-day-N), never the status: done shows a ✓ glyph instead of the number.
+ * Keyboard activation is wired by TripMap, which owns the listener lifecycle.
  */
-export function markerElement(label: number | null, status: ActivityStatus | 'pick') {
+export function markerElement(
+  label: number | null,
+  status: ActivityStatus | 'pick',
+  a11y?: { dayIndex: number; title: string; statusLabel: string },
+) {
   const outer = document.createElement('div');
   // The pick marker is only an indicator: clicks pass through to the map (to re-pick).
   outer.className = status === 'pick' ? 'mk-wrap mk-wrap-static' : 'mk-wrap';
+  if (status !== 'pick' && a11y) {
+    outer.setAttribute('role', 'button');
+    outer.tabIndex = 0;
+    outer.setAttribute('aria-label', `Điểm ${label}: ${a11y.title}, ${a11y.statusLabel}`);
+  }
   const inner = document.createElement('div');
-  inner.className = `mk mk-${status}`;
-  inner.textContent = label === null ? '' : String(label);
+  const dayCls = a11y ? ` mk-day-${(a11y.dayIndex % 5) + 1}` : '';
+  inner.className = `mk mk-${status}${dayCls}`;
+  inner.textContent = label === null ? '' : status === 'done' ? '✓' : String(label);
   outer.append(inner);
   return outer;
 }
