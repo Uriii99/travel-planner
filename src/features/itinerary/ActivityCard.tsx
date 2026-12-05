@@ -25,7 +25,7 @@ import { hasHiddenMore, isClamped } from '../../lib/clamp';
 import { directionsUrl, googleMapsUrl } from '../../lib/maps';
 import { formatVndShort } from '../../lib/money';
 import { safeHttpUrl } from '../../lib/url';
-import { useMenuKeyboard } from '../../lib/useMenuKeyboard';
+import { menuOpensUp, useMenuKeyboard } from '../../lib/useMenuKeyboard';
 import { Z } from '../../lib/z';
 import { menuItemCls } from '../../components/ui';
 import type { Activity, ActivityCategory } from '../../types/trip';
@@ -80,10 +80,6 @@ export function NumberBadge({
     </span>
   );
 }
-
-/** Room the ⋯ menu needs below its trigger: 5 rows × 44 px + padding, plus the phone's
- *  bottom nav (~64 px) that covers the lowest part of the viewport. */
-const MENU_ROOM = 320;
 
 type Props = {
   activity: Activity;
@@ -159,11 +155,7 @@ export function ActivityCard({
   // otherwise trip the scroll-to-close listener below.
   const [menuUp, setMenuUp] = useState(false);
   const toggleMenu = () => {
-    const r = menuTriggerRef.current?.getBoundingClientRect();
-    if (!menuOpen && r) {
-      const below = window.innerHeight - r.bottom;
-      setMenuUp(below < MENU_ROOM && r.top > below);
-    }
+    if (!menuOpen) setMenuUp(menuOpensUp(menuTriggerRef.current));
     setMenuOpen((o) => !o);
   };
   const menuRootRef = useRef<HTMLDivElement>(null);
@@ -355,6 +347,7 @@ export function ActivityCard({
                   <div
                     role="menu"
                     id={menuId}
+                    aria-label={`Thao tác với “${a.title}”`}
                     style={{ zIndex: Z.activityMenu }}
                     className={`absolute right-0 ${menuUp ? 'bottom-full mb-1' : 'top-full mt-1'} max-h-[calc(100dvh-8rem)] w-52 overflow-y-auto rounded-card border border-slate-200 bg-white p-1 shadow-lg`}
                   >

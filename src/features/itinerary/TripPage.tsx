@@ -373,6 +373,9 @@ function Itinerary({
   const mappable = day.activities.filter((a) => a.status !== 'skipped');
   const onMap = mappable.filter((a) => a.place).length;
   const noCoords = mappable.filter((a) => !a.place);
+  // What the map actually DRAWS (skipped included): decides map vs. empty hint + legend,
+  // so an all-skipped day still shows its outlined markers and what they mean.
+  const drawn = day.activities.some((a) => a.place);
   const openMap = () => {
     setPane('map');
     setMapOpened(true);
@@ -414,6 +417,8 @@ function Itinerary({
   };
 
   const selectDay = (i: number) => {
+    // Re-selecting the current day (click, Home on day 1…) keeps the selected activity.
+    if (i === dayIndex) return;
     setDayIndex(i);
     setSelectedId(null);
   };
@@ -580,7 +585,7 @@ function Itinerary({
           </section>
           <section className={pane === 'list' ? 'hidden lg:block' : ''}>
             <div className="lg:sticky lg:top-18">
-              {onMap === 0 ? (
+              {!drawn ? (
                 // No point of this day has coordinates: a short hint instead of an empty
                 // map of half of South-East Asia (and the map library is not loaded).
                 <div
@@ -612,7 +617,7 @@ function Itinerary({
                   )}
                 </div>
               )}
-              {onMap > 0 && <MapLegend dayIndex={dayIndex} />}
+              {drawn && <MapLegend dayIndex={dayIndex} />}
               {noCoords.length > 0 && (
                 <div className="mt-3 rounded-card border border-amber-200 bg-amber-50 p-3 text-sm">
                   <p className="font-medium text-amber-900">

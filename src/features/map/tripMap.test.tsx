@@ -139,7 +139,7 @@ describe('TripMap (review UI-3)', () => {
     expect(dayColorHex(2)).not.toBe(dayColorHex(0));
   });
 
-  it('the region label counts the markers actually drawn — skipped stops included', () => {
+  it('the region label matches the map button (stops to visit) and names the drawn skipped ones', () => {
     const acts: Activity[] = [
       { ...stop(21, 105.8), id: 'a' },
       { ...stop(21.1, 105.9), id: 'b' },
@@ -149,7 +149,7 @@ describe('TripMap (review UI-3)', () => {
     const { getByRole } = render(<TripMap {...props} dayIndex={0} activities={acts} />);
     expect(fake.markers.filter((m) => !m.removed)).toHaveLength(3);
     expect(getByRole('region').getAttribute('aria-label')).toBe(
-      'Bản đồ ngày 1: 3/4 điểm có tọa độ',
+      'Bản đồ ngày 1: 2/3 điểm có tọa độ, 1 điểm bỏ qua',
     );
   });
 });

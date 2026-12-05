@@ -13,10 +13,10 @@ import {
   Wallet,
 } from 'lucide-react';
 import { BrandMark } from '../../components/BrandMark';
-import { Suspense, useCallback, useRef, useState } from 'react';
+import { Suspense, useCallback, useId, useRef, useState } from 'react';
 import { ConfirmDialog } from '../../components/Dialog';
 import { btnPrimary, btnSecondary, menuItemCls } from '../../components/ui';
-import { useMenuKeyboard } from '../../lib/useMenuKeyboard';
+import { menuOpensUp, useMenuKeyboard } from '../../lib/useMenuKeyboard';
 import { EmptyState } from '../../components/EmptyState';
 import { InstallHint } from '../../components/InstallHint';
 import { OfflineBar, SyncStatus } from '../../components/SyncStatus';
@@ -367,10 +367,17 @@ function TripCard(props: CardProps & { status: 'upcoming' | 'past' }) {
 /** ⋯ menu instead of four icons on every card (spec §4). */
 function CardMenu({ trip, onEdit, onDelete, onDuplicate, onExport }: CardProps) {
   const [open, setOpen] = useState(false);
+  // Last card above the bottom edge: open upwards so "Xóa kế hoạch" is never off-screen.
+  const [up, setUp] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
   const onClose = useCallback(() => setOpen(false), []);
   useMenuKeyboard({ open, onClose, rootRef, triggerRef });
+  const toggle = () => {
+    if (!open) setUp(menuOpensUp(triggerRef.current));
+    setOpen((o) => !o);
+  };
   const item = `${menuItemCls('default')} items-center`;
   const run = (fn: () => void) => () => {
     setOpen(false);
@@ -380,10 +387,11 @@ function CardMenu({ trip, onEdit, onDelete, onDuplicate, onExport }: CardProps) 
     <div ref={rootRef} className="absolute top-2 right-2">
       <button
         type="button"
-        onClick={() => setOpen((o) => !o)}
+        onClick={toggle}
         ref={triggerRef}
         aria-expanded={open}
         aria-haspopup="menu"
+        aria-controls={open ? menuId : undefined}
         aria-label={`Thao tác với “${trip.name}”`}
         className="flex h-9 w-9 items-center justify-center rounded-chip text-slate-500 hover:bg-slate-100"
       >
@@ -392,8 +400,10 @@ function CardMenu({ trip, onEdit, onDelete, onDuplicate, onExport }: CardProps) 
       {open && (
         <div
           role="menu"
+          id={menuId}
+          aria-label={`Thao tác với “${trip.name}”`}
           style={{ zIndex: Z.cardMenu }}
-          className="absolute right-0 mt-1 w-52 rounded-card border border-slate-200 bg-white p-1 shadow-lg"
+          className={`absolute right-0 ${up ? 'bottom-full mb-1' : 'top-full mt-1'} max-h-[calc(100dvh-8rem)] w-52 overflow-y-auto rounded-card border border-slate-200 bg-white p-1 shadow-lg`}
         >
           <button type="button" role="menuitem" className={item} onClick={run(onEdit)}>
             <Pencil size={16} /> Đổi tên / đổi ngày

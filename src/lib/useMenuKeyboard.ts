@@ -7,7 +7,10 @@ import { useEffect, type RefObject } from 'react';
  *  - opening moves focus to the first non-disabled menuitem (keyboard users land on an
  *    actionable row — review UI-2 debt: arrows used to reach the disabled "Thoát" item
  *    while offline and got stuck there);
- *  - ArrowDown/ArrowUp cycle through items SKIPPING disabled ones, Home/End jump;
+ *  - ArrowDown/ArrowUp cycle through items SKIPPING disabled ones, Home/End jump; from
+ *    outside the items (focus back on the trigger) ArrowDown = first, ArrowUp = last;
+ *  - Space activates a link menuitem (<a role="menuitem">) like a button item — native
+ *    anchors only react to Enter;
  *  - Escape closes and hands focus back to the trigger;
  *  - pointer-down outside closes (mouse/touch parity);
  *  - Tab/Shift+Tab (or any focus move) out of the menu closes it, so an open popover is
@@ -53,12 +56,25 @@ export function useMenuKeyboard({
         triggerRef.current?.focus();
         return;
       }
+      const active = document.activeElement;
+      if (
+        e.key === ' ' &&
+        active instanceof HTMLAnchorElement &&
+        active.getAttribute('role') === 'menuitem' &&
+        rootRef.current?.contains(active)
+      ) {
+        e.preventDefault(); // no page scroll
+        active.click();
+        return;
+      }
       if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End')
         return;
       const list = items();
       if (list.length === 0) return;
       e.preventDefault();
-      const index = list.indexOf(document.activeElement as HTMLButtonElement);
+      const index = list.indexOf(active as HTMLButtonElement);
+      // index -1 = focus is on the trigger (Shift+Tab out of the first item keeps the menu
+      // open): ArrowUp must reach the LAST item, not wrap from -1 to the one before it.
       const next =
         e.key === 'Home'
           ? 0
@@ -66,7 +82,9 @@ export function useMenuKeyboard({
             ? list.length - 1
             : e.key === 'ArrowDown'
               ? (index + 1) % list.length
-              : (index - 1 + list.length) % list.length;
+              : index === -1
+                ? list.length - 1
+                : (index - 1 + list.length) % list.length;
       list[next]?.focus();
     };
     // relatedTarget is null when focus leaves the document (window switch) or lands on a
@@ -86,4 +104,20 @@ export function useMenuKeyboard({
       root?.removeEventListener('focusout', onFocusOut);
     };
   }, [open, onClose, rootRef, triggerRef]);
+}
+
+/** Room a popover menu needs below its trigger: 5 rows × 44 px + padding, plus the phone's
+ *  bottom nav (~64 px) that covers the lowest part of the viewport. */
+export const MENU_ROOM = 320;
+
+/**
+ * Should a menu about to open from `trigger` drop UPWARDS? Yes when the room below cannot
+ * hold it and there is more room above — so opening never needs a page scroll (which
+ * would also trip scroll-to-close listeners). Call at open time, from the click handler.
+ */
+export function menuOpensUp(trigger: HTMLElement | null, room = MENU_ROOM): boolean {
+  if (!trigger) return false;
+  const r = trigger.getBoundingClientRect();
+  const below = window.innerHeight - r.bottom;
+  return below < room && r.top > below;
 }

@@ -325,6 +325,38 @@ describe('shared menu keyboard (GĐ 8 UI-3)', () => {
     expect(document.activeElement).toBe(trigger);
   });
 
+  it('CardMenu: Shift+Tab back to ⋯ then ArrowUp lands on the LAST item, not the one before', () => {
+    const trip = createTrip({ name: 'Quy Nhơn', startDate: '2099-01-01', endDate: '2099-01-03' });
+    useTrips.setState({ trips: [trip], hydrated: true });
+    render(<TripsPage />);
+    const trigger = screen.getByRole('button', { name: /Thao tác với/ });
+    fireEvent.click(trigger);
+    trigger.focus(); // Shift+Tab from the first item: still inside the root → menu stays open
+    expect(screen.getAllByRole('menuitem').length).toBe(4);
+    fireEvent.keyDown(document, { key: 'ArrowUp' });
+    expect((document.activeElement as HTMLElement).textContent).toMatch(/Xóa kế hoạch/);
+    trigger.focus();
+    fireEvent.keyDown(document, { key: 'ArrowDown' });
+    expect((document.activeElement as HTMLElement).textContent).toMatch(/Đổi tên/);
+  });
+
+  it('CardMenu has a name, fits the viewport and opens upwards near the bottom edge', () => {
+    const trip = createTrip({ name: 'Quy Nhơn', startDate: '2099-01-01', endDate: '2099-01-03' });
+    useTrips.setState({ trips: [trip], hydrated: true });
+    render(<TripsPage />);
+    const trigger = screen.getByRole('button', { name: /Thao tác với/ });
+    Object.defineProperty(window, 'innerHeight', { value: 640, configurable: true });
+    vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue({
+      top: 560,
+      bottom: 596,
+    } as DOMRect);
+    fireEvent.click(trigger);
+    const menu = screen.getByRole('menu', { name: 'Thao tác với “Quy Nhơn”' });
+    expect(menu.className).toContain('bottom-full');
+    expect(menu.className).toContain('overflow-y-auto');
+    expect(trigger.getAttribute('aria-controls')).toBe(menu.id);
+  });
+
   it('pointer down outside closes the menu', () => {
     const trip = createTrip({ name: 'Quy Nhơn', startDate: '2099-01-01', endDate: '2099-01-03' });
     useTrips.setState({ trips: [trip], hydrated: true });

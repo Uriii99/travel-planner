@@ -83,7 +83,8 @@ export function DayTabs({ days, current, today, onSelect }: Props) {
           : e.key === 'ArrowRight'
             ? (current + 1) % days.length
             : (current - 1 + days.length) % days.length;
-    onSelect(next);
+    // Same day (Home on the first, End on the last, one-day trip): nothing to switch.
+    if (next !== current) onSelect(next);
     // Focus follows the selection — React re-renders first, so defer one tick.
     setTimeout(() => {
       scroller.current?.querySelector<HTMLElement>(`[data-day-index="${next}"]`)?.focus();

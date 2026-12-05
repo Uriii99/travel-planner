@@ -217,15 +217,19 @@ export default function TripMap({
     if (entry) map.easeTo({ center: entry.marker.getLngLat(), duration: 400 });
   }, [map, selectTick]);
 
-  // Count what is DRAWN: skipped stops keep an (outlined) marker and a Tab stop, so the
-  // label must include them or it disagrees with the markers a screen reader reaches.
-  const onMap = points.length;
-  const total = activities.length;
+  // Same numbers as the map button in TripPage (stops still to visit), plus the skipped
+  // stops that are drawn too (outlined marker, own Tab stop) — named, so the count of
+  // markers a screen reader reaches adds up.
+  const onMap = points.filter((p) => p.a.status !== 'skipped').length;
+  const total = activities.filter((a) => a.status !== 'skipped').length;
+  const skippedDrawn = points.length - onMap;
   return (
     <div
       ref={container}
       role="region"
-      aria-label={`Bản đồ ngày ${dayIndex + 1}: ${onMap}/${total} điểm có tọa độ`}
+      aria-label={`Bản đồ ngày ${dayIndex + 1}: ${onMap}/${total} điểm có tọa độ${
+        skippedDrawn > 0 ? `, ${skippedDrawn} điểm bỏ qua` : ''
+      }`}
       className="h-full w-full"
     />
   );

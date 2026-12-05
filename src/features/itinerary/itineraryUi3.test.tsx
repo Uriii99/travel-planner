@@ -3,7 +3,15 @@
  * GĐ 8 UI-3 "Lịch trình": day colours (1b), the F9 card contract, DayTabs keyboard +
  * edge fade (F16), keyboard-usable map markers (F5) and the width contract (F24).
  */
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAuth } from '../../store/auth';
@@ -441,5 +449,105 @@ describe('review fixes UI-3 (round 2)', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe('review fixes UI-3 (round 3)', () => {
+  const card = (over: Partial<Activity> = {}) =>
+    render(
+      <ActivityCard
+        activity={act_({
+          id: 'a',
+          title: 'Eo Gió',
+          place: { name: 'Eo Gió', lat: 13.9, lng: 109.3 },
+          link: 'https://example.com/eo-gio',
+          ...over,
+        })}
+        index={0}
+        dayIndex={0}
+        selected={false}
+        onSelect={() => {}}
+        onEdit={() => {}}
+        onDelete={() => {}}
+        onLogExpense={() => {}}
+      />,
+    );
+
+  it('the activity menu is named after its activity', () => {
+    card();
+    fireEvent.click(screen.getByRole('button', { name: /Thao tác với/ }));
+    expect(screen.getByRole('menu', { name: 'Thao tác với “Eo Gió”' })).toBeTruthy();
+  });
+
+  it('ArrowUp from the trigger (menu still open) goes to the last item', () => {
+    card();
+    const trigger = screen.getByRole('button', { name: /Thao tác với/ });
+    fireEvent.click(trigger);
+    const items = screen.getAllByRole('menuitem');
+    trigger.focus();
+    fireEvent.keyDown(document, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(items.at(-1));
+  });
+
+  it('Space activates a link menuitem (Google Maps / Link), like Enter', () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    card();
+    fireEvent.click(screen.getByRole('button', { name: /Thao tác với/ }));
+    const maps = screen.getByRole('menuitem', { name: 'Google Maps' });
+    maps.focus();
+    const ev = createEvent.keyDown(document, { key: ' ' });
+    fireEvent(document, ev);
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(ev.defaultPrevented).toBe(true); // no page scroll
+    // Space on a BUTTON item is left to the browser (no double activation).
+    click.mockClear();
+    screen.getAllByRole('menuitem')[0]!.focus();
+    fireEvent.keyDown(document, { key: ' ' });
+    expect(click).not.toHaveBeenCalled();
+  });
+
+  it('a day whose placed stops are all skipped still shows the map and its legend', () => {
+    stubMatchMedia(true); // desktop: map pane rendered next to the list
+    const base = seed();
+    const trip = addActivity(base, base.days[0]!.id, {
+      title: 'Kỳ Co',
+      category: 'sight',
+      status: 'skipped',
+      place: { name: 'Kỳ Co', lat: 13.6, lng: 109.3 },
+    });
+    useTrips.setState({ trips: [trip] });
+    render(<TripPage id={trip.id} />);
+    expect(screen.queryByTestId('map-empty')).toBeNull();
+    expect(screen.getByText('Màu ngày 1')).toBeTruthy();
+  });
+
+  it('Home on the first day / End on the last does not re-select the same day', () => {
+    const onSelect = vi.fn();
+    const { days } = seed();
+    render(<DayTabs days={days} current={0} today="" onSelect={onSelect} />);
+    const list = screen.getByRole('tablist');
+    fireEvent.keyDown(list, { key: 'Home' });
+    expect(onSelect).not.toHaveBeenCalled();
+    cleanup();
+    render(<DayTabs days={days} current={5} today="" onSelect={onSelect} />);
+    fireEvent.keyDown(screen.getByRole('tablist'), { key: 'End' });
+    expect(onSelect).not.toHaveBeenCalled();
+    cleanup();
+    render(<DayTabs days={days.slice(0, 1)} current={0} today="" onSelect={onSelect} />);
+    fireEvent.keyDown(screen.getByRole('tablist'), { key: 'ArrowRight' });
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('clicking the current day tab keeps the selected activity', () => {
+    const base = seed();
+    const trip = addActivity(base, base.days[0]!.id, { title: 'Eo Gió', category: 'sight' });
+    useTrips.setState({ trips: [trip] });
+    const id = trip.days[0]!.activities[0]!.id;
+    render(<TripPage id={trip.id} />);
+    const selected = () => document.querySelector(`#card-${CSS.escape(id)} .ring-brand-100`);
+    fireEvent.click(document.querySelector(`#card-${CSS.escape(id)} .cursor-pointer`)!);
+    expect(selected()).toBeTruthy();
+    fireEvent.click(screen.getAllByRole('tab')[0]!);
+    expect(selected()).toBeTruthy();
   });
 });
