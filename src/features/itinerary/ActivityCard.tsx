@@ -247,7 +247,7 @@ export function ActivityCard({
         onClick={onSelect}
         className={`group min-w-0 flex-1 cursor-pointer rounded-card border bg-white p-3 transition ${
           selected
-            ? 'border-brand-500 ring-2 ring-brand-100'
+            ? 'border-brand-700 ring-2 ring-brand-300'
             : 'border-slate-200 hover:border-brand-300'
         } ${dragging ? 'opacity-80 shadow-lg' : ''}`}
       >
@@ -340,7 +340,7 @@ export function ActivityCard({
                   target="_blank"
                   rel="noopener"
                   aria-label="Chỉ đường"
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-btn border border-brand-600 px-3 text-sm font-medium whitespace-nowrap text-brand-700 outline-none hover:bg-brand-50 focus-visible:ring-2 focus-visible:ring-brand-500/40"
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-btn border border-brand-600 px-3 text-sm font-medium whitespace-nowrap text-brand-700 outline-none hover:bg-brand-50 focus-visible:ring-2 focus-visible:ring-brand-700"
                 >
                   <Navigation size={15} aria-hidden="true" />
                   Chỉ đường
@@ -350,7 +350,7 @@ export function ActivityCard({
                   type="button"
                   onClick={onEdit}
                   aria-label="Sửa"
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-btn border border-brand-600 px-3 text-sm font-medium whitespace-nowrap text-brand-700 outline-none hover:bg-brand-50 focus-visible:ring-2 focus-visible:ring-brand-500/40"
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-btn border border-brand-600 px-3 text-sm font-medium whitespace-nowrap text-brand-700 outline-none hover:bg-brand-50 focus-visible:ring-2 focus-visible:ring-brand-700"
                 >
                   <Pencil size={15} aria-hidden="true" />
                   Sửa
@@ -366,7 +366,7 @@ export function ActivityCard({
                   aria-controls={menuOpen ? menuId : undefined}
                   aria-label={`Thao tác với “${a.title}”`}
                   data-menu-for={a.id}
-                  className="flex h-9 w-9 items-center justify-center rounded-chip text-slate-500 outline-none hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-brand-500/40"
+                  className="flex h-9 w-9 items-center justify-center rounded-chip text-slate-500 outline-none hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-brand-700"
                 >
                   <MoreVertical size={18} aria-hidden="true" />
                 </button>

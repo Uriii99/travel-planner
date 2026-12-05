@@ -39,7 +39,7 @@ export const CARD_CLS = 'rounded-card border border-slate-200 bg-white shadow-ca
  *  Below `lg` every action button is at least 44 px tall (F6: primary actions on touch
  *  screens); desktop keeps the compact 36 px density. */
 const BTN_BASE =
-  'inline-flex items-center justify-center gap-1.5 rounded-btn px-4 py-2 text-sm font-medium outline-none transition-colors duration-(--motion-fast) focus-visible:ring-2 focus-visible:ring-brand-500/40 disabled:cursor-not-allowed max-lg:min-h-11';
+  'inline-flex items-center justify-center gap-1.5 rounded-btn px-4 py-2 text-sm font-medium outline-none transition-colors duration-(--motion-fast) focus-visible:ring-2 focus-visible:ring-brand-700 disabled:cursor-not-allowed max-lg:min-h-11';
 export const btnPrimary = `${BTN_BASE} bg-brand-400 text-brand-900 hover:bg-brand-500 active:bg-brand-500 disabled:bg-slate-300`;
 export const btnSecondary = `${BTN_BASE} border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 active:bg-slate-100 disabled:opacity-50`;
 export const btnGhost = `${BTN_BASE} text-brand-700 hover:bg-brand-50 active:bg-brand-100 disabled:opacity-50`;
@@ -79,7 +79,7 @@ export const INPUT_CLS =
  */
 export const SEGMENT_TRACK_CLS = 'rounded-btn bg-slate-200/70 p-1';
 export const SEGMENT_ITEM_CLS =
-  'inline-flex items-center justify-center gap-1.5 rounded-chip px-3 py-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40';
+  'inline-flex items-center justify-center gap-1.5 rounded-chip px-3 py-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-brand-700';
 export const SEGMENT_ITEM_ACTIVE_CLS = 'bg-white font-medium shadow-sm';
 export const SEGMENT_ITEM_IDLE_CLS = 'text-slate-500';
 
@@ -91,7 +91,7 @@ export const SEGMENT_ITEM_IDLE_CLS = 'text-slate-500';
  * (dense grids pick caption-sized labels) — the base carries no font-size on purpose.
  */
 export const PICKER_ITEM_CLS =
-  'rounded-btn border font-medium outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40';
+  'rounded-btn border font-medium outline-none focus-visible:ring-2 focus-visible:ring-brand-700';
 export const PICKER_ITEM_ACTIVE_CLS = 'border-brand-600 bg-brand-400 text-brand-900';
 export const PICKER_ITEM_IDLE_CLS = 'border-field bg-white text-slate-600 active:bg-slate-100';
 
@@ -104,7 +104,7 @@ export const PICKER_ITEM_IDLE_CLS = 'border-field bg-white text-slate-600 active
  * BTN_BASE / PICKER_ITEM_CLS so keyboard users see where they are inside a menu.
  */
 export const MENU_ITEM_CLS =
-  'flex w-full gap-2 rounded-btn px-3 py-2.5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40';
+  'flex w-full gap-2 rounded-btn px-3 py-2.5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-brand-700';
 
 /** Hover tones for menu rows — exactly one per item. Text colour stays with the instance. */
 export const MENU_ITEM_TONE = {

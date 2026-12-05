@@ -90,7 +90,7 @@ export function ActivityTable({
                     aria-pressed={a.id === selectedId}
                     // Only a placed activity has a marker to show (code review PR #46).
                     title={a.place ? 'Xem trên bản đồ' : undefined}
-                    className={`-mx-1 block max-w-full rounded px-1 text-left font-medium break-words outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
+                    className={`-mx-1 block max-w-full rounded px-1 text-left font-medium break-words outline-none focus-visible:ring-2 focus-visible:ring-brand-700 ${
                       skipped ? 'line-through' : ''
                     }`}
                   >

@@ -576,7 +576,7 @@ describe('review fixes UI-3 (round 3)', () => {
     useTrips.setState({ trips: [trip] });
     const id = trip.days[0]!.activities[0]!.id;
     render(<TripPage id={trip.id} />);
-    const selected = () => document.querySelector(`#card-${CSS.escape(id)} .ring-brand-100`);
+    const selected = () => document.querySelector(`#card-${CSS.escape(id)} .ring-brand-300`);
     fireEvent.click(document.querySelector(`#card-${CSS.escape(id)} .cursor-pointer`)!);
     expect(selected()).toBeTruthy();
     fireEvent.click(screen.getAllByRole('tab')[0]!);
@@ -750,5 +750,101 @@ describe('review UI-4 (itinerary)', () => {
     expect(screen.getByRole('menuitem', { name: 'Xóa Eo Gió' }).className).toContain(
       'text-red-600',
     );
+  });
+});
+
+describe('review UI-4 round 2 (itinerary)', () => {
+  /** Fake the strip geometry (jsdom has no layout) and fire a scroll to re-measure. */
+  const geometry = (el: HTMLElement, g: { left: number; client: number; width: number }) => {
+    Object.defineProperty(el, 'scrollLeft', { value: g.left, configurable: true });
+    Object.defineProperty(el, 'clientWidth', { value: g.client, configurable: true });
+    Object.defineProperty(el, 'scrollWidth', { value: g.width, configurable: true });
+    act(() => {
+      fireEvent.scroll(el);
+    });
+  };
+
+  it('a focused scroll arrow that reaches its end hands focus to the arrow back, not <body>', () => {
+    const { days } = seed();
+    const { container } = render(<DayTabs days={days} current={0} today="" onSelect={() => {}} />);
+    const strip = container.querySelector('[role="tablist"]') as HTMLElement;
+    geometry(strip, { left: 300, client: 300, width: 1000 });
+    const next = screen.getByRole('button', { name: 'Cuộn tới các ngày sau' });
+    next.focus();
+    geometry(strip, { left: 700, client: 300, width: 1000 }); // end reached
+    expect(screen.queryByRole('button', { name: 'Cuộn tới các ngày sau' })).toBeNull();
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Cuộn về các ngày trước' }),
+    );
+  });
+
+  it('no arrow left at all: focus goes to the selected tab', () => {
+    const { days } = seed();
+    const { container } = render(<DayTabs days={days} current={2} today="" onSelect={() => {}} />);
+    const strip = container.querySelector('[role="tablist"]') as HTMLElement;
+    geometry(strip, { left: 0, client: 300, width: 1000 });
+    screen.getByRole('button', { name: 'Cuộn tới các ngày sau' }).focus();
+    geometry(strip, { left: 0, client: 1000, width: 1000 }); // strip got wide enough
+    expect(document.activeElement).toBe(screen.getAllByRole('tab')[2]);
+  });
+
+  it('an arrow that loses focus normally is not re-focused when it later disappears', () => {
+    const { days } = seed();
+    const { container } = render(<DayTabs days={days} current={0} today="" onSelect={() => {}} />);
+    const strip = container.querySelector('[role="tablist"]') as HTMLElement;
+    geometry(strip, { left: 300, client: 300, width: 1000 });
+    screen.getByRole('button', { name: 'Cuộn tới các ngày sau' }).focus();
+    const tab = screen.getAllByRole('tab')[0]!;
+    tab.focus();
+    geometry(strip, { left: 700, client: 300, width: 1000 });
+    expect(document.activeElement).toBe(tab);
+  });
+
+  it('a new set of tabs with the SAME day count is observed for resizes too', () => {
+    const observed: Element[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe(el: Element) {
+          observed.push(el);
+        }
+        disconnect() {}
+        unobserve() {}
+      },
+    );
+    try {
+      const a = createTrip({ name: 'A', startDate: '2099-01-01', endDate: '2099-01-03' });
+      const b = createTrip({ name: 'B', startDate: '2099-02-01', endDate: '2099-02-03' });
+      const { rerender } = render(
+        <DayTabs days={a.days} current={0} today="" onSelect={() => {}} />,
+      );
+      rerender(<DayTabs days={b.days} current={0} today="" onSelect={() => {}} />);
+      for (const tab of screen.getAllByRole('tab')) expect(observed).toContain(tab);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("an inactive tab's today dot is brand-700 (≥ 3:1 on white), not the pale brand-500", () => {
+    const { days } = seed();
+    render(<DayTabs days={days} current={0} today={days[2]!.date} onSelect={() => {}} />);
+    const dot = screen.getAllByRole('tab')[2]!.querySelector('.h-2.w-2')!;
+    expect(dot.className).toContain('bg-brand-700');
+  });
+
+  it('the selected card stands out: brand-700 border + brand-300 ring', () => {
+    render(
+      <ActivityCard
+        activity={act_({ id: 'a', title: 'Eo Gió' })}
+        index={0}
+        dayIndex={0}
+        selected
+        onSelect={() => {}}
+        onEdit={() => {}}
+      />,
+    );
+    const box = document.querySelector('.cursor-pointer')!;
+    expect(box.className).toContain('border-brand-700');
+    expect(box.className).toContain('ring-brand-300');
   });
 });

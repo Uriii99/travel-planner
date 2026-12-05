@@ -276,7 +276,7 @@ body {
 }
 .mk-sel {
   transform: scale(1.25);
-  box-shadow: 0 0 0 4px rgb(21 94 117 / 0.35);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-brand-700) 35%, transparent);
 }
 
 /* Edge/Chrome render their own reveal-button inside password inputs — hide it,

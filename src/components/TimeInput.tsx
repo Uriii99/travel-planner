@@ -277,7 +277,7 @@ function Drum({
             choose(e.key === 'Home' ? 0 : count - 1);
           }
         }}
-        className="scrollbar-none relative h-[220px] snap-y snap-mandatory overflow-y-auto overscroll-contain rounded-btn outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
+        className="scrollbar-none relative h-[220px] snap-y snap-mandatory overflow-y-auto overscroll-contain rounded-btn outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
       >
         <div className="py-[88px]">
           {Array.from({ length: count }, (_, i) => (

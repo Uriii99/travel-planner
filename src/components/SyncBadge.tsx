@@ -9,7 +9,7 @@ import { useTrips } from '../store/trips';
 const CARD = 'rounded-card border border-red-200 bg-white p-4 shadow-lg';
 /** min-h-11: 44 px touch targets — these banners show on phones (skill touch-target-size). */
 const BTN_BASE =
-  'min-h-11 flex-1 rounded-btn px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40';
+  'min-h-11 flex-1 rounded-btn px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-brand-700';
 const BTN_MAIN = `${BTN_BASE} bg-brand-400 font-medium text-brand-900 hover:bg-brand-500`;
 const BTN_ALT = `${BTN_BASE} border border-field bg-white text-slate-700 hover:bg-slate-50`;
 

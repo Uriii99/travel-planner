@@ -231,6 +231,23 @@ describe('strip text summary — đã đi / chưa đi / bỏ qua in words', () =
     expect(card.textContent).toContain('Bỏ qua 1');
   });
 
+  it('review UI-4: the legend covers the amber "Tiếp theo" dot and a visible "Chưa đi" swatch', () => {
+    const trip = withActivities(ongoingTrip('Đà Lạt', 3, 1), ['done', 'planned', 'planned'], 1);
+    useTrips.setState({ trips: [trip], hydrated: true } as never);
+    render(<TripsPage />);
+    const next = screen.getByText('Tiếp theo', { selector: 'span' });
+    expect(next.querySelector('.bg-accent-400')).toBeTruthy();
+    const left = screen.getByText(/Chưa đi 2/);
+    expect(left.querySelector('.bg-slate-200')!.className).toContain('border-slate-400');
+  });
+
+  it('no "Tiếp theo" legend entry once nothing is left to visit', () => {
+    const trip = withActivities(ongoingTrip('Đà Lạt', 3, 1), ['done', 'skipped'], 1);
+    useTrips.setState({ trips: [trip], hydrated: true } as never);
+    render(<TripsPage />);
+    expect(screen.queryByText('Tiếp theo', { selector: 'span' })).toBeNull();
+  });
+
   it('no summary on an activity-free day', () => {
     useTrips.setState({ trips: [ongoingTrip('Đà Lạt', 3, 1)], hydrated: true } as never);
     render(<TripsPage />);

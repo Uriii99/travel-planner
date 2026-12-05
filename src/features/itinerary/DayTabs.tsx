@@ -27,6 +27,15 @@ type Props = {
 export function DayTabs({ days, current, today, onSelect }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ left: false, right: false });
+  // Which scroll arrow holds keyboard focus (set on focus, cleared on blur). An arrow
+  // unmounts once its end is reached; a removed element fires no blur, so a value left
+  // here after that means focus just fell to <body> with it (review UI-4).
+  const arrowFocus = useRef<'left' | 'right' | null>(null);
+  const leftArrow = useRef<HTMLButtonElement>(null);
+  const rightArrow = useRef<HTMLButtonElement>(null);
+  // The day-id list, as one string: a new set of tabs (another trip with the same number
+  // of days, days replaced) must be observed too, not only a different count.
+  const dayKey = days.map((d) => d.id).join(',');
 
   useEffect(() => {
     scroller.current
@@ -59,8 +68,23 @@ export function DayTabs({ days, current, today, onSelect }: Props) {
       el.removeEventListener('scroll', measure);
       ro.disconnect();
     };
-    // Re-run when days are added/removed: new tabs need observing and scrollWidth moved.
-  }, [days.length]);
+    // Re-run when the tab set changes (added/removed/replaced days): new tab elements need
+    // observing and scrollWidth moved.
+  }, [dayKey]);
+
+  // The focused arrow just vanished (its end reached): hand focus to the opposite arrow
+  // (the way back), else the selected tab — never leave the keyboard user on <body>.
+  useEffect(() => {
+    const side = arrowFocus.current;
+    if (!side || edges[side]) return;
+    arrowFocus.current = null;
+    const active = document.activeElement;
+    if (active && active !== document.body) return; // focus already moved on elsewhere
+    const back = side === 'right' ? leftArrow.current : rightArrow.current;
+    (
+      back ?? scroller.current?.querySelector<HTMLElement>(`[data-day-index="${current}"]`)
+    )?.focus();
+  }, [edges, current]);
 
   const fade =
     edges.left && edges.right ? 'both' : edges.right ? 'right' : edges.left ? 'left' : 'none';
@@ -111,7 +135,7 @@ export function DayTabs({ days, current, today, onSelect }: Props) {
   };
 
   const arrowCls =
-    'absolute top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-brand-700 shadow-md outline-none hover:bg-brand-50 active:bg-brand-100 focus-visible:ring-2 focus-visible:ring-brand-500/40';
+    'absolute top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-brand-700 shadow-md outline-none hover:bg-brand-50 active:bg-brand-100 focus-visible:ring-2 focus-visible:ring-brand-700';
   return (
     <div className="relative mb-3">
       <div
@@ -135,8 +159,14 @@ export function DayTabs({ days, current, today, onSelect }: Props) {
       {edges.left && (
         <button
           type="button"
+          ref={leftArrow}
           aria-label="Cuộn về các ngày trước"
           onClick={() => scrollStep(-1)}
+          onFocus={() => (arrowFocus.current = 'left')}
+          // A blur fired by the removal itself (some engines) must not clear the mark.
+          onBlur={(e) => {
+            if (e.currentTarget.isConnected) arrowFocus.current = null;
+          }}
           className={`${arrowCls} left-0.5`}
         >
           <ChevronLeft size={18} aria-hidden="true" />
@@ -145,8 +175,14 @@ export function DayTabs({ days, current, today, onSelect }: Props) {
       {edges.right && (
         <button
           type="button"
+          ref={rightArrow}
           aria-label="Cuộn tới các ngày sau"
           onClick={() => scrollStep(1)}
+          onFocus={() => (arrowFocus.current = 'right')}
+          // A blur fired by the removal itself (some engines) must not clear the mark.
+          onBlur={(e) => {
+            if (e.currentTarget.isConnected) arrowFocus.current = null;
+          }}
           className={`${arrowCls} right-0.5`}
         >
           <ChevronRight size={18} aria-hidden="true" />
@@ -177,7 +213,7 @@ function DayTab({ day, index, active, isToday, onSelect }: TabProps) {
       tabIndex={active ? 0 : -1}
       data-day-index={index}
       onClick={onSelect}
-      className={`shrink-0 rounded-chip border px-3 py-2 text-left transition outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
+      className={`shrink-0 rounded-chip border px-3 py-2 text-left transition outline-none focus-visible:ring-2 focus-visible:ring-brand-700 ${
         active
           ? 'border-brand-600 bg-brand-400 text-brand-900'
           : target
@@ -191,7 +227,7 @@ function DayTab({ day, index, active, isToday, onSelect }: TabProps) {
         {isToday && (
           <span
             aria-hidden="true"
-            className={`h-2 w-2 shrink-0 rounded-full ${active ? 'bg-brand-900' : 'bg-brand-500'}`}
+            className={`h-2 w-2 shrink-0 rounded-full ${active ? 'bg-brand-900' : 'bg-brand-700'}`}
           />
         )}
         {weekdayVi(day.date)}

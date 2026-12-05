@@ -384,6 +384,8 @@ function StripSummary({ activities }: { activities: Activity[] }) {
   const done = activities.filter((a) => a.status === 'done').length;
   const skipped = activities.filter((a) => a.status === 'skipped').length;
   const left = activities.length - done - skipped;
+  // Same pivot as TodayStrip: the amber "next" dot gets its own legend entry (review UI-4).
+  const hasNext = activities.some((a) => a.status === 'planned');
   return (
     <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-caption text-slate-500">
       <span className="inline-flex items-center gap-1">
@@ -391,9 +393,19 @@ function StripSummary({ activities }: { activities: Activity[] }) {
         Đã đi {done}
       </span>
       <span className="inline-flex items-center gap-1">
-        <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-slate-200" />
+        {/* slate-200 alone is ~1.2:1 on white — the border keeps the swatch visible. */}
+        <span
+          aria-hidden="true"
+          className="h-2.5 w-2.5 rounded-full border border-slate-400 bg-slate-200"
+        />
         Chưa đi {left}
       </span>
+      {hasNext && (
+        <span className="inline-flex items-center gap-1">
+          <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-accent-400" />
+          Tiếp theo
+        </span>
+      )}
       <span className="inline-flex items-center gap-1">
         <span
           aria-hidden="true"

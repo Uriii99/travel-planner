@@ -205,7 +205,7 @@ export function BudgetReport({ trip, onAdd }: { trip: Trip; onAdd?: () => void }
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
           aria-controls="budget-report"
-          className="flex min-h-11 w-full items-center justify-between rounded-btn border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
+          className="flex min-h-11 w-full items-center justify-between rounded-btn border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
         >
           {open ? 'Thu gọn báo cáo' : 'Xem báo cáo'}
           <ChevronDown

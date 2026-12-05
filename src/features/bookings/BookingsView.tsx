@@ -124,7 +124,7 @@ export function BookingsView({ trip }: { trip: Trip }) {
             type="button"
             onClick={() => setPastOpen((v) => !v)}
             aria-expanded={pastOpen}
-            className="flex min-h-11 w-full items-center justify-between rounded-btn px-1 text-sm font-semibold text-slate-500 outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
+            className="flex min-h-11 w-full items-center justify-between rounded-btn px-1 text-sm font-semibold text-slate-500 outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
           >
             Đã qua ({past.length})
             <ChevronDown size={18} className={pastOpen ? 'rotate-180' : ''} />
@@ -288,7 +288,7 @@ function TicketCard({
             type="button"
             onClick={() => void copy()}
             aria-label={`Chép mã ${b.code}`}
-            className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded-btn px-4 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
+            className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded-btn px-4 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-brand-700 ${
               copied === 'ok'
                 ? 'bg-emerald-600 text-white'
                 : 'border border-field bg-white text-slate-700 active:bg-slate-100'

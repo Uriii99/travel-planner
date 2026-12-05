@@ -285,7 +285,7 @@ export function ChecklistView({ trip }: { trip: Trip }) {
                     aria-pressed={item.checked}
                     aria-label={item.checked ? `Bỏ tick ${item.text}` : `Tick ${item.text}`}
                     // 44 px touch target around a 28 px box (spec §1.2 rule 1).
-                    className="-my-1 -ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-chip outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
+                    className="-my-1 -ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-chip outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
                   >
                     <span
                       className={`flex h-7 w-7 items-center justify-center rounded-chip border ${

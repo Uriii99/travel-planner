@@ -212,7 +212,7 @@ export function AccountMenu() {
               type="button"
               role="menuitem"
               onClick={() => {
-                setOpen(false);
+                pick();
                 setDeleting(true);
               }}
               className={`${menuItemCls('danger')} items-start text-red-700`}

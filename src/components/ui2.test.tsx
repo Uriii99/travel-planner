@@ -360,7 +360,12 @@ describe('shared menu keyboard (GĐ 8 UI-3)', () => {
   it('AccountMenu: an item that opens a confirm first parks focus on the account button (review UI-4)', () => {
     render(<AccountMenu />);
     const trigger = screen.getByRole('button', { name: 'Tài khoản bob' });
-    for (const name of ['Thoát', /Thoát trên các thiết bị khác/, /Thoát và xóa dữ liệu/]) {
+    for (const name of [
+      'Thoát',
+      /Thoát trên các thiết bị khác/,
+      /Thoát và xóa dữ liệu/,
+      /Xóa tài khoản/,
+    ]) {
       fireEvent.click(trigger);
       const seen: (Element | null)[] = [];
       const proto = HTMLDialogElement.prototype;
