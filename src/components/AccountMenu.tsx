@@ -7,7 +7,7 @@ import { useSync } from '../store/sync';
 import { showToast } from '../store/toast';
 import { DeleteAccountDialog } from './DeleteAccountDialog';
 import { ConfirmDialog } from './Dialog';
-import { MENU_ITEM_CLS } from './ui';
+import { MENU_ITEM_CLS, MENU_ITEM_TONE } from './ui';
 
 /**
  * Circular account button for the page header: first letter of the username, opening a
@@ -194,7 +194,7 @@ export function AccountMenu() {
               }}
               // Plain sign-out is the safe, everyday action: neutral. Red is kept for the one
               // item that destroys data on this device (review v0.7.3).
-              className={`${MENU_ITEM_CLS} items-center font-medium text-slate-700 hover:bg-slate-50`}
+              className={`${MENU_ITEM_CLS} ${MENU_ITEM_TONE.default} items-center font-medium text-slate-700`}
             >
               <LogOut size={16} aria-hidden="true" />
               Thoát
@@ -207,7 +207,7 @@ export function AccountMenu() {
                 setConfirm('others');
               }}
               disabled={offline}
-              className={`${MENU_ITEM_CLS} items-start text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent`}
+              className={`${MENU_ITEM_CLS} ${MENU_ITEM_TONE.default} items-start text-slate-600 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent`}
             >
               <MonitorSmartphone size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
               <span>
@@ -224,7 +224,7 @@ export function AccountMenu() {
                 setOpen(false);
                 setConfirm('wipe');
               }}
-              className={`${MENU_ITEM_CLS} items-start text-red-600 hover:bg-red-50`}
+              className={`${MENU_ITEM_CLS} ${MENU_ITEM_TONE.danger} items-start text-red-600`}
             >
               <Trash2 size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
               <span>
@@ -242,7 +242,7 @@ export function AccountMenu() {
                 setOpen(false);
                 setDeleting(true);
               }}
-              className={`${MENU_ITEM_CLS} items-start text-red-700 hover:bg-red-50`}
+              className={`${MENU_ITEM_CLS} ${MENU_ITEM_TONE.danger} items-start text-red-700`}
             >
               <UserX size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
               <span>

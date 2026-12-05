@@ -160,7 +160,9 @@ export function BudgetReport({ trip, onAdd }: { trip: Trip; onAdd?: () => void }
         <div id="budget-report" className="space-y-3">
           {hasExpenses && (
             <>
-              <div className="flex items-center justify-between rounded-card border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">
+              <div
+                className={`${CARD_CLS} flex items-center justify-between px-3 py-2 text-xs text-slate-600`}
+              >
                 <span>
                   TB <b className="tabular-nums">{formatVndShort(stats.avgPerDay)}</b>/ngày
                 </span>
@@ -174,7 +176,7 @@ export function BudgetReport({ trip, onAdd }: { trip: Trip; onAdd?: () => void }
                 <button
                   type="button"
                   onClick={() => void copySummary()}
-                  className={`${btnSecondary} flex-1 text-xs`}
+                  className={`${btnSecondary} flex-1 text-xs lg:min-h-10`}
                 >
                   <Copy size={13} />
                   {copied === 'ok'
@@ -192,7 +194,7 @@ export function BudgetReport({ trip, onAdd }: { trip: Trip; onAdd?: () => void }
                       'text/csv;charset=utf-8',
                     )
                   }
-                  className={`${btnSecondary} flex-1 text-xs`}
+                  className={`${btnSecondary} flex-1 text-xs lg:min-h-10`}
                 >
                   <Download size={13} />
                   Xuất CSV

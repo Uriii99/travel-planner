@@ -99,11 +99,20 @@ export const PICKER_ITEM_IDLE_CLS = 'border-field bg-white text-slate-600 active
 
 /**
  * One menu-item look (F11, review UI-2): every role="menuitem" row across popover menus
- * (account menu, trip card menu …) shares layout/radius/padding/typography. Alignment and
- * hover colour stay with the instance — single-line rows add `items-center`, rows with a
- * sublabel add `items-start`, danger rows hover red instead of slate.
+ * (account menu, trip card menu …) shares layout/radius/padding/typography/focus ring.
+ * Alignment stays with the instance (`items-center` / `items-start`); the hover colour
+ * comes from MENU_ITEM_TONE so a danger row can never keep the slate hover underneath
+ * (review UI-2 round 3 — "Xóa kế hoạch" in the card menu hovered grey). The ring matches
+ * BTN_BASE / PICKER_ITEM_CLS so keyboard users see where they are inside a menu.
  */
-export const MENU_ITEM_CLS = 'flex w-full gap-2 rounded-btn px-3 py-2.5 text-left text-sm';
+export const MENU_ITEM_CLS =
+  'flex w-full gap-2 rounded-btn px-3 py-2.5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40';
+
+/** Hover tones for menu rows — exactly one per item. Text colour stays with the instance. */
+export const MENU_ITEM_TONE = {
+  default: 'hover:bg-slate-50',
+  danger: 'hover:bg-red-50',
+} as const;
 
 /** pickerCls(true/false) — the full picker button classes for the two states. */
 export const pickerCls = (active: boolean) =>

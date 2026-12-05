@@ -15,7 +15,7 @@ import {
 import { BrandMark } from '../../components/BrandMark';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { ConfirmDialog } from '../../components/Dialog';
-import { btnPrimary, btnSecondary, MENU_ITEM_CLS } from '../../components/ui';
+import { btnPrimary, btnSecondary, MENU_ITEM_CLS, MENU_ITEM_TONE } from '../../components/ui';
 import { EmptyState } from '../../components/EmptyState';
 import { InstallHint } from '../../components/InstallHint';
 import { OfflineBar, SyncStatus } from '../../components/SyncStatus';
@@ -97,7 +97,7 @@ export function TripsPage() {
         className="sticky top-0 border-b border-slate-200 bg-white/95 backdrop-blur"
         style={{ zIndex: Z.header }}
       >
-        <div className="mx-auto flex h-14 max-w-5xl items-center gap-2 px-4">
+        <div className="mx-auto flex h-14 max-w-5xl items-center gap-2 px-4 max-lg:[@media(max-height:480px)]:h-10">
           <BrandMark className="h-7 w-7 shrink-0 rounded-[22%]" />
           <span className="min-w-0 flex-1 truncate font-semibold text-brand-800">
             Sổ Tay Kế Hoạch
@@ -380,7 +380,7 @@ function CardMenu({ trip, onEdit, onDelete, onDuplicate, onExport }: CardProps) 
       document.removeEventListener('keydown', onKey);
     };
   }, [open]);
-  const item = `${MENU_ITEM_CLS} items-center hover:bg-slate-50`;
+  const item = `${MENU_ITEM_CLS} ${MENU_ITEM_TONE.default} items-center`;
   const run = (fn: () => void) => () => {
     setOpen(false);
     fn();
@@ -412,7 +412,11 @@ function CardMenu({ trip, onEdit, onDelete, onDuplicate, onExport }: CardProps) 
           <button role="menuitem" className={item} onClick={run(onExport)}>
             <Download size={16} /> Xuất file JSON
           </button>
-          <button role="menuitem" className={`${item} text-red-600`} onClick={run(onDelete)}>
+          <button
+            role="menuitem"
+            className={`${MENU_ITEM_CLS} ${MENU_ITEM_TONE.danger} items-center text-red-600`}
+            onClick={run(onDelete)}
+          >
             <Trash2 size={16} /> Xóa kế hoạch
           </button>
         </div>
