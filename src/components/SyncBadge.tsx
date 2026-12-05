@@ -11,7 +11,7 @@ const CARD = 'rounded-xl border border-red-200 bg-white p-4 shadow-lg';
 const BTN_BASE =
   'min-h-11 flex-1 rounded-lg px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40';
 const BTN_MAIN = `${BTN_BASE} bg-brand-600 font-medium text-white hover:bg-brand-700`;
-const BTN_ALT = `${BTN_BASE} border border-slate-300 bg-white text-slate-700 hover:bg-slate-50`;
+const BTN_ALT = `${BTN_BASE} border border-field bg-white text-slate-700 hover:bg-slate-50`;
 
 export function SyncBadge() {
   const conflicts = useSync((s) => s.conflicts);
