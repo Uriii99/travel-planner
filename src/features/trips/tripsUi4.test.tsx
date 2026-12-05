@@ -101,28 +101,62 @@ describe('F7 — the ongoing card is ONE link (1a)', () => {
   });
 });
 
-describe('day-progress bars (1b)', () => {
-  it('one bar per day; past solid / today ringed / future hollow — shape differs, not only colour', () => {
-    useTrips.setState({ trips: [ongoingTrip('Đà Lạt', 4, 1)], hydrated: true } as never);
+describe('trip-progress bar (1b) — synced with the strip status language', () => {
+  it('one segment per day, painted by actual completion: settled days teal, empty/unsettled pale', () => {
+    let trip = ongoingTrip('Đà Lạt', 4, 1);
+    trip = withActivities(trip, ['done', 'skipped'], 0); // day 1: fully settled
+    trip = withActivities(trip, ['done', 'planned'], 1); // day 2 (today): half settled
+    // days 3-4: no activities at all — free days are pale, there is nothing to complete
+    useTrips.setState({ trips: [trip], hydrated: true } as never);
     render(<TripsPage />);
-    const dots = screen.getByRole('img', { name: 'Ngày 2 trên 4' });
-    const bars = [...dots.querySelectorAll('span')];
-    expect(bars).toHaveLength(4);
-    expect(bars[0]!.className).toContain('bg-brand-700'); // past: solid
-    expect(bars[0]!.className).not.toContain('border');
-    expect(bars[1]!.className).toContain('ring-2'); // today: ringed — a SHAPE difference
-    expect(bars[2]!.className).toContain('border');
-    expect(bars[2]!.className).not.toContain('bg-brand-700'); // future: hollow
-    expect(bars[3]!.className).toContain('border');
+    const bar = screen.getByRole('img', { name: 'Ngày 2 trên 4' });
+    const segs = [...bar.querySelectorAll(':scope > span')];
+    expect(segs).toHaveLength(4);
+    const fill = (el: Element) => el.querySelector('span')?.style.width ?? null;
+    expect(fill(segs[0]!)).toBe('100%'); // fully settled → solid teal
+    expect(fill(segs[1]!)).toBe('50%'); // half settled → proportional fill
+    expect(fill(segs[2]!)).toBeNull(); // free day → pale, no fill
+    expect(fill(segs[3]!)).toBeNull();
+    for (const el of segs) expect(el.className).toContain('bg-slate-200'); // pale track base
+    expect(segs[0]!.querySelector('span')!.className).toContain('bg-brand-700');
   });
 
-  it('every bar is flex-1: all 30 days share one row, no truncation', () => {
-    useTrips.setState({ trips: [ongoingTrip('Xuyên Việt', 30, 14)], hydrated: true } as never);
+  it('no ring or accent anywhere — the fill is the only signal, teal keeps one meaning', () => {
+    const trip = withActivities(ongoingTrip('Đà Lạt', 3, 1), ['done', 'planned'], 1);
+    useTrips.setState({ trips: [trip], hydrated: true } as never);
     render(<TripsPage />);
-    const dots = screen.getByRole('img', { name: 'Ngày 15 trên 30' });
-    const bars = [...dots.querySelectorAll('span')];
-    expect(bars).toHaveLength(30); // all days shown, no truncation needed
-    for (const b of bars) expect(b.className).toContain('flex-1');
+    const segs = [
+      ...screen.getByRole('img', { name: 'Ngày 2 trên 3' }).querySelectorAll(':scope > span'),
+    ];
+    // Owner decision (review round 4): the amber ring was visual noise — "Ngày N/M" and the
+    // fill already say where today is, so today is just another completion-painted segment.
+    for (const el of segs) expect(el.className).not.toContain('ring-2');
+    expect(segs[1]!.querySelector('span')!.className).toContain('bg-brand-700');
+    expect(segs[1]!.querySelector('span')!.className).not.toContain('bg-accent');
+  });
+
+  it('counts done AND skipped as settled — both mean the day was handled', () => {
+    const trip = withActivities(ongoingTrip('Đà Lạt', 3, 1), ['skipped', 'skipped'], 1);
+    useTrips.setState({ trips: [trip], hydrated: true } as never);
+    render(<TripsPage />);
+    const segs = [
+      ...screen.getByRole('img', { name: 'Ngày 2 trên 3' }).querySelectorAll(':scope > span'),
+    ];
+    expect(segs[1]!.querySelector('span')!.style.width).toBe('100%');
+  });
+
+  it('a 60-day trip still fits: long trips switch to the 1 px gap, one segment per day', () => {
+    useTrips.setState({ trips: [ongoingTrip('Xuyên Á', 60, 0)], hydrated: true } as never);
+    render(<TripsPage />);
+    const bar = screen.getByRole('img', { name: 'Ngày 1 trên 60' });
+    expect(bar.className).toContain('gap-px');
+    expect(bar.querySelectorAll(':scope > span')).toHaveLength(60);
+  });
+
+  it('short trips keep the roomier gap-1', () => {
+    useTrips.setState({ trips: [ongoingTrip('Đà Lạt', 4, 1)], hydrated: true } as never);
+    render(<TripsPage />);
+    expect(screen.getByRole('img', { name: 'Ngày 2 trên 4' }).className).toContain('gap-1');
   });
 });
 
@@ -231,21 +265,16 @@ describe('strip text summary — đã đi / chưa đi / bỏ qua in words', () =
     expect(card.textContent).toContain('Bỏ qua 1');
   });
 
-  it('review UI-4: the legend covers the amber "Tiếp theo" dot and a visible "Chưa đi" swatch', () => {
+  it('the legend is exactly three states — đã đi / chưa đi / bỏ qua — never a "Tiếp theo" entry', () => {
     const trip = withActivities(ongoingTrip('Đà Lạt', 3, 1), ['done', 'planned', 'planned'], 1);
     useTrips.setState({ trips: [trip], hydrated: true } as never);
     render(<TripsPage />);
-    const next = screen.getByText('Tiếp theo', { selector: 'span' });
-    expect(next.querySelector('.bg-accent-400')).toBeTruthy();
+    // Owner decision (round 4): three states only, as originally approved — the amber dot
+    // is already explained by the "Tiếp theo …" text line beneath the strip. The next stop
+    // counts inside "Chưa đi".
+    expect(screen.queryByText('Tiếp theo', { selector: 'span' })).toBeNull();
     const left = screen.getByText(/Chưa đi 2/);
     expect(left.querySelector('.bg-slate-200')!.className).toContain('border-slate-400');
-  });
-
-  it('no "Tiếp theo" legend entry once nothing is left to visit', () => {
-    const trip = withActivities(ongoingTrip('Đà Lạt', 3, 1), ['done', 'skipped'], 1);
-    useTrips.setState({ trips: [trip], hydrated: true } as never);
-    render(<TripsPage />);
-    expect(screen.queryByText('Tiếp theo', { selector: 'span' })).toBeNull();
   });
 
   it('no summary on an activity-free day', () => {
@@ -257,24 +286,16 @@ describe('strip text summary — đã đi / chưa đi / bỏ qua in words', () =
 });
 
 describe('review UI-4 (trips list)', () => {
-  it('a 60-day trip fits a 360 px phone card: long trips use a 1 px gap', () => {
-    useTrips.setState({ trips: [ongoingTrip('Xuyên Á', 60, 0)], hydrated: true } as never);
-    render(<TripsPage />);
-    const dots = screen.getByRole('img', { name: 'Ngày 1 trên 60' });
-    expect(dots.className).toContain('gap-px');
-    expect(dots.className).not.toContain('gap-1');
-    // Non-shrinking minimum: 59 gaps × 1 px + 59 future bars × 2 px border ≈ 177 px, well
-    // inside the ~304 px content box of a 360 px card (gap-1 needed ≈ 354 px).
-    const bordered = [...dots.querySelectorAll('span')].filter((b) =>
-      b.className.includes('border'),
-    ).length;
-    expect(59 * 1 + bordered * 2).toBeLessThan(304);
-  });
-
-  it('short trips keep the roomier gap-1', () => {
-    useTrips.setState({ trips: [ongoingTrip('Đà Lạt', 4, 1)], hydrated: true } as never);
-    render(<TripsPage />);
-    expect(screen.getByRole('img', { name: 'Ngày 2 trên 4' }).className).toContain('gap-1');
+  it('the "+N" overflow chips keep clear of the neighbouring dots (review round 2)', () => {
+    const statuses = Array.from({ length: 15 }, (_, i) => (i < 3 ? 'done' : 'planned'));
+    const trip = withActivities(ongoingTrip('Đà Lạt', 3, 1), statuses, 1);
+    useTrips.setState({ trips: [trip], hydrated: true } as never);
+    const { container } = render(<TripsPage />);
+    const before = container.querySelector('[data-strip-more="before"]');
+    if (before) expect(before.className).toContain('mr-2.5');
+    const after = container.querySelector('[data-strip-more="after"]');
+    if (after) expect(after.className).toContain('ml-2.5');
+    expect(before ?? after).toBeTruthy(); // 15 activities always overflow the 9-dot window
   });
 
   it('the card link still announces the next stop and the amount spent (aria-describedby)', () => {
@@ -333,5 +354,81 @@ describe('review UI-4 (trips list)', () => {
     const s = strip([...D(10), ...P(10)]); // next = #11 → window #9–#17
     expect(s.before).toBe('+8');
     expect(s.after).toBe('+3');
+  });
+});
+
+describe('review UI-5 (strip key)', () => {
+  it('the amber next-stop dot is explained by the same amber dot on the "Tiếp theo" line', () => {
+    const trip = withActivities(ongoingTrip('Đà Lạt', 3, 1), ['done', 'planned', 'planned'], 1);
+    useTrips.setState({ trips: [trip], hydrated: true } as never);
+    const { container } = render(<TripsPage />);
+    const strip = container.querySelector('[aria-hidden="true"].mt-3')!;
+    expect(strip.querySelector('.bg-accent-400')).toBeTruthy(); // amber in the strip…
+    const line = screen.getByText(/^Tiếp theo/, { selector: 'p' });
+    const key = line.querySelector('[data-next-key]')!;
+    expect(key.className).toContain('bg-accent-400'); // …and its key on the words
+    expect(key.getAttribute('aria-hidden')).toBe('true');
+    // The legend itself stays at three states (owner decision, 138a037).
+    expect(screen.queryByText('Tiếp theo', { selector: 'span' })).toBeNull();
+  });
+
+  it('no key dot when nothing is left today', () => {
+    const trip = withActivities(ongoingTrip('Đà Lạt', 3, 1), ['done'], 1);
+    useTrips.setState({ trips: [trip], hydrated: true } as never);
+    const { container } = render(<TripsPage />);
+    expect(container.querySelector('[data-next-key]')).toBeNull();
+  });
+});
+
+describe('review UI-5 round 2 (card order + today bar)', () => {
+  /** Day 2 of a 3-day trip with the given activities, in this LIST order. */
+  const tripWith = (acts: Partial<Activity>[]) => {
+    let t = ongoingTrip('Đà Lạt', 3, 1);
+    const dayId = t.days[1]!.id;
+    for (const a of acts)
+      t = addActivity(t, dayId, { title: 'x', category: 'sight', status: 'planned', ...a });
+    useTrips.setState({ trips: [t], hydrated: true } as never);
+    return t;
+  };
+  const stripDots = (c: HTMLElement) => [
+    ...c.querySelector('[aria-hidden="true"].mt-3')!.querySelectorAll('.rounded-full'),
+  ];
+
+  it('after a drag-reorder the card reads the day in time order, like Hôm nay', () => {
+    // List order: tonight first, this morning second.
+    tripWith([
+      { title: 'Chợ đêm', startTime: '18:00' },
+      { title: 'Ăn sáng', startTime: '08:00' },
+    ]);
+    const { container } = render(<TripsPage />);
+    const line = screen.getByText(/^Tiếp theo/, { selector: 'p' });
+    expect(line.textContent).toContain('08:00');
+    expect(line.textContent).toContain('Ăn sáng');
+    const dots = stripDots(container);
+    // Time order, itinerary numbers kept: #2 (08:00, next) then #1 (18:00).
+    expect(dots.map((d) => d.textContent)).toEqual(['2', '1']);
+    expect(dots[0]!.className).toContain('bg-accent-400');
+  });
+
+  it('ticking the morning stop reads "done → next" left to right, never done after planned', () => {
+    tripWith([
+      { title: 'Chợ đêm', startTime: '18:00' },
+      { title: 'Ăn sáng', startTime: '08:00', status: 'done' },
+    ]);
+    const { container } = render(<TripsPage />);
+    const dots = stripDots(container);
+    expect(dots[0]!.querySelector('svg')).toBeTruthy(); // ✓ first
+    expect(dots[1]!.className).toContain('bg-accent-400'); // then the next stop
+    expect(screen.getByText(/^Tiếp theo/, { selector: 'p' }).textContent).toContain('Chợ đêm');
+  });
+
+  it("today's day bar is taller (shape cue), the others are not", () => {
+    useTrips.setState({ trips: [ongoingTrip('Xuyên Việt', 30, 11)], hydrated: true } as never);
+    render(<TripsPage />);
+    const bars = [...screen.getByRole('img', { name: 'Ngày 12 trên 30' }).children];
+    const tall = bars.filter((b) => b.className.includes('h-2.5'));
+    expect(tall).toHaveLength(1);
+    expect(bars.indexOf(tall[0]!)).toBe(11);
+    expect(tall[0]!.hasAttribute('data-today')).toBe(true);
   });
 });

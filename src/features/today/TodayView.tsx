@@ -20,6 +20,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatDayMonth, formatTimeRange, weekdayVi } from '../../lib/dates';
 import { HERO_AMBER_CLS, TAPE_CLS } from '../../components/ui';
+import { Dialog } from '../../components/Dialog';
 import { directionsUrl, isGoogleMapsUrl, isShortMapsUrl } from '../../lib/maps';
 import { formatVnd } from '../../lib/money';
 import {
@@ -30,6 +31,7 @@ import {
   formatCountdown,
   formatLate,
   lateMinutes,
+  minutesOf,
   moveTargets,
   pickNext,
   sumExpenses,
@@ -45,7 +47,6 @@ import { useTrips } from '../../store/trips';
 import { safeHttpUrl } from '../../lib/url';
 import type { Activity, Booking, Trip } from '../../types/trip';
 import { CategoryChip } from '../itinerary/ActivityCard';
-import { CATEGORIES } from '../itinerary/categories';
 
 const BOOKING_ICON = { flight: Plane, train: Train, bus: Bus, hotel: Hotel, other: Bed } as const;
 
@@ -212,6 +213,9 @@ function During({
 }) {
   const updateTrip = useTrips((s) => s.updateTrip);
   const update = (fn: (t: Trip) => Trip) => updateTrip(trip.id, fn);
+  const [pending, setPending] = useState<{ activity: Activity; status: 'done' | 'skipped' } | null>(
+    null,
+  );
   // Lookup by date, not array index — days can be sparse/reordered after edits (review 1.6).
   const day = trip.days.find((d) => d.date === date) ?? trip.days[dayIndex];
   const nowMin = vietnamMinutes(now);
@@ -230,12 +234,84 @@ function During({
   const finished = order.filter((i) => acts[i]!.status !== 'planned');
 
   // Status changes are instant + undoable (spec §1.2 rule 5) instead of silently flipping.
+  // Out-of-order guard (review round 3 — the strip must read like the progress bar, one
+  // direction only): ticking an activity done/skipped while earlier same-day entries are
+  // still planned first asks how to settle those — one extra tap, reality can still win
+  // ("chỉ cái này") because travel genuinely deviates from plans.
+  const applyStatuses = (changes: { id: string; status: Activity['status'] }[], label: string) => {
+    const before = new Map(acts.map((x) => [x.id, x.status]));
+    update((t) => changes.reduce((nt, c) => updateActivity(nt, c.id, { status: c.status }), t));
+    if (!label) return; // the undo path restores quietly — no toast for reverting
+    // Undo restores only entries that still carry the status this batch set — a later
+    // change (re-ticked card, sync from another device) is never overwritten (review UI-5:
+    // a batch can now cover several entries).
+    const statusIn = (t: Trip, id: string) =>
+      t.days.flatMap((d) => d.activities).find((x) => x.id === id)?.status;
+    showToast(label, () =>
+      update((t) =>
+        changes.reduce(
+          (nt, c) =>
+            statusIn(nt, c.id) === c.status
+              ? updateActivity(nt, c.id, { status: before.get(c.id) ?? 'planned' })
+              : nt,
+          t,
+        ),
+      ),
+    );
+  };
+
+  // "Earlier" = a STRICTLY earlier start time, as this screen orders the day (todayOrder:
+  // by start time, untimed last) — review UI-5: the raw list order could name (and
+  // settle) tonight's stop when ticking this morning's after a drag-reorder, and two
+  // parallel options at the same time are not "before" one another. An untimed entry
+  // ("trong ngày") has no place in the sequence: it neither asks nor is swept up.
+  const earlierPlannedOf = (a: Activity) => {
+    if (!a.startTime) return [];
+    const at = minutesOf(a.startTime);
+    return order
+      .map((i) => acts[i]!)
+      .filter((x) => x.status === 'planned' && x.startTime && minutesOf(x.startTime) < at);
+  };
+
+  // The dialog works on the LIVE entry, not the snapshot taken when it opened (review
+  // UI-5): if it was deleted, settled elsewhere (sync, undo) or nothing earlier is left
+  // pending, the question is moot — close it without touching anything.
+  const live = pending ? acts.find((x) => x.id === pending.activity.id) : undefined;
+  const asking = !!live && live.status === 'planned' && earlierPlannedOf(live).length > 0;
+  if (pending && !asking) setPending(null); // render-phase reset (React-sanctioned pattern)
+
+  const settle = (mode: 'all-done' | 'all-skipped' | 'only') => {
+    if (!pending || !live || !asking) return;
+    const a = live;
+    const { status } = pending;
+    const earlier = earlierPlannedOf(a);
+    const changes = [
+      ...(mode === 'only'
+        ? []
+        : earlier.map((x) => ({
+            id: x.id,
+            status: (mode === 'all-done' ? 'done' : 'skipped') as Activity['status'],
+          }))),
+      { id: a.id, status },
+    ];
+    setPending(null);
+    const base = `${status === 'done' ? 'Đã đi' : 'Đã bỏ qua'}: ${a.title}`;
+    applyStatuses(changes, changes.length > 1 ? `${base} (+${changes.length - 1} trước đó)` : base);
+  };
+
   const setStatus = (a: Activity, status: Activity['status']) => {
-    const before = a.status;
-    update((t) => updateActivity(t, a.id, { status }));
-    if (status === 'planned') return;
-    showToast(`${status === 'done' ? 'Đã đi' : 'Đã bỏ qua'}: ${a.title}`, () =>
-      update((t) => updateActivity(t, a.id, { status: before })),
+    if (status === 'planned') {
+      // The undo path — never intercepted.
+      applyStatuses([{ id: a.id, status }], '');
+      return;
+    }
+    if (earlierPlannedOf(a).length > 0) {
+      setPending({ activity: a, status });
+      return;
+    }
+    applyStatuses(
+      [{ id: a.id, status }],
+      `${status === 'done' ? 'Đã đi' : 'Đã bỏ qua'}: ${a.title}`,
     );
   };
 
@@ -319,6 +395,48 @@ function During({
       )}
 
       {finished.length > 0 && <Finished count={finished.length}>{finished.map(card)}</Finished>}
+
+      {/* Out-of-order guard: one quick tap settles the earlier still-planned entries so the
+          day's strip keeps reading in one direction — but "chỉ cái này" stays available
+          because real travel does deviate from the plan. */}
+      <Dialog open={asking} onClose={() => setPending(null)} title="Hoạt động trước đó chưa xử lý">
+        {pending && live && (
+          <div className="space-y-3">
+            <p className="text-sm text-slate-600">
+              <b>{live.title}</b> sẽ được đánh dấu{' '}
+              <b>{pending.status === 'done' ? 'Đã đi' : 'Bỏ qua'}</b>. Còn{' '}
+              <b>{earlierPlannedOf(live).length}</b> hoạt động trước đó trong hôm nay chưa xử lý —
+              xử lý luôn thể nào?
+            </p>
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() => settle('all-done')}
+                className="flex min-h-12 w-full items-center justify-center rounded-btn bg-sage-600 font-semibold text-white active:bg-sage-700"
+              >
+                Trước đó cũng đã đi hết
+              </button>
+              <button
+                type="button"
+                onClick={() => settle('all-skipped')}
+                className="flex min-h-12 w-full items-center justify-center rounded-btn border border-field font-medium text-slate-700 active:bg-slate-100"
+              >
+                Trước đó bỏ qua hết
+              </button>
+              {/* Keyboard default = the SAFE choice (review UI-5): a stray Enter changes
+                  only the activity the user tapped, never several at once. */}
+              <button
+                type="button"
+                data-autofocus
+                onClick={() => settle('only')}
+                className="flex min-h-12 w-full items-center justify-center rounded-btn text-sm font-medium text-brand-700 active:bg-brand-50"
+              >
+                Chỉ đánh dấu hoạt động này
+              </button>
+            </div>
+          </div>
+        )}
+      </Dialog>
     </div>
   );
 }
@@ -405,32 +523,37 @@ function NextCard({
       )}
       {a.note && <p className="mt-1 line-clamp-2 text-sm text-slate-500">{a.note}</p>}
 
-      <div className="mt-4 grid grid-cols-[1fr_1fr_auto] gap-2">
+      {/* F8/F18 (UI-5): ONE order everywhere — Chỉ đường → Đã đi → Bỏ qua — and exactly ONE
+          primary: "Đã đi", the in-app core action used all day long. "Chỉ đường" only opens
+          an external map (it leaves the app), so it steps down to a brand outline; "Bỏ qua"
+          stays the quietest. whitespace-nowrap + compact padding: no label may wrap to two
+          lines at 360 px. */}
+      <div className="mt-4 flex gap-2">
         {href ? (
           <a
             href={href}
             target="_blank"
             rel="noreferrer"
-            className="flex min-h-12 items-center justify-center gap-1.5 rounded-btn bg-brand-400 font-semibold text-brand-900 active:bg-brand-500"
+            className="flex min-h-12 items-center justify-center gap-1.5 rounded-btn border border-brand-700 px-2.5 text-sm font-semibold whitespace-nowrap text-brand-700 active:bg-brand-50"
           >
-            <Navigation size={17} /> Chỉ đường
+            <Navigation size={16} /> Chỉ đường
           </a>
         ) : (
-          <span className="flex min-h-12 items-center justify-center rounded-btn bg-slate-100 px-2 text-center text-xs text-slate-500">
+          <span className="flex min-h-12 items-center px-1 text-xs text-slate-400 italic">
             Chưa có địa điểm
           </span>
         )}
         <button
           type="button"
           onClick={() => onStatus('done')}
-          className="flex min-h-12 items-center justify-center gap-1.5 rounded-btn bg-sage-600 font-semibold text-white active:bg-sage-700"
+          className="flex min-h-12 flex-1 items-center justify-center gap-1.5 rounded-btn bg-sage-600 font-semibold whitespace-nowrap text-white active:bg-sage-700"
         >
-          <Check size={18} /> Đã đi
+          <Check size={16} /> Đã đi
         </button>
         <button
           type="button"
           onClick={() => onStatus('skipped')}
-          className="flex min-h-12 min-w-12 items-center justify-center gap-1 rounded-btn border border-field px-3 text-sm text-slate-600 active:bg-slate-100"
+          className="flex min-h-12 items-center justify-center gap-1 rounded-btn border border-field px-2.5 text-sm whitespace-nowrap text-slate-600 active:bg-slate-100"
         >
           <SkipForward size={16} /> Bỏ qua
         </button>
@@ -504,7 +627,6 @@ function TodayCard({
 }) {
   const [moving, setMoving] = useState(false);
   const [journalOpen, setJournalOpen] = useState(false);
-  const cat = CATEGORIES[a.category];
   const done = a.status === 'done';
   const skipped = a.status === 'skipped';
 
@@ -515,7 +637,9 @@ function TodayCard({
       } ${done ? 'opacity-75' : ''} ${skipped ? 'border-dashed opacity-70' : ''}`}
     >
       <div className="flex items-start gap-3">
-        <span className={`mt-0.5 rounded-chip px-2 py-1 text-xs font-medium ${cat.chip}`}>
+        {/* F23 (UI-5): the time chip is ALWAYS neutral — the category colour here carried
+            no legend and read as a status. The time itself is the information. */}
+        <span className="mt-0.5 rounded-chip bg-slate-100 px-2 py-1 text-xs font-medium text-slate-600">
           {formatTimeRange(a.startTime, a.endTime) || 'Trong ngày'}
         </span>
         <div className="min-w-0 flex-1">
@@ -540,31 +664,31 @@ function TodayCard({
 
       {/* One-thumb action row: big touch targets, the most-used action first. */}
       <div className="mt-3 flex gap-2">
-        {!done && !skipped && (
-          <button
-            onClick={() => onStatus('done')}
-            className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-btn bg-sage-600 text-sm font-medium text-white active:bg-sage-700"
-          >
-            <Check size={17} /> Đã đi
-          </button>
-        )}
-        {!done && !skipped && (
-          <button
-            onClick={() => onStatus('skipped')}
-            className="flex min-h-11 items-center justify-center gap-1 rounded-btn border border-field px-3 text-sm text-slate-600 active:bg-slate-100"
-          >
-            <SkipForward size={15} /> Bỏ qua
-          </button>
-        )}
         {directionsHref(a) && (
           <a
             href={directionsHref(a)!}
             target="_blank"
             rel="noreferrer"
-            className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-btn bg-brand-400 text-sm font-medium text-brand-900 active:bg-brand-500"
+            className="flex min-h-11 items-center justify-center gap-1.5 rounded-btn border border-brand-700 px-2.5 text-sm font-medium whitespace-nowrap text-brand-700 active:bg-brand-50"
           >
             <Navigation size={15} /> Chỉ đường
           </a>
+        )}
+        {!done && !skipped && (
+          <button
+            onClick={() => onStatus('done')}
+            className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-btn bg-sage-600 text-sm font-medium whitespace-nowrap text-white active:bg-sage-700"
+          >
+            <Check size={15} /> Đã đi
+          </button>
+        )}
+        {!done && !skipped && (
+          <button
+            onClick={() => onStatus('skipped')}
+            className="flex min-h-11 items-center justify-center gap-1 rounded-btn border border-field px-2.5 text-sm whitespace-nowrap text-slate-600 active:bg-slate-100"
+          >
+            <SkipForward size={15} /> Bỏ qua
+          </button>
         )}
       </div>
 

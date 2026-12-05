@@ -15,9 +15,6 @@ const FAB_LOOK =
 /** "+ Chi tiêu" FAB inside a trip: just above the bottom tab bar (+ safe area) on phones. */
 export const FAB_CLS = `fixed right-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] max-lg:[@media(max-height:480px)]:bottom-[calc(3.75rem+env(safe-area-inset-bottom))] lg:bottom-6 ${FAB_LOOK}`;
 
-/** FAB lifted above the Hành lý tab's docked "add item" bar on phones (UI-3). */
-export const FAB_HIGH_CLS = `fixed right-3 bottom-[calc(8.75rem+env(safe-area-inset-bottom))] max-lg:[@media(max-height:480px)]:bottom-[calc(7.5rem+env(safe-area-inset-bottom))] lg:bottom-6 ${FAB_LOOK}`;
-
 /** Same FAB on screens without a bottom tab bar (trips list). */
 export const FAB_FREE_CLS = `fixed right-3 bottom-[calc(1.25rem+env(safe-area-inset-bottom))] lg:bottom-6 ${FAB_LOOK}`;
 

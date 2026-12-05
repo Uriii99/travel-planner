@@ -123,7 +123,77 @@ describe('"Hôm nay" — Tiếp theo card', () => {
     expect(screen.getByRole('heading', { name: 'Còn lại hôm nay (1)' })).toBeDefined();
   });
 
-  it('"Đã đi" is instant with an undo toast', () => {
+  it('F8 — one button order (Chỉ đường → Đã đi → Bỏ qua) and exactly one primary', () => {
+    view();
+    const h = hero();
+    const row = h.getByRole('button', { name: /Đã đi/ }).parentElement!;
+    const labels = [...row.children].map((el) => el.textContent?.trim());
+    expect(labels[0]).toContain('Chỉ đường');
+    expect(labels[1]).toContain('Đã đi');
+    expect(labels[2]).toContain('Bỏ qua');
+    // One primary only: "Đã đi" is the solid fill; "Chỉ đường" and "Bỏ qua" are outlines —
+    // two filled buttons competing was the F8 finding.
+    const directions = h.getByRole('link', { name: /Chỉ đường/ });
+    expect(directions.className).toContain('border-brand-700');
+    expect(directions.className).not.toContain('bg-brand-400');
+    expect(h.getByRole('button', { name: /Đã đi/ }).className).toContain('bg-sage-600');
+    expect(h.getByRole('button', { name: /Đã đi/ }).className).toContain('flex-1');
+  });
+
+  it('F18 — action labels cannot wrap to two lines at 360 px', () => {
+    view();
+    const h = hero();
+    for (const el of [
+      h.getByRole('link', { name: /Chỉ đường/ }),
+      h.getByRole('button', { name: /Đã đi/ }),
+      h.getByRole('button', { name: /Bỏ qua/ }),
+    ]) {
+      expect(el.className).toContain('whitespace-nowrap');
+    }
+  });
+
+  it('F23 — the time chip is neutral, never the category colour', () => {
+    view();
+    // The listed cards carry plain time chips: slate, not the category chip palette.
+    const chips = screen
+      .getAllByText(/\d{2}:\d{2}|Trong ngày/)
+      .filter((el) => el.className.includes('rounded-chip'));
+    expect(chips.length).toBeGreaterThan(0);
+    for (const chip of chips) {
+      expect(chip.className).toContain('bg-slate-100');
+      expect(chip.className).not.toMatch(/bg-(sky|orange|violet|emerald|pink)-/);
+    }
+  });
+
+  it('the list cards use the same button order and hierarchy as the hero', () => {
+    view();
+    // The remaining planned activity in "Còn lại hôm nay": Chỉ đường first when present,
+    // Đã đi flex-1 solid, Bỏ qua last — the F8 consistency contract across both rows.
+    const doneBtns = screen.getAllByRole('button', { name: /^Đã đi$/ });
+    const listBtn = doneBtns.find((b) => b.className.includes('min-h-11'))!;
+    expect(listBtn.className).toContain('bg-sage-600');
+    expect(listBtn.className).toContain('flex-1');
+    const row = listBtn.parentElement!;
+    const labels = [...row.children].map((el) => el.textContent?.trim());
+    expect(labels.indexOf(labels.find((l) => l?.includes('Bỏ qua'))!)).toBe(labels.length - 1);
+  });
+
+  it('"Đã đi" is instant with an undo toast when nothing earlier is pending', () => {
+    // Eo Gió sits before Bánh xèo in the day's own order — settle it first, or the
+    // out-of-order guard (review round 3) intercepts the tick with its quick prompt.
+    useTrips.getState().updateTrip(trip.id, (t) => ({
+      ...t,
+      days: t.days.map((d, i) =>
+        i === 1
+          ? {
+              ...d,
+              activities: d.activities.map((a) =>
+                a.id === 'e' ? { ...a, status: 'done' as const } : a,
+              ),
+            }
+          : d,
+      ),
+    }));
     view();
     fireEvent.click(hero().getByRole('button', { name: /Đã đi/ }));
     const status = () => useTrips.getState().trips[0]!.days[1]!.activities[1]!.status;
@@ -134,6 +204,189 @@ describe('"Hôm nay" — Tiếp theo card', () => {
       toast.undo!(); // returns updateTrip's promise — must not leak into act()
     });
     expect(status()).toBe('planned');
+  });
+
+  describe('out-of-order guard (review round 3)', () => {
+    beforeEach(() => {
+      stubDialog();
+      // jsdom may already carry a (broken) dialog implementation — force the working stubs.
+      HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+        this.setAttribute('open', '');
+      };
+      HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+        this.removeAttribute('open');
+      };
+      // "Earlier" means earlier on THIS screen and timed (review UI-5): give Eo Gió an
+      // overdue slot before Bánh xèo (08:00). Overdue, so the hero still shows Bánh xèo.
+      setDay((list) =>
+        list.map((x) => (x.id === 'e' ? { ...x, startTime: '06:00', endTime: '06:30' } : x)),
+      );
+    });
+    const setDay = (fn: (list: Activity[]) => Activity[]) =>
+      useTrips.getState().updateTrip(trip.id, (t) => ({
+        ...t,
+        days: t.days.map((d, i) => (i === 1 ? { ...d, activities: fn(d.activities) } : d)),
+      }));
+    const actsNow = () => useTrips.getState().trips[0]!.days[1]!.activities;
+    const byId = (id: string) => actsNow().find((a) => a.id === id)!;
+
+    it('review UI-5: "earlier" follows the time order on screen, not the raw list order', () => {
+      // Tonight's stop sits FIRST in the list (drag-reorder); this morning's is the hero.
+      setDay((list) => [
+        act_({ id: 'night', title: 'Chợ đêm', startTime: '19:00' }),
+        ...list.filter((x) => x.id !== 'e'),
+      ]);
+      view();
+      fireEvent.click(hero().getByRole('button', { name: /Đã đi/ })); // Bánh xèo 08:00
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(byId('b').status).toBe('done');
+      expect(byId('night').status).toBe('planned'); // tonight is never swept up
+    });
+
+    it('review UI-5: an untimed entry before it in the list never triggers the prompt', () => {
+      setDay((list) =>
+        list.map((x) => (x.id === 'e' ? { ...x, startTime: undefined, endTime: undefined } : x)),
+      );
+      view();
+      fireEvent.click(hero().getByRole('button', { name: /Đã đi/ }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(byId('b').status).toBe('done');
+      expect(byId('e').status).toBe('planned');
+    });
+
+    it('review UI-5: ticking an untimed entry ("trong ngày") never asks about timed ones', () => {
+      setDay((list) => [...list, act_({ id: 'u', title: 'Mua quà' })]);
+      view();
+      const card = screen.getByText('Mua quà').closest('section')!;
+      fireEvent.click(within(card).getByRole('button', { name: /^Đã đi$/ }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(byId('u').status).toBe('done');
+      expect(byId('e').status).toBe('planned');
+    });
+
+    it('review UI-5 r2: parallel options at the SAME time are not "earlier" than each other', () => {
+      setDay((list) =>
+        list.map((x) => (x.id === 'e' ? { ...x, startTime: '08:00', endTime: undefined } : x)),
+      );
+      view();
+      const card = screen.getByText('Eo Gió').closest('section')!;
+      fireEvent.click(within(card).getByRole('button', { name: /^Đã đi$/ }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(byId('e').status).toBe('done');
+      expect(byId('b').status).toBe('planned');
+    });
+
+    it('review UI-5 r2: the dialog closes untouched when its entry is settled elsewhere', () => {
+      const r = view();
+      fireEvent.click(hero().getByRole('button', { name: /Đã đi/ })); // Bánh xèo
+      expect(screen.getByRole('dialog')).toBeDefined();
+      act(() => {
+        setDay((list) => list.map((x) => (x.id === 'b' ? { ...x, status: 'skipped' } : x)));
+      });
+      // TodayView takes the trip as a prop: hand it the store's new state (the page does).
+      r.rerender(
+        <TodayView
+          trip={useTrips.getState().trips[0]!}
+          onLogExpense={onLogExpense}
+          onOpenExpenses={() => {}}
+        />,
+      );
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(byId('b').status).toBe('skipped'); // the other device's choice stands
+      expect(byId('e').status).toBe('planned');
+    });
+
+    it('review UI-5 r2: the dialog closes when nothing earlier is left pending', () => {
+      const r = view();
+      fireEvent.click(hero().getByRole('button', { name: /Đã đi/ }));
+      act(() => {
+        setDay((list) => list.map((x) => (x.id === 'e' ? { ...x, status: 'done' } : x)));
+      });
+      // TodayView takes the trip as a prop: hand it the store's new state (the page does).
+      r.rerender(
+        <TodayView
+          trip={useTrips.getState().trips[0]!}
+          onLogExpense={onLogExpense}
+          onOpenExpenses={() => {}}
+        />,
+      );
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(byId('b').status).toBe('planned'); // nothing applied behind the user's back
+    });
+
+    it('review UI-5 r2: undo of a batch keeps a later change to one of its entries', () => {
+      view();
+      fireEvent.click(hero().getByRole('button', { name: /Đã đi/ }));
+      fireEvent.click(screen.getByRole('button', { name: /Trước đó cũng đã đi hết/ }));
+      const undo = useToast.getState().toast!.undo!;
+      act(() => {
+        setDay((list) => list.map((x) => (x.id === 'e' ? { ...x, status: 'skipped' } : x)));
+      });
+      act(() => {
+        undo();
+      });
+      expect(byId('b').status).toBe('planned'); // still as the batch left it → restored
+      expect(byId('e').status).toBe('skipped'); // changed since → kept
+    });
+
+    it('review UI-5: the dialog focuses the SAFE choice — a stray Enter changes one entry only', () => {
+      view();
+      fireEvent.click(hero().getByRole('button', { name: /Bỏ qua/ }));
+      const only = screen.getByRole('button', { name: /Chỉ đánh dấu hoạt động này/ });
+      expect(only.hasAttribute('data-autofocus')).toBe(true);
+      expect(document.activeElement).toBe(only);
+      expect(
+        screen
+          .getByRole('button', { name: /Trước đó cũng đã đi hết/ })
+          .hasAttribute('data-autofocus'),
+      ).toBe(false);
+    });
+
+    it('ticking with earlier planned entries opens the prompt and changes nothing yet', () => {
+      view();
+      fireEvent.click(hero().getByRole('button', { name: /Đã đi/ })); // Bánh xèo, pos 3 of 4
+      expect(screen.getByRole('dialog')).toBeDefined();
+      expect(screen.getByText(/hoạt động trước đó trong hôm/)).toBeDefined();
+      expect(byId('b').status).toBe('planned'); // nothing applied until a choice is made
+      expect(byId('e').status).toBe('planned');
+    });
+
+    it('"Trước đó cũng đã đi hết" settles the whole prefix in one undoable step', () => {
+      view();
+      fireEvent.click(hero().getByRole('button', { name: /Đã đi/ }));
+      fireEvent.click(screen.getByRole('button', { name: /Trước đó cũng đã đi hết/ }));
+      expect(byId('e').status).toBe('done');
+      expect(byId('b').status).toBe('done');
+      expect(useToast.getState().toast!.message).toContain('(+1 trước đó)');
+      act(() => {
+        useToast.getState().toast!.undo!();
+      });
+      expect(byId('e').status).toBe('planned'); // undo restores EVERY affected entry
+      expect(byId('b').status).toBe('planned');
+    });
+
+    it('"Trước đó bỏ qua hết" marks the prefix skipped, the target still done', () => {
+      view();
+      fireEvent.click(hero().getByRole('button', { name: /Đã đi/ }));
+      fireEvent.click(screen.getByRole('button', { name: /Trước đó bỏ qua hết/ }));
+      expect(byId('e').status).toBe('skipped');
+      expect(byId('b').status).toBe('done');
+    });
+
+    it('"Chỉ đánh dấu hoạt động này" keeps out-of-order ticks possible (reality wins)', () => {
+      view();
+      fireEvent.click(hero().getByRole('button', { name: /Đã đi/ }));
+      fireEvent.click(screen.getByRole('button', { name: /Chỉ đánh dấu hoạt động này/ }));
+      expect(byId('b').status).toBe('done');
+      expect(byId('e').status).toBe('planned'); // the earlier entry stays untouched
+    });
+
+    it('closing the dialog without choosing changes nothing', () => {
+      view();
+      fireEvent.click(hero().getByRole('button', { name: /Đã đi/ }));
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(byId('b').status).toBe('planned');
+    });
   });
 
   it('an untimed activity with only a short maps link: "Trong ngày" + directions open the link', () => {
@@ -283,7 +536,10 @@ describe('itinerary', () => {
       render(<TripPage id={trip.id} />);
       fireEvent.click(screen.getAllByRole('tab')[1]!);
       expect(screen.getByText('Chưa có hoạt động nào trong ngày này')).toBeDefined();
-      expect(screen.getAllByRole('button', { name: /Thêm hoạt động/ })).toHaveLength(1); // no duplicate
+      // Exactly one INLINE offer (empty card vs below-list dedupe) — the FAB is the same
+      // action but a different, always-present element (contextual FAB decision).
+      expect(screen.getAllByRole('button', { name: /Thêm hoạt động/ })).toHaveLength(2);
+      expect(document.querySelectorAll('[data-fab]')).toHaveLength(1);
       expect(screen.getByRole('button', { name: /Nhập vào ngày này/ })).toBeDefined();
     });
   });

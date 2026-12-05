@@ -26,6 +26,7 @@ import { formatDateRange, todayInVietnam } from '../../lib/dates';
 import { formatVndShort } from '../../lib/money';
 import { linkClick, navigate, tripPath } from '../../lib/router';
 import { getTripPhase } from '../../lib/tripPhase';
+import { todayOrder } from '../../lib/todayLogic';
 import { sortTrips, tripStatus, type TripStatus } from '../../lib/tripStatus';
 import { downloadText, safeFilename } from '../../lib/download';
 import { exportTripJson } from '../../lib/tripBackup';
@@ -261,37 +262,54 @@ type CardProps = {
 };
 
 /**
- * Day-progress bars (decision 1b): one bar per day, past solid / today ringed / future
- * hollow — the shape differs, never colour alone. Bars are `flex-1`, so they divide the
- * card width between themselves in one row, no "+N" or windowing. The gaps and the future
- * bars' 1 px border do NOT shrink (min width ≈ 6n − 4 px with gap-1): a 60-day trip
- * overflowed a 360 px phone card (review UI-4), so long trips use a 1 px gap — 60 days then
- * need ≈ 180 px. Screen readers get the full state from the aria-label instead of 60
- * meaningless bars.
+ * Day-progress bars (decision 1b — review round 4, owner-approved): one segment per day
+ * again, but every segment is painted by that day's ACTUAL completion — the same status
+ * language as the activity strip below, fed by the same data. Settled (done or skipped)
+ * share = teal fill inside the pale track: all settled → solid teal, part settled → a
+ * proportional fill, nothing settled (or a free day with no activities — nothing to
+ * complete) → pale. Today's segment is taller (a shape cue, no colour), so colour keeps
+ * one meaning everywhere: teal = settled.
+ * This replaces both earlier takes: date-painted segments (past/today/future) lied about
+ * completion, and the continuous bar hid the per-day resolution the owner wants to scan.
+ * Segments are `flex-1` in one row — no windowing; long trips switch to a 1 px gap so a
+ * 60-day trip still fits a 360 px card. Screen readers get "Ngày N trên M" (aria-label);
+ * today's counts are read from the strip summary below — per-day completion of other days
+ * is visual only.
  */
 const DAY_DOTS_TIGHT = 20;
 
-function DayDots({ total, todayIndex }: { total: number; todayIndex: number }) {
+function DayDots({ days, todayIndex }: { days: Trip['days']; todayIndex: number }) {
+  const total = days.length;
   return (
     <div
       role="img"
       aria-label={`Ngày ${todayIndex + 1} trên ${total}`}
       className={`mt-2.5 flex items-center ${total > DAY_DOTS_TIGHT ? 'gap-px' : 'gap-1'}`}
     >
-      {Array.from({ length: total }, (_, i) => {
-        const state = i < todayIndex ? 'past' : i === todayIndex ? 'today' : 'future';
+      {days.map((d, i) => {
+        const acts = d.activities;
+        const settled = acts.filter((a) => a.status !== 'planned').length;
+        const frac = acts.length === 0 ? 0 : settled / acts.length;
+        // Today = a TALLER segment (shape, not colour — teal keeps its one meaning and the
+        // amber ring stays gone, 138a037): on long trips it is the "you are here" mark,
+        // separating the days behind from the pale days ahead (review UI-5).
+        const isToday = i === todayIndex;
         return (
           <span
-            key={i}
+            key={d.id}
             aria-hidden="true"
-            className={`h-1.5 min-w-0 flex-1 rounded-full ${
-              state === 'past'
-                ? 'bg-brand-700'
-                : state === 'today'
-                  ? 'bg-accent-400 ring-2 ring-accent-500/40'
-                  : 'border border-slate-300 bg-transparent'
+            data-today={isToday ? '' : undefined}
+            className={`relative min-w-0 flex-1 overflow-hidden rounded-full bg-slate-200 ${
+              isToday ? 'h-2.5' : 'h-1.5'
             }`}
-          />
+          >
+            {frac > 0 && (
+              <span
+                className="absolute inset-y-0 left-0 rounded-full bg-brand-700"
+                style={{ width: `${frac * 100}%` }}
+              />
+            )}
+          </span>
         );
       })}
     </div>
@@ -299,13 +317,15 @@ function DayDots({ total, todayIndex }: { total: number; todayIndex: number }) {
 }
 
 /**
- * Today's route strip (decision 1c, mockup `.strip`): numbered dots in the traveller's own
- * order. UI-4 colour revision (final, mockup-faithful): STATUS language, not the day
+ * Today's route strip (decision 1c, mockup `.strip`): numbered dots in the day's time order
+ * (todayOrder, as on Hôm nay — review UI-5), each keeping its itinerary number. UI-4 colour revision (final, mockup-faithful): STATUS language, not the day
  * colour — done = solid teal + ✓, the next planned stop = amber fill + ring (the strip's
  * single warm accent, never colour alone), upcoming = light slate with a dark number so it
  * recedes, skipped = outlined disc with a struck number. A day-coloured strip carried no
  * information (every dot is the same day) and clashed with the palette; the status language
- * matches the day-progress bars above (teal = past, amber = now, pale = future).
+ * matches the day-progress bars above (teal = settled, pale = not yet).
+ * The legend (StripSummary) keeps three states — the next stop counts as "chưa đi"; the
+ * amber is explained by the same amber dot in front of the "Tiếp theo …" line.
  * Purely decorative (aria-hidden): the "Tiếp theo …" line below already says it in words.
  * More stops than fit: a window of up to 9 centred just before the next stop (the part of
  * the day that still matters) — a fixed prefix would bury the next stop on busy days. The
@@ -315,7 +335,13 @@ function DayDots({ total, todayIndex }: { total: number; todayIndex: number }) {
  */
 const STRIP_WINDOW = 9;
 
-function TodayStrip({ activities }: { activities: Activity[] }) {
+function TodayStrip({
+  activities,
+  numberOf,
+}: {
+  activities: Activity[];
+  numberOf: Map<string, number>;
+}) {
   if (activities.length === 0) return null;
   const nextPos = activities.findIndex((a) => a.status === 'planned');
   const pivot = nextPos === -1 ? activities.length - 1 : nextPos;
@@ -328,7 +354,7 @@ function TodayStrip({ activities }: { activities: Activity[] }) {
       {hiddenBefore > 0 && (
         <span
           data-strip-more="before"
-          className="mr-1.5 shrink-0 rounded-chip bg-slate-100 px-1.5 py-0.5 text-caption font-semibold text-slate-500"
+          className="mr-2.5 shrink-0 rounded-chip bg-slate-100 px-1.5 py-0.5 text-caption font-semibold text-slate-500"
         >
           +{hiddenBefore}
         </span>
@@ -356,7 +382,9 @@ function TodayStrip({ activities }: { activities: Activity[] }) {
               {a.status === 'done' ? (
                 <Check size={12} strokeWidth={3} />
               ) : (
-                <span className={skipped ? 'line-through' : ''}>{pos + 1}</span>
+                <span className={skipped ? 'line-through' : ''}>
+                  {numberOf.get(a.id) ?? pos + 1}
+                </span>
               )}
             </span>
           </Fragment>
@@ -365,7 +393,7 @@ function TodayStrip({ activities }: { activities: Activity[] }) {
       {hiddenAfter > 0 && (
         <span
           data-strip-more="after"
-          className="ml-1.5 shrink-0 rounded-chip bg-slate-100 px-1.5 py-0.5 text-caption font-semibold text-slate-500"
+          className="ml-2.5 shrink-0 rounded-chip bg-slate-100 px-1.5 py-0.5 text-caption font-semibold text-slate-500"
         >
           +{hiddenAfter}
         </span>
@@ -383,9 +411,7 @@ function TodayStrip({ activities }: { activities: Activity[] }) {
 function StripSummary({ activities }: { activities: Activity[] }) {
   const done = activities.filter((a) => a.status === 'done').length;
   const skipped = activities.filter((a) => a.status === 'skipped').length;
-  const left = activities.length - done - skipped;
-  // Same pivot as TodayStrip: the amber "next" dot gets its own legend entry (review UI-4).
-  const hasNext = activities.some((a) => a.status === 'planned');
+  const left = activities.length - done - skipped; // "chưa đi" includes the next stop
   return (
     <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-caption text-slate-500">
       <span className="inline-flex items-center gap-1">
@@ -400,12 +426,6 @@ function StripSummary({ activities }: { activities: Activity[] }) {
         />
         Chưa đi {left}
       </span>
-      {hasNext && (
-        <span className="inline-flex items-center gap-1">
-          <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-accent-400" />
-          Tiếp theo
-        </span>
-      )}
       <span className="inline-flex items-center gap-1">
         <span
           aria-hidden="true"
@@ -423,10 +443,16 @@ function OngoingCard(props: CardProps) {
   const phase = getTripPhase(trip);
   const dayIndex = phase.phase === 'during' ? phase.dayIndex : 0;
   const day = trip.days.find((d) => phase.phase === 'during' && d.date === phase.date);
-  // "Tiếp theo" = the first still-planned entry in the traveller's own ordering of the day
-  // (no mixing with wall-clock time — an untimed entry can never be "past", and a timed
-  // one the user hasn't checked off is still genuinely next on their list).
-  const next = day?.activities.find((a) => a.status === 'planned');
+  // The card reads the day in the SAME order as Hôm nay and its out-of-order guard:
+  // todayOrder (start time, untimed last) — review UI-5: the raw list order (after a
+  // drag-reorder) made the card's "Tiếp theo" and strip disagree with the Hôm nay screen.
+  // "Tiếp theo" = the first still-planned entry in that order (no wall-clock mixing — an
+  // untimed entry can never be "past", and a timed one not yet checked off is still next).
+  // Dots keep their itinerary number (the badge on Lịch trình), so a stop is the same
+  // number on every screen.
+  const ordered = day ? todayOrder(day.activities).map((i) => day.activities[i]!) : [];
+  const numberOf = new Map(day?.activities.map((a, i) => [a.id, i + 1]));
+  const next = ordered.find((a) => a.status === 'planned');
   const href = tripPath(trip.id);
   const descId = useId();
   return (
@@ -455,12 +481,19 @@ function OngoingCard(props: CardProps) {
         <p className="text-sm text-slate-500">
           Ngày {dayIndex + 1}/{trip.days.length} · {formatDateRange(trip.startDate, trip.endDate)}
         </p>
-        <DayDots total={trip.days.length} todayIndex={dayIndex} />
-        {day && <TodayStrip activities={day.activities} />}
+        <DayDots days={trip.days} todayIndex={dayIndex} />
+        {day && <TodayStrip activities={ordered} numberOf={numberOf} />}
         {day && day.activities.length > 0 && <StripSummary activities={day.activities} />}
         <p id={`${descId}-next`} className="mt-2.5 text-sm text-slate-700">
           {next ? (
             <>
+              {/* Same amber as the strip's next dot — the key to that colour (review UI-4:
+                  the 3-state legend does not list it). Decorative; the words carry it. */}
+              <span
+                aria-hidden="true"
+                data-next-key=""
+                className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full bg-accent-400 align-middle ring-2 ring-accent-500 ring-offset-1"
+              />
               Tiếp theo <b className="tabular-nums">{next.startTime ?? 'trong ngày'}</b> ·{' '}
               {next.title}
             </>

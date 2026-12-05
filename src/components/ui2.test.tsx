@@ -219,6 +219,23 @@ describe('F19 · landscape phone frame', () => {
   };
   const CLEARANCE_REM = 0.75; // 12 px gap between the FAB's top edge and the content end
 
+  it('review UI-5: tabs WITHOUT a FAB only clear the bottom tab bar (no 9rem gap)', () => {
+    const trip = seed();
+    render(<TripPage id={trip.id} />);
+    const main = () => tokens(document.querySelector('main')!.className);
+    for (const tab of ['Hôm nay', 'Đặt chỗ', 'Hành lý']) {
+      fireEvent.click(screen.getByRole('button', { name: tab }));
+      expect(document.querySelector('[data-fab]'), tab).toBeNull();
+      expect(main(), tab).toContain('pb-[calc(4.75rem+env(safe-area-inset-bottom))]');
+      expect(main(), tab).toContain(
+        'max-lg:[@media(max-height:480px)]:pb-[calc(3.75rem+env(safe-area-inset-bottom))]',
+      );
+      expect(main(), tab).not.toContain('pb-[calc(9rem+env(safe-area-inset-bottom))]');
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Chi tiêu' }));
+    expect(main()).toContain('pb-[calc(9rem+env(safe-area-inset-bottom))]');
+  });
+
   it('main bottom padding matches the floating FAB (pb ≥ FAB bottom + height + 12px)', () => {
     const trip = seed();
     render(<TripPage id={trip.id} />);
