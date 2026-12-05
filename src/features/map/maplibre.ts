@@ -61,7 +61,7 @@ export function markerElement(
     outer.setAttribute('aria-label', `Điểm ${label}: ${a11y.title}, ${a11y.statusLabel}`);
   }
   const inner = document.createElement('div');
-  const dayCls = a11y ? ` mk-day-${(a11y.dayIndex % 5) + 1}` : '';
+  const dayCls = a11y ? ` mk-day-${(a11y.dayIndex % 4) + 1}` : '';
   inner.className = `mk mk-${status}${dayCls}`;
   inner.textContent = label === null ? '' : status === 'done' ? '✓' : String(label);
   outer.append(inner);

@@ -7,8 +7,8 @@
        ids #tile, #shine and #mark). -->
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#0891b2"/>
-      <stop offset="1" stop-color="#164e63"/>
+      <stop offset="0" stop-color="#2b9399"/>
+      <stop offset="1" stop-color="#175057"/>
     </linearGradient>
     <linearGradient id="page" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#fffdf8"/>
@@ -19,7 +19,7 @@
   <ellipse id="shine" cx="150" cy="110" rx="190" ry="120" fill="#fff" opacity=".07"/>
   <g id="mark">
     <!-- notebook: shadow, page, orange spine with rings -->
-    <rect x="150" y="118" width="244" height="310" rx="30" fill="#06303d" opacity=".3"/>
+    <rect x="150" y="118" width="244" height="310" rx="30" fill="#073239" opacity=".3"/>
     <rect x="140" y="104" width="244" height="310" rx="30" fill="url(#page)"/>
     <rect x="140" y="104" width="54" height="310" rx="30" fill="#e6b25a"/>
     <rect x="170" y="104" width="24" height="310" fill="#e6b25a"/>
@@ -31,13 +31,13 @@
     </g>
     <!-- to-do list: two done, one open -->
     <g fill="none" stroke-linecap="round" stroke-linejoin="round">
-      <rect x="222" y="160" width="34" height="34" rx="9" stroke="#0e7490" stroke-width="9"/>
+      <rect x="222" y="160" width="34" height="34" rx="9" stroke="#1e7d82" stroke-width="9"/>
       <path d="M230 177l8 8 20-24" stroke="#059669" stroke-width="12"/>
       <path d="M276 177h76" stroke="#a5f3fc" stroke-width="12"/>
-      <rect x="222" y="226" width="34" height="34" rx="9" stroke="#0e7490" stroke-width="9"/>
+      <rect x="222" y="226" width="34" height="34" rx="9" stroke="#1e7d82" stroke-width="9"/>
       <path d="M230 243l8 8 20-24" stroke="#059669" stroke-width="12"/>
       <path d="M276 243h60" stroke="#a5f3fc" stroke-width="12"/>
-      <rect x="222" y="292" width="34" height="34" rx="9" stroke="#0e7490" stroke-width="9"/>
+      <rect x="222" y="292" width="34" height="34" rx="9" stroke="#1e7d82" stroke-width="9"/>
       <path d="M276 309h70" stroke="#a5f3fc" stroke-width="12"/>
     </g>
     <!-- pencil -->

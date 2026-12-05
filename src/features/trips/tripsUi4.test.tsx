@@ -1,0 +1,213 @@
+// @vitest-environment jsdom
+/**
+ * GĐ 8 UI-4 "Danh sách kế hoạch": F7 whole-card link (1a), day-progress bars (1b),
+ * today's route strip (1c) on the ongoing card.
+ */
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useAuth } from '../../store/auth';
+import { addActivity, createTrip } from '../../store/tripOps';
+import { useTrips } from '../../store/trips';
+import { stubDialog } from '../../test/jsdom';
+import { addDays, todayInVietnam } from '../../lib/dates';
+import type { Activity, Trip } from '../../types/trip';
+import { TripsPage } from './TripsPage';
+
+vi.mock('../../store/templates', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../store/templates')>()),
+  loadTemplates: async () => {},
+}));
+
+const today = todayInVietnam();
+
+/** An ongoing trip where today is day `todayIdx` (0-based) of `total` days. */
+function ongoingTrip(name: string, total: number, todayIdx: number): Trip {
+  return createTrip({
+    name,
+    startDate: addDays(today, -todayIdx),
+    endDate: addDays(today, total - todayIdx - 1),
+  });
+}
+
+function withActivities(trip: Trip, statuses: Activity['status'][], dayPos = 0): Trip {
+  let t = trip;
+  const dayId = t.days[dayPos]!.id;
+  statuses.forEach((status, i) => {
+    t = addActivity(t, dayId, {
+      title: `Hoạt động ${i + 1}`,
+      category: 'sight',
+      status,
+      startTime: `0${i}:30`.slice(-5),
+    });
+  });
+  return t;
+}
+
+beforeEach(() => {
+  stubDialog();
+  useAuth.setState({ user: { id: 'u1', username: 'an' } } as never);
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+describe('F7 — the ongoing card is ONE link (1a)', () => {
+  beforeEach(() => {
+    useTrips.setState({
+      trips: [withActivities(ongoingTrip('Đà Lạt', 3, 1), ['done', 'planned'])],
+      hydrated: true,
+    } as never);
+  });
+
+  it('exactly one link per card, named "trip — ngày N trên M", no interactive descendants', () => {
+    render(<TripsPage />);
+    const ongoing = screen.getByRole('region', { name: 'Đang đi' });
+    const links = within(ongoing).getAllByRole('link');
+    expect(links).toHaveLength(1);
+    const link = links[0]!;
+    expect(link.getAttribute('aria-label')).toBe('Đà Lạt — ngày 2 trên 3');
+    // No nested interactive element inside the link — "Xem lịch hôm nay" is a plain span.
+    expect(within(link).queryByRole('link')).toBeNull();
+    expect(within(link).queryByRole('button')).toBeNull();
+    expect(within(link).getByText(/Xem lịch hôm nay/).tagName).toBe('SPAN');
+  });
+
+  it('the ⋯ trigger is a sibling outside the link; card content stays inside it', () => {
+    render(<TripsPage />);
+    const trigger = screen.getByRole('button', { name: 'Thao tác với “Đà Lạt”' });
+    const link = screen.getByRole('link', { name: 'Đà Lạt — ngày 2 trên 3' });
+    expect(link.contains(trigger)).toBe(false);
+    // …and the card text really is inside the link (it covers the card).
+    expect(link.textContent).toContain('Ngày 2/3');
+    expect(link.textContent).toContain('Đã chi');
+  });
+
+  it('focus order inside the card: link first, then ⋯', () => {
+    render(<TripsPage />);
+    const cardRoot = screen
+      .getByRole('link', { name: 'Đà Lạt — ngày 2 trên 3' })
+      .closest('div.relative')!;
+    const focusables = [...cardRoot.querySelectorAll('a, button')];
+    expect(focusables[0]!.tagName).toBe('A');
+    expect(focusables[1]!.getAttribute('aria-label')).toBe('Thao tác với “Đà Lạt”');
+  });
+
+  it('the whole-card link shows a focus ring around the card', () => {
+    render(<TripsPage />);
+    const link = screen.getByRole('link', { name: 'Đà Lạt — ngày 2 trên 3' });
+    expect(link.className).toContain('focus-visible:ring-2');
+    expect(link.className).toContain('rounded-card');
+  });
+});
+
+describe('day-progress bars (1b)', () => {
+  it('one bar per day; past solid / today ringed / future hollow — shape differs, not only colour', () => {
+    useTrips.setState({ trips: [ongoingTrip('Đà Lạt', 4, 1)], hydrated: true } as never);
+    render(<TripsPage />);
+    const dots = screen.getByRole('img', { name: 'Ngày 2 trên 4' });
+    const bars = [...dots.querySelectorAll('span')];
+    expect(bars).toHaveLength(4);
+    expect(bars[0]!.className).toContain('bg-brand-600'); // past: solid
+    expect(bars[0]!.className).not.toContain('border');
+    expect(bars[1]!.className).toContain('ring-2'); // today: ringed — a SHAPE difference
+    expect(bars[2]!.className).toContain('border');
+    expect(bars[2]!.className).not.toContain('bg-brand-600'); // future: hollow
+    expect(bars[3]!.className).toContain('border');
+  });
+
+  it('every bar is flex-1: 30 days fit one row by construction (no overflow possible)', () => {
+    useTrips.setState({ trips: [ongoingTrip('Xuyên Việt', 30, 14)], hydrated: true } as never);
+    render(<TripsPage />);
+    const dots = screen.getByRole('img', { name: 'Ngày 15 trên 30' });
+    const bars = [...dots.querySelectorAll('span')];
+    expect(bars).toHaveLength(30); // all days shown, no truncation needed
+    for (const b of bars) expect(b.className).toContain('flex-1');
+  });
+});
+
+describe("today's route strip (1c)", () => {
+  it('order follows the day; done = teal ✓, skipped = outlined + struck, next = tomato', () => {
+    const trip = withActivities(ongoingTrip('Đà Lạt', 3, 1), ['done', 'skipped', 'planned'], 1);
+    useTrips.setState({ trips: [trip], hydrated: true } as never);
+    const { container } = render(<TripsPage />);
+    const strip = container.querySelector('[aria-hidden="true"].mt-3')!;
+    expect(strip).toBeTruthy();
+    const stops = [...strip.querySelectorAll('.rounded-full')];
+    expect(stops).toHaveLength(3);
+    expect(stops[0]!.querySelector('svg')).toBeTruthy(); // ✓ for done
+    expect(stops[0]!.className).toContain('bg-brand-600'); // done: solid teal (status language)
+    expect(stops[1]!.className).toContain('bg-white'); // skipped: outlined disc, not faded
+    expect(stops[1]!.className).toContain('border-slate-400');
+    expect(stops[1]!.querySelector('.line-through')).toBeTruthy();
+    expect(stops[2]!.textContent).toBe('3');
+    expect(stops[2]!.className).toContain('bg-tomato-600'); // the next stop: single warm accent
+  });
+
+  it('the next planned stop carries an extra ring (not colour alone)', () => {
+    const trip = withActivities(ongoingTrip('Đà Lạt', 3, 1), ['done', 'planned', 'planned'], 1);
+    useTrips.setState({ trips: [trip], hydrated: true } as never);
+    const { container } = render(<TripsPage />);
+    const stops = [...container.querySelectorAll('[aria-hidden="true"].mt-3 .rounded-full')];
+    expect(stops[1]!.className).toContain('ring-tomato-500'); // first planned = next
+    expect(stops[2]!.className).not.toContain('ring-tomato-500');
+  });
+
+  it('busy days window around the next stop: at most 9 dots + "+N", never a fixed prefix', () => {
+    // 15 activities; the first 9 are done — the next stop (position 10) sits OUTSIDE a
+    // fixed 9-dot prefix, so only windowing around it keeps it visible.
+    const statuses: Activity['status'][] = [
+      ...Array<Activity['status']>(9).fill('done'),
+      ...Array<Activity['status']>(6).fill('planned'),
+    ];
+    const trip = withActivities(ongoingTrip('Đà Lạt', 3, 1), statuses, 1);
+    useTrips.setState({ trips: [trip], hydrated: true } as never);
+    const { container } = render(<TripsPage />);
+    const strip = container.querySelector('[aria-hidden="true"].mt-3')!;
+    const stops = [...strip.querySelectorAll('.rounded-full')];
+    expect(stops).toHaveLength(9);
+    expect(strip.textContent).toContain('+6');
+    // The window centres just before the next stop (position 6) — it must be visible.
+    const ringed = stops.filter((s) => s.className.includes('ring-tomato-500'));
+    expect(ringed).toHaveLength(1);
+    // Upcoming stops after it recede: pale fill, dark number — not the heavy uniform slate.
+    const upcoming = stops.filter(
+      (s) =>
+        !s.className.includes('ring-tomato-500') &&
+        !s.querySelector('svg') &&
+        !s.className.includes('bg-white'),
+    );
+    expect(upcoming.length).toBeGreaterThan(0);
+    for (const u of upcoming) {
+      expect(u.className).toContain('bg-slate-200');
+      expect(u.className).toContain('text-slate-600');
+    }
+  });
+
+  it('no strip at all on an activity-free day', () => {
+    useTrips.setState({ trips: [ongoingTrip('Đà Lạt', 3, 1)], hydrated: true } as never);
+    const { container } = render(<TripsPage />);
+    expect(container.querySelector('[aria-hidden="true"].mt-3')).toBeNull();
+  });
+
+  it('no day colours in the strip on ANY day — the neutral revision is hue-independent', () => {
+    const trip = withActivities(ongoingTrip('Xuyên Việt', 8, 5), ['done', 'planned'], 5);
+    useTrips.setState({ trips: [trip], hydrated: true } as never);
+    const { container } = render(<TripsPage />);
+    const strip = container.querySelector('[aria-hidden="true"].mt-3')!;
+    expect(strip.innerHTML).not.toContain('color-day');
+  });
+});
+
+describe('⋃ menu on the ongoing card', () => {
+  it('opens without navigating; Esc returns focus to the trigger', () => {
+    useTrips.setState({ trips: [ongoingTrip('Đà Lạt', 3, 1)], hydrated: true } as never);
+    render(<TripsPage />);
+    const trigger = screen.getByRole('button', { name: 'Thao tác với “Đà Lạt”' });
+    fireEvent.click(trigger);
+    expect(screen.getAllByRole('menuitem').length).toBeGreaterThan(0);
+    expect(window.location.pathname).not.toContain('/trip/');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(document.activeElement).toBe(trigger);
+  });
+});

@@ -75,11 +75,11 @@ describe('1b · day colours on the order dot', () => {
     render(<NumberBadge activity={act_({ status })} index={0} dayIndex={dayIndex} />).container
       .firstElementChild!;
 
-  it('background follows the day, wrapping after 5', () => {
+  it('background follows the day, wrapping after 4', () => {
     expect(render_('planned', 0).className).toContain('bg-(--color-day-1)');
-    expect(render_('planned', 4).className).toContain('bg-(--color-day-5)');
-    // Day 6 (index 5) wraps to the day-1 colour.
-    expect(render_('planned', 5).className).toContain('bg-(--color-day-1)');
+    expect(render_('planned', 3).className).toContain('bg-(--color-day-4)');
+    // Day 5 (index 4) wraps to the day-1 colour.
+    expect(render_('planned', 4).className).toContain('bg-(--color-day-1)');
   });
 
   it('status is never colour-only: done = ✓, skipped = struck number on an outlined dot', () => {
@@ -291,7 +291,7 @@ describe('review fixes UI-3', () => {
     expect(rule).toMatch(/text-decoration:\s*line-through/);
     expect(rule).not.toMatch(/opacity/);
     // Day colour carries over to ring + number, after .mk-day-N so it wins the cascade.
-    for (let n = 1; n <= 5; n++) {
+    for (let n = 1; n <= 4; n++) {
       const dayRule = css.match(new RegExp(String.raw`\.mk-skipped\.mk-day-${n}\s*\{([^}]*)\}`));
       expect(dayRule?.[1], `day ${n}`).toContain(`color: var(--color-day-${n})`);
       expect(css.indexOf(`.mk-skipped.mk-day-${n}`)).toBeGreaterThan(css.indexOf(`.mk-day-${n} {`));

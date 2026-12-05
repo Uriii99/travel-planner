@@ -13,16 +13,16 @@
      white text (contrast noted per scale). */
   /* brand = sea (cyan): buttons, links, active day, logo tile, map route, spend summary.
      White on 600 = 5.36:1, on 700 = 7.27:1. */
-  --color-brand-50: #ecfeff;
-  --color-brand-100: #cffafe;
-  --color-brand-200: #a5f3fc;
-  --color-brand-300: #67e8f9;
-  --color-brand-400: #06b6d4;
-  --color-brand-500: #0891b2;
-  --color-brand-600: #0e7490;
-  --color-brand-700: #155e75;
-  --color-brand-800: #164e63;
-  --color-brand-900: #0b3a4a;
+  --color-brand-50: #effafa;
+  --color-brand-100: #d7f1f0;
+  --color-brand-200: #b0e3e2;
+  --color-brand-300: #85d1d4;
+  --color-brand-400: #48b0b5;
+  --color-brand-500: #2b9399;
+  --color-brand-600: #1e7d82;
+  --color-brand-700: #1b666c;
+  --color-brand-800: #175057;
+  --color-brand-900: #0e3a41;
   /* tomato = sunset coral: the "now" colour — Hôm nay hero, active tab, countdown chips.
      White on 600 = 4.94:1 (not on 500). Not for errors: those stay red. */
   --color-tomato-50: #fff4f1;
@@ -95,13 +95,12 @@
      `ease-out` everywhere (review PR #47). Durations live in :root below — Tailwind v4
      has no duration namespace, so `--duration-*` here generated nothing. */
   --ease-brand: cubic-bezier(0.2, 0.8, 0.2, 1);
-  /* day colours for markers and numbers (Wanderlog-style), repeat after 5, always
+  /* day colours for markers and numbers (Wanderlog-style), repeat after 4, always
      paired with the number — white text 4.9–7.9:1. */
-  --color-day-1: #0e7490;
+  --color-day-1: #1e7d82;
   --color-day-2: #c9402a;
   --color-day-3: #8a5f25;
   --color-day-4: #047857;
-  --color-day-5: #6d28d9;
 }
 
 /*
@@ -220,9 +219,6 @@ body {
 .mk-day-4 {
   background: var(--color-day-4);
 }
-.mk-day-5 {
-  background: var(--color-day-5);
-}
 /* Skipped: white disc, day-coloured ring + struck number (after .mk-day-N so it wins).
    Not an opacity fade — a faded fill drops the white number below 4.5:1 (review UI-3). */
 .mk-skipped {
@@ -246,10 +242,6 @@ body {
 .mk-skipped.mk-day-4 {
   color: var(--color-day-4);
   border-color: var(--color-day-4);
-}
-.mk-skipped.mk-day-5 {
-  color: var(--color-day-5);
-  border-color: var(--color-day-5);
 }
 /* Keyboard focus on a marker: the ring lives on the inner disc so it follows the circle
    (the outer box is MapLibre's positioning shell). 3:1 against the light basemap. */

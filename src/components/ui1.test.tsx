@@ -110,7 +110,10 @@ describe('trips list grouped by phase', () => {
     const ongoing = screen.getByRole('region', { name: 'Đang đi' });
     expect(within(ongoing).getByText('Đà Lạt')).toBeDefined();
     expect(within(ongoing).getByText(/Ngày 2\/3/)).toBeDefined();
-    expect(within(ongoing).getByRole('link', { name: 'Xem lịch hôm nay →' })).toBeDefined();
+    // F7 (UI-4): the whole card is ONE link named "trip — ngày N trên M"; "Xem lịch hôm
+    // nay" is only a span inside it, never a second interactive element.
+    const cardLink = within(ongoing).getByRole('link', { name: 'Đà Lạt — ngày 2 trên 3' });
+    expect(within(cardLink).getByText(/Xem lịch hôm nay/).tagName).toBe('SPAN');
     const upcoming = screen.getByRole('region', { name: 'Sắp tới' });
     expect(within(upcoming).getByText('còn 10 ngày')).toBeDefined();
     expect(screen.queryByText('Huế')).toBeNull();

@@ -57,14 +57,13 @@ describe('colour tokens keep WCAG AA (GĐ 8 UI-1)', () => {
       'day-2',
       'day-3',
       'day-4',
-      'day-5',
     ]) {
       expect(contrast(WHITE, token(fill)), fill).toBeGreaterThanOrEqual(4.5);
     }
   });
 
   it('day-coloured number on white (skipped dot / marker) is ≥ 4.5:1 — no opacity fade', () => {
-    for (const day of ['day-1', 'day-2', 'day-3', 'day-4', 'day-5'])
+    for (const day of ['day-1', 'day-2', 'day-3', 'day-4'])
       expect(contrast(token(day), WHITE), day).toBeGreaterThanOrEqual(4.5);
     // The old look (white on a 60 % faded day-1 fill over paper) failed — keep it out.
     expect(css).not.toMatch(/\.mk-skipped\s*\{[^}]*opacity/);
