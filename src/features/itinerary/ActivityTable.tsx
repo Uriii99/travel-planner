@@ -60,7 +60,7 @@ export function ActivityTable({ activities, selectedId, onSelect, onEdit, onDele
                 onClick={() => onSelect(a.id)}
                 className={`cursor-pointer border-b border-slate-100 align-top last:border-0 hover:bg-brand-50/50 ${
                   a.id === selectedId ? 'bg-brand-50' : ''
-                } ${skipped ? 'text-slate-400' : ''}`}
+                } ${skipped ? 'text-slate-500' : ''}`}
               >
                 <td className="px-2 py-2 xl:px-3">
                   <NumberBadge activity={a} index={i} small />

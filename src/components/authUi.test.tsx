@@ -143,4 +143,24 @@ describe('Xóa tài khoản', () => {
     ).toBe(true);
     expect(screen.getByText('Cần mạng để xóa tài khoản trên máy chủ.')).toBeDefined();
   });
+
+  it('a missing password is flagged next to its field, not in the general alert', async () => {
+    const del = open();
+    type(/Gõ tên đăng nhập/, 'Bob.T');
+    await submit();
+    expect(del).not.toHaveBeenCalled();
+    const field = screen.getByLabelText('Mật khẩu hiện tại');
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById(field.getAttribute('aria-describedby')!)!.textContent).toBe(
+      'Nhập mật khẩu hiện tại.',
+    );
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('closing hands focus back to the account button', () => {
+    open();
+    fireEvent.click(screen.getByRole('button', { name: 'Hủy' }));
+    expect(screen.queryByRole('dialog', { name: 'Xóa tài khoản' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Tài khoản Bob.T' }));
+  });
 });

@@ -21,6 +21,7 @@ export function DeleteAccountDialog({ onClose }: { onClose: () => void }) {
   const [typed, setTyped] = useState('');
   const [password, setPassword] = useState('');
   const [nameError, setNameError] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -35,7 +36,8 @@ export function DeleteAccountDialog({ onClose }: { onClose: () => void }) {
       return;
     }
     if (!password) {
-      setError('Nhập mật khẩu hiện tại.');
+      // Next to its field (skill error-placement), like the username error.
+      setPasswordError('Nhập mật khẩu hiện tại.');
       document.getElementById('del-password')?.focus();
       return;
     }
@@ -71,6 +73,7 @@ export function DeleteAccountDialog({ onClose }: { onClose: () => void }) {
           </label>
           <input
             id="del-username"
+            data-autofocus
             type="text"
             autoComplete="off"
             autoCapitalize="none"
@@ -100,9 +103,19 @@ export function DeleteAccountDialog({ onClose }: { onClose: () => void }) {
             type="password"
             autoComplete="current-password"
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className={inputCls}
+            onChange={(e) => {
+              setPassword(e.target.value);
+              setPasswordError(null);
+            }}
+            aria-invalid={passwordError ? true : undefined}
+            aria-describedby={passwordError ? 'del-password-error' : undefined}
+            className={`${inputCls} ${passwordError ? 'border-red-400!' : ''}`}
           />
+          {passwordError && (
+            <p id="del-password-error" className="mt-1 text-xs font-medium text-red-600">
+              {passwordError}
+            </p>
+          )}
         </div>
         {error && (
           <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">

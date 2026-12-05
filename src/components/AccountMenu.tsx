@@ -23,6 +23,7 @@ export function AccountMenu() {
   const [deleting, setDeleting] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const firstItemRef = useRef<HTMLButtonElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -93,6 +94,7 @@ export function AccountMenu() {
   return (
     <div ref={rootRef} className="relative">
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
@@ -148,7 +150,7 @@ export function AccountMenu() {
               <Trash2 size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
               <span>
                 Thoát và xóa dữ liệu trên máy này
-                <span className="block text-xs text-red-400">dùng cho máy dùng chung</span>
+                <span className="block text-xs text-red-600">dùng cho máy dùng chung</span>
               </span>
             </button>
             {/* Issue #45 — the one action that also deletes the SERVER data: set apart by a
@@ -166,7 +168,7 @@ export function AccountMenu() {
               <UserX size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
               <span>
                 Xóa tài khoản…
-                <span className="block text-xs text-red-500">xóa vĩnh viễn trên máy chủ</span>
+                <span className="block text-xs text-red-600">xóa vĩnh viễn trên máy chủ</span>
               </span>
             </button>
           </div>
@@ -177,7 +179,16 @@ export function AccountMenu() {
           </p>
         </div>
       )}
-      {deleting && <DeleteAccountDialog onClose={() => setDeleting(false)} />}
+      {deleting && (
+        <DeleteAccountDialog
+          onClose={() => {
+            setDeleting(false);
+            // The menu item that opened it is gone: hand focus back to the account button
+            // instead of dropping keyboard users at the top of the page.
+            triggerRef.current?.focus();
+          }}
+        />
+      )}
     </div>
   );
 }

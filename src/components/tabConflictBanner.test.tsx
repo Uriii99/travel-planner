@@ -2,6 +2,7 @@
 /** Issue #43: the banner for a trip edited in two tabs at once. */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { useSync } from '../store/sync';
 import { useTrips } from '../store/trips';
 import { createTrip } from '../store/tripOps';
 import { SyncBadge } from './SyncBadge';
@@ -31,5 +32,32 @@ describe('tab conflict banner (issue #43)', () => {
     useTrips.setState({ tabConflicts: [] });
     render(<SyncBadge />);
     expect(screen.queryByText('Sửa cùng lúc ở hai tab')).toBeNull();
+  });
+
+  it('a deletion on one side gets labels that say what happens', () => {
+    const t = createTrip({ name: 'Huế', startDate: '2026-12-20', endDate: '2026-12-21' });
+    useTrips.setState({ trips: [], tabConflicts: [{ id: t.id, mine: null, theirs: t }] });
+    render(<SyncBadge />);
+    expect(screen.getByText(/đã bị xóa ở tab này/)).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Xóa kế hoạch' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Giữ bản tab kia' })).toBeDefined();
+    cleanup();
+    useTrips.setState({ trips: [t], tabConflicts: [{ id: t.id, mine: t, theirs: null }] });
+    render(<SyncBadge />);
+    expect(screen.getByRole('button', { name: 'Giữ bản ở tab này' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Chấp nhận xóa' })).toBeDefined();
+  });
+
+  it('a tab conflict and a server conflict share ONE stack (no box hides the other)', () => {
+    const t = createTrip({ name: 'Đà Lạt', startDate: '2026-12-20', endDate: '2026-12-21' });
+    const u = createTrip({ name: 'Sa Pa', startDate: '2026-12-20', endDate: '2026-12-21' });
+    useTrips.setState({ trips: [t, u], tabConflicts: [{ id: t.id, mine: t, theirs: t }] });
+    useSync.setState({ conflicts: { [u.id]: u } });
+    render(<SyncBadge />);
+    const alerts = screen.getAllByRole('alert');
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]!.textContent).toContain('Sửa cùng lúc ở hai tab');
+    expect(alerts[0]!.textContent).toContain('Xung đột phiên bản');
+    useSync.setState({ conflicts: {} });
   });
 });
