@@ -1,4 +1,5 @@
 import { useDroppable } from '@dnd-kit/core';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { formatDayMonth, weekdayVi } from '../../lib/dates';
 import type { Day } from '../../types/trip';
@@ -25,7 +26,7 @@ type Props = {
  */
 export function DayTabs({ days, current, today, onSelect }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
-  const [fade, setFade] = useState<'none' | 'left' | 'right' | 'both'>('none');
+  const [edges, setEdges] = useState({ left: false, right: false });
 
   useEffect(() => {
     scroller.current
@@ -41,7 +42,9 @@ export function DayTabs({ days, current, today, onSelect }: Props) {
     const measure = () => {
       const canLeft = el.scrollLeft > 1;
       const canRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
-      setFade(canLeft && canRight ? 'both' : canRight ? 'right' : canLeft ? 'left' : 'none');
+      setEdges((e) =>
+        e.left === canLeft && e.right === canRight ? e : { left: canLeft, right: canRight },
+      );
     };
     measure();
     el.addEventListener('scroll', measure, { passive: true });
@@ -58,6 +61,22 @@ export function DayTabs({ days, current, today, onSelect }: Props) {
     };
     // Re-run when days are added/removed: new tabs need observing and scrollWidth moved.
   }, [days.length]);
+
+  const fade =
+    edges.left && edges.right ? 'both' : edges.right ? 'right' : edges.left ? 'left' : 'none';
+
+  /**
+   * Scroll-arrow buttons (review UI-4, 30-day trips): one viewport-ish step per tap,
+   * smooth so the eye keeps the strip. They only exist while that direction actually
+   * scrolls (same measure as the edge fade) and sit in the fade zone at the very ends,
+   * so every day tab stays directly clickable. Supplemental to — not a replacement of —
+   * the roving-tabindex arrow-key pattern and touch scrolling.
+   */
+  const scrollStep = (dir: 1 | -1) => {
+    const el = scroller.current;
+    // `?.` on the call too: jsdom has no scrollBy.
+    el?.scrollBy?.({ left: dir * el.clientWidth * 0.75, behavior: 'smooth' });
+  };
 
   const maskCls =
     fade === 'both'
@@ -91,24 +110,48 @@ export function DayTabs({ days, current, today, onSelect }: Props) {
     }, 0);
   };
 
+  const arrowCls =
+    'absolute top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-brand-700 shadow-md outline-none hover:bg-brand-50 active:bg-brand-100 focus-visible:ring-2 focus-visible:ring-brand-500/40';
   return (
-    <div
-      ref={scroller}
-      role="tablist"
-      aria-label="Các ngày"
-      onKeyDown={onKeyDown}
-      className={`scrollbar-none mb-3 flex gap-2 overflow-x-auto pb-1 ${maskCls}`}
-    >
-      {days.map((d, i) => (
-        <DayTab
-          key={d.id}
-          day={d}
-          index={i}
-          active={i === current}
-          isToday={d.date === today}
-          onSelect={() => onSelect(i)}
-        />
-      ))}
+    <div className="relative mb-3">
+      <div
+        ref={scroller}
+        role="tablist"
+        aria-label="Các ngày"
+        onKeyDown={onKeyDown}
+        className={`scrollbar-none flex gap-2 overflow-x-auto pb-1 ${maskCls}`}
+      >
+        {days.map((d, i) => (
+          <DayTab
+            key={d.id}
+            day={d}
+            index={i}
+            active={i === current}
+            isToday={d.date === today}
+            onSelect={() => onSelect(i)}
+          />
+        ))}
+      </div>
+      {edges.left && (
+        <button
+          type="button"
+          aria-label="Cuộn về các ngày trước"
+          onClick={() => scrollStep(-1)}
+          className={`${arrowCls} left-0.5`}
+        >
+          <ChevronLeft size={18} aria-hidden="true" />
+        </button>
+      )}
+      {edges.right && (
+        <button
+          type="button"
+          aria-label="Cuộn tới các ngày sau"
+          onClick={() => scrollStep(1)}
+          className={`${arrowCls} right-0.5`}
+        >
+          <ChevronRight size={18} aria-hidden="true" />
+        </button>
+      )}
     </div>
   );
 }

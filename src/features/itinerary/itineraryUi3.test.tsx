@@ -170,6 +170,38 @@ describe('F16 · DayTabs keyboard + edge fade', () => {
     expect(el.className).not.toMatch(/mask-[lxr]-from/);
   });
 
+  it('scroll arrows appear only where the strip actually scrolls, and scroll smoothly', () => {
+    const { container } = render(<DayTabs days={days} current={0} today="" onSelect={() => {}} />);
+    const el = container.querySelector('[role="tablist"]') as HTMLElement;
+    const scrollBy = vi.fn();
+    Object.defineProperty(el, 'scrollBy', { value: scrollBy, configurable: true });
+    // Nothing scrollable: no arrow at all.
+    Object.defineProperty(el, 'scrollLeft', { value: 0, configurable: true });
+    Object.defineProperty(el, 'clientWidth', { value: 600, configurable: true });
+    Object.defineProperty(el, 'scrollWidth', { value: 600, configurable: true });
+    fireEvent.scroll(el);
+    expect(screen.queryByRole('button', { name: /Cuộn/ })).toBeNull();
+    // Overflow to the right only: forward arrow — a tap scrolls +75 % of the viewport, smooth.
+    Object.defineProperty(el, 'clientWidth', { value: 200, configurable: true });
+    Object.defineProperty(el, 'scrollWidth', { value: 600, configurable: true });
+    fireEvent.scroll(el);
+    expect(screen.queryByRole('button', { name: 'Cuộn về các ngày trước' })).toBeNull();
+    const fwd = screen.getByRole('button', { name: 'Cuộn tới các ngày sau' });
+    fireEvent.click(fwd);
+    expect(scrollBy).toHaveBeenCalledWith({ left: 150, behavior: 'smooth' });
+    // Mid-strip: both arrows; the back arrow scrolls the same step negative.
+    Object.defineProperty(el, 'scrollLeft', { value: 200, configurable: true });
+    fireEvent.scroll(el);
+    const back = screen.getByRole('button', { name: 'Cuộn về các ngày trước' });
+    fireEvent.click(back);
+    expect(scrollBy).toHaveBeenLastCalledWith({ left: -150, behavior: 'smooth' });
+    // Far end: the forward arrow is gone — no dead-end button.
+    Object.defineProperty(el, 'scrollLeft', { value: 400, configurable: true });
+    fireEvent.scroll(el);
+    expect(screen.queryByRole('button', { name: 'Cuộn tới các ngày sau' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Cuộn về các ngày trước' })).toBeTruthy();
+  });
+
   it('each tab carries the day colour dot', () => {
     render(<DayTabs days={days} current={0} today="" onSelect={() => {}} />);
     const first = screen.getAllByRole('tab')[0]!;
