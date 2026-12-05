@@ -40,7 +40,7 @@ export const CARD_CLS = 'rounded-card border border-slate-200 bg-white shadow-ca
  *  Below `lg` every action button is at least 44 px tall (F6: primary actions on touch
  *  screens); desktop keeps the compact 36 px density. */
 const BTN_BASE =
-  'inline-flex items-center justify-center gap-1.5 rounded-btn px-4 py-2 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 disabled:cursor-not-allowed max-lg:min-h-11';
+  'inline-flex items-center justify-center gap-1.5 rounded-btn px-4 py-2 text-sm font-medium outline-none transition-colors duration-(--motion-fast) focus-visible:ring-2 focus-visible:ring-brand-500/40 disabled:cursor-not-allowed max-lg:min-h-11';
 export const btnPrimary = `${BTN_BASE} bg-brand-600 text-white hover:bg-brand-700 active:bg-brand-700 disabled:bg-slate-300`;
 export const btnSecondary = `${BTN_BASE} border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 active:bg-slate-100 disabled:opacity-50`;
 export const btnGhost = `${BTN_BASE} text-brand-700 hover:bg-brand-50 active:bg-brand-100 disabled:opacity-50`;

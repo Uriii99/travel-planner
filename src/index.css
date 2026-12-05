@@ -125,6 +125,15 @@
   ::file-selector-button {
     border-color: var(--color-slate-200, currentColor);
   }
+
+  /* Tailwind v4 preflight leaves buttons at cursor:default (skill cursor-pointer). Base
+     layer, so the disabled:cursor-not-allowed utilities on the same elements still win. */
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  select:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
 }
 
 /*
