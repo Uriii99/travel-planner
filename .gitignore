@@ -52,3 +52,6 @@ Thumbs.db
 
 # local-only aqua mockup experiment (docs/ui-ux-plan/mockup-aqua/)
 docs/ui-ux-plan/mockup-aqua/
+
+# Sample spreadsheets at the repo root are personal data: never commit (tests build xlsx in memory).
+/*.xlsx

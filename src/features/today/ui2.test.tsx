@@ -216,9 +216,66 @@ describe('"Hôm nay" — Tiếp theo card', () => {
       HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
         this.removeAttribute('open');
       };
+      // "Earlier" means earlier on THIS screen and timed (review UI-5): give Eo Gió an
+      // overdue slot before Bánh xèo (08:00). Overdue, so the hero still shows Bánh xèo.
+      setDay((list) =>
+        list.map((x) => (x.id === 'e' ? { ...x, startTime: '06:00', endTime: '06:30' } : x)),
+      );
     });
+    const setDay = (fn: (list: Activity[]) => Activity[]) =>
+      useTrips.getState().updateTrip(trip.id, (t) => ({
+        ...t,
+        days: t.days.map((d, i) => (i === 1 ? { ...d, activities: fn(d.activities) } : d)),
+      }));
     const actsNow = () => useTrips.getState().trips[0]!.days[1]!.activities;
     const byId = (id: string) => actsNow().find((a) => a.id === id)!;
+
+    it('review UI-5: "earlier" follows the time order on screen, not the raw list order', () => {
+      // Tonight's stop sits FIRST in the list (drag-reorder); this morning's is the hero.
+      setDay((list) => [
+        act_({ id: 'night', title: 'Chợ đêm', startTime: '19:00' }),
+        ...list.filter((x) => x.id !== 'e'),
+      ]);
+      view();
+      fireEvent.click(hero().getByRole('button', { name: /Đã đi/ })); // Bánh xèo 08:00
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(byId('b').status).toBe('done');
+      expect(byId('night').status).toBe('planned'); // tonight is never swept up
+    });
+
+    it('review UI-5: an untimed entry before it in the list never triggers the prompt', () => {
+      setDay((list) =>
+        list.map((x) => (x.id === 'e' ? { ...x, startTime: undefined, endTime: undefined } : x)),
+      );
+      view();
+      fireEvent.click(hero().getByRole('button', { name: /Đã đi/ }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(byId('b').status).toBe('done');
+      expect(byId('e').status).toBe('planned');
+    });
+
+    it('review UI-5: ticking an untimed entry ("trong ngày") never asks about timed ones', () => {
+      setDay((list) => [...list, act_({ id: 'u', title: 'Mua quà' })]);
+      view();
+      const card = screen.getByText('Mua quà').closest('section')!;
+      fireEvent.click(within(card).getByRole('button', { name: /^Đã đi$/ }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(byId('u').status).toBe('done');
+      expect(byId('e').status).toBe('planned');
+    });
+
+    it('review UI-5: the dialog focuses the SAFE choice — a stray Enter changes one entry only', () => {
+      view();
+      fireEvent.click(hero().getByRole('button', { name: /Bỏ qua/ }));
+      const only = screen.getByRole('button', { name: /Chỉ đánh dấu hoạt động này/ });
+      expect(only.hasAttribute('data-autofocus')).toBe(true);
+      expect(document.activeElement).toBe(only);
+      expect(
+        screen
+          .getByRole('button', { name: /Trước đó cũng đã đi hết/ })
+          .hasAttribute('data-autofocus'),
+      ).toBe(false);
+    });
 
     it('ticking with earlier planned entries opens the prompt and changes nothing yet', () => {
       view();

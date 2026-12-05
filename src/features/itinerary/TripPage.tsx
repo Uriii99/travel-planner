@@ -144,7 +144,7 @@ export function TripPage({ id }: { id: string }) {
           3.75rem + 40px + 12px = 7rem (review UI-2: was 5.5rem — the day-end content slid
           under the FAB). Change FAB_CLS / FAB_LOOK in ui.ts? Change these numbers with them.
           Desktop: bottom-6 + 56px + 12px = 5.75rem (was pb-8 — end-of-list buttons slid under).
-          Hanh ly lifts content further with its own pb-24 because FAB_HIGH_CLS sits higher. */}
+          Hanh ly has no FAB (tab-specific FABs); its own pb-24 clears the docked add bar. */}
       <main className="mx-auto max-w-7xl px-3 py-4 pb-[calc(9rem+env(safe-area-inset-bottom))] max-lg:[@media(max-height:480px)]:pb-[calc(7rem+env(safe-area-inset-bottom))] lg:pb-[calc(5.75rem+env(safe-area-inset-bottom))]">
         {screen === 'today' && (
           <div className="mx-auto max-w-3xl">

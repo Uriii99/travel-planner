@@ -266,12 +266,14 @@ type CardProps = {
  * language as the activity strip below, fed by the same data. Settled (done or skipped)
  * share = teal fill inside the pale track: all settled → solid teal, part settled → a
  * proportional fill, nothing settled (or a free day with no activities — nothing to
- * complete) → pale. Today is marked by an amber ring (the "now" accent), never by a
- * different fill colour, so colour keeps one meaning everywhere: teal = settled.
+ * complete) → pale. No extra mark for today (the "Ngày N/M" line above names it), so
+ * colour keeps one meaning everywhere: teal = settled.
  * This replaces both earlier takes: date-painted segments (past/today/future) lied about
  * completion, and the continuous bar hid the per-day resolution the owner wants to scan.
  * Segments are `flex-1` in one row — no windowing; long trips switch to a 1 px gap so a
- * 60-day trip still fits a 360 px card. Screen readers get the exact numbers in words.
+ * 60-day trip still fits a 360 px card. Screen readers get "Ngày N trên M" (aria-label);
+ * today's counts are read from the strip summary below — per-day completion of other days
+ * is visual only.
  */
 const DAY_DOTS_TIGHT = 20;
 
@@ -313,7 +315,9 @@ function DayDots({ days, todayIndex }: { days: Trip['days']; todayIndex: number 
  * single warm accent, never colour alone), upcoming = light slate with a dark number so it
  * recedes, skipped = outlined disc with a struck number. A day-coloured strip carried no
  * information (every dot is the same day) and clashed with the palette; the status language
- * matches the day-progress bars above (teal = past, amber = now, pale = future).
+ * matches the day-progress bars above (teal = settled, pale = not yet).
+ * The legend (StripSummary) keeps three states — the next stop counts as "chưa đi"; the
+ * amber is explained by the same amber dot in front of the "Tiếp theo …" line.
  * Purely decorative (aria-hidden): the "Tiếp theo …" line below already says it in words.
  * More stops than fit: a window of up to 9 centred just before the next stop (the part of
  * the day that still matters) — a fixed prefix would bury the next stop on busy days. The
@@ -461,6 +465,13 @@ function OngoingCard(props: CardProps) {
         <p id={`${descId}-next`} className="mt-2.5 text-sm text-slate-700">
           {next ? (
             <>
+              {/* Same amber as the strip's next dot — the key to that colour (review UI-4:
+                  the 3-state legend does not list it). Decorative; the words carry it. */}
+              <span
+                aria-hidden="true"
+                data-next-key=""
+                className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full bg-accent-400 align-middle ring-2 ring-accent-500 ring-offset-1"
+              />
               Tiếp theo <b className="tabular-nums">{next.startTime ?? 'trong ngày'}</b> ·{' '}
               {next.title}
             </>

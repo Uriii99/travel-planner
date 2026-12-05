@@ -356,3 +356,26 @@ describe('review UI-4 (trips list)', () => {
     expect(s.after).toBe('+3');
   });
 });
+
+describe('review UI-5 (strip key)', () => {
+  it('the amber next-stop dot is explained by the same amber dot on the "Tiếp theo" line', () => {
+    const trip = withActivities(ongoingTrip('Đà Lạt', 3, 1), ['done', 'planned', 'planned'], 1);
+    useTrips.setState({ trips: [trip], hydrated: true } as never);
+    const { container } = render(<TripsPage />);
+    const strip = container.querySelector('[aria-hidden="true"].mt-3')!;
+    expect(strip.querySelector('.bg-accent-400')).toBeTruthy(); // amber in the strip…
+    const line = screen.getByText(/^Tiếp theo/, { selector: 'p' });
+    const key = line.querySelector('[data-next-key]')!;
+    expect(key.className).toContain('bg-accent-400'); // …and its key on the words
+    expect(key.getAttribute('aria-hidden')).toBe('true');
+    // The legend itself stays at three states (owner decision, 138a037).
+    expect(screen.queryByText('Tiếp theo', { selector: 'span' })).toBeNull();
+  });
+
+  it('no key dot when nothing is left today', () => {
+    const trip = withActivities(ongoingTrip('Đà Lạt', 3, 1), ['done'], 1);
+    useTrips.setState({ trips: [trip], hydrated: true } as never);
+    const { container } = render(<TripsPage />);
+    expect(container.querySelector('[data-next-key]')).toBeNull();
+  });
+});

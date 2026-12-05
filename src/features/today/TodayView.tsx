@@ -251,9 +251,18 @@ function During({
     );
   };
 
+  // "Earlier" = before it in the order THIS screen shows (todayOrder: by start time,
+  // untimed last), timed entries only — review UI-5: the raw list order could name (and
+  // settle) tonight's stop when ticking this morning's after a drag-reorder. An untimed
+  // entry ("trong ngày") has no place in the sequence: ticking it never asks, and as
+  // todayOrder puts it last it is never "earlier" than a timed one either.
   const earlierPlannedOf = (a: Activity) => {
-    const pos = acts.findIndex((x) => x.id === a.id);
-    return acts.slice(0, Math.max(pos, 0)).filter((x) => x.status === 'planned');
+    if (!a.startTime) return [];
+    const pos = order.findIndex((i) => acts[i]!.id === a.id);
+    return order
+      .slice(0, Math.max(pos, 0))
+      .map((i) => acts[i]!)
+      .filter((x) => x.status === 'planned');
   };
 
   const settle = (mode: 'all-done' | 'all-skipped' | 'only') => {
@@ -390,7 +399,6 @@ function During({
             <div className="space-y-2">
               <button
                 type="button"
-                data-autofocus
                 onClick={() => settle('all-done')}
                 className="flex min-h-12 w-full items-center justify-center rounded-btn bg-sage-600 font-semibold text-white active:bg-sage-700"
               >
@@ -403,8 +411,11 @@ function During({
               >
                 Trước đó bỏ qua hết
               </button>
+              {/* Keyboard default = the SAFE choice (review UI-5): a stray Enter changes
+                  only the activity the user tapped, never several at once. */}
               <button
                 type="button"
+                data-autofocus
                 onClick={() => settle('only')}
                 className="flex min-h-12 w-full items-center justify-center rounded-btn text-sm font-medium text-brand-700 active:bg-brand-50"
               >
