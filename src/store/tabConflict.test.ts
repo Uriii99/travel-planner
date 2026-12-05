@@ -124,4 +124,44 @@ describe('two tabs editing at once (issue #43)', () => {
     expect(a.useTrips.getState().tabConflicts).toEqual([]);
     expect(b.useTrips.getState().tabConflicts).toEqual([]);
   });
+
+  it('a failed IndexedDB write does not quietly undo the edit later (review PR #46)', async () => {
+    const [a] = tabs as [Tab, Tab];
+    const id = a.useTrips.getState().trips[0]!.id;
+    const idb = await import('idb-keyval');
+    vi.mocked(idb.set).mockRejectedValueOnce(new Error('QuotaExceededError'));
+    a.add(id, 'Giữ lại');
+    await settle();
+    expect(a.useTrips.getState().storageError).toBe(true);
+    // The next write (any edit) must carry the earlier edit too — not restore the old copy.
+    a.add(id, 'Thêm nữa');
+    await settle();
+    expect(titles(a.useTrips.getState().trips[0])).toEqual(['Giữ lại', 'Thêm nữa']);
+    expect(titles(stored()[0])).toEqual(['Giữ lại', 'Thêm nữa']);
+  });
+
+  it('data wiped by another tab is never written back (review PR #46)', async () => {
+    const [a] = tabs as [Tab, Tab];
+    const id = a.useTrips.getState().trips[0]!.id;
+    mem.delete(KEY); // "Xóa tài khoản" / "Thoát và xóa dữ liệu" in the other tab
+    a.add(id, 'Sau khi xóa');
+    await settle();
+    expect(mem.has(KEY)).toBe(false);
+  });
+
+  it('"Giữ bản ở tab này" goes up on the other side’s version — no second, server conflict', async () => {
+    const [a, b] = tabs as [Tab, Tab];
+    const id = a.useTrips.getState().trips[0]!.id;
+    a.add(id, 'Alpha');
+    b.add(id, 'Beta');
+    await settle();
+    // Tab A (leader) pushed meanwhile: the stored copy now carries the server's version 7.
+    a.useTrips.getState().updateTrip(id, (t) => ({ ...t, version: 7 }));
+    await settle();
+    expect(b.useTrips.getState().tabConflicts[0]!.theirs!.version).toBe(7);
+    b.useTrips.getState().resolveTabConflict(id, 'mine');
+    await settle();
+    expect(titles(stored()[0])).toEqual(['Beta']);
+    expect(stored()[0]!.version).toBe(7);
+  });
 });

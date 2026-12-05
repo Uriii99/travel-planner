@@ -59,18 +59,27 @@ export function reconcileTabs(
       if (s) stored.push(s);
       if (v) shown.push(v);
     };
-    if (open.has(id)) {
+    if (open.has(id) && !same(ot, tt)) {
       // Unresolved: storage keeps the other tab's version, this tab keeps its own.
       conflicts.push({ id, mine: ot ?? null, theirs: tt ?? null });
       keep(tt, ot);
       continue;
     }
+    // (An open conflict whose two sides have meanwhile become the same — e.g. both tabs
+    // deleted the trip — is settled: it falls through and is dropped, never an empty banner.)
     const oursChanged = !same(ot, bt);
     const theirsChanged = !same(tt, bt);
     if (oursChanged && theirsChanged && ot && tt && bt && syncStampOnly(ot, bt)) {
       // This (leader) tab only stamped the server version after a push while the other
       // tab edited: keep the edit on the new base version — the sync pushes it next.
-      const merged = { ...tt, version: ot.version };
+      const merged = { ...tt, version: ot.version, updatedAt: ot.updatedAt };
+      keep(merged, merged);
+      continue;
+    }
+    if (oursChanged && theirsChanged && ot && tt && bt && syncStampOnly(tt, bt)) {
+      // The mirror case, seen from a non-leader tab: the leader only stamped the server
+      // version while this tab edited — keep the edit on the new version, no conflict.
+      const merged = { ...ot, version: tt.version, updatedAt: tt.updatedAt };
       keep(merged, merged);
       continue;
     }

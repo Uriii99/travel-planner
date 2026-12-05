@@ -42,6 +42,16 @@ let base: Trip[] = [];
  */
 let lastValue: string | null = null;
 
+/** Another tab wiped this account's data: never write again in this page's lifetime. */
+let wiped = false;
+const reloadPage = () => {
+  try {
+    window.location.reload();
+  } catch {
+    // jsdom: no navigation
+  }
+};
+
 /** One read-reconcile-write at a time in this tab… */
 let queue: Promise<void> = Promise.resolve();
 /** …and across tabs (Web Locks), so two tabs never interleave their read and write. */
@@ -62,12 +72,21 @@ const exclusive = (job: () => Promise<void>): Promise<void> => {
  */
 function syncWithStorage(): Promise<void> {
   return exclusive(async () => {
+    if (wiped) return;
     const ours = useTrips.getState().trips;
     let raw: string | undefined;
     try {
       raw = await get<string>(STORE_NAME);
     } catch {
       useTrips.setState({ storageError: true });
+      return;
+    }
+    if (raw === undefined && base.length > 0) {
+      // The key held this tab's trips and is now gone: another tab of this account wiped
+      // the device ("Thoát và xóa dữ liệu" / "Xóa tài khoản"). Writing our in-memory copy
+      // back would resurrect the deleted data — stop writing and follow the other tab.
+      wiped = true;
+      reloadPage();
       return;
     }
     const theirs = parseTrips(raw) ?? base;
@@ -82,7 +101,10 @@ function syncWithStorage(): Promise<void> {
         // notification must not trigger another write of the same value. It does not —
         // lastValue already equals the payload, so the echo write returns early. A failed
         // write is not retried; the NEXT edit writes anyway, so nothing is lost by that.
-        base = r.stored;
+        // Base stays what storage really holds: moving it to the unsaved merge made the
+        // next reconcile read the old stored data as "the other tab's edit" and quietly
+        // undo this tab's change (code review PR #46).
+        base = theirs;
         useTrips.setState({ storageError: true });
         return;
       }
@@ -186,7 +208,14 @@ export const useTrips = create<TripsState>()(
           // A fresh object either way: the sync's watcher sees a change and pushes the
           // choice (pushing was held back while the conflict was open).
           const chosen = choice === 'mine' ? c.mine : c.theirs;
-          const pick = chosen && { ...chosen };
+          // Keeping this tab's side: put it on the other side's version — the other tab may
+          // have pushed meanwhile, and pushing on the old version would only raise a
+          // second, server-side conflict (code review PR #46).
+          const pick =
+            chosen &&
+            (choice === 'mine' && c.theirs
+              ? { ...chosen, version: c.theirs.version, updatedAt: c.theirs.updatedAt }
+              : { ...chosen });
           const at = s.trips.findIndex((t) => t.id === id);
           const trips = !pick
             ? s.trips.filter((t) => t.id !== id)

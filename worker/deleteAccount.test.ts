@@ -93,7 +93,7 @@ describe('issue #45 · delete own account', () => {
     ).toBe(401);
   });
 
-  it('wrong password or wrong / other username → 401 and nothing is deleted', async () => {
+  it('wrong password or wrong / other username → 403 (not 401 = dead session), nothing deleted', async () => {
     const e = env();
     const alice = await signUp(e, 'alice');
     await signUp(e, 'bob');
@@ -103,7 +103,7 @@ describe('issue #45 · delete own account', () => {
       { username: 'bob', password: PASSWORD },
     ]) {
       const res = await post(e, '/api/auth/delete-account', body, alice.cookie);
-      expect(res.status, JSON.stringify(body)).toBe(401);
+      expect(res.status, JSON.stringify(body)).toBe(403);
     }
     expect(await count(e, 'SELECT COUNT(*) AS n FROM users WHERE id = ?', alice.id)).toBe(1);
   });

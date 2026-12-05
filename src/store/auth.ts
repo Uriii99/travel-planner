@@ -214,7 +214,15 @@ export const useAuth = create<AuthState>()((set, get) => ({
       await api.deleteAccount(username, password);
     } catch (err) {
       if (err instanceof ApiError) {
-        if (err.status === 401) return 'Tên đăng nhập hoặc mật khẩu không đúng.';
+        if (err.status === 403) return 'Tên đăng nhập hoặc mật khẩu không đúng.';
+        // 401 = the session itself is gone (revoked elsewhere, 90-day cap) — not a wrong
+        // password: re-checked like every other 401, then the login screen (review PR #46).
+        if (err.status === 401) {
+          const expired = await get().expireUnlessRotated();
+          return expired
+            ? 'Phiên đăng nhập hết hạn — đăng nhập lại rồi thử lại.'
+            : 'Phiên vừa được làm mới — thử lại.';
+        }
         if (err.status === 429) return 'Thử quá nhiều lần — tạm khóa khoảng 15 phút, thử lại sau.';
         if (err.status === 400) return INVALID_INPUT;
         return 'Máy chủ đang gặp sự cố — thử lại sau.';

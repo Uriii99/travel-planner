@@ -442,16 +442,20 @@ app.post('/auth/delete-account', async (c) => {
     .first<{ password_hash: string }>();
   // Always one PBKDF2 run, whichever check fails — no timing hint about which.
   const ok = await verifyPassword(body.password, row?.password_hash ?? DUMMY_HASH);
+  // 403, not 401: a 401 here means the SESSION is dead (auth middleware) — the client
+  // must be able to tell "wrong password" from "sign in again" (code review PR #46).
   if (!row || !ok || body.username !== user.username)
-    return c.json({ error: 'Invalid credentials' }, 401);
+    return c.json({ error: 'Invalid credentials' }, 403);
 
-  for (const sql of [
-    'DELETE FROM trips WHERE user_id = ?',
-    'DELETE FROM checklist_templates WHERE user_id = ?',
-    'DELETE FROM sessions WHERE user_id = ?',
-    'DELETE FROM users WHERE id = ?',
-  ])
-    await c.env.DB.prepare(sql).bind(user.userId).run();
+  // One batch = one transaction in D1: never a half-deleted account (code review PR #46).
+  await c.env.DB.batch(
+    [
+      'DELETE FROM trips WHERE user_id = ?',
+      'DELETE FROM checklist_templates WHERE user_id = ?',
+      'DELETE FROM sessions WHERE user_id = ?',
+      'DELETE FROM users WHERE id = ?',
+    ].map((sql) => c.env.DB.prepare(sql).bind(user.userId)),
+  );
   await clearAuthKeys(c.env.DB, ip, user.username);
   c.header(
     'Set-Cookie',

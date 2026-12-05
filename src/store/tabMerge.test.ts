@@ -68,4 +68,23 @@ describe('reconcileTabs (issue #43)', () => {
     expect(titles(r.stored[0])).toEqual(['Alpha']);
     expect(titles(r.shown[0])).toEqual(['Beta', 'Gamma']);
   });
+
+  it('non-leader tab: the leader only stamped the server version → keep the edit, no conflict (review PR #46)', () => {
+    const base = { ...trip('A'), version: 4 };
+    const stamped = { ...base, version: 5, updatedAt: '2026-12-05T10:00:00Z' }; // leader, after a push
+    const edited = add(base, 'typing on'); // this tab
+    const r = reconcileTabs([base], [stamped], [edited]);
+    expect(r.conflicts).toEqual([]);
+    expect(titles(r.stored[0])).toEqual(['typing on']);
+    expect(r.stored[0]!.version).toBe(5);
+    expect(r.stored[0]!.updatedAt).toBe('2026-12-05T10:00:00Z');
+  });
+
+  it('an open conflict whose sides became the same (both deleted) is dropped, not an empty banner', () => {
+    const a = trip('A');
+    const open = [{ id: a.id, mine: add(a, 'x'), theirs: null }];
+    const r = reconcileTabs([], [], [], open);
+    expect(r.conflicts).toEqual([]);
+    expect(r.stored).toEqual([]);
+  });
 });

@@ -56,12 +56,25 @@ describe('deleteAccount (issue #45)', () => {
 
   it('a wrong password keeps everything and says so', async () => {
     const { ApiError } = await import('../lib/api');
-    deleteMock.mockRejectedValue(new ApiError(401, 'Invalid credentials'));
+    deleteMock.mockRejectedValue(new ApiError(403, 'Invalid credentials'));
     const { useAuth } = await import('./auth');
     const err = await useAuth.getState().deleteAccount('bob', 'sai');
     expect(err).toMatch(/mật khẩu không đúng/);
     expect(mem.size).toBe(3);
     expect(localStorage.getItem('travel-planner:uid')).toBe('u1');
     expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('a 401 means the SESSION is gone (not a wrong password): re-checked, then signed out', async () => {
+    const { ApiError, api } = await import('../lib/api');
+    deleteMock.mockRejectedValue(new ApiError(401, 'Unauthorized'));
+    vi.spyOn(api, 'me').mockRejectedValue(new ApiError(401, 'Unauthorized'));
+    const { useAuth } = await import('./auth');
+    useAuth.setState({ status: 'authed', user: { id: 'u1', username: 'bob' } });
+    const err = await useAuth.getState().deleteAccount('bob', 'mot-mat-khau-dai');
+    expect(err).toMatch(/Phiên đăng nhập hết hạn/);
+    expect(err).not.toMatch(/mật khẩu không đúng/);
+    expect(useAuth.getState()).toMatchObject({ status: 'guest', expired: true });
+    expect(mem.size).toBe(3); // nothing wiped: the account still exists
   });
 });

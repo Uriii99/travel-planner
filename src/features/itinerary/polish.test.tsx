@@ -256,6 +256,31 @@ describe('desktop itinerary table has fixed columns (T1)', () => {
     );
     expect(pick.getAttribute('aria-pressed')).toBe('true');
   });
+
+  it('"Xem trên bản đồ" only on activities that have a place (review PR #46)', () => {
+    render(
+      <ActivityTable
+        activities={
+          [
+            {
+              id: 'a',
+              title: 'Có chỗ',
+              category: 'sight',
+              place: { name: 'Bãi Sao', lat: 10, lng: 104 },
+            },
+            { id: 'b', title: 'Không chỗ', category: 'food' },
+          ] as Activity[]
+        }
+        selectedId={null}
+        onSelect={() => {}}
+        onEdit={() => {}}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Có chỗ' }).getAttribute('title')).toBe(
+      'Xem trên bản đồ',
+    );
+    expect(screen.getByRole('button', { name: 'Không chỗ' }).hasAttribute('title')).toBe(false);
+  });
 });
 
 describe('Hôm nay before the trip uses the brand tokens (B4)', () => {
