@@ -298,7 +298,10 @@ function ReportDetails({
             {pvaDay.map((d) => (
               <div
                 key={d.date}
-                className="flex min-w-6 flex-1 flex-col items-center gap-0.5"
+                // min-w-9 (36 px): the 12 px dd/mm label (~31 px, UI-1 text-caption) must fit
+                // its own column — at min-w-6 they overlapped on long trips (review PR #47).
+                // The row scrolls sideways (overflow-x-auto) instead.
+                className="flex min-w-9 flex-1 flex-col items-center gap-0.5"
                 title={`${formatDayMonth(d.date)}: dự kiến ${formatVnd(d.planned)} · thực tế ${formatVnd(d.actual)}`}
               >
                 <div className="flex h-16 w-full items-end justify-center gap-px">

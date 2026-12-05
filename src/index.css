@@ -90,11 +90,11 @@
   /* elevation (skill elevation-consistent): resting cards vs floating layers. */
   --shadow-card: 0 1px 2px rgb(28 25 23 / 0.06);
   --shadow-float: 0 8px 24px rgb(28 25 23 / 0.12);
-  /* motion (skill motion-consistency, exit-faster-than-enter). */
-  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --duration-fast: 120ms;
-  --duration-base: 200ms;
-  --duration-exit: 140ms;
+  /* motion (skill motion-consistency, exit-faster-than-enter). `--ease-*` IS a Tailwind
+     namespace → utility `ease-brand`; named `out` it silently replaced Tailwind's own
+     `ease-out` everywhere (review PR #47). Durations live in :root below — Tailwind v4
+     has no duration namespace, so `--duration-*` here generated nothing. */
+  --ease-brand: cubic-bezier(0.2, 0.8, 0.2, 1);
   /* day colours for markers and numbers (Wanderlog-style), repeat after 5, always
      paired with the number — white text 4.9–7.9:1. */
   --color-day-1: #0e7490;
@@ -110,6 +110,13 @@
  * outlines. Restore one quiet default; any explicit border-* colour still wins (utilities
  * layer beats base).
  */
+/* Motion durations — use as `duration-(--motion-fast)` (arbitrary value, no utility). */
+:root {
+  --motion-fast: 120ms;
+  --motion-base: 200ms;
+  --motion-exit: 140ms;
+}
+
 @layer base {
   *,
   ::after,
@@ -126,7 +133,10 @@
  * animation ending, so cutting them is safe.
  */
 @media (prefers-reduced-motion: reduce) {
-  *,
+  /* Spinners are exempt (review PR #47): they are the only sign that work is going on —
+     stopped after 0.01 ms they made the app look frozen. A slow rotation in place is not
+     the kind of motion this setting is about (no movement across the screen). */
+  *:not(.animate-spin),
   ::before,
   ::after {
     animation-duration: 0.01ms !important;

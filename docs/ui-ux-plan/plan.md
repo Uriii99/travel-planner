@@ -196,8 +196,10 @@ Mượn từ B hai chi tiết rẻ: ô icon theo loại ở dòng chi tiêu, tab
   --shadow-card: 0 1px 2px rgb(28 25 23 / 0.06);
   --shadow-float: 0 8px 24px rgb(28 25 23 / 0.12);
   /* chuyển động (skill: motion-consistency, exit-faster-than-enter) */
-  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --duration-fast: 120ms; --duration-base: 200ms; --duration-exit: 140ms;
+  --ease-brand: cubic-bezier(0.2, 0.8, 0.2, 1);  /* utility ease-brand; không đặt tên
+     --ease-out: sẽ ghi đè ease-out của Tailwind (review PR #47) */
+  /* thời lượng: :root { --motion-fast: 120ms; --motion-base: 200ms; --motion-exit: 140ms }
+     → dùng duration-(--motion-fast); Tailwind v4 không có namespace --duration-* */
   /* màu theo ngày (marker + số), lặp sau 5, luôn kèm số; chữ trắng 4.9–7.9:1 */
   --color-day-1: #0e7490; --color-day-2: #c9402a; --color-day-3: #8a5f25;
   --color-day-4: #047857; --color-day-5: #6d28d9;

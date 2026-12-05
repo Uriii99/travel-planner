@@ -724,7 +724,7 @@ function JournalEditor({ initial, onSave }: { initial: string; onSave: (j: strin
       onBlur={flush}
       placeholder="Ghi lại cảm nhận, tips, giá thực trả…"
       rows={3}
-      className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-brand-400"
+      className="mt-2 w-full rounded-xl border border-field bg-slate-50 px-3 py-2 text-sm outline-none focus:border-brand-400"
     />
   );
 }

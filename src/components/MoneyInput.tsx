@@ -59,7 +59,7 @@ export function MoneyInput({
           }
         }}
         placeholder={placeholder}
-        // `!`: the caller's border colour (border-slate-300, focus:border-brand-500) comes
+        // `!`: the caller's border colour (border-field, focus:border-brand-500) comes
         // later in the generated CSS and would otherwise win over the error border.
         className={`${className} tabular-nums ${invalid ? 'border-red-400!' : ''}`}
       />

@@ -19,7 +19,8 @@ function costPatch(r: ImportRow, text: string): Partial<ImportRow> {
   const warnings = r.warnings.filter((w) => w !== 'bad-cost');
   return { cost: c.cost, warnings: c.warning ? [...warnings, c.warning] : warnings };
 }
-const cell = 'w-full rounded-md border border-slate-200 bg-white px-1.5 py-1 text-sm';
+// border-field: these are form controls (F25, WCAG 1.4.11 ≥ 3:1) — slate-200 was ~1.2:1.
+const cell = 'w-full rounded-md border border-field bg-white px-1.5 py-1 text-sm';
 
 /**
  * Editable preview of imported rows. Every edit goes through `onChange` (the parent keeps

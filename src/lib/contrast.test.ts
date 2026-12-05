@@ -67,3 +67,44 @@ describe('colour tokens keep WCAG AA (GĐ 8 UI-1)', () => {
     expect(contrast(token('accent-950'), token('accent-400'))).toBeGreaterThanOrEqual(4.5);
   });
 });
+
+describe('motion tokens and reduced motion (review PR #47)', () => {
+  it('reduced motion stops animations — except spinners, which would look frozen', () => {
+    const block = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
+    expect(block).toContain('*:not(.animate-spin)');
+    expect(block).not.toMatch(/^\s*\*,\s*$/m); // no bare `*` selector left in it
+  });
+
+  it('no token silently replaces a Tailwind utility or generates nothing', () => {
+    expect(css).not.toMatch(/--ease-out:/); // would override Tailwind's ease-out
+    expect(css).not.toMatch(/--duration-[a-z]+:/); // v4 has no duration namespace
+    expect(css).toMatch(/--ease-brand:/);
+    expect(css).toMatch(/--motion-fast:\s*120ms/);
+  });
+});
+
+describe('form controls use the field border (F25, review PR #47)', () => {
+  it('import preview cells and the Hôm nay note are not on slate-200 any more', () => {
+    for (const file of ['../features/import/PreviewTable.tsx', '../features/today/TodayView.tsx']) {
+      const src = readFileSync(new URL(file, import.meta.url), 'utf8');
+      expect(src, file).toContain('border-field');
+    }
+    const preview = readFileSync(
+      new URL('../features/import/PreviewTable.tsx', import.meta.url),
+      'utf8',
+    );
+    expect(preview).not.toMatch(/const cell = '[^']*border-slate-200/);
+  });
+});
+
+describe('"Theo ngày" chart labels fit their columns (review PR #47)', () => {
+  it('a column is at least 36 px wide for the 12 px dd/mm label (~31 px)', () => {
+    const src = readFileSync(
+      new URL('../features/expenses/BudgetReport.tsx', import.meta.url),
+      'utf8',
+    );
+    const chart = src.slice(src.indexOf('Theo ngày'));
+    expect(chart).toMatch(/min-w-9 flex-1 flex-col/);
+    expect(chart).not.toMatch(/min-w-6 flex-1 flex-col/);
+  });
+});
