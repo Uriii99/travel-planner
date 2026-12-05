@@ -67,6 +67,11 @@ describe('colour tokens keep WCAG AA (GĐ 8 UI-1)', () => {
       expect(contrast(token('brand-900'), token(fill)), fill).toBeGreaterThanOrEqual(4.5);
   });
 
+  it('the active day tab (brand-400 fill) carries brand-900 / brand-800 ink ≥ 4.5:1 (review UI-4)', () => {
+    for (const ink of ['brand-900', 'brand-800'])
+      expect(contrast(token(ink), token('brand-400')), ink).toBeGreaterThanOrEqual(4.5);
+  });
+
   it('dark ink on the amber "now" fills (today CTA, next stop, hero) is ≥ 4.5:1', () => {
     for (const fill of ['accent-400', 'accent-500'])
       expect(contrast(token('accent-950'), token(fill)), fill).toBeGreaterThanOrEqual(4.5);

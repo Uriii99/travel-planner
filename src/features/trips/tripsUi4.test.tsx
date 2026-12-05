@@ -116,7 +116,7 @@ describe('day-progress bars (1b)', () => {
     expect(bars[3]!.className).toContain('border');
   });
 
-  it('every bar is flex-1: 30 days fit one row by construction (no overflow possible)', () => {
+  it('every bar is flex-1: all 30 days share one row, no truncation', () => {
     useTrips.setState({ trips: [ongoingTrip('Xuyên Việt', 30, 14)], hydrated: true } as never);
     render(<TripsPage />);
     const dots = screen.getByRole('img', { name: 'Ngày 15 trên 30' });
@@ -236,5 +236,85 @@ describe('strip text summary — đã đi / chưa đi / bỏ qua in words', () =
     render(<TripsPage />);
     expect(screen.queryByText(/Đã đi \d/)).toBeNull();
     expect(screen.queryByText(/Bỏ qua \d/)).toBeNull();
+  });
+});
+
+describe('review UI-4 (trips list)', () => {
+  it('a 60-day trip fits a 360 px phone card: long trips use a 1 px gap', () => {
+    useTrips.setState({ trips: [ongoingTrip('Xuyên Á', 60, 0)], hydrated: true } as never);
+    render(<TripsPage />);
+    const dots = screen.getByRole('img', { name: 'Ngày 1 trên 60' });
+    expect(dots.className).toContain('gap-px');
+    expect(dots.className).not.toContain('gap-1');
+    // Non-shrinking minimum: 59 gaps × 1 px + 59 future bars × 2 px border ≈ 177 px, well
+    // inside the ~304 px content box of a 360 px card (gap-1 needed ≈ 354 px).
+    const bordered = [...dots.querySelectorAll('span')].filter((b) =>
+      b.className.includes('border'),
+    ).length;
+    expect(59 * 1 + bordered * 2).toBeLessThan(304);
+  });
+
+  it('short trips keep the roomier gap-1', () => {
+    useTrips.setState({ trips: [ongoingTrip('Đà Lạt', 4, 1)], hydrated: true } as never);
+    render(<TripsPage />);
+    expect(screen.getByRole('img', { name: 'Ngày 2 trên 4' }).className).toContain('gap-1');
+  });
+
+  it('the card link still announces the next stop and the amount spent (aria-describedby)', () => {
+    const trip = withActivities(ongoingTrip('Đà Lạt', 3, 1), ['done', 'planned'], 1);
+    useTrips.setState({ trips: [trip], hydrated: true } as never);
+    render(<TripsPage />);
+    const link = screen.getByRole('link', { name: 'Đà Lạt — ngày 2 trên 3' });
+    const ids = link.getAttribute('aria-describedby')!.split(' ');
+    expect(ids).toHaveLength(2);
+    const text = ids.map((id) => document.getElementById(id)!.textContent).join(' ');
+    expect(text).toContain('Tiếp theo');
+    expect(text).toContain('Hoạt động 2');
+    expect(text).toContain('Đã chi');
+  });
+
+  it('no next stop left: the description says so', () => {
+    const trip = withActivities(ongoingTrip('Đà Lạt', 3, 1), ['done'], 1);
+    useTrips.setState({ trips: [trip], hydrated: true } as never);
+    render(<TripsPage />);
+    const link = screen.getByRole('link', { name: 'Đà Lạt — ngày 2 trên 3' });
+    const first = link.getAttribute('aria-describedby')!.split(' ')[0]!;
+    expect(document.getElementById(first)!.textContent).toBe('Không còn hoạt động nào hôm nay');
+  });
+
+  const strip = (statuses: Activity['status'][]) => {
+    const trip = withActivities(ongoingTrip('Đà Lạt', 3, 1), statuses, 1);
+    useTrips.setState({ trips: [trip], hydrated: true } as never);
+    const { container } = render(<TripsPage />);
+    const el = container.querySelector('[aria-hidden="true"].mt-3')!;
+    return {
+      before: el.querySelector('[data-strip-more="before"]')?.textContent ?? null,
+      after: el.querySelector('[data-strip-more="after"]')?.textContent ?? null,
+      first: el.querySelector('.rounded-full')!,
+      last: [...el.querySelectorAll('.rounded-full')].at(-1)!,
+    };
+  };
+  const D = (n: number) => Array<Activity['status']>(n).fill('done');
+  const P = (n: number) => Array<Activity['status']>(n).fill('planned');
+
+  it('14 stops, next is #10: the hidden stops are all BEHIND → "+5" before #6, nothing after', () => {
+    const s = strip([...D(9), ...P(5)]);
+    expect(s.before).toBe('+5');
+    expect(s.after).toBeNull();
+    expect(s.first.textContent).toBe(''); // #6 is done → ✓ (no number)
+    expect(s.last.textContent).toBe('14');
+  });
+
+  it('early in a busy day: hidden stops are all AHEAD → "+N" after the last dot only', () => {
+    const s = strip([...D(1), ...P(13)]);
+    expect(s.before).toBeNull();
+    expect(s.after).toBe('+5');
+    expect(s.last.textContent).toBe('9');
+  });
+
+  it('mid-day on a very busy day: stops hidden on both sides get their own counts', () => {
+    const s = strip([...D(10), ...P(10)]); // next = #11 → window #9–#17
+    expect(s.before).toBe('+8');
+    expect(s.after).toBe('+3');
   });
 });

@@ -616,7 +616,7 @@ describe('review fixes UI-3 (round 4)', () => {
     expect(menu.scrollTop).toBe(124);
   });
 
-  it('the active tab keeps its day dot visible (white ring on the brand fill = day 1 colour)', () => {
+  it('the active tab keeps its day dot visible (white halo on the aqua fill)', () => {
     const { days } = seed();
     render(<DayTabs days={days} current={0} today="" onSelect={() => {}} />);
     const [active, other] = screen.getAllByRole('tab') as [HTMLElement, HTMLElement];
@@ -678,5 +678,45 @@ describe('review fixes UI-3 (round 4)', () => {
     expect(
       screen.getByRole('button', { name: 'Xem bản đồ: 0/0 điểm trên bản đồ, 2 điểm bỏ qua' }),
     ).toBeTruthy();
+  });
+});
+
+describe('review UI-4 (itinerary)', () => {
+  it('the active day tab uses dark ink on the light aqua fill (no brand-100/200 text, no white today dot)', () => {
+    const { days } = seed();
+    render(<DayTabs days={days} current={0} today={days[0]!.date} onSelect={() => {}} />);
+    const active = screen.getAllByRole('tab')[0]!;
+    const html = active.innerHTML;
+    expect(active.className).toContain('bg-brand-400');
+    expect(html).not.toMatch(/text-brand-100|text-brand-200/);
+    expect(html).toContain('text-brand-900');
+    const todayDot = active.querySelector('.h-2.w-2')!;
+    expect(todayDot.className).toContain('bg-brand-900');
+    expect(todayDot.className).not.toContain('bg-white');
+  });
+
+  it('the empty active tab says "Trống" in readable ink', () => {
+    const { days } = seed();
+    render(<DayTabs days={days} current={0} today="" onSelect={() => {}} />);
+    const trong = within(screen.getAllByRole('tab')[0]!).getByText(/Trống/);
+    expect(trong.className).toContain('text-brand-800');
+  });
+
+  it('"Xóa" in the activity ⋯ menu is red without hover, like every other danger item', () => {
+    render(
+      <ActivityCard
+        activity={act_({ id: 'a', title: 'Eo Gió' })}
+        index={0}
+        dayIndex={0}
+        selected={false}
+        onSelect={() => {}}
+        onEdit={() => {}}
+        onDelete={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Thao tác với/ }));
+    expect(screen.getByRole('menuitem', { name: 'Xóa Eo Gió' }).className).toContain(
+      'text-red-600',
+    );
   });
 });

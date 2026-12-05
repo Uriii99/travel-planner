@@ -30,6 +30,12 @@ export function AccountMenu() {
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const onClose = useCallback(() => setOpen(false), []);
+  // Same as the ⋯ menus: park focus on the trigger BEFORE the item unmounts, so the
+  // ConfirmDialog opened next returns focus to the account button, not <body>.
+  const pick = () => {
+    triggerRef.current?.focus({ preventScroll: true });
+    setOpen(false);
+  };
 
   useMenuKeyboard({ open, onClose, rootRef, triggerRef });
 
@@ -156,7 +162,7 @@ export function AccountMenu() {
               type="button"
               role="menuitem"
               onClick={() => {
-                setOpen(false);
+                pick();
                 setConfirm('logout');
               }}
               // Plain sign-out is the safe, everyday action: neutral. Red is kept for the one
@@ -170,7 +176,7 @@ export function AccountMenu() {
               type="button"
               role="menuitem"
               onClick={() => {
-                setOpen(false);
+                pick();
                 setConfirm('others');
               }}
               disabled={offline}
@@ -188,7 +194,7 @@ export function AccountMenu() {
               type="button"
               role="menuitem"
               onClick={() => {
-                setOpen(false);
+                pick();
                 setConfirm('wipe');
               }}
               className={`${menuItemCls('danger')} items-start text-red-600`}

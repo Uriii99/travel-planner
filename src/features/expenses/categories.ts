@@ -58,13 +58,3 @@ export const CATEGORY_FILL: Record<ExpenseCategory, string> = {
   shopping: 'bg-cat-shopping-fill',
   other: 'bg-cat-other-fill',
 };
-
-/** Solid swatch square per category (legend dots) — the fill tone. */
-export const CATEGORY_SWATCH: Record<ExpenseCategory, string> = {
-  food: 'bg-cat-food-fill',
-  transport: 'bg-cat-transport-fill',
-  stay: 'bg-cat-stay-fill',
-  ticket: 'bg-cat-ticket-fill',
-  shopping: 'bg-cat-shopping-fill',
-  other: 'bg-cat-other-fill',
-};

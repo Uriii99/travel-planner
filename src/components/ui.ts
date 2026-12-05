@@ -31,8 +31,6 @@ export const TAPE_CLS =
 /** Hero card: a flat sunset-coral block (white text 4.9:1) — Hôm nay's "the trip is coming". */
 export const HERO_AMBER_CLS =
   'relative isolate overflow-hidden rounded-card bg-accent-400 text-accent-950';
-/** Hero card in deep sea — money summary (Chi tiêu). */
-export const HERO_SEA_CLS = 'relative isolate overflow-hidden rounded-card bg-brand-700 text-white';
 
 /** Standard resting card (F11): white on the paper, card radius, card shadow. */
 export const CARD_CLS = 'rounded-card border border-slate-200 bg-white shadow-card';

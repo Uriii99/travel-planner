@@ -263,16 +263,20 @@ type CardProps = {
 /**
  * Day-progress bars (decision 1b): one bar per day, past solid / today ringed / future
  * hollow — the shape differs, never colour alone. Bars are `flex-1`, so they divide the
- * card width between themselves: 4 days or 60 days always fit exactly one row and no
- * truncation logic is needed (no "+N", no windowing). Screen readers get the full state
- * from the aria-label instead of 60 meaningless bars.
+ * card width between themselves in one row, no "+N" or windowing. The gaps and the future
+ * bars' 1 px border do NOT shrink (min width ≈ 6n − 4 px with gap-1): a 60-day trip
+ * overflowed a 360 px phone card (review UI-4), so long trips use a 1 px gap — 60 days then
+ * need ≈ 180 px. Screen readers get the full state from the aria-label instead of 60
+ * meaningless bars.
  */
+const DAY_DOTS_TIGHT = 20;
+
 function DayDots({ total, todayIndex }: { total: number; todayIndex: number }) {
   return (
     <div
       role="img"
       aria-label={`Ngày ${todayIndex + 1} trên ${total}`}
-      className="mt-2.5 flex items-center gap-1"
+      className={`mt-2.5 flex items-center ${total > DAY_DOTS_TIGHT ? 'gap-px' : 'gap-1'}`}
     >
       {Array.from({ length: total }, (_, i) => {
         const state = i < todayIndex ? 'past' : i === todayIndex ? 'today' : 'future';
@@ -304,8 +308,10 @@ function DayDots({ total, todayIndex }: { total: number; todayIndex: number }) {
  * matches the day-progress bars above (teal = past, amber = now, pale = future).
  * Purely decorative (aria-hidden): the "Tiếp theo …" line below already says it in words.
  * More stops than fit: a window of up to 9 centred just before the next stop (the part of
- * the day that still matters) plus a "+N" chip for the hidden count — a fixed prefix would
- * bury the next stop on busy days.
+ * the day that still matters) — a fixed prefix would bury the next stop on busy days. The
+ * hidden stops are counted on their own side: "+a" before the first dot for stops already
+ * behind, "+b" after the last for stops still ahead (one trailing "+N" for both read as
+ * "N more to go" even when every hidden stop came before — review UI-4).
  */
 const STRIP_WINDOW = 9;
 
@@ -315,9 +321,18 @@ function TodayStrip({ activities }: { activities: Activity[] }) {
   const pivot = nextPos === -1 ? activities.length - 1 : nextPos;
   const start = Math.max(0, Math.min(pivot - 2, activities.length - STRIP_WINDOW));
   const shown = activities.slice(start, start + STRIP_WINDOW);
-  const hidden = activities.length - shown.length;
+  const hiddenBefore = start;
+  const hiddenAfter = activities.length - start - shown.length;
   return (
     <div aria-hidden="true" className="mt-3 flex items-center">
+      {hiddenBefore > 0 && (
+        <span
+          data-strip-more="before"
+          className="mr-1.5 shrink-0 rounded-chip bg-slate-100 px-1.5 py-0.5 text-caption font-semibold text-slate-500"
+        >
+          +{hiddenBefore}
+        </span>
+      )}
       {shown.map((a, i) => {
         const pos = start + i;
         const skipped = a.status === 'skipped';
@@ -347,9 +362,12 @@ function TodayStrip({ activities }: { activities: Activity[] }) {
           </Fragment>
         );
       })}
-      {hidden > 0 && (
-        <span className="ml-1.5 shrink-0 rounded-chip bg-slate-100 px-1.5 py-0.5 text-caption font-semibold text-slate-500">
-          +{hidden}
+      {hiddenAfter > 0 && (
+        <span
+          data-strip-more="after"
+          className="ml-1.5 shrink-0 rounded-chip bg-slate-100 px-1.5 py-0.5 text-caption font-semibold text-slate-500"
+        >
+          +{hiddenAfter}
         </span>
       )}
     </div>
@@ -398,16 +416,20 @@ function OngoingCard(props: CardProps) {
   // one the user hasn't checked off is still genuinely next on their list).
   const next = day?.activities.find((a) => a.status === 'planned');
   const href = tripPath(trip.id);
+  const descId = useId();
   return (
     <div className="relative">
       {/* F7: the WHOLE card is one link (like the upcoming/past cards) — the "Xem lịch hôm
           nay" button look is a span inside it, so nothing interactive is ever nested. The
           aria-label keeps the accessible name short ("trip — ngày N trên M") instead of
-          the entire card text; the ⋯ menu is a sibling outside the link. */}
+          the entire card text; the ⋯ menu is a sibling outside the link. The aria-label
+          replaces the computed name, so the next stop and the amount spent are linked back
+          as the description (review UI-4) — still announced, without the decorative bits. */}
       <a
         href={href}
         onClick={linkClick(href)}
         aria-label={`${trip.name} — ngày ${dayIndex + 1} trên ${trip.days.length}`}
+        aria-describedby={`${descId}-next ${descId}-spent`}
         className="group block rounded-card border border-brand-200 bg-white p-4 shadow-sm outline-none transition hover:shadow-md focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
       >
         <div className="flex items-center justify-between gap-2 pr-9">
@@ -424,7 +446,7 @@ function OngoingCard(props: CardProps) {
         <DayDots total={trip.days.length} todayIndex={dayIndex} />
         {day && <TodayStrip activities={day.activities} />}
         {day && day.activities.length > 0 && <StripSummary activities={day.activities} />}
-        <p className="mt-2.5 text-sm text-slate-700">
+        <p id={`${descId}-next`} className="mt-2.5 text-sm text-slate-700">
           {next ? (
             <>
               Tiếp theo <b className="tabular-nums">{next.startTime ?? 'trong ngày'}</b> ·{' '}
@@ -438,7 +460,7 @@ function OngoingCard(props: CardProps) {
           <span className="flex min-h-11 items-center rounded-btn bg-accent-400 px-4 font-semibold text-accent-950 group-hover:bg-accent-500">
             Xem lịch hôm nay →
           </span>
-          <span className="text-sm text-slate-500">
+          <span id={`${descId}-spent`} className="text-sm text-slate-500">
             Đã chi <b className="text-slate-800 tabular-nums">{formatVndShort(spent(trip))}</b>
           </span>
         </div>

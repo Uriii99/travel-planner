@@ -143,12 +143,12 @@ function DayTab({ day, index, active, isToday, onSelect }: TabProps) {
       }`}
     >
       <div
-        className={`flex items-center gap-1 text-xs ${active ? 'text-brand-100' : 'text-slate-500'}`}
+        className={`flex items-center gap-1 text-xs ${active ? 'text-brand-900' : 'text-slate-500'}`}
       >
         {isToday && (
           <span
             aria-hidden="true"
-            className={`h-2 w-2 shrink-0 rounded-full ${active ? 'bg-white' : 'bg-brand-500'}`}
+            className={`h-2 w-2 shrink-0 rounded-full ${active ? 'bg-brand-900' : 'bg-brand-500'}`}
           />
         )}
         {weekdayVi(day.date)}
@@ -156,14 +156,18 @@ function DayTab({ day, index, active, isToday, onSelect }: TabProps) {
         {day.activities.length > 0 ? (
           ` · ${day.activities.length} HĐ`
         ) : (
-          <span className={active ? 'text-brand-200' : 'text-slate-500 italic'}> · Trống</span>
+          <span className={active ? 'text-brand-800 italic' : 'text-slate-500 italic'}>
+            {' '}
+            · Trống
+          </span>
         )}
       </div>
       <div className="flex items-center gap-1.5 text-sm font-semibold whitespace-nowrap">
         {/* Day-colour dot (1b): the same colour as the order dots on the cards, the table
             and the map markers of this day — decorative, the text carries the meaning. */}
-        {/* On the active tab the fill is brand-600 — the same hex as day 1 — so the dot
-            gets a white ring there or it vanishes on day 1, 6, 11… (review UI-3). */}
+        {/* On the active (light aqua brand-400) fill the day dots sit at ~3:1, so the dot
+            keeps a white halo there to stand out (review UI-3); the tab's ink is brand-900 /
+            brand-800 (≥ 4.5:1 on brand-400, contrast.test). */}
         <span
           aria-hidden="true"
           className={`h-2.5 w-2.5 shrink-0 rounded-full ${dayBgCls(index)} ${

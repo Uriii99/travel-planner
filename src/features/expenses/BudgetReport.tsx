@@ -15,10 +15,29 @@ import {
   plannedVsActualByDay,
   budgetLevel,
   topExpenses,
+  type BudgetLevel,
 } from '../../lib/expenseStats';
 import { formatVnd, formatVndShort } from '../../lib/money';
 import type { Expense, ExpenseCategory, PaymentMethod, Trip } from '../../types/trip';
 import { CATEGORY_FILL, EXPENSE_CATEGORY_LABEL, PAYMENT_METHOD_LABEL } from './categories';
+
+/**
+ * The bar's segments are category colours, so how close the budget is lives on the bar's
+ * OUTLINE and on the visible percent (review UI-4: an over-budget bar looked like a 99 %
+ * one). Ring = box-shadow, not clipped by the bar's overflow-hidden.
+ */
+const LEVEL_RING: Record<BudgetLevel, string> = {
+  none: '',
+  ok: '',
+  warn: 'ring-2 ring-amber-400 ring-offset-1',
+  over: 'ring-2 ring-red-500 ring-offset-1',
+};
+const LEVEL_TEXT: Record<BudgetLevel, string> = {
+  none: 'text-slate-500',
+  ok: 'text-slate-500',
+  warn: 'text-amber-700',
+  over: 'text-red-600',
+};
 
 /**
  * Top of the Expenses tab. UI-3: three numbers (Đã chi · Còn lại · Hôm nay) + budget bar
@@ -84,6 +103,14 @@ export function BudgetReport({ trip, onAdd }: { trip: Trip; onAdd?: () => void }
               / {formatVnd(trip.budget!)}
             </span>
           )}
+          {hasBudget && stats.percent !== null && (
+            <span
+              className={`ml-auto text-sm font-semibold tabular-nums ${LEVEL_TEXT[level]}`}
+              data-testid="budget-percent"
+            >
+              {stats.percent}%
+            </span>
+          )}
         </div>
         <p className="mt-0.5 text-caption text-slate-500">
           Hôm nay{' '}
@@ -95,7 +122,7 @@ export function BudgetReport({ trip, onAdd }: { trip: Trip; onAdd?: () => void }
         {hasBudget && stats.percent !== null && (
           <div className="mt-3">
             <div
-              className="flex h-2.5 overflow-hidden rounded-full bg-brand-100"
+              className={`flex h-2.5 overflow-hidden rounded-full bg-brand-100 ${LEVEL_RING[level]}`}
               role="progressbar"
               aria-label="Đã dùng ngân sách"
               aria-valuemin={0}

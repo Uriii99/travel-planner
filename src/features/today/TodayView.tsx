@@ -423,7 +423,7 @@ function NextCard({
         <button
           type="button"
           onClick={() => onStatus('done')}
-          className="flex min-h-12 items-center justify-center gap-1.5 rounded-btn bg-brand-400 font-semibold text-brand-900 active:bg-brand-500"
+          className="flex min-h-12 items-center justify-center gap-1.5 rounded-btn bg-sage-600 font-semibold text-white active:bg-sage-700"
         >
           <Check size={18} /> Đã đi
         </button>
@@ -543,7 +543,7 @@ function TodayCard({
         {!done && !skipped && (
           <button
             onClick={() => onStatus('done')}
-            className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-btn bg-brand-400 text-sm font-medium text-brand-900 active:bg-brand-500"
+            className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-btn bg-sage-600 text-sm font-medium text-white active:bg-sage-700"
           >
             <Check size={17} /> Đã đi
           </button>

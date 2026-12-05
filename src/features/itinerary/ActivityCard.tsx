@@ -433,7 +433,7 @@ export function ActivityCard({
                         type="button"
                         role="menuitem"
                         aria-label={`Xóa ${a.title}`}
-                        className={`${menuItemCls('danger')} items-center`}
+                        className={`${menuItemCls('danger')} items-center text-red-600`}
                         onClick={() => pick(onDelete)}
                       >
                         <Trash2 size={16} aria-hidden="true" /> Xóa

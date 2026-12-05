@@ -357,6 +357,28 @@ describe('shared menu keyboard (GĐ 8 UI-3)', () => {
     expect(trigger.getAttribute('aria-controls')).toBe(menu.id);
   });
 
+  it('AccountMenu: an item that opens a confirm first parks focus on the account button (review UI-4)', () => {
+    render(<AccountMenu />);
+    const trigger = screen.getByRole('button', { name: 'Tài khoản bob' });
+    for (const name of ['Thoát', /Thoát trên các thiết bị khác/, /Thoát và xóa dữ liệu/]) {
+      fireEvent.click(trigger);
+      const seen: (Element | null)[] = [];
+      const proto = HTMLDialogElement.prototype;
+      const show = proto.showModal;
+      proto.showModal = function (this: HTMLDialogElement) {
+        seen.push(document.activeElement); // what the native dialog will restore on close
+        show.call(this);
+      };
+      try {
+        fireEvent.click(screen.getByRole('menuitem', { name }));
+      } finally {
+        proto.showModal = show;
+      }
+      expect(seen[0], String(name)).toBe(trigger);
+      fireEvent.click(screen.getByRole('button', { name: 'Hủy' }));
+    }
+  });
+
   it('CardMenu: an item that opens a dialog first parks focus on ⋯ (dialog returns it there)', () => {
     const trip = createTrip({ name: 'Quy Nhơn', startDate: '2099-01-01', endDate: '2099-01-03' });
     useTrips.setState({ trips: [trip], hydrated: true });

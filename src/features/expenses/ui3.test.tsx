@@ -173,6 +173,20 @@ describe('Chi tiêu tab', () => {
     expect(screen.getByText('Chưa đặt ngân sách')).toBeDefined();
   });
 
+  it('review UI-4: the bar keeps a budget-level cue and the percent is visible again', () => {
+    const ok = seed({ budget: 5_000_000, expenses });
+    const { unmount } = render(<BudgetReport trip={ok} />);
+    expect(screen.getByTestId('budget-percent').textContent).toBe('30%');
+    expect(screen.getByRole('progressbar').className).not.toMatch(/ring-(red|amber)/);
+    unmount();
+    const over = seed({ budget: 1_000_000, expenses });
+    render(<BudgetReport trip={over} />);
+    expect(screen.getByTestId('budget-percent').textContent).toBe('150%');
+    expect(screen.getByTestId('budget-percent').className).toContain('text-red-600');
+    // Over budget is on the BAR itself, not only in the text line under it.
+    expect(screen.getByRole('progressbar').className).toContain('ring-red-500');
+  });
+
   it('list labels imported entries "từ file" and offers "Ghi chi tiêu"', () => {
     const onAdd = vi.fn();
     render(<ExpensesView trip={seed({ expenses })} onAdd={onAdd} onEdit={() => {}} />);
