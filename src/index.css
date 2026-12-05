@@ -63,6 +63,22 @@
   --color-sage-700: #065f46;
   --color-sage-800: #064e3b;
   --color-sage-900: #053b2e;
+  /* expense categories (mockup-aqua, phase-8 revision): a dark base per category for
+     icons/text (all 4.5:1+ on white and on their own /15 tint) + a bright "fill" twin
+     for bar segments — same hue family, fresher, per the owner's budget-bar feedback. */
+  --color-cat-food: #c9402a;
+  --color-cat-food-fill: #f0617a;
+  --color-cat-transport: #8a5f25;
+  --color-cat-transport-fill: #ebae45;
+  --color-cat-stay: #047857;
+  --color-cat-stay-fill: #3dbe8b;
+  --color-cat-ticket: #176b70;
+  --color-cat-ticket-fill: #3fc1c9;
+  --color-cat-shopping: #4e6a70;
+  --color-cat-shopping-fill: #94aeb4;
+  --color-cat-other: #5f6e82;
+  --color-cat-other-fill: #b3bfc7;
+
   /* paper = sandy cream page background; cards stay white. */
   --color-paper: #f4f9f9;
   /* field = boundary of form controls (inputs, selects, checkboxes, toggles): 3.36:1 on

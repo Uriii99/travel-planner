@@ -1,6 +1,6 @@
 import { ChevronDown, Copy, Download, Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { btnPrimary, btnSecondary, CARD_CLS, HERO_SEA_CLS, TAPE_CLS } from '../../components/ui';
+import { btnPrimary, btnSecondary, CARD_CLS } from '../../components/ui';
 import { daysBetween, formatDayMonth, todayInVietnam } from '../../lib/dates';
 import { getTripPhase } from '../../lib/tripPhase';
 import { expensesOn, sumExpenses } from '../../lib/todayLogic';
@@ -15,18 +15,10 @@ import {
   plannedVsActualByDay,
   budgetLevel,
   topExpenses,
-  type BudgetLevel,
 } from '../../lib/expenseStats';
 import { formatVnd, formatVndShort } from '../../lib/money';
 import type { Expense, ExpenseCategory, PaymentMethod, Trip } from '../../types/trip';
-import { EXPENSE_CATEGORY_LABEL, PAYMENT_METHOD_LABEL } from './categories';
-
-const BAR_COLOR: Record<BudgetLevel, string> = {
-  none: 'bg-brand-500',
-  ok: 'bg-emerald-400',
-  warn: 'bg-amber-400',
-  over: 'bg-red-500',
-};
+import { CATEGORY_FILL, EXPENSE_CATEGORY_LABEL, PAYMENT_METHOD_LABEL } from './categories';
 
 /**
  * Top of the Expenses tab. UI-3: three numbers (Đã chi · Còn lại · Hôm nay) + budget bar
@@ -79,57 +71,97 @@ export function BudgetReport({ trip, onAdd }: { trip: Trip; onAdd?: () => void }
     <div className="space-y-3">
       {/* Spec §5.4: during a trip the only question is "how much is left" — three numbers
           and the budget bar; the detailed report folds away under "Xem báo cáo". */}
-      <section aria-label="Tóm tắt chi tiêu" className={`${HERO_SEA_CLS} p-4`}>
-        <span aria-hidden="true" className={TAPE_CLS} />
-        <p className="text-xs opacity-85">Đã chi</p>
-        <p className="text-3xl font-bold tabular-nums" data-testid="spent-total">
-          {formatVnd(stats.total)}
+      <section aria-label="Tóm tắt chi tiêu" className={`${CARD_CLS} p-4`}>
+        <p className="text-caption font-semibold tracking-wide text-slate-500 uppercase">
+          Đã chi / Ngân sách
         </p>
-        <div className="mt-3 grid grid-cols-2 gap-3 border-t border-white/20 pt-3">
-          <div>
-            <p className="text-xs opacity-85">{remaining < 0 ? 'Đã vượt' : 'Còn lại'}</p>
-            <p
-              className={`text-lg font-semibold tabular-nums ${remaining < 0 ? 'text-red-100' : ''}`}
-              data-testid="budget-left"
-            >
-              {hasBudget ? formatVnd(Math.abs(remaining)) : '—'}
-            </p>
-            {!hasBudget && <p className="text-caption opacity-80">Chưa đặt ngân sách</p>}
-          </div>
-          <div>
-            <p className="text-xs opacity-85">Hôm nay</p>
-            <p className="text-lg font-semibold tabular-nums" data-testid="spent-today">
-              {formatVnd(spentToday)}
-            </p>
-            {!inTrip && <p className="text-caption opacity-80">Ngoài ngày kế hoạch</p>}
-          </div>
+        <div className="mt-1 flex flex-wrap items-baseline gap-x-2">
+          <p className="text-3xl font-bold tabular-nums text-brand-900" data-testid="spent-total">
+            {formatVnd(stats.total)}
+          </p>
+          {hasBudget && (
+            <span className="text-sm font-medium text-slate-500 tabular-nums">
+              / {formatVnd(trip.budget!)}
+            </span>
+          )}
         </div>
+        <p className="mt-0.5 text-caption text-slate-500">
+          Hôm nay{' '}
+          <span className="font-semibold text-slate-700 tabular-nums" data-testid="spent-today">
+            {formatVnd(spentToday)}
+          </span>
+          {!inTrip && ' · ngoài ngày kế hoạch'}
+        </p>
         {hasBudget && stats.percent !== null && (
           <div className="mt-3">
-            <div className="flex justify-between text-xs">
-              <span>Ngân sách {formatVnd(trip.budget!)}</span>
-              <span className="font-semibold tabular-nums">{stats.percent}%</span>
-            </div>
             <div
-              className="mt-1 h-2.5 overflow-hidden rounded-full bg-white/25"
+              className="flex h-2.5 overflow-hidden rounded-full bg-brand-100"
               role="progressbar"
               aria-label="Đã dùng ngân sách"
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={Math.min(100, stats.percent)}
             >
-              <div
-                className={`h-full rounded-full transition-all ${BAR_COLOR[level]}`}
-                style={{ width: `${Math.min(100, stats.percent)}%` }}
-              />
+              {(Object.keys(EXPENSE_CATEGORY_LABEL) as ExpenseCategory[])
+                .filter((c) => cats[c])
+                .sort((a, b) => (cats[b] ?? 0) - (cats[a] ?? 0))
+                .map((c) => (
+                  <div
+                    key={c}
+                    aria-hidden="true"
+                    className={`h-full transition-all ${CATEGORY_FILL[c]}`}
+                    style={{
+                      width: `${Math.min(100, ((cats[c] ?? 0) / Math.max(1, trip.budget!)) * 100)}%`,
+                    }}
+                  />
+                ))}
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+              {(Object.keys(EXPENSE_CATEGORY_LABEL) as ExpenseCategory[])
+                .filter((c) => cats[c])
+                .sort((a, b) => (cats[b] ?? 0) - (cats[a] ?? 0))
+                .slice(0, 4)
+                .map((c) => (
+                  <span
+                    key={c}
+                    className="inline-flex items-center gap-1 text-caption text-slate-600"
+                  >
+                    <i
+                      aria-hidden="true"
+                      className={`inline-block h-2 w-2 rounded-[3px] ${CATEGORY_FILL[c]}`}
+                    />
+                    {EXPENSE_CATEGORY_LABEL[c]} {formatVndShort(cats[c]!)}
+                  </span>
+                ))}
+              <span className="ml-auto inline-flex items-baseline gap-1 text-caption">
+                <span
+                  className={`font-semibold ${remaining < 0 ? 'text-red-600' : 'text-brand-700'}`}
+                >
+                  {remaining < 0 ? 'Đã vượt' : 'còn'}
+                </span>
+                <span
+                  className={`font-semibold tabular-nums ${remaining < 0 ? 'text-red-600' : 'text-brand-700'}`}
+                  data-testid="budget-left"
+                >
+                  {formatVnd(Math.abs(remaining))}
+                </span>
+              </span>
             </div>
             {level === 'over' ? (
-              <p className="mt-1 text-xs font-semibold text-red-100">
+              <p className="mt-1.5 text-xs font-semibold text-red-600">
                 Đã vượt ngân sách {formatVnd(-remaining)}!
               </p>
             ) : level === 'warn' ? (
-              <p className="mt-1 text-xs font-semibold text-amber-100">Sắp chạm ngân sách.</p>
+              <p className="mt-1.5 text-xs font-semibold text-amber-700">Sắp chạm ngân sách.</p>
             ) : null}
+          </div>
+        )}
+        {!hasBudget && (
+          <div className="mt-2 flex items-center gap-2 text-caption text-slate-500">
+            <span className="tabular-nums" data-testid="budget-left">
+              —
+            </span>
+            <span>Chưa đặt ngân sách</span>
           </div>
         )}
       </section>
@@ -281,7 +313,7 @@ function ReportDetails({
                   </div>
                   <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-slate-100">
                     <div
-                      className="h-full rounded-full bg-brand-500"
+                      className={`h-full rounded-full ${CATEGORY_FILL[c]}`}
                       style={{ width: `${Math.round(((cats[c] ?? 0) / maxCat) * 100)}%` }}
                     />
                   </div>
