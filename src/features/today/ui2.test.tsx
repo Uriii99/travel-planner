@@ -134,7 +134,7 @@ describe('"Hôm nay" — Tiếp theo card', () => {
     // One primary only: "Đã đi" is the solid fill; "Chỉ đường" and "Bỏ qua" are outlines —
     // two filled buttons competing was the F8 finding.
     const directions = h.getByRole('link', { name: /Chỉ đường/ });
-    expect(directions.className).toContain('border-brand-600');
+    expect(directions.className).toContain('border-brand-700');
     expect(directions.className).not.toContain('bg-brand-400');
     expect(h.getByRole('button', { name: /Đã đi/ }).className).toContain('bg-sage-600');
     expect(h.getByRole('button', { name: /Đã đi/ }).className).toContain('flex-1');

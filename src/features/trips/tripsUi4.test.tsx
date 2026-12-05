@@ -128,7 +128,7 @@ describe('trip-progress bar (1b) — synced with the strip status language', () 
     const segs = [
       ...screen.getByRole('img', { name: 'Ngày 2 trên 3' }).querySelectorAll(':scope > span'),
     ];
-    expect(segs[1]!.className).toContain('ring-accent-500/60'); // today = ringed
+    expect(segs[1]!.className).toContain('ring-accent-500'); // today = ringed
     expect(segs[0]!.className).not.toContain('ring-2'); // other days are not
     expect(segs[1]!.querySelector('span')!.className).toContain('bg-brand-700');
     expect(segs[1]!.querySelector('span')!.className).not.toContain('bg-accent');

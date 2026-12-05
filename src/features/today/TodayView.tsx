@@ -511,12 +511,12 @@ function NextCard({
             href={href}
             target="_blank"
             rel="noreferrer"
-            className="flex min-h-12 items-center justify-center gap-1.5 rounded-btn border border-brand-600 px-2.5 text-sm font-semibold whitespace-nowrap text-brand-700 active:bg-brand-50"
+            className="flex min-h-12 items-center justify-center gap-1.5 rounded-btn border border-brand-700 px-2.5 text-sm font-semibold whitespace-nowrap text-brand-700 active:bg-brand-50"
           >
             <Navigation size={16} /> Chỉ đường
           </a>
         ) : (
-          <span className="flex min-h-12 items-center justify-center rounded-btn bg-slate-100 px-2 text-center text-xs text-slate-500">
+          <span className="flex min-h-12 items-center px-1 text-xs text-slate-400 italic">
             Chưa có địa điểm
           </span>
         )}
@@ -525,14 +525,14 @@ function NextCard({
           onClick={() => onStatus('done')}
           className="flex min-h-12 flex-1 items-center justify-center gap-1.5 rounded-btn bg-sage-600 font-semibold whitespace-nowrap text-white active:bg-sage-700"
         >
-          <Check size={18} /> Đã đi
+          <Check size={16} /> Đã đi
         </button>
         <button
           type="button"
           onClick={() => onStatus('skipped')}
           className="flex min-h-12 items-center justify-center gap-1 rounded-btn border border-field px-2.5 text-sm whitespace-nowrap text-slate-600 active:bg-slate-100"
         >
-          <SkipForward size={15} /> Bỏ qua
+          <SkipForward size={16} /> Bỏ qua
         </button>
       </div>
       <button
@@ -646,7 +646,7 @@ function TodayCard({
             href={directionsHref(a)!}
             target="_blank"
             rel="noreferrer"
-            className="flex min-h-11 items-center justify-center gap-1.5 rounded-btn border border-brand-600 px-2.5 text-sm font-medium whitespace-nowrap text-brand-700 active:bg-brand-50"
+            className="flex min-h-11 items-center justify-center gap-1.5 rounded-btn border border-brand-700 px-2.5 text-sm font-medium whitespace-nowrap text-brand-700 active:bg-brand-50"
           >
             <Navigation size={15} /> Chỉ đường
           </a>
@@ -656,7 +656,7 @@ function TodayCard({
             onClick={() => onStatus('done')}
             className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-btn bg-sage-600 text-sm font-medium whitespace-nowrap text-white active:bg-sage-700"
           >
-            <Check size={17} /> Đã đi
+            <Check size={15} /> Đã đi
           </button>
         )}
         {!done && !skipped && (

@@ -293,7 +293,7 @@ function DayDots({ days, todayIndex }: { days: Trip['days']; todayIndex: number 
             key={d.id}
             aria-hidden="true"
             className={`relative h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-slate-200 ${
-              isToday ? 'ring-2 ring-accent-500/60' : ''
+              isToday ? 'ring-2 ring-accent-500' : ''
             }`}
           >
             {frac > 0 && (
