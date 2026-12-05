@@ -178,7 +178,22 @@ describe('"Hôm nay" — Tiếp theo card', () => {
     expect(labels.indexOf(labels.find((l) => l?.includes('Bỏ qua'))!)).toBe(labels.length - 1);
   });
 
-  it('"Đã đi" is instant with an undo toast', () => {
+  it('"Đã đi" is instant with an undo toast when nothing earlier is pending', () => {
+    // Eo Gió sits before Bánh xèo in the day's own order — settle it first, or the
+    // out-of-order guard (review round 3) intercepts the tick with its quick prompt.
+    useTrips.getState().updateTrip(trip.id, (t) => ({
+      ...t,
+      days: t.days.map((d, i) =>
+        i === 1
+          ? {
+              ...d,
+              activities: d.activities.map((a) =>
+                a.id === 'e' ? { ...a, status: 'done' as const } : a,
+              ),
+            }
+          : d,
+      ),
+    }));
     view();
     fireEvent.click(hero().getByRole('button', { name: /Đã đi/ }));
     const status = () => useTrips.getState().trips[0]!.days[1]!.activities[1]!.status;
@@ -189,6 +204,67 @@ describe('"Hôm nay" — Tiếp theo card', () => {
       toast.undo!(); // returns updateTrip's promise — must not leak into act()
     });
     expect(status()).toBe('planned');
+  });
+
+  describe('out-of-order guard (review round 3)', () => {
+    beforeEach(() => {
+      stubDialog();
+      // jsdom may already carry a (broken) dialog implementation — force the working stubs.
+      HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+        this.setAttribute('open', '');
+      };
+      HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+        this.removeAttribute('open');
+      };
+    });
+    const actsNow = () => useTrips.getState().trips[0]!.days[1]!.activities;
+    const byId = (id: string) => actsNow().find((a) => a.id === id)!;
+
+    it('ticking with earlier planned entries opens the prompt and changes nothing yet', () => {
+      view();
+      fireEvent.click(hero().getByRole('button', { name: /Đã đi/ })); // Bánh xèo, pos 3 of 4
+      expect(screen.getByRole('dialog')).toBeDefined();
+      expect(screen.getByText(/hoạt động trước đó trong hôm/)).toBeDefined();
+      expect(byId('b').status).toBe('planned'); // nothing applied until a choice is made
+      expect(byId('e').status).toBe('planned');
+    });
+
+    it('"Trước đó cũng đã đi hết" settles the whole prefix in one undoable step', () => {
+      view();
+      fireEvent.click(hero().getByRole('button', { name: /Đã đi/ }));
+      fireEvent.click(screen.getByRole('button', { name: /Trước đó cũng đã đi hết/ }));
+      expect(byId('e').status).toBe('done');
+      expect(byId('b').status).toBe('done');
+      expect(useToast.getState().toast!.message).toContain('(+1 trước đó)');
+      act(() => {
+        useToast.getState().toast!.undo!();
+      });
+      expect(byId('e').status).toBe('planned'); // undo restores EVERY affected entry
+      expect(byId('b').status).toBe('planned');
+    });
+
+    it('"Trước đó bỏ qua hết" marks the prefix skipped, the target still done', () => {
+      view();
+      fireEvent.click(hero().getByRole('button', { name: /Đã đi/ }));
+      fireEvent.click(screen.getByRole('button', { name: /Trước đó bỏ qua hết/ }));
+      expect(byId('e').status).toBe('skipped');
+      expect(byId('b').status).toBe('done');
+    });
+
+    it('"Chỉ đánh dấu hoạt động này" keeps out-of-order ticks possible (reality wins)', () => {
+      view();
+      fireEvent.click(hero().getByRole('button', { name: /Đã đi/ }));
+      fireEvent.click(screen.getByRole('button', { name: /Chỉ đánh dấu hoạt động này/ }));
+      expect(byId('b').status).toBe('done');
+      expect(byId('e').status).toBe('planned'); // the earlier entry stays untouched
+    });
+
+    it('closing the dialog without choosing changes nothing', () => {
+      view();
+      fireEvent.click(hero().getByRole('button', { name: /Đã đi/ }));
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(byId('b').status).toBe('planned');
+    });
   });
 
   it('an untimed activity with only a short maps link: "Trong ngày" + directions open the link', () => {

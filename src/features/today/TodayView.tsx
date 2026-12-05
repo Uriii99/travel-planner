@@ -20,6 +20,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatDayMonth, formatTimeRange, weekdayVi } from '../../lib/dates';
 import { HERO_AMBER_CLS, TAPE_CLS } from '../../components/ui';
+import { Dialog } from '../../components/Dialog';
 import { directionsUrl, isGoogleMapsUrl, isShortMapsUrl } from '../../lib/maps';
 import { formatVnd } from '../../lib/money';
 import {
@@ -211,6 +212,9 @@ function During({
 }) {
   const updateTrip = useTrips((s) => s.updateTrip);
   const update = (fn: (t: Trip) => Trip) => updateTrip(trip.id, fn);
+  const [pending, setPending] = useState<{ activity: Activity; status: 'done' | 'skipped' } | null>(
+    null,
+  );
   // Lookup by date, not array index — days can be sparse/reordered after edits (review 1.6).
   const day = trip.days.find((d) => d.date === date) ?? trip.days[dayIndex];
   const nowMin = vietnamMinutes(now);
@@ -229,12 +233,60 @@ function During({
   const finished = order.filter((i) => acts[i]!.status !== 'planned');
 
   // Status changes are instant + undoable (spec §1.2 rule 5) instead of silently flipping.
+  // Out-of-order guard (review round 3 — the strip must read like the progress bar, one
+  // direction only): ticking an activity done/skipped while earlier same-day entries are
+  // still planned first asks how to settle those — one extra tap, reality can still win
+  // ("chỉ cái này") because travel genuinely deviates from plans.
+  const applyStatuses = (changes: { id: string; status: Activity['status'] }[], label: string) => {
+    const before = new Map(acts.map((x) => [x.id, x.status]));
+    update((t) => changes.reduce((nt, c) => updateActivity(nt, c.id, { status: c.status }), t));
+    if (!label) return; // the undo path restores quietly — no toast for reverting
+    showToast(label, () =>
+      update((t) =>
+        changes.reduce(
+          (nt, c) => updateActivity(nt, c.id, { status: before.get(c.id) ?? 'planned' }),
+          t,
+        ),
+      ),
+    );
+  };
+
+  const earlierPlannedOf = (a: Activity) => {
+    const pos = acts.findIndex((x) => x.id === a.id);
+    return acts.slice(0, Math.max(pos, 0)).filter((x) => x.status === 'planned');
+  };
+
+  const settle = (mode: 'all-done' | 'all-skipped' | 'only') => {
+    if (!pending) return;
+    const { activity: a, status } = pending;
+    const earlier = earlierPlannedOf(a);
+    const changes = [
+      ...(mode === 'only'
+        ? []
+        : earlier.map((x) => ({
+            id: x.id,
+            status: (mode === 'all-done' ? 'done' : 'skipped') as Activity['status'],
+          }))),
+      { id: a.id, status },
+    ];
+    setPending(null);
+    const base = `${status === 'done' ? 'Đã đi' : 'Đã bỏ qua'}: ${a.title}`;
+    applyStatuses(changes, changes.length > 1 ? `${base} (+${changes.length - 1} trước đó)` : base);
+  };
+
   const setStatus = (a: Activity, status: Activity['status']) => {
-    const before = a.status;
-    update((t) => updateActivity(t, a.id, { status }));
-    if (status === 'planned') return;
-    showToast(`${status === 'done' ? 'Đã đi' : 'Đã bỏ qua'}: ${a.title}`, () =>
-      update((t) => updateActivity(t, a.id, { status: before })),
+    if (status === 'planned') {
+      // The undo path — never intercepted.
+      applyStatuses([{ id: a.id, status }], '');
+      return;
+    }
+    if (earlierPlannedOf(a).length > 0) {
+      setPending({ activity: a, status });
+      return;
+    }
+    applyStatuses(
+      [{ id: a.id, status }],
+      `${status === 'done' ? 'Đã đi' : 'Đã bỏ qua'}: ${a.title}`,
     );
   };
 
@@ -318,6 +370,50 @@ function During({
       )}
 
       {finished.length > 0 && <Finished count={finished.length}>{finished.map(card)}</Finished>}
+
+      {/* Out-of-order guard: one quick tap settles the earlier still-planned entries so the
+          day's strip keeps reading in one direction — but "chỉ cái này" stays available
+          because real travel does deviate from the plan. */}
+      <Dialog
+        open={pending !== null}
+        onClose={() => setPending(null)}
+        title="Hoạt động trước đó chưa xử lý"
+      >
+        {pending && (
+          <div className="space-y-3">
+            <p className="text-sm text-slate-600">
+              <b>{pending.activity.title}</b> sẽ được đánh dấu{' '}
+              <b>{pending.status === 'done' ? 'Đã đi' : 'Bỏ qua'}</b>. Còn{' '}
+              <b>{earlierPlannedOf(pending.activity).length}</b> hoạt động trước đó trong hôm nay
+              chưa xử lý — xử lý luôn thể nào?
+            </p>
+            <div className="space-y-2">
+              <button
+                type="button"
+                data-autofocus
+                onClick={() => settle('all-done')}
+                className="flex min-h-12 w-full items-center justify-center rounded-btn bg-sage-600 font-semibold text-white active:bg-sage-700"
+              >
+                Trước đó cũng đã đi hết
+              </button>
+              <button
+                type="button"
+                onClick={() => settle('all-skipped')}
+                className="flex min-h-12 w-full items-center justify-center rounded-btn border border-field font-medium text-slate-700 active:bg-slate-100"
+              >
+                Trước đó bỏ qua hết
+              </button>
+              <button
+                type="button"
+                onClick={() => settle('only')}
+                className="flex min-h-12 w-full items-center justify-center rounded-btn text-sm font-medium text-brand-700 active:bg-brand-50"
+              >
+                Chỉ đánh dấu hoạt động này
+              </button>
+            </div>
+          </div>
+        )}
+      </Dialog>
     </div>
   );
 }
