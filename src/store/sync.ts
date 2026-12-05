@@ -2,7 +2,7 @@ import { del, get, set } from 'idb-keyval';
 import { create } from 'zustand';
 import { api, ApiError, isNetworkError } from '../lib/api';
 import type { Trip } from '../types/trip';
-import { storageKey } from '../lib/userKey';
+import { localDataWiped, storageKey } from '../lib/userKey';
 import { useAuth } from './auth';
 import {
   cleanMeta,
@@ -71,6 +71,7 @@ let draining = false;
 let isLeader = false;
 
 function persistMeta() {
+  if (localDataWiped()) return; // wiped from another tab: never write it back (review PR #46)
   void set(META_KEY, useSync.getState().meta).catch(() => {});
 }
 
@@ -199,7 +200,11 @@ async function drainQueue() {
   useSync.setState({ saving: true });
   recompute();
   try {
+    // Issue #43: a trip edited in two tabs at once waits for the user's choice — pushing
+    // this tab's side now would decide it for them.
+    const tabConflicted = new Set(useTrips.getState().tabConflicts.map((c) => c.id));
     const entries = Object.entries(useSync.getState().meta)
+      .filter(([id]) => !tabConflicted.has(id))
       .filter(([, m]) => (m.dirty || m.pendingDelete) && !(m.invalid && !m.dirty))
       .sort(([, a], [, b]) => pushOrder(a, b));
     for (const [id, m] of entries) {
@@ -300,8 +305,12 @@ async function drainQueue() {
     recompute();
     // Review 1.2: edits that arrived while draining never scheduled anything (the timer
     // fired into the busy drain and returned early). If work remains, re-arm now.
-    const remaining = Object.values(useSync.getState().meta).some(
-      (m) => (m.dirty || m.pendingDelete) && !m.conflict,
+    // Trips waiting on a two-tab choice don't count: the drain skips them, so re-arming
+    // for them looped every 1.5 s ("Đang lưu" flickering) until the user chose (review
+    // PR #46). Resolving the conflict is an edit, which schedules the push by itself.
+    const waiting = new Set(useTrips.getState().tabConflicts.map((c) => c.id));
+    const remaining = Object.entries(useSync.getState().meta).some(
+      ([id, m]) => (m.dirty || m.pendingDelete) && !m.conflict && !waiting.has(id),
     );
     if (remaining && useSync.getState().online && useAuth.getState().status === 'authed')
       schedulePush();

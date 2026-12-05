@@ -37,6 +37,7 @@ export function cachedUsername(): string | null {
  */
 export function setCachedUser(id: string, username: string, ephemeral?: boolean): void {
   try {
+    localStorage.removeItem(wipedKey(id)); // signed in again: this account's data is live
     localStorage.setItem(UID_KEY, id);
     localStorage.setItem(UNAME_KEY, username);
     if (ephemeral === true) localStorage.setItem(EPHEMERAL_KEY, '1');
@@ -61,6 +62,34 @@ export function clearCachedUser(): void {
 export function isEphemeralUser(): boolean {
   try {
     return typeof localStorage !== 'undefined' && localStorage.getItem(EPHEMERAL_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Wipe marker (code review PR #46). "Thoát và xóa dữ liệu" / "Xóa tài khoản" delete this
+ * account's IndexedDB keys — but another open tab of the same account still holds the
+ * data in memory and would write it straight back. localStorage is shared synchronously
+ * across tabs, so the wiping tab sets this marker FIRST and every writer checks it.
+ */
+const wipedKey = (uid: string) => `travel-planner:wiped:${uid}`;
+/** The account this page was loaded for (its stores' keys are namespaced by it). */
+const PAGE_UID = cachedUserId();
+
+export function markLocalDataWiped(): void {
+  const uid = cachedUserId();
+  try {
+    if (uid) localStorage.setItem(wipedKey(uid), '1');
+  } catch {
+    // ignore
+  }
+}
+
+/** True once another tab (or this one) wiped this page's account data: never write it back. */
+export function localDataWiped(): boolean {
+  try {
+    return PAGE_UID !== null && localStorage.getItem(wipedKey(PAGE_UID)) === '1';
   } catch {
     return false;
   }

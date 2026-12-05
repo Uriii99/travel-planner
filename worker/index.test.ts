@@ -8,10 +8,14 @@ function mockEnv(first: () => Promise<unknown>): Env {
 
 const authCookie = async () => {
   const { createSessionToken } = await import('./auth/session');
-  return `__Host-session=${await createSessionToken('test-session-secret-32-bytes-long!', { userId: 'u-test', username: 'tester', tv: 0 })}`;
+  return `__Host-session=${await createSessionToken('test-session-secret-32-bytes-long!', { sid: 's-test', userId: 'u-test', username: 'tester', tv: 0 })}`;
 };
 
-const okEnv = () => mockEnv(async () => ({ token_version: 0 }) as never as unknown);
+// The auth middleware reads the session row joined with the user (issue #44).
+const okEnv = () =>
+  mockEnv(
+    async () => ({ token_version: 0, expires_at: Date.now() + 86_400_000 }) as never as unknown,
+  );
 
 afterEach(() => vi.restoreAllMocks());
 

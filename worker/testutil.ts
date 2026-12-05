@@ -34,7 +34,20 @@ export function fakeD1(): D1Database {
       },
     );
   };
-  return { prepare: wrap } as unknown as D1Database;
+  /** D1's batch runs its statements as ONE transaction: all or nothing. */
+  const batch = async (stmts: { run: () => Promise<unknown> }[]) => {
+    db.exec('BEGIN');
+    try {
+      const out = [];
+      for (const s of stmts) out.push(await s.run());
+      db.exec('COMMIT');
+      return out;
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  };
+  return { prepare: wrap, batch } as unknown as D1Database;
 }
 
 export type TestSecrets = {

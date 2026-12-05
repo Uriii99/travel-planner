@@ -11,7 +11,15 @@ async function authFor(env: ReturnType<typeof testEnv>, userId: string, username
   )
     .bind(userId, username)
     .run();
+  // …and a live session row (issue #44): the middleware refuses tokens without one.
+  const sid = `s-${userId}`;
+  await env.DB.prepare(
+    'INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES (?, ?, 0, ?)',
+  )
+    .bind(sid, userId, Date.now() + 86_400_000)
+    .run();
   const token = await createSessionToken('test-session-secret-32-bytes-long!', {
+    sid,
     userId,
     username,
     tv: 0,

@@ -37,7 +37,9 @@ async function register(e: TestEnv, username = 'alice') {
   );
   expect(res.status).toBe(201);
   const { user } = (await res.json()) as { user: { id: string } };
-  return { id: user.id, cookie: cookieOf(res) };
+  const cookie = cookieOf(res);
+  // The server-side session id inside the token (issue #44): hand-built tokens reuse it.
+  return { id: user.id, cookie, sid: payloadOf(cookie).sid as string };
 }
 
 const login = (e: TestEnv, body: object) =>
@@ -109,7 +111,7 @@ describe('S1 · logout-others', () => {
     const a = await register(e);
     const nearEnd = await createSessionToken(
       SECRET,
-      { userId: a.id, username: 'alice', tv: 0 },
+      { sid: a.sid, userId: a.id, username: 'alice', tv: 0 },
       Date.now() - SESSION_TTL_MS + 2 * DAY, // 2 days left → middleware renews
     );
     const res = await logoutOthers(e, `__Host-session=${nearEnd}`);
@@ -141,7 +143,7 @@ describe('S2 · remember on this device', () => {
     const a = await register(e);
     const nearEnd = await createSessionToken(
       SECRET,
-      { userId: a.id, username: 'alice', tv: 0, rm: false },
+      { sid: a.sid, userId: a.id, username: 'alice', tv: 0, rm: false },
       Date.now() - SESSION_TTL_MS + 2 * DAY,
     );
     const res = await me(e, `__Host-session=${nearEnd}`);
@@ -157,7 +159,7 @@ describe('S2 · remember on this device', () => {
     // Hand-built pre-S2 payload: no rm field at all.
     const old = await createSessionToken(
       SECRET,
-      { userId: a.id, username: 'alice', tv: 0 },
+      { sid: a.sid, userId: a.id, username: 'alice', tv: 0 },
       Date.now() - SESSION_TTL_MS + 2 * DAY,
     );
     expect(payloadOf(`x=${old}`)).not.toHaveProperty('rm');

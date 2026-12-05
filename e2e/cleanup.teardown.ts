@@ -15,6 +15,7 @@ teardown('delete the E2E user from the local database', () => {
   const sql = [
     `DELETE FROM trips WHERE user_id IN (SELECT id FROM users WHERE username = '${username}')`,
     `DELETE FROM checklist_templates WHERE user_id IN (SELECT id FROM users WHERE username = '${username}')`,
+    `DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE username = '${username}')`,
     `DELETE FROM users WHERE username = '${username}'`,
   ].join('; ');
   // One command string (npx needs a shell on Windows); every part is ours and checked.

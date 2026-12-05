@@ -197,6 +197,90 @@ describe('desktop itinerary table has fixed columns (T1)', () => {
     expect(cols[heads.indexOf('Hoạt động')]).toBe('');
     expect(cols.filter((c) => c === '')).toHaveLength(1);
   });
+
+  // Issue #40: no sideways scrolling at desktop widths — 6 columns, no minimum width;
+  // place and note under the title, every action still reachable.
+  it('fits without a minimum width; place/note under the title; actions in one column', () => {
+    const place = { name: 'Bãi Sao', lat: 10.05, lng: 104.03 };
+    render(
+      <ActivityTable
+        activities={[
+          {
+            id: 'a',
+            title: 'Tắm biển',
+            category: 'sight',
+            status: 'planned',
+            place,
+            note: 'Mang kem chống nắng',
+            link: 'https://example.com/review',
+          },
+        ]}
+        selectedId={null}
+        onSelect={() => {}}
+        onEdit={() => {}}
+        onDelete={() => {}}
+      />,
+    );
+    const table = screen.getByTestId('activity-table');
+    expect(table.className).not.toMatch(/min-w-/);
+    expect(table.parentElement!.className).not.toContain('overflow-x-auto');
+    expect([...table.querySelectorAll('th')]).toHaveLength(6);
+    const row = within(document.getElementById('row-a')!);
+    expect(row.getByText('Bãi Sao')).toBeDefined();
+    expect(row.getByText('Mang kem chống nắng')).toBeDefined();
+    expect(row.getByRole('link', { name: 'Chỉ đường tới Tắm biển' })).toBeDefined();
+    expect(row.getByRole('link', { name: 'Link của Tắm biển' })).toBeDefined();
+    expect(row.getByRole('button', { name: 'Sửa Tắm biển' })).toBeDefined();
+    expect(row.getByRole('button', { name: 'Xóa Tắm biển' })).toBeDefined();
+  });
+
+  it('a row is selectable from the keyboard: its title is a pressed/unpressed button', () => {
+    const onSelect = vi.fn();
+    const acts = [
+      { id: 'a', title: 'Tắm biển', category: 'sight' },
+      { id: 'b', title: 'Ăn tối', category: 'food' },
+    ] as Activity[];
+    const { rerender } = render(
+      <ActivityTable activities={acts} selectedId="a" onSelect={onSelect} onEdit={() => {}} />,
+    );
+    const pick = screen.getByRole('button', { name: 'Ăn tối' });
+    expect(pick.getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByRole('button', { name: 'Tắm biển' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+    fireEvent.click(pick); // Enter / Space on a <button> fire click
+    expect(onSelect).toHaveBeenCalledTimes(1); // not twice through the row's own handler
+    expect(onSelect).toHaveBeenCalledWith('b');
+    rerender(
+      <ActivityTable activities={acts} selectedId="b" onSelect={onSelect} onEdit={() => {}} />,
+    );
+    expect(pick.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('"Xem trên bản đồ" only on activities that have a place (review PR #46)', () => {
+    render(
+      <ActivityTable
+        activities={
+          [
+            {
+              id: 'a',
+              title: 'Có chỗ',
+              category: 'sight',
+              place: { name: 'Bãi Sao', lat: 10, lng: 104 },
+            },
+            { id: 'b', title: 'Không chỗ', category: 'food' },
+          ] as Activity[]
+        }
+        selectedId={null}
+        onSelect={() => {}}
+        onEdit={() => {}}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Có chỗ' }).getAttribute('title')).toBe(
+      'Xem trên bản đồ',
+    );
+    expect(screen.getByRole('button', { name: 'Không chỗ' }).hasAttribute('title')).toBe(false);
+  });
 });
 
 describe('Hôm nay before the trip uses the brand tokens (B4)', () => {

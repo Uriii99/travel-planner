@@ -1,10 +1,11 @@
-import { LogOut, MonitorSmartphone, Trash2 } from 'lucide-react';
+import { LogOut, MonitorSmartphone, Trash2, UserX } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { APP_VERSION } from '../lib/version';
 import { Z } from '../lib/z';
 import { useAuth } from '../store/auth';
 import { useSync } from '../store/sync';
 import { showToast } from '../store/toast';
+import { DeleteAccountDialog } from './DeleteAccountDialog';
 
 /**
  * Circular account button for the page header: first letter of the username, opening a
@@ -19,8 +20,10 @@ export function AccountMenu() {
   // start-up and never cleared when the signal returns (review PR #29).
   const offline = !useSync((s) => s.online);
   const [open, setOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const firstItemRef = useRef<HTMLButtonElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -91,6 +94,7 @@ export function AccountMenu() {
   return (
     <div ref={rootRef} className="relative">
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
@@ -146,7 +150,25 @@ export function AccountMenu() {
               <Trash2 size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
               <span>
                 Thoát và xóa dữ liệu trên máy này
-                <span className="block text-xs text-red-400">dùng cho máy dùng chung</span>
+                <span className="block text-xs text-red-600">dùng cho máy dùng chung</span>
+              </span>
+            </button>
+            {/* Issue #45 — the one action that also deletes the SERVER data: set apart by a
+                rule (skill destructive-nav-separation), confirmed in its own dialog. */}
+            <div className="my-1 border-t border-slate-100" role="separator" />
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                setDeleting(true);
+              }}
+              className="flex w-full items-start gap-2 rounded-lg px-3 py-2.5 text-left text-sm text-red-700 hover:bg-red-50"
+            >
+              <UserX size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
+              <span>
+                Xóa tài khoản…
+                <span className="block text-xs text-red-600">xóa vĩnh viễn trên máy chủ</span>
               </span>
             </button>
           </div>
@@ -156,6 +178,16 @@ export function AccountMenu() {
             Phiên bản {APP_VERSION}
           </p>
         </div>
+      )}
+      {deleting && (
+        <DeleteAccountDialog
+          onClose={() => {
+            setDeleting(false);
+            // The menu item that opened it is gone: hand focus back to the account button
+            // instead of dropping keyboard users at the top of the page.
+            triggerRef.current?.focus();
+          }}
+        />
       )}
     </div>
   );
