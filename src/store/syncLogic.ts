@@ -46,7 +46,9 @@ export function putBody(trip: Trip, meta: TripSyncMeta): Trip {
  * choice may clear it — otherwise the banner would flicker off and silently re-409 next push.
  */
 export function onLocalEdit(meta: TripSyncMeta): TripSyncMeta {
-  return { ...meta, dirty: true };
+  // The trip is in the store, so it is not being deleted any more — e.g. a delete undone
+  // by "Giữ bản tab kia" (code review PR #46). Left set, the next push sent DELETE.
+  return { ...meta, dirty: true, pendingDelete: false };
 }
 
 /** User deleted the trip locally. */

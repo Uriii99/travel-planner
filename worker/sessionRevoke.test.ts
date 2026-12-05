@@ -144,4 +144,21 @@ describe('issue #44 · server-side session revocation', () => {
     const rows = await e.DB.prepare('SELECT COUNT(*) AS n FROM sessions').first<{ n: number }>();
     expect(rows!.n).toBe(0);
   });
+
+  it('signing in sweeps EVERY user’s expired rows, not only the signer’s (review PR #46)', async () => {
+    const e = env();
+    await signUp(e);
+    const past = Date.now() - DAY;
+    await e.DB.prepare(
+      'INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)',
+    )
+      .bind('stale', 'someone-who-never-came-back', past - DAY, past)
+      .run();
+    await login(e);
+    expect(
+      await e.DB.prepare('SELECT COUNT(*) AS n FROM sessions WHERE id = ?')
+        .bind('stale')
+        .first<{ n: number }>(),
+    ).toEqual({ n: 0 });
+  });
 });

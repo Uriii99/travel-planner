@@ -1,7 +1,7 @@
 import { get, set } from 'idb-keyval';
 import { create } from 'zustand';
 import { api, ApiError, isNetworkError } from '../lib/api';
-import { storageKey } from '../lib/userKey';
+import { localDataWiped, storageKey } from '../lib/userKey';
 import type { ChecklistTemplate } from '../types/templateSchema';
 
 /**
@@ -29,7 +29,7 @@ let writeGen = 0;
 
 const store = (templates: ChecklistTemplate[], fromCache: boolean) => {
   useTemplates.setState({ templates, fromCache });
-  if (!fromCache) void set(CACHE_KEY, templates).catch(() => {});
+  if (!fromCache && !localDataWiped()) void set(CACHE_KEY, templates).catch(() => {});
 };
 
 export async function loadTemplates(): Promise<void> {

@@ -212,10 +212,9 @@ function sessionCookie(token: string, remember = true, maxAgeMs = SESSION_TTL_MS
  */
 async function openSession(db: D1Database, userId: string, now = Date.now()): Promise<string> {
   const sid = crypto.randomUUID();
-  await db
-    .prepare('DELETE FROM sessions WHERE user_id = ? AND expires_at <= ?')
-    .bind(userId, now)
-    .run();
+  // Every user's expired rows, not just this user's: accounts that never sign in again
+  // must not keep theirs forever (code review PR #46).
+  await db.prepare('DELETE FROM sessions WHERE expires_at <= ?').bind(now).run();
   await db
     .prepare('INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)')
     .bind(sid, userId, now, now + SESSION_MAX_MS)
@@ -523,11 +522,16 @@ app.put('/trips/:id', async (c) => {
   if (!anyRow) {
     // Creation is only valid for a brand-new trip (version 1).
     if (trip.version !== 1) return c.json({ error: 'Conflict', current: null }, 409);
-    await c.env.DB.prepare(
-      'INSERT INTO trips (id, data, version, updated_at, user_id) VALUES (?, ?, 1, ?, ?)',
+    // Only while the account exists, checked in the SAME statement: a push that passed the
+    // session check just before "Xóa tài khoản" committed must not leave an orphan row
+    // behind (code review PR #46).
+    const inserted = await c.env.DB.prepare(
+      `INSERT INTO trips (id, data, version, updated_at, user_id)
+       SELECT ?1, ?2, 1, ?3, ?4 WHERE EXISTS (SELECT 1 FROM users WHERE id = ?4)`,
     )
       .bind(trip.id, JSON.stringify({ ...trip, version: 1, updatedAt: now }), now, userId)
       .run();
+    if (inserted.meta.changes === 0) return c.json({ error: 'Unauthorized' }, 401);
     return c.json({ version: 1, updatedAt: now }, 201);
   }
   if (anyRow.user_id !== userId) return c.json({ error: 'Not found' }, 404);
@@ -596,14 +600,20 @@ app.put('/checklist-templates/:id', async (c) => {
   const result = await c.env.DB.prepare(
     `INSERT INTO checklist_templates (id, name, data, user_id)
      SELECT ?1, ?2, ?3, ?4
-     WHERE (SELECT COUNT(*) FROM checklist_templates WHERE user_id = ?4) < ?5
-        OR EXISTS (SELECT 1 FROM checklist_templates WHERE id = ?1 AND user_id = ?4)
+     WHERE ((SELECT COUNT(*) FROM checklist_templates WHERE user_id = ?4) < ?5
+        OR EXISTS (SELECT 1 FROM checklist_templates WHERE id = ?1 AND user_id = ?4))
+       AND EXISTS (SELECT 1 FROM users WHERE id = ?4)
      ON CONFLICT(id) DO UPDATE SET name = excluded.name, data = excluded.data
      WHERE checklist_templates.user_id = excluded.user_id`,
   )
     .bind(tpl.id, tpl.name, JSON.stringify(tpl.items), userId, MAX_TEMPLATES_PER_USER)
     .run();
   if (result.meta.changes > 0) return c.json({ ok: true });
+  // The account was deleted while this request was in flight (code review PR #46).
+  const alive = await c.env.DB.prepare('SELECT 1 AS ok FROM users WHERE id = ?')
+    .bind(userId)
+    .first();
+  if (!alive) return c.json({ error: 'Unauthorized' }, 401);
   const owner = await c.env.DB.prepare('SELECT user_id FROM checklist_templates WHERE id = ?')
     .bind(tpl.id)
     .first<{ user_id: string }>();

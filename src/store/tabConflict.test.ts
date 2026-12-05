@@ -164,4 +164,27 @@ describe('two tabs editing at once (issue #43)', () => {
     expect(titles(stored()[0])).toEqual(['Beta']);
     expect(stored()[0]!.version).toBe(7);
   });
+
+  it('"Giữ bản ở tab này" keeps what this tab shows NOW, not the conflict snapshot', async () => {
+    const [a, b] = tabs as [Tab, Tab];
+    const id = a.useTrips.getState().trips[0]!.id;
+    a.add(id, 'Alpha');
+    b.add(id, 'Beta');
+    await settle();
+    b.add(id, 'Gamma'); // edited again…
+    b.useTrips.getState().resolveTabConflict(id, 'mine'); // …and chosen before any re-check
+    await settle();
+    expect(titles(b.useTrips.getState().trips[0])).toEqual(['Beta', 'Gamma']);
+    expect(titles(stored()[0])).toEqual(['Beta', 'Gamma']);
+  });
+
+  it('a wipe marked by another tab stops every write of this account (review PR #46)', async () => {
+    const [a] = tabs as [Tab, Tab];
+    const id = a.useTrips.getState().trips[0]!.id;
+    const before = mem.get(KEY);
+    localStorage.setItem('travel-planner:wiped:u1', '1'); // set FIRST by the wiping tab
+    a.add(id, 'Không được ghi');
+    await settle();
+    expect(mem.get(KEY)).toBe(before);
+  });
 });

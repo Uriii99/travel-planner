@@ -75,8 +75,10 @@ export const INVALID_INPUT = 'Thông tin nhập chưa hợp lệ';
 
 /** This account's data on this device (namespaced IndexedDB keys). */
 async function wipeLocalData(): Promise<void> {
-  const { storageKey } = await import('../lib/userKey');
+  const { storageKey, markLocalDataWiped } = await import('../lib/userKey');
   const { del } = await import('idb-keyval');
+  // First: other open tabs of this account stop writing (and reload) before the delete.
+  markLocalDataWiped();
   await Promise.all(
     [
       storageKey('travel-planner:trips'),

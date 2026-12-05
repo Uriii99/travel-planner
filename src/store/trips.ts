@@ -1,7 +1,7 @@
 import { del, get, set } from 'idb-keyval';
 import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
-import { cachedUserId, storageKey } from '../lib/userKey';
+import { cachedUserId, localDataWiped, storageKey } from '../lib/userKey';
 import type { Trip } from '../types/trip';
 import { reconcileTabs, type TabConflict } from './tabMerge';
 import { createTrip, type TripInput } from './tripOps';
@@ -73,6 +73,11 @@ const exclusive = (job: () => Promise<void>): Promise<void> => {
 function syncWithStorage(): Promise<void> {
   return exclusive(async () => {
     if (wiped) return;
+    if (localDataWiped()) {
+      wiped = true;
+      reloadPage();
+      return;
+    }
     const ours = useTrips.getState().trips;
     let raw: string | undefined;
     try {
@@ -207,7 +212,9 @@ export const useTrips = create<TripsState>()(
           if (!c) return s;
           // A fresh object either way: the sync's watcher sees a change and pushes the
           // choice (pushing was held back while the conflict was open).
-          const chosen = choice === 'mine' ? c.mine : c.theirs;
+          // 'mine' = what this tab shows NOW: c.mine is a snapshot from the last reconcile
+          // and misses an edit made since (code review PR #46).
+          const chosen = choice === 'mine' ? (s.trips.find((t) => t.id === id) ?? null) : c.theirs;
           // Keeping this tab's side: put it on the other side's version — the other tab may
           // have pushed meanwhile, and pushing on the old version would only raise a
           // second, server-side conflict (code review PR #46).
@@ -275,5 +282,13 @@ async function adoptLegacyData() {
 
 /** Another tab saved: reconcile with it (issue #43) instead of replacing this tab's data. */
 channel?.addEventListener('message', () => void syncWithStorage());
+/** Another tab wiped this account's data: leave at once instead of at the next write. */
+if (typeof window !== 'undefined')
+  window.addEventListener('storage', () => {
+    if (!wiped && localDataWiped()) {
+      wiped = true;
+      reloadPage();
+    }
+  });
 
 export const useTrip = (id: string) => useTrips((s) => s.trips.find((t) => t.id === id));

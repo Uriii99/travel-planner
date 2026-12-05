@@ -167,4 +167,9 @@ describe('reconcilePull', () => {
       reconcilePull([{ id: 'a', version: 2 }], { a: clean(2) }, [{ id: 'a', version: 2 }]),
     ).toEqual([]);
   });
+
+  it('an edit to a trip that is in the store clears pendingDelete (review PR #46)', () => {
+    const m = onLocalEdit({ ...cleanMeta(2), pendingDelete: true });
+    expect(m).toMatchObject({ dirty: true, pendingDelete: false });
+  });
 });
