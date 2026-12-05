@@ -99,6 +99,7 @@ describe('"Xem thêm" only when something is hidden (#20)', () => {
           ...over,
         }}
         index={0}
+        dayIndex={0}
         selected={false}
         onSelect={() => {}}
         onEdit={() => {}}
@@ -139,43 +140,63 @@ describe('"Xem thêm" only when something is hidden (#20)', () => {
   });
 });
 
-describe('card actions fit one line on phones (B5)', () => {
-  it('icon-only on phones but every action keeps its name; the note toggle sits with the note', () => {
+describe('card actions — one labelled primary + the ⋯ menu (F9, supersedes B5)', () => {
+  const base = {
+    id: 'a',
+    title: 'Eo Gió',
+    category: 'sight' as const,
+    status: 'planned' as const,
+    note: 'a',
+    journal: 'b',
+    plannedCost: 50000,
+  };
+  const renderCard = (activity: object) =>
     render(
       <ActivityCard
-        activity={{
-          id: 'a',
-          title: 'Eo Gió',
-          category: 'sight',
-          status: 'planned',
-          place: { name: 'Eo Gió', lat: 13.89, lng: 109.3 },
-          link: 'https://example.com/eo-gio',
-          note: 'a',
-          journal: 'b',
-          plannedCost: 50000,
-        }}
+        activity={{ ...base, ...activity }}
         index={0}
+        dayIndex={0}
         selected={false}
         onSelect={() => {}}
         onEdit={() => {}}
+        onDelete={() => {}}
         onLogExpense={() => {}}
       />,
     );
-    for (const name of ['Google Maps', 'Chỉ đường', 'Link', 'Chi phí', 'Sửa']) {
-      const el = screen.getByRole(name === 'Chi phí' || name === 'Sửa' ? 'button' : 'link', {
-        name,
-      });
-      expect(el.className).toContain('min-h-11 min-w-11');
-      expect(el.querySelector('span')!.className).toBe('hidden sm:inline');
+
+  it('with a place: primary is "Chỉ đường"; the menu holds Sửa/Chi phí/Google Maps/Link/Xóa', () => {
+    renderCard({
+      place: { name: 'Eo Gió', lat: 13.89, lng: 109.3 },
+      link: 'https://example.com/eo-gio',
+    });
+    // Exactly one primary action — a labelled link, not an icon-only button.
+    expect(screen.getByRole('link', { name: 'Chỉ đường' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Sửa' })).toBeNull();
+    // Everything else behind the ⋯ trigger, reachable in one more tap.
+    fireEvent.click(screen.getByRole('button', { name: /Thao tác với/ }));
+    for (const name of ['Sửa', 'Chi phí', 'Google Maps', 'Link', 'Xóa Eo Gió']) {
+      expect(screen.getByRole('menuitem', { name })).toBeDefined();
     }
-    // "Xem thêm" is no longer one more item of the action row.
+    // "Chỉ đường" is NOT duplicated inside the menu (it is the primary already).
+    expect(screen.queryByRole('menuitem', { name: 'Chỉ đường' })).toBeNull();
+  });
+
+  it('without a place: primary is "Sửa" and the menu does not repeat it; no directions items', () => {
+    renderCard({});
+    expect(screen.getByRole('button', { name: 'Sửa' })).toBeDefined();
+    expect(screen.queryByRole('link', { name: 'Chỉ đường' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Thao tác với/ }));
+    expect(screen.queryByRole('menuitem', { name: 'Sửa' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Google Maps' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Chỉ đường' })).toBeNull();
+    expect(screen.getByRole('menuitem', { name: 'Chi phí' })).toBeDefined();
+  });
+
+  it('the note toggle sits with the note; the cost renders once inline', () => {
+    renderCard({});
     const more = screen.getByRole('button', { name: /Xem thêm/ });
     expect(more.parentElement!.contains(screen.getByTestId('note-preview'))).toBe(true);
-    // Cost: on the first line on phones, its own column from sm up.
-    expect(screen.getAllByText('50k').map((e) => e.className.includes('sm:hidden'))).toEqual([
-      true,
-      false,
-    ]);
+    expect(screen.getAllByText('50k')).toHaveLength(1);
   });
 });
 
@@ -183,6 +204,7 @@ describe('desktop itinerary table has fixed columns (T1)', () => {
   it('table-fixed with set widths; only "Hoạt động" is left flexible, so it is the widest', () => {
     render(
       <ActivityTable
+        dayIndex={0}
         activities={[{ id: 'a', title: 'Ăn sáng', category: 'food', status: 'planned' }]}
         selectedId={null}
         onSelect={() => {}}
@@ -204,6 +226,7 @@ describe('desktop itinerary table has fixed columns (T1)', () => {
     const place = { name: 'Bãi Sao', lat: 10.05, lng: 104.03 };
     render(
       <ActivityTable
+        dayIndex={0}
         activities={[
           {
             id: 'a',
@@ -241,7 +264,13 @@ describe('desktop itinerary table has fixed columns (T1)', () => {
       { id: 'b', title: 'Ăn tối', category: 'food' },
     ] as Activity[];
     const { rerender } = render(
-      <ActivityTable activities={acts} selectedId="a" onSelect={onSelect} onEdit={() => {}} />,
+      <ActivityTable
+        dayIndex={0}
+        activities={acts}
+        selectedId="a"
+        onSelect={onSelect}
+        onEdit={() => {}}
+      />,
     );
     const pick = screen.getByRole('button', { name: 'Ăn tối' });
     expect(pick.getAttribute('aria-pressed')).toBe('false');
@@ -252,7 +281,13 @@ describe('desktop itinerary table has fixed columns (T1)', () => {
     expect(onSelect).toHaveBeenCalledTimes(1); // not twice through the row's own handler
     expect(onSelect).toHaveBeenCalledWith('b');
     rerender(
-      <ActivityTable activities={acts} selectedId="b" onSelect={onSelect} onEdit={() => {}} />,
+      <ActivityTable
+        dayIndex={0}
+        activities={acts}
+        selectedId="b"
+        onSelect={onSelect}
+        onEdit={() => {}}
+      />,
     );
     expect(pick.getAttribute('aria-pressed')).toBe('true');
   });
@@ -260,6 +295,7 @@ describe('desktop itinerary table has fixed columns (T1)', () => {
   it('"Xem trên bản đồ" only on activities that have a place (review PR #46)', () => {
     render(
       <ActivityTable
+        dayIndex={0}
         activities={
           [
             {

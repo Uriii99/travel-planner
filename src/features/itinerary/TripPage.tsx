@@ -3,6 +3,7 @@ import {
   Backpack,
   CalendarPlus,
   CalendarCheck,
+  Check,
   FileUp,
   List,
   Map as MapIcon,
@@ -50,7 +51,8 @@ import { useTrip, useTrips } from '../../store/trips';
 import type { Activity, Trip } from '../../types/trip';
 import { ActivityDialog } from './ActivityDialog';
 import { ActivityTable } from './ActivityTable';
-import { STATUS_BG, STATUS_LABEL } from './categories';
+import { STATUS_LABEL } from './categories';
+import { dayBgCls, dayOutlineCls } from './dayColors';
 import { DayHeader, type ListView } from './DayHeader';
 import { Segment, Segmented } from '../../components/Segmented';
 import { DayTabs } from './DayTabs';
@@ -145,7 +147,7 @@ export function TripPage({ id }: { id: string }) {
           Hanh ly lifts content further with its own pb-24 because FAB_HIGH_CLS sits higher. */}
       <main className="mx-auto max-w-7xl px-4 py-4 pb-[calc(9rem+env(safe-area-inset-bottom))] max-lg:[@media(max-height:480px)]:pb-[calc(7rem+env(safe-area-inset-bottom))] lg:pb-[calc(5.75rem+env(safe-area-inset-bottom))]">
         {screen === 'today' && (
-          <div className="mx-auto max-w-2xl">
+          <div className="mx-auto max-w-3xl">
             <TodayView
               trip={trip}
               onLogExpense={(a) => openLogExpense(a)}
@@ -155,17 +157,17 @@ export function TripPage({ id }: { id: string }) {
         )}
         {screen === 'plan' && <Itinerary trip={trip} onLogExpense={openLogExpense} />}
         {screen === 'bookings' && (
-          <div className="mx-auto max-w-2xl">
+          <div className="mx-auto max-w-3xl">
             <BookingsView trip={trip} />
           </div>
         )}
         {screen === 'checklist' && (
-          <div className="mx-auto max-w-2xl">
+          <div className="mx-auto max-w-3xl">
             <ChecklistView trip={trip} />
           </div>
         )}
         {screen === 'expenses' && (
-          <div className="mx-auto max-w-2xl">
+          <div className="mx-auto max-w-3xl">
             <ExpensesView
               trip={trip}
               onAdd={() => setExpenseForm({})}
@@ -244,14 +246,18 @@ function TripHeader({ trip }: { trip: Trip }) {
 
 const TripMap = lazy(() => import('../map/TripMap'));
 
-/** After a card/table delete: focus the neighbour's visible "Xóa" (cards and table both
- *  render one; CSS hides one of them), else the first visible "Thêm hoạt động". */
+/** After a card/table delete: focus the neighbour's visible ⋯ menu trigger (cards) or
+ *  "Xóa" (table) — CSS hides one of the two views — else the first visible "Thêm hoạt
+ *  động". Keeps keyboard users oriented near the removal point. */
 function focusAfterDelete(neighbourId: string | undefined) {
   const visible = (el: HTMLElement) => (el.checkVisibility ? el.checkVisibility() : true);
   const pick = (selector: string) =>
     [...document.querySelectorAll<HTMLElement>(selector)].find(visible);
   const target =
-    (neighbourId && pick(`[data-delete-for="${CSS.escape(neighbourId)}"]`)) ||
+    (neighbourId &&
+      pick(
+        `[data-menu-for="${CSS.escape(neighbourId)}"], [data-delete-for="${CSS.escape(neighbourId)}"]`,
+      )) ||
     pick('[data-add-activity]');
   target?.focus();
 }
@@ -275,15 +281,30 @@ const dndAccessibility = {
   },
 };
 
-function MapLegend() {
+/** Legend for the day-coloured markers (1b): colour = the day, status = the glyph. */
+function MapLegend({ dayIndex }: { dayIndex: number }) {
   return (
-    <div className="mt-2 flex gap-3 text-xs text-slate-500">
-      {(Object.keys(STATUS_BG) as (keyof typeof STATUS_BG)[]).map((status) => (
-        <span key={status} className="inline-flex items-center gap-1">
-          <span className={`h-2.5 w-2.5 rounded-full ${STATUS_BG[status]}`} />
-          {STATUS_LABEL[status]}
+    <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-500">
+      <span className="inline-flex items-center gap-1">
+        <span aria-hidden="true" className={`h-2.5 w-2.5 rounded-full ${dayBgCls(dayIndex)}`} />
+        Màu ngày {dayIndex + 1}
+      </span>
+      <span className="inline-flex items-center gap-1">
+        <span
+          aria-hidden="true"
+          className={`inline-flex h-3.5 w-3.5 items-center justify-center rounded-full text-white ${dayBgCls(dayIndex)}`}
+        >
+          <Check size={9} strokeWidth={3} />
         </span>
-      ))}
+        {STATUS_LABEL.done}
+      </span>
+      <span className="inline-flex items-center gap-1">
+        <span
+          aria-hidden="true"
+          className={`h-2.5 w-2.5 rounded-full border-2 bg-white ${dayOutlineCls(dayIndex)}`}
+        />
+        {STATUS_LABEL.skipped}
+      </span>
     </div>
   );
 }
@@ -347,10 +368,16 @@ function Itinerary({
   const dayIndex = Math.min(dayIndexRaw, trip.days.length - 1);
   const day = trip.days[dayIndex]!;
   const dayBookings = trip.bookings.filter((b) => b.start.slice(0, 10) === day.date);
-  // Skipped activities have no marker, so they count neither as on-map nor as missing.
+  // Skipped activities stay on the map (outlined marker) but are not stops still to
+  // visit: the map button and the "chưa tọa độ" hint count only the remaining ones.
   const mappable = day.activities.filter((a) => a.status !== 'skipped');
   const onMap = mappable.filter((a) => a.place).length;
   const noCoords = mappable.filter((a) => !a.place);
+  // What the map actually DRAWS (skipped included): decides map vs. empty hint + legend,
+  // so an all-skipped day still shows its outlined markers and what they mean.
+  const drawn = day.activities.some((a) => a.place);
+  // Skipped stops drawn on the map — named on the phone summary so its numbers match it.
+  const skippedOnMap = day.activities.filter((a) => a.status === 'skipped' && a.place).length;
   const openMap = () => {
     setPane('map');
     setMapOpened(true);
@@ -392,6 +419,10 @@ function Itinerary({
   };
 
   const selectDay = (i: number) => {
+    // Re-selecting the current day (click, Home on day 1…) keeps the selected activity.
+    // Compared with the RAW index: a stale one (trip shortened → shown clamped) must still
+    // be overwritten by the click, or the view jumps when the trip grows again.
+    if (i === dayIndexRaw) return;
     setDayIndex(i);
     setSelectedId(null);
   };
@@ -449,7 +480,7 @@ function Itinerary({
                 // accessible name.
                 aria-label={`Xem bản đồ: ${onMap}/${mappable.length} điểm trên bản đồ${
                   noCoords.length > 0 ? `, ${noCoords.length} chưa có tọa độ` : ''
-                }`}
+                }${skippedOnMap > 0 ? `, ${skippedOnMap} điểm bỏ qua` : ''}`}
                 className="mb-2 flex min-h-11 w-full items-center gap-2 rounded-btn border border-slate-200 bg-white px-3 text-sm whitespace-nowrap text-slate-600 lg:hidden"
               >
                 <MapIcon size={16} className="shrink-0 text-brand-600" aria-hidden="true" />
@@ -458,6 +489,7 @@ function Itinerary({
                   {noCoords.length > 0 && (
                     <span className="text-amber-700"> · {noCoords.length} chưa tọa độ</span>
                   )}
+                  {skippedOnMap > 0 && <> · {skippedOnMap} bỏ qua</>}
                 </span>
                 <span className="shrink-0 font-medium text-brand-600">Xem bản đồ →</span>
               </button>
@@ -478,19 +510,27 @@ function Itinerary({
               </div>
             )}
             <SortableContext items={day.activities} strategy={verticalListSortingStrategy}>
-              <div className={`space-y-2 ${view === 'table' ? 'lg:hidden' : ''}`}>
-                {day.activities.map((a, i) => (
-                  <SortableActivityCard
-                    key={a.id}
-                    activity={a}
-                    index={i}
-                    selected={a.id === selectedId}
-                    onSelect={() => select(a.id)}
-                    onEdit={() => setEditing({ activity: a })}
-                    onDelete={() => removeActivity(a)}
-                    onLogExpense={() => onLogExpense(a)}
-                  />
-                ))}
+              {/* Timeline (mockup A): each card draws its own rail segments around its
+                  order dot (ActivityCard `first` / `last`), so the rail starts at the first
+                  dot and ENDS at the last one, whatever the last card's height. */}
+              <div className={`relative ${view === 'table' ? 'lg:hidden' : ''}`}>
+                <div className="space-y-2.5">
+                  {day.activities.map((a, i) => (
+                    <SortableActivityCard
+                      key={a.id}
+                      activity={a}
+                      index={i}
+                      dayIndex={dayIndex}
+                      first={i === 0}
+                      last={i === day.activities.length - 1}
+                      selected={a.id === selectedId}
+                      onSelect={() => select(a.id)}
+                      onEdit={() => setEditing({ activity: a })}
+                      onDelete={() => removeActivity(a)}
+                      onLogExpense={() => onLogExpense(a)}
+                    />
+                  ))}
+                </div>
               </div>
             </SortableContext>
             {day.activities.length === 0 && (
@@ -523,6 +563,7 @@ function Itinerary({
               <div className="hidden lg:block">
                 <ActivityTable
                   activities={day.activities}
+                  dayIndex={dayIndex}
                   selectedId={selectedId}
                   onSelect={select}
                   onEdit={(activity) => setEditing({ activity })}
@@ -545,7 +586,7 @@ function Itinerary({
           </section>
           <section className={pane === 'list' ? 'hidden lg:block' : ''}>
             <div className="lg:sticky lg:top-18">
-              {onMap === 0 ? (
+              {!drawn ? (
                 // No point of this day has coordinates: a short hint instead of an empty
                 // map of half of South-East Asia (and the map library is not loaded).
                 <div
@@ -566,6 +607,7 @@ function Itinerary({
                       <Suspense fallback={null}>
                         <TripMap
                           dayId={day.id}
+                          dayIndex={dayIndex}
                           activities={day.activities}
                           selectedId={selectedId}
                           selectTick={selectTick}
@@ -576,7 +618,7 @@ function Itinerary({
                   )}
                 </div>
               )}
-              {onMap > 0 && <MapLegend />}
+              {drawn && <MapLegend dayIndex={dayIndex} />}
               {noCoords.length > 0 && (
                 <div className="mt-3 rounded-card border border-amber-200 bg-amber-50 p-3 text-sm">
                   <p className="font-medium text-amber-900">

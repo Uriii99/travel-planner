@@ -1,0 +1,682 @@
+// @vitest-environment jsdom
+/**
+ * GĐ 8 UI-3 "Lịch trình": day colours (1b), the F9 card contract, DayTabs keyboard +
+ * edge fade (F16), keyboard-usable map markers (F5) and the width contract (F24).
+ */
+import {
+  act,
+  cleanup,
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useAuth } from '../../store/auth';
+import { useSync } from '../../store/sync';
+import { addActivity, createTrip } from '../../store/tripOps';
+import { useTrips } from '../../store/trips';
+import { stubDialog, stubMatchMedia } from '../../test/jsdom';
+import type { Activity, Trip } from '../../types/trip';
+import { ActivityCard, NumberBadge } from './ActivityCard';
+import { DAY_COLORS } from './dayColors';
+import { DayTabs } from './DayTabs';
+import { markerElement } from '../map/maplibre';
+import { TripPage } from './TripPage';
+
+vi.mock('../../store/templates', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../store/templates')>()),
+  loadTemplates: async () => {},
+}));
+
+// dnd-kit needs a few browser APIs jsdom lacks; the droppable tab still renders fine.
+vi.mock('@dnd-kit/core', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@dnd-kit/core')>()),
+  useDroppable: () => ({ setNodeRef: () => {}, isOver: false, active: null }),
+}));
+
+const act_ = (over: Partial<Activity>): Activity => ({
+  id: 'x',
+  title: 'Điểm',
+  category: 'sight',
+  status: 'planned',
+  ...over,
+});
+
+function seed(): Trip {
+  const trip = createTrip({ name: 'Quy Nhơn', startDate: '2099-01-01', endDate: '2099-01-06' });
+  useTrips.setState({ trips: [trip], hydrated: true });
+  return trip;
+}
+
+beforeEach(() => {
+  stubMatchMedia(false);
+  stubDialog();
+  localStorage.clear();
+  useSync.setState({ online: true });
+  useAuth.setState({
+    status: 'authed',
+    user: { id: 'u1', username: 'bob' },
+    unreachable: false,
+    serverError: false,
+    expired: false,
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+describe('1b · day colours on the order dot', () => {
+  const render_ = (status: Activity['status'], dayIndex: number) =>
+    render(<NumberBadge activity={act_({ status })} index={0} dayIndex={dayIndex} />).container
+      .firstElementChild!;
+
+  it('background follows the day, wrapping after 5', () => {
+    expect(render_('planned', 0).className).toContain('bg-(--color-day-1)');
+    expect(render_('planned', 4).className).toContain('bg-(--color-day-5)');
+    // Day 6 (index 5) wraps to the day-1 colour.
+    expect(render_('planned', 5).className).toContain('bg-(--color-day-1)');
+  });
+
+  it('status is never colour-only: done = ✓, skipped = struck number on an outlined dot', () => {
+    const done = render_('done', 0);
+    expect(done.textContent).not.toBe('1');
+    expect(done.querySelector('svg')).toBeTruthy(); // the Check glyph
+    const skipped = render_('skipped', 0);
+    // Outlined, not faded: an opacity fade drops the white number below 4.5:1.
+    expect(skipped.className).not.toContain('opacity');
+    expect(skipped.className).toContain('bg-white');
+    expect(skipped.querySelector('.line-through')).toBeTruthy();
+    // …and both keep the DAY colour, not a status colour.
+    expect(done.className).toContain('bg-(--color-day-1)');
+    expect(skipped.className).toContain('border-(--color-day-1)');
+    expect(skipped.className).toContain('text-(--color-day-1)');
+  });
+
+  it('DAY_COLORS matches --color-day-N in index.css one to one', () => {
+    const css = readFileSync('src/index.css', 'utf8');
+    DAY_COLORS.forEach((hex, i) => {
+      const m = css.match(new RegExp(`--color-day-${i + 1}:\\s*(#[0-9a-fA-F]{6})`));
+      expect(m?.[1]?.toLowerCase(), `--color-day-${i + 1}`).toBe(hex.toLowerCase());
+    });
+  });
+
+  it('every day colour keeps white text ≥ 4.5:1 and the marker ≥ 3:1 on a light basemap', () => {
+    const luminance = (hex: string) => {
+      const [r, g, b] = [1, 3, 5]
+        .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+        .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    };
+    const contrast = (a: string, b: string) => {
+      const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+      return (hi! + 0.05) / (lo! + 0.05);
+    };
+    for (const hex of DAY_COLORS) {
+      expect(contrast(hex, '#ffffff'), `white on ${hex}`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(hex, '#f2efe9'), `${hex} on light basemap`).toBeGreaterThanOrEqual(3);
+    }
+  });
+});
+
+describe('F16 · DayTabs keyboard + edge fade', () => {
+  const days = seed().days;
+
+  it('roving tabindex: only the selected tab is in the Tab order', () => {
+    render(<DayTabs days={days} current={1} today="" onSelect={() => {}} />);
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs.map((t) => t.tabIndex)).toEqual([-1, 0, -1, -1, -1, -1]);
+  });
+
+  it('ArrowRight/Home/End switch the day and move focus (automatic activation)', () => {
+    const onSelect = vi.fn();
+    render(<DayTabs days={days} current={1} today="" onSelect={onSelect} />);
+    const list = screen.getByRole('tablist');
+    fireEvent.keyDown(list, { key: 'ArrowRight' });
+    expect(onSelect).toHaveBeenLastCalledWith(2);
+    fireEvent.keyDown(list, { key: 'ArrowLeft' });
+    expect(onSelect).toHaveBeenLastCalledWith(0);
+    fireEvent.keyDown(list, { key: 'Home' });
+    expect(onSelect).toHaveBeenLastCalledWith(0);
+    fireEvent.keyDown(list, { key: 'End' });
+    expect(onSelect).toHaveBeenLastCalledWith(5);
+  });
+
+  it('the edge fade follows the scroll state — only where content remains', () => {
+    const { container } = render(<DayTabs days={days} current={0} today="" onSelect={() => {}} />);
+    const el = container.querySelector('[role="tablist"]') as HTMLElement;
+    // Scrolled to the very start with more content on the right: right fade only.
+    Object.defineProperty(el, 'scrollLeft', { value: 0, configurable: true });
+    Object.defineProperty(el, 'clientWidth', { value: 200, configurable: true });
+    Object.defineProperty(el, 'scrollWidth', { value: 600, configurable: true });
+    fireEvent.scroll(el);
+    expect(el.className).toContain('mask-r-from-88%');
+    expect(el.className).not.toContain('mask-x-from-88%');
+    // Middle: both edges fade.
+    Object.defineProperty(el, 'scrollLeft', { value: 200, configurable: true });
+    fireEvent.scroll(el);
+    expect(el.className).toContain('mask-x-from-88%');
+    // End: left fade only. Nothing scrollable: no fade at all.
+    Object.defineProperty(el, 'scrollLeft', { value: 400, configurable: true });
+    fireEvent.scroll(el);
+    expect(el.className).toContain('mask-l-from-88%');
+    Object.defineProperty(el, 'scrollWidth', { value: 200, configurable: true });
+    Object.defineProperty(el, 'scrollLeft', { value: 0, configurable: true });
+    fireEvent.scroll(el);
+    expect(el.className).not.toMatch(/mask-[lxr]-from/);
+  });
+
+  it('each tab carries the day colour dot', () => {
+    render(<DayTabs days={days} current={0} today="" onSelect={() => {}} />);
+    const first = screen.getAllByRole('tab')[0]!;
+    expect(first.querySelector(`.${CSS.escape('bg-(--color-day-1)')}`)).toBeTruthy();
+  });
+});
+
+describe('F5 · keyboard-usable map markers', () => {
+  it('activity markers are buttons with a Vietnamese label and the day class', () => {
+    const el = markerElement(3, 'done', {
+      dayIndex: 1,
+      title: 'Chợ Bến Thành',
+      statusLabel: 'Đã đi',
+    });
+    expect(el.getAttribute('role')).toBe('button');
+    expect(el.tabIndex).toBe(0);
+    expect(el.getAttribute('aria-label')).toBe('Điểm 3: Chợ Bến Thành, Đã đi');
+    const inner = el.firstElementChild!;
+    expect(inner.className).toContain('mk-day-2');
+    expect(inner.textContent).toBe('✓'); // done = glyph, never colour-only
+  });
+
+  it('the pick marker stays inert — no role, no tabIndex', () => {
+    const el = markerElement(null, 'pick');
+    expect(el.getAttribute('role')).toBeNull();
+    expect(el.tabIndex).toBe(-1);
+  });
+});
+
+describe('F24 · width contract', () => {
+  it('header/nav of TripPage keep max-w-7xl while one-column tabs use max-w-3xl', () => {
+    const trip = seed();
+    render(<TripPage id={trip.id} />);
+    const headerInner = document.querySelector('header .max-w-7xl');
+    expect(headerInner).toBeTruthy();
+    const navInner = document.querySelector('nav .max-w-7xl, header + nav .max-w-7xl');
+    expect(navInner ?? document.querySelector('.max-w-7xl.gap-1')).toBeTruthy();
+    const main = document.querySelector('main');
+    expect(main?.className).toContain('max-w-7xl');
+    const nav = () => screen.getByRole('navigation', { name: 'Chế độ xem kế hoạch' });
+    // The plan tab is the wide one (list + map) — no one-column wrapper there.
+    fireEvent.click(within(nav()).getByRole('button', { name: 'Lịch trình' }));
+    expect(document.querySelector('main > .max-w-3xl')).toBeNull();
+    // Every one-column tab sits in the SAME 3xl wrapper while header/nav keep 7xl.
+    for (const tab of ['Hôm nay', 'Đặt chỗ', 'Chi tiêu', 'Hành lý']) {
+      fireEvent.click(within(nav()).getByRole('button', { name: tab }));
+      expect(document.querySelector('main > .max-w-3xl'), tab).toBeTruthy();
+      expect(document.querySelector('header .max-w-7xl'), tab).toBeTruthy();
+      expect(document.querySelector('main')?.className, tab).toContain('max-w-7xl');
+    }
+  });
+});
+
+describe('F9 · menu does not start a drag; delete flows through the menu', () => {
+  it('opening the ⋯ menu leaves the drag handle untouched and delete fires from the menu', () => {
+    const onDelete = vi.fn();
+    render(
+      <ActivityCard
+        activity={act_({ id: 'a', title: 'Eo Gió' })}
+        index={0}
+        dayIndex={0}
+        selected={false}
+        onSelect={() => {}}
+        onEdit={() => {}}
+        onDelete={onDelete}
+      />,
+    );
+    const trigger = screen.getByRole('button', { name: /Thao tác với/ });
+    // No dnd listeners on the menu trigger: it must not carry the handle's attributes.
+    expect(trigger.getAttribute('aria-roledescription')).toBeNull();
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Xóa Eo Gió' }));
+    expect(onDelete).toHaveBeenCalledTimes(1);
+    // Menu closed after the action.
+    expect(screen.queryAllByRole('menuitem')).toHaveLength(0);
+  });
+
+  it('Tab out of the ⋯ menu closes it; focus moving inside keeps it open', () => {
+    render(
+      <>
+        <ActivityCard
+          activity={act_({
+            id: 'a',
+            title: 'Eo Gió',
+            place: { name: 'Eo Gió', lat: 13.9, lng: 109.3 },
+          })}
+          index={0}
+          dayIndex={0}
+          selected={false}
+          onSelect={() => {}}
+          onEdit={() => {}}
+          onDelete={() => {}}
+        />
+        <button type="button">Sau thẻ</button>
+      </>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Thao tác với/ }));
+    const [first, second] = screen.getAllByRole('menuitem') as [HTMLElement, HTMLElement];
+    expect(document.activeElement).toBe(first);
+    // Moving between items (and back to the trigger) stays inside the root → still open.
+    fireEvent.focusOut(first, { relatedTarget: second });
+    expect(screen.getAllByRole('menuitem').length).toBeGreaterThan(0);
+    // Leaving for a window switch (relatedTarget null) does not close it either.
+    fireEvent.focusOut(first, { relatedTarget: null });
+    expect(screen.getAllByRole('menuitem').length).toBeGreaterThan(0);
+    // Tabbing on to the next control outside the card's menu closes it.
+    fireEvent.focusOut(first, { relatedTarget: screen.getByRole('button', { name: 'Sau thẻ' }) });
+    expect(screen.queryAllByRole('menuitem')).toHaveLength(0);
+  });
+});
+
+describe('review fixes UI-3', () => {
+  it('a skipped stop keeps a marker, outlined + struck (not a full day colour like planned)', () => {
+    const el = markerElement(2, 'skipped', { dayIndex: 0, title: 'Kỳ Co', statusLabel: 'Bỏ qua' });
+    expect(el.firstElementChild!.className).toContain('mk-skipped');
+    const css = readFileSync('src/index.css', 'utf8');
+    const rule = /\.mk-skipped\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(rule).toMatch(/background:\s*#fff/);
+    expect(rule).toMatch(/text-decoration:\s*line-through/);
+    expect(rule).not.toMatch(/opacity/);
+    // Day colour carries over to ring + number, after .mk-day-N so it wins the cascade.
+    for (let n = 1; n <= 5; n++) {
+      const dayRule = css.match(new RegExp(String.raw`\.mk-skipped\.mk-day-${n}\s*\{([^}]*)\}`));
+      expect(dayRule?.[1], `day ${n}`).toContain(`color: var(--color-day-${n})`);
+      expect(css.indexOf(`.mk-skipped.mk-day-${n}`)).toBeGreaterThan(css.indexOf(`.mk-day-${n} {`));
+    }
+  });
+
+  it('the edge fade re-measures when days are added (the strip box itself does not resize)', () => {
+    const trip = seed();
+    const { container, rerender } = render(
+      <DayTabs days={trip.days.slice(0, 3)} current={0} today="" onSelect={() => {}} />,
+    );
+    const el = container.querySelector('[role="tablist"]') as HTMLElement;
+    expect(el.className).not.toMatch(/mask-[lxr]-from/);
+    // More days → wider content, same strip width; no scroll/resize event fires.
+    Object.defineProperty(el, 'scrollLeft', { value: 0, configurable: true });
+    Object.defineProperty(el, 'clientWidth', { value: 200, configurable: true });
+    Object.defineProperty(el, 'scrollWidth', { value: 600, configurable: true });
+    rerender(<DayTabs days={trip.days} current={0} today="" onSelect={() => {}} />);
+    expect(el.className).toContain('mask-r-from-88%');
+  });
+
+  it('table view delete hands focus to the next row’s Xóa, not "Thêm hoạt động"', () => {
+    vi.useFakeTimers();
+    const base = seed();
+    const dayId = base.days[0]!.id;
+    let trip = addActivity(base, dayId, { title: 'Ghềnh Ráng', category: 'sight' });
+    trip = addActivity(trip, dayId, { title: 'Eo Gió', category: 'sight' });
+    useTrips.setState({ trips: [trip] });
+    const [first, second] = trip.days[0]!.activities as [Activity, Activity];
+    // Desktop: CSS hides the card list (lg:hidden) in table view — mirror that here.
+    const proto = HTMLElement.prototype;
+    const had = Object.getOwnPropertyDescriptor(proto, 'checkVisibility');
+    Object.defineProperty(proto, 'checkVisibility', {
+      configurable: true,
+      value(this: HTMLElement) {
+        return !this.closest('[class~="lg:hidden"]');
+      },
+    });
+    try {
+      render(<TripPage id={trip.id} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Bảng' }));
+      const del = document.querySelector<HTMLElement>(`[data-delete-for="${first.id}"]`)!;
+      fireEvent.click(del);
+      vi.runAllTimers();
+      expect(document.activeElement?.getAttribute('data-delete-for')).toBe(second.id);
+    } finally {
+      if (had) Object.defineProperty(proto, 'checkVisibility', had);
+      else Reflect.deleteProperty(proto, 'checkVisibility');
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('review fixes UI-3 (round 2)', () => {
+  const card = (over: Partial<Activity> = {}) =>
+    render(
+      <ActivityCard
+        activity={act_({ id: 'a', title: 'Eo Gió', ...over })}
+        index={0}
+        dayIndex={0}
+        selected={false}
+        onSelect={() => {}}
+        onEdit={() => {}}
+        onDelete={() => {}}
+      />,
+    );
+
+  it('opening the ⋯ menu focuses without scrolling the page, so the scroll-close never fires', () => {
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    card({ place: { name: 'Eo Gió', lat: 13.9, lng: 109.3 } });
+    fireEvent.click(screen.getByRole('button', { name: /Thao tác với/ }));
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    // A page scroll that does happen still closes it (spec UI-3).
+    expect(screen.getAllByRole('menuitem').length).toBeGreaterThan(0);
+    fireEvent.scroll(document);
+    expect(screen.queryAllByRole('menuitem')).toHaveLength(0);
+  });
+
+  it('a card near the bottom of the screen opens its menu upwards', () => {
+    const at = (top: number) =>
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+        top,
+        bottom: top + 36,
+      } as DOMRect);
+    Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true });
+    at(700);
+    card();
+    const trigger = screen.getByRole('button', { name: /Thao tác với/ });
+    fireEvent.click(trigger);
+    expect(screen.getByRole('menu').className).toContain('bottom-full');
+    fireEvent.click(trigger); // close
+    vi.restoreAllMocks();
+    at(100);
+    fireEvent.click(trigger);
+    expect(screen.getByRole('menu').className).toContain('top-full');
+  });
+
+  it('an end time without a start keeps its dash ("–10:00"), a full range does not', () => {
+    card({ endTime: '10:00' });
+    expect(screen.getByText('–10:00')).toBeTruthy();
+    cleanup();
+    card({ startTime: '08:00', endTime: '10:00' });
+    expect(screen.getByText('08:00')).toBeTruthy();
+    expect(screen.getByText('10:00')).toBeTruthy();
+  });
+
+  it('the map legend explains day colour + glyphs, not the old status colours', () => {
+    const base = seed();
+    const trip = addActivity(base, base.days[1]!.id, {
+      title: 'Kỳ Co',
+      category: 'sight',
+      place: { name: 'Kỳ Co', lat: 13.6, lng: 109.3 },
+    });
+    useTrips.setState({ trips: [trip] });
+    render(<TripPage id={trip.id} />);
+    fireEvent.click(screen.getAllByRole('tab')[1]!);
+    expect(screen.getByText('Màu ngày 2')).toBeTruthy();
+    const dot = screen.getByText('Màu ngày 2').firstElementChild!;
+    expect(dot.className).toContain('bg-(--color-day-2)');
+    expect(document.querySelector('.bg-sage-600')).toBeNull(); // old "done" colour
+  });
+
+  it('the edge fade re-measures when a TAB changes width (strip box and day count unchanged)', () => {
+    const observed: Element[] = [];
+    let fire = () => {};
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(cb: () => void) {
+          fire = cb;
+        }
+        observe(el: Element) {
+          observed.push(el);
+        }
+        disconnect() {}
+        unobserve() {}
+      },
+    );
+    try {
+      const { days } = seed();
+      const { container } = render(
+        <DayTabs days={days} current={0} today="" onSelect={() => {}} />,
+      );
+      const el = container.querySelector('[role="tablist"]') as HTMLElement;
+      for (const tab of screen.getAllByRole('tab')) expect(observed).toContain(tab);
+      Object.defineProperty(el, 'scrollLeft', { value: 0, configurable: true });
+      Object.defineProperty(el, 'clientWidth', { value: 200, configurable: true });
+      Object.defineProperty(el, 'scrollWidth', { value: 600, configurable: true });
+      act(() => fire());
+      expect(el.className).toContain('mask-r-from-88%');
+      // " · Trống" disappears → content now fits: the fade must go.
+      Object.defineProperty(el, 'scrollWidth', { value: 200, configurable: true });
+      act(() => fire());
+      expect(el.className).not.toMatch(/mask-[lxr]-from/);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe('review fixes UI-3 (round 3)', () => {
+  const card = (over: Partial<Activity> = {}) =>
+    render(
+      <ActivityCard
+        activity={act_({
+          id: 'a',
+          title: 'Eo Gió',
+          place: { name: 'Eo Gió', lat: 13.9, lng: 109.3 },
+          link: 'https://example.com/eo-gio',
+          ...over,
+        })}
+        index={0}
+        dayIndex={0}
+        selected={false}
+        onSelect={() => {}}
+        onEdit={() => {}}
+        onDelete={() => {}}
+        onLogExpense={() => {}}
+      />,
+    );
+
+  it('the activity menu is named after its activity', () => {
+    card();
+    fireEvent.click(screen.getByRole('button', { name: /Thao tác với/ }));
+    expect(screen.getByRole('menu', { name: 'Thao tác với “Eo Gió”' })).toBeTruthy();
+  });
+
+  it('ArrowUp from the trigger (menu still open) goes to the last item', () => {
+    card();
+    const trigger = screen.getByRole('button', { name: /Thao tác với/ });
+    fireEvent.click(trigger);
+    const items = screen.getAllByRole('menuitem');
+    trigger.focus();
+    fireEvent.keyDown(document, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(items.at(-1));
+  });
+
+  it('Space activates a link menuitem (Google Maps / Link), like Enter', () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    card();
+    fireEvent.click(screen.getByRole('button', { name: /Thao tác với/ }));
+    const maps = screen.getByRole('menuitem', { name: 'Google Maps' });
+    maps.focus();
+    const ev = createEvent.keyDown(document, { key: ' ' });
+    fireEvent(document, ev);
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(ev.defaultPrevented).toBe(true); // no page scroll
+    // Space on a BUTTON item is left to the browser (no double activation).
+    click.mockClear();
+    screen.getAllByRole('menuitem')[0]!.focus();
+    fireEvent.keyDown(document, { key: ' ' });
+    expect(click).not.toHaveBeenCalled();
+  });
+
+  it('a day whose placed stops are all skipped still shows the map and its legend', () => {
+    stubMatchMedia(true); // desktop: map pane rendered next to the list
+    const base = seed();
+    const trip = addActivity(base, base.days[0]!.id, {
+      title: 'Kỳ Co',
+      category: 'sight',
+      status: 'skipped',
+      place: { name: 'Kỳ Co', lat: 13.6, lng: 109.3 },
+    });
+    useTrips.setState({ trips: [trip] });
+    render(<TripPage id={trip.id} />);
+    expect(screen.queryByTestId('map-empty')).toBeNull();
+    expect(screen.getByText('Màu ngày 1')).toBeTruthy();
+  });
+
+  it('Home on the first day / End on the last does not re-select the same day', () => {
+    const onSelect = vi.fn();
+    const { days } = seed();
+    render(<DayTabs days={days} current={0} today="" onSelect={onSelect} />);
+    const list = screen.getByRole('tablist');
+    fireEvent.keyDown(list, { key: 'Home' });
+    expect(onSelect).not.toHaveBeenCalled();
+    cleanup();
+    render(<DayTabs days={days} current={5} today="" onSelect={onSelect} />);
+    fireEvent.keyDown(screen.getByRole('tablist'), { key: 'End' });
+    expect(onSelect).not.toHaveBeenCalled();
+    cleanup();
+    render(<DayTabs days={days.slice(0, 1)} current={0} today="" onSelect={onSelect} />);
+    fireEvent.keyDown(screen.getByRole('tablist'), { key: 'ArrowRight' });
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('clicking the current day tab keeps the selected activity', () => {
+    const base = seed();
+    const trip = addActivity(base, base.days[0]!.id, { title: 'Eo Gió', category: 'sight' });
+    useTrips.setState({ trips: [trip] });
+    const id = trip.days[0]!.activities[0]!.id;
+    render(<TripPage id={trip.id} />);
+    const selected = () => document.querySelector(`#card-${CSS.escape(id)} .ring-brand-100`);
+    fireEvent.click(document.querySelector(`#card-${CSS.escape(id)} .cursor-pointer`)!);
+    expect(selected()).toBeTruthy();
+    fireEvent.click(screen.getAllByRole('tab')[0]!);
+    expect(selected()).toBeTruthy();
+  });
+});
+
+describe('review fixes UI-3 (round 4)', () => {
+  const card = (props: Partial<Parameters<typeof ActivityCard>[0]> = {}) =>
+    render(
+      <ActivityCard
+        activity={act_({
+          id: 'a',
+          title: 'Eo Gió',
+          place: { name: 'Eo Gió', lat: 13.9, lng: 109.3 },
+        })}
+        index={0}
+        dayIndex={0}
+        selected={false}
+        onSelect={() => {}}
+        onEdit={() => {}}
+        onDelete={() => {}}
+        onLogExpense={() => {}}
+        {...props}
+      />,
+    );
+
+  it('"Sửa" / "Chi phí" from the menu leave focus on ⋯ before the dialog opens', () => {
+    for (const name of ['Sửa', 'Chi phí']) {
+      let focusedAtCall: Element | null = null;
+      const fn = vi.fn(() => (focusedAtCall = document.activeElement));
+      card({ onEdit: fn, onLogExpense: fn });
+      const trigger = screen.getByRole('button', { name: /Thao tác với/ });
+      fireEvent.click(trigger);
+      fireEvent.click(screen.getByRole('menuitem', { name }));
+      expect(fn, name).toHaveBeenCalledTimes(1);
+      expect(focusedAtCall, name).toBe(trigger);
+      cleanup();
+    }
+  });
+
+  it('low screen: the menu is capped to the room on its side and arrows scroll only the menu', () => {
+    Object.defineProperty(window, 'innerHeight', { value: 400, configurable: true });
+    card();
+    const trigger = screen.getByRole('button', { name: /Thao tác với/ });
+    vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue({
+      top: 170,
+      bottom: 206,
+    } as DOMRect);
+    fireEvent.click(trigger);
+    const menu = screen.getByRole('menu');
+    // Landscape phone: neither side holds 5 rows → cap below the smallest step.
+    expect(menu.className).toMatch(/max-h-(24|32)\b/);
+    expect(menu.className).toContain('overflow-y-auto');
+    // ArrowDown to an item below the menu's visible box: focus without page scroll and the
+    // MENU scrolls to reveal it.
+    Object.defineProperty(menu, 'scrollHeight', { value: 220, configurable: true });
+    Object.defineProperty(menu, 'clientHeight', { value: 96, configurable: true });
+    vi.spyOn(menu, 'getBoundingClientRect').mockReturnValue({ top: 0, bottom: 96 } as DOMRect);
+    const items = screen.getAllByRole('menuitem');
+    const lastItem = items.at(-1)!;
+    vi.spyOn(lastItem, 'getBoundingClientRect').mockReturnValue({
+      top: 176,
+      bottom: 220,
+    } as DOMRect);
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    fireEvent.keyDown(document, { key: 'End' });
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
+    expect(menu.scrollTop).toBe(124);
+  });
+
+  it('the active tab keeps its day dot visible (white ring on the brand fill = day 1 colour)', () => {
+    const { days } = seed();
+    render(<DayTabs days={days} current={0} today="" onSelect={() => {}} />);
+    const [active, other] = screen.getAllByRole('tab') as [HTMLElement, HTMLElement];
+    const dot = (t: HTMLElement) =>
+      t.querySelector(
+        `.${CSS.escape('bg-(--color-day-1)')}, .${CSS.escape('bg-(--color-day-2)')}`,
+      )!;
+    expect(dot(active).className).toContain('ring-white');
+    expect(dot(other).className).not.toContain('ring-white');
+  });
+
+  it('a click on the shown (clamped) day overwrites a stale day index', async () => {
+    const base = seed(); // 6 days
+    render(<TripPage id={base.id} />);
+    const tabs = () => screen.getAllByRole('tab');
+    const selectedDay = () => tabs().findIndex((t) => t.getAttribute('aria-selected') === 'true');
+    fireEvent.click(tabs()[4]!); // Ngày 5
+    expect(selectedDay()).toBe(4);
+    const short = { ...base, days: base.days.slice(0, 3), endDate: base.days[2]!.date };
+    await act(async () => useTrips.setState({ trips: [short] }));
+    expect(selectedDay()).toBe(2); // shown clamped to Ngày 3
+    fireEvent.click(tabs()[2]!);
+    await act(async () => useTrips.setState({ trips: [base] }));
+    expect(selectedDay()).toBe(2); // stays on Ngày 3 — no jump back to Ngày 5
+  });
+
+  it('the rail starts at the first dot and ends at the last one', () => {
+    const base = seed();
+    const dayId = base.days[0]!.id;
+    let trip = addActivity(base, dayId, { title: 'Một', category: 'sight' });
+    trip = addActivity(trip, dayId, { title: 'Hai', category: 'sight', note: 'x'.repeat(400) });
+    useTrips.setState({ trips: [trip] });
+    render(<TripPage id={trip.id} />);
+    const [a, b] = trip.days[0]!.activities as [Activity, Activity];
+    const rail = (id: string) => document.querySelector(`#card-${CSS.escape(id)} [data-rail]`);
+    expect(rail(a.id)).toBeTruthy(); // first card: segment down to the next dot
+    expect(rail(b.id)).toBeNull(); // last card: nothing below its dot, however tall
+    expect(document.querySelector('.left-\\[67px\\]')).toBeNull(); // no list-wide rail
+  });
+
+  it('the phone map summary names drawn skipped stops (no "0/0" while markers show)', () => {
+    const base = seed();
+    const dayId = base.days[0]!.id;
+    let trip = addActivity(base, dayId, {
+      title: 'Kỳ Co',
+      category: 'sight',
+      status: 'skipped',
+      place: { name: 'Kỳ Co', lat: 13.6, lng: 109.3 },
+    });
+    trip = addActivity(trip, dayId, {
+      title: 'Tháp Đôi',
+      category: 'sight',
+      status: 'skipped',
+      place: { name: 'Tháp Đôi', lat: 13.79, lng: 109.21 },
+    });
+    useTrips.setState({ trips: [trip] });
+    render(<TripPage id={trip.id} />);
+    expect(screen.getByTestId('map-summary').textContent).toContain('2 bỏ qua');
+    expect(
+      screen.getByRole('button', { name: 'Xem bản đồ: 0/0 điểm trên bản đồ, 2 điểm bỏ qua' }),
+    ).toBeTruthy();
+  });
+});

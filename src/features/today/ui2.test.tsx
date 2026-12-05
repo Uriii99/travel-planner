@@ -195,6 +195,7 @@ describe('itinerary', () => {
       <ActivityCard
         activity={act_({ id: 'a', title: 'Eo Gió', note: 'Dòng 1\nDòng 2', journal: 'Gió mạnh' })}
         index={0}
+        dayIndex={0}
         selected={false}
         onSelect={() => {}}
         onEdit={() => {}}
@@ -205,7 +206,9 @@ describe('itinerary', () => {
     expect(screen.queryByText(/Gió mạnh/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Xem thêm/ }));
     expect(screen.getByText(/Gió mạnh/)).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: /Chi phí/ }));
+    // F9: "Chi phí" lives in the ⋯ menu now — one tap to open, one to choose.
+    fireEvent.click(screen.getByRole('button', { name: /Thao tác với/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Chi phí' }));
     expect(onLogExpense).toHaveBeenCalledTimes(1);
   });
 
@@ -247,6 +250,8 @@ describe('itinerary', () => {
     });
 
     it('skipped activities count neither as on the map nor as missing coordinates', () => {
+      // …but a skipped stop WITH a place is still drawn (outlined marker), so the summary
+      // names it separately (review UI-3) instead of hiding it from the count.
       trip.days[0]!.activities.push(
         act_({ id: 's1', title: 'Bỏ qua có tọa độ', place: PLACE, status: 'skipped' }),
         act_({ id: 's2', title: 'Bỏ qua chưa tọa độ', status: 'skipped' }),
@@ -255,7 +260,7 @@ describe('itinerary', () => {
       render(<TripPage id={trip.id} />);
       expect(
         screen.getByRole('button', {
-          name: 'Xem bản đồ: 1/2 điểm trên bản đồ, 1 chưa có tọa độ',
+          name: 'Xem bản đồ: 1/2 điểm trên bản đồ, 1 chưa có tọa độ, 1 điểm bỏ qua',
         }),
       ).toBeDefined();
       expect(screen.getByText('1 điểm chưa có trên bản đồ')).toBeDefined();
@@ -265,7 +270,8 @@ describe('itinerary', () => {
     it('"Chi phí" on a card opens "Ghi chi tiêu" linked to that activity', () => {
       render(<TripPage id={trip.id} />);
       const card = document.getElementById('card-p')!;
-      fireEvent.click(within(card).getByRole('button', { name: /Chi phí/ }));
+      fireEvent.click(within(card).getByRole('button', { name: /Thao tác với/ }));
+      fireEvent.click(within(card).getByRole('menuitem', { name: 'Chi phí' }));
       expect(screen.getByRole('dialog', { name: 'Ghi chi tiêu' })).toBeDefined();
     });
 
@@ -339,11 +345,16 @@ describe('"Xóa" right on an activity card (undo instead of a confirm)', () => {
     render(<TripPage id={trip.id} />);
     const titles = () => useTrips.getState().trips[0]!.days[0]!.activities.map((a) => a.title);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Xóa Bún bò' }));
+    // F9: delete lives in the ⋯ menu — open the card's menu, then choose "Xóa Bún bò".
+    fireEvent.click(screen.getByRole('button', { name: /Thao tác với .Bún bò/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Xóa Bún bò' }));
     expect(titles()).toEqual(['Đại Nội', 'Sông Hương']);
-    // Keyboard focus goes to the next activity's "Xóa", not back to <body> (review PR #38).
+    // Keyboard focus goes to the next activity's ⋯ trigger (the delete lives in the
+    // menu now — F9), not back to <body> (review PR #38).
     await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Xóa Sông Hương' })),
+      expect(document.activeElement).toBe(
+        screen.getByRole('button', { name: /Thao tác với .Sông Hương/ }),
+      ),
     );
     expect(useTrips.getState().trips[0]!.expenses[0]!.activityId).toBeUndefined();
     expect(useToast.getState().toast?.message).toBe('Đã xóa “Bún bò”');

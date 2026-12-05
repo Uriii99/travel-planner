@@ -13,9 +13,10 @@ import {
   Wallet,
 } from 'lucide-react';
 import { BrandMark } from '../../components/BrandMark';
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useId, useRef, useState } from 'react';
 import { ConfirmDialog } from '../../components/Dialog';
-import { btnPrimary, btnSecondary, MENU_ITEM_CLS, MENU_ITEM_TONE } from '../../components/ui';
+import { btnPrimary, btnSecondary, menuItemCls } from '../../components/ui';
+import { menuPlacement, useMenuKeyboard, type MenuPlacement } from '../../lib/useMenuKeyboard';
 import { EmptyState } from '../../components/EmptyState';
 import { InstallHint } from '../../components/InstallHint';
 import { OfflineBar, SyncStatus } from '../../components/SyncStatus';
@@ -314,10 +315,14 @@ function TripCard(props: CardProps & { status: 'upcoming' | 'past' }) {
   const packed = trip.checklist.filter((c) => c.checked).length;
 
   return (
-    <div
-      className={`relative rounded-card bg-white shadow-sm transition hover:shadow-md ${status === 'past' ? 'opacity-90' : ''}`}
-    >
-      <a href={href} onClick={linkClick(href)} className="block">
+    <div className="relative rounded-card bg-white shadow-sm transition hover:shadow-md">
+      {/* Past trips fade their CONTENT, not the card: opacity on the card made a stacking
+          context that trapped the ⋯ menu's z-index under the next card (review UI-3). */}
+      <a
+        href={href}
+        onClick={linkClick(href)}
+        className={`block ${status === 'past' ? 'opacity-90' : ''}`}
+      >
         {/* No overflow-hidden on the card — it clipped the ⋯ menu (review UI-1 #1);
             the strip carries the rounding instead. */}
         <div className={`h-3 rounded-t-xl bg-gradient-to-r ${gradientFor(trip.id)}`} />
@@ -366,22 +371,22 @@ function TripCard(props: CardProps & { status: 'upcoming' | 'past' }) {
 /** ⋯ menu instead of four icons on every card (spec §4). */
 function CardMenu({ trip, onEdit, onDelete, onDuplicate, onExport }: CardProps) {
   const [open, setOpen] = useState(false);
+  // Last card above the bottom edge: open upwards so "Xóa kế hoạch" is never off-screen.
+  const [place, setPlace] = useState<MenuPlacement>({ up: false, maxH: 'max-h-80' });
   const rootRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (e: PointerEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
-  const item = `${MENU_ITEM_CLS} ${MENU_ITEM_TONE.default} items-center`;
-  const run = (fn: () => void) => () => {
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
+  const onClose = useCallback(() => setOpen(false), []);
+  useMenuKeyboard({ open, onClose, rootRef, triggerRef });
+  const toggle = () => {
+    // Sticky header on top; the "Kế hoạch mới" FAB on phones below.
+    if (!open) setPlace(menuPlacement(triggerRef.current, { top: 72, bottom: 88 }));
+    setOpen((o) => !o);
+  };
+  const item = `${menuItemCls('default')} items-center`;
+  const pick = (fn: () => void) => {
+    // Focus ⋯ before the item unmounts so a dialog opened by fn returns focus here.
+    triggerRef.current?.focus({ preventScroll: true });
     setOpen(false);
     fn();
   };
@@ -389,9 +394,11 @@ function CardMenu({ trip, onEdit, onDelete, onDuplicate, onExport }: CardProps) 
     <div ref={rootRef} className="absolute top-2 right-2">
       <button
         type="button"
-        onClick={() => setOpen((o) => !o)}
+        onClick={toggle}
+        ref={triggerRef}
         aria-expanded={open}
         aria-haspopup="menu"
+        aria-controls={open ? menuId : undefined}
         aria-label={`Thao tác với “${trip.name}”`}
         className="flex h-9 w-9 items-center justify-center rounded-chip text-slate-500 hover:bg-slate-100"
       >
@@ -400,22 +407,25 @@ function CardMenu({ trip, onEdit, onDelete, onDuplicate, onExport }: CardProps) 
       {open && (
         <div
           role="menu"
+          id={menuId}
+          aria-label={`Thao tác với “${trip.name}”`}
           style={{ zIndex: Z.cardMenu }}
-          className="absolute right-0 mt-1 w-52 rounded-card border border-slate-200 bg-white p-1 shadow-lg"
+          className={`absolute right-0 ${place.up ? 'bottom-full mb-1' : 'top-full mt-1'} ${place.maxH} w-52 overflow-y-auto rounded-card border border-slate-200 bg-white p-1 shadow-lg`}
         >
-          <button role="menuitem" className={item} onClick={run(onEdit)}>
+          <button type="button" role="menuitem" className={item} onClick={() => pick(onEdit)}>
             <Pencil size={16} /> Đổi tên / đổi ngày
           </button>
-          <button role="menuitem" className={item} onClick={run(onDuplicate)}>
+          <button type="button" role="menuitem" className={item} onClick={() => pick(onDuplicate)}>
             <Copy size={16} /> Nhân bản
           </button>
-          <button role="menuitem" className={item} onClick={run(onExport)}>
+          <button type="button" role="menuitem" className={item} onClick={() => pick(onExport)}>
             <Download size={16} /> Xuất file JSON
           </button>
           <button
+            type="button"
             role="menuitem"
-            className={`${MENU_ITEM_CLS} ${MENU_ITEM_TONE.danger} items-center text-red-600`}
-            onClick={run(onDelete)}
+            className={`${menuItemCls('danger')} items-center text-red-600`}
+            onClick={() => pick(onDelete)}
           >
             <Trash2 size={16} /> Xóa kế hoạch
           </button>

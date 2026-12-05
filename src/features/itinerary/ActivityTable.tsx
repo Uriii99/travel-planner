@@ -9,6 +9,8 @@ import { CategoryChip, NumberBadge } from './ActivityCard';
 
 type Props = {
   activities: Activity[];
+  /** 0-based day index — the order dots take the day's colour (decision 1b). */
+  dayIndex: number;
   selectedId: string | null;
   onSelect: (id: string) => void;
   onEdit: (activity: Activity) => void;
@@ -26,7 +28,14 @@ const iconBtn = 'inline-flex h-8 w-8 items-center justify-center rounded-chip te
  * clamped to 2 lines, full text in its tooltip and in "Sửa"), and directions / link /
  * edit / delete share one actions column — every value and action is still there.
  */
-export function ActivityTable({ activities, selectedId, onSelect, onEdit, onDelete }: Props) {
+export function ActivityTable({
+  activities,
+  dayIndex,
+  selectedId,
+  onSelect,
+  onEdit,
+  onDelete,
+}: Props) {
   return (
     <div className={CARD_CLS}>
       <table className="w-full table-fixed text-sm" data-testid="activity-table">
@@ -64,7 +73,7 @@ export function ActivityTable({ activities, selectedId, onSelect, onEdit, onDele
                 } ${skipped ? 'text-slate-500' : ''}`}
               >
                 <td className="px-2 py-2 xl:px-3">
-                  <NumberBadge activity={a} index={i} small />
+                  <NumberBadge activity={a} index={i} dayIndex={dayIndex} small />
                 </td>
                 <td className="px-2 py-2.5 whitespace-nowrap tabular-nums xl:px-3">
                   {formatTimeRange(a.startTime, a.endTime)}

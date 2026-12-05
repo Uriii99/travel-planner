@@ -114,6 +114,15 @@ export const MENU_ITEM_TONE = {
   danger: 'hover:bg-red-50',
 } as const;
 
+/**
+ * menuItemCls(tone) — the ONLY way to build a menuitem's classes (GĐ 8 UI-3, decision 1d):
+ * the tone always comes from MENU_ITEM_TONE through this helper, never hand-spliced, so a
+ * danger row can never end up with the slate hover underneath again. Alignment and text
+ * colour still join per instance (`${menuItemCls('danger')} items-center text-red-600`).
+ */
+export const menuItemCls = (tone: keyof typeof MENU_ITEM_TONE) =>
+  `${MENU_ITEM_CLS} ${MENU_ITEM_TONE[tone]}`;
+
 /** pickerCls(true/false) — the full picker button classes for the two states. */
 export const pickerCls = (active: boolean) =>
   `${PICKER_ITEM_CLS} ${active ? PICKER_ITEM_ACTIVE_CLS : PICKER_ITEM_IDLE_CLS}`;

@@ -5,6 +5,9 @@
 export const Z = {
   /** ⋯ menu on a trip card — only needs to beat the sibling cards below it. */
   cardMenu: 20,
+  /** ⋯ menu on an activity card (F9) — same job as cardMenu one level down: beat the
+   *  sibling activity cards below it, nothing more. */
+  activityMenu: 20,
   /** Hành lý "add item" bar docked at the bottom (GĐ 6 UI-3) — over the list, but UNDER
    *  the conflict/invalid banners that share its spot: their buttons must stay tappable. */
   dockedBar: 30,
