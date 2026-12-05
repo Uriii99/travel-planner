@@ -233,6 +233,29 @@ describe('desktop itinerary table has fixed columns (T1)', () => {
     expect(row.getByRole('button', { name: 'Sửa Tắm biển' })).toBeDefined();
     expect(row.getByRole('button', { name: 'Xóa Tắm biển' })).toBeDefined();
   });
+
+  it('a row is selectable from the keyboard: its title is a pressed/unpressed button', () => {
+    const onSelect = vi.fn();
+    const acts = [
+      { id: 'a', title: 'Tắm biển', category: 'sight' },
+      { id: 'b', title: 'Ăn tối', category: 'food' },
+    ] as Activity[];
+    const { rerender } = render(
+      <ActivityTable activities={acts} selectedId="a" onSelect={onSelect} onEdit={() => {}} />,
+    );
+    const pick = screen.getByRole('button', { name: 'Ăn tối' });
+    expect(pick.getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByRole('button', { name: 'Tắm biển' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+    fireEvent.click(pick); // Enter / Space on a <button> fire click
+    expect(onSelect).toHaveBeenCalledTimes(1); // not twice through the row's own handler
+    expect(onSelect).toHaveBeenCalledWith('b');
+    rerender(
+      <ActivityTable activities={acts} selectedId="b" onSelect={onSelect} onEdit={() => {}} />,
+    );
+    expect(pick.getAttribute('aria-pressed')).toBe('true');
+  });
 });
 
 describe('Hôm nay before the trip uses the brand tokens (B4)', () => {

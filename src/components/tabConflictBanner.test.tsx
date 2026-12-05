@@ -60,4 +60,16 @@ describe('tab conflict banner (issue #43)', () => {
     expect(alerts[0]!.textContent).toContain('Xung đột phiên bản');
     useSync.setState({ conflicts: {} });
   });
+
+  it('the invalid-data banner joins the same stack too', () => {
+    const t = createTrip({ name: 'Đà Lạt', startDate: '2026-12-20', endDate: '2026-12-21' });
+    useTrips.setState({ trips: [t], tabConflicts: [{ id: t.id, mine: t, theirs: t }] });
+    useSync.setState({ invalidTrips: { [t.id]: true } } as never);
+    render(<SyncBadge />);
+    const alerts = screen.getAllByRole('alert');
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]!.textContent).toContain('Dữ liệu kế hoạch không hợp lệ');
+    expect(alerts[0]!.textContent).toContain('Sửa cùng lúc ở hai tab');
+    useSync.setState({ invalidTrips: {} } as never);
+  });
 });

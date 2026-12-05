@@ -23,28 +23,24 @@ export function SyncBadge() {
 
   return (
     <>
-      {invalidEntries.length > 0 && (
-        <div
-          role="alert"
-          style={{ zIndex: Z.invalidBanner }}
-          className="fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] mx-auto max-w-md lg:bottom-6 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 shadow-lg"
-        >
-          <p className="font-semibold">Dữ liệu kế hoạch không hợp lệ</p>
-          <p className="mt-0.5">
-            Máy chủ từ chối dữ liệu của {invalidEntries.length} kế hoạch (thường do khoản chi hoặc
-            ghi chú quá giới hạn). Hãy mở kế hoạch và sửa/xóa mục lỗi — thay đổi mới sẽ được đồng bộ
-            lại tự động.
-          </p>
-        </div>
-      )}
-      {(tabConflicts.length > 0 || conflictEntries.length > 0) && (
-        // ONE stack for both kinds of conflict: two fixed boxes in the same spot hid each
-        // other when a tab conflict and a server conflict were open at once.
+      {(invalidEntries.length > 0 || tabConflicts.length > 0 || conflictEntries.length > 0) && (
+        // ONE stack for every banner: separate fixed boxes in the same spot hid each other
+        // when two kinds were open at once. Scrolls if it ever outgrows the screen.
         <div
           role="alert"
           style={{ zIndex: Z.conflictBanner }}
-          className="fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] mx-auto max-w-md lg:bottom-6 space-y-2"
+          className="fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] mx-auto max-h-[calc(100dvh-10rem)] max-w-md space-y-2 overflow-y-auto overscroll-contain lg:bottom-6"
         >
+          {invalidEntries.length > 0 && (
+            <div className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 shadow-lg">
+              <p className="font-semibold">Dữ liệu kế hoạch không hợp lệ</p>
+              <p className="mt-0.5">
+                Máy chủ từ chối dữ liệu của {invalidEntries.length} kế hoạch (thường do khoản chi
+                hoặc ghi chú quá giới hạn). Hãy mở kế hoạch và sửa/xóa mục lỗi — thay đổi mới sẽ
+                được đồng bộ lại tự động.
+              </p>
+            </div>
+          )}
           {tabConflicts.map((c) => {
             // Issue #43: the same trip edited in two tabs at once — never silently merged.
             const name = c.mine?.name ?? c.theirs?.name ?? '';

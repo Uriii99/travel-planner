@@ -8,8 +8,8 @@ export const Z = {
   /** Hành lý "add item" bar docked at the bottom (GĐ 6 UI-3) — over the list, but UNDER
    *  the conflict/invalid banners that share its spot: their buttons must stay tappable. */
   dockedBar: 30,
+  /** Conflict + invalid-data banners: one shared stack (SyncBadge). */
   conflictBanner: 40,
-  invalidBanner: 45,
   /** Tiny version in the bottom-left corner (desktop only) — overlaps no chrome, so it
    *  only needs to beat the page content scrolling under it. */
   versionStamp: 50,

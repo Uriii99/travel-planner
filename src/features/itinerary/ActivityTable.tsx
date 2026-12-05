@@ -69,9 +69,22 @@ export function ActivityTable({ activities, selectedId, onSelect, onEdit, onDele
                   {formatTimeRange(a.startTime, a.endTime)}
                 </td>
                 <td className="min-w-0 px-2 py-2 xl:px-3">
-                  <p className={`font-medium break-words ${skipped ? 'line-through' : ''}`}>
+                  {/* The row is clickable for the mouse; this button is the same action for
+                      the keyboard and screen readers (Tab, Enter/Space, "pressed" = selected). */}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSelect(a.id);
+                    }}
+                    aria-pressed={a.id === selectedId}
+                    title="Xem trên bản đồ"
+                    className={`-mx-1 block max-w-full rounded px-1 text-left font-medium break-words outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
+                      skipped ? 'line-through' : ''
+                    }`}
+                  >
                     {a.title}
-                  </p>
+                  </button>
                   {a.place && (
                     <p className="mt-0.5 flex items-start gap-1 text-xs break-words text-slate-600">
                       <MapPin size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
