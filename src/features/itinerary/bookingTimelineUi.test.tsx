@@ -41,6 +41,7 @@ const HOTEL: Booking = {
   title: 'Mường Thanh Quy Nhơn',
   start: '2026-12-05T14:00',
   end: '2026-12-08T11:00',
+  cost: 2_400_000,
 };
 const PLANE_BACK: Booking = {
   id: 'f2',
@@ -169,6 +170,41 @@ describe('Lịch trình: bookings on the day timeline', () => {
     // the booking rows carry no edit/delete icons of their own
     const bookingRow = document.querySelector('[data-booking-row]')!;
     expect(within(bookingRow as HTMLElement).queryByRole('button', { name: /^Xóa/ })).toBeNull();
+  });
+});
+
+describe('booking price on the row (like an activity card)', () => {
+  beforeEach(() => vi.setSystemTime(new Date('2026-11-20T09:00:00+07:00')));
+
+  it('shows the price on check-in, not again on check-out; none when there is no price', () => {
+    const trip = seed();
+    render(<TripPage id={trip.id} />);
+    const checkin = screen.getByRole('button', { name: /Nhận phòng lúc 14:00: Mường Thanh/ });
+    expect(checkin.textContent).toContain('2,4tr');
+    expect(checkin.getAttribute('aria-label')).toContain('giá 2.400.000');
+    const flight = screen.getByRole('button', { name: /Máy bay lúc 08:30/ });
+    expect(flight.textContent).not.toMatch(/\d(k|tr)$/);
+    fireEvent.click(screen.getByRole('tab', { name: /Ngày 4/ }));
+    const checkout = screen.getByRole('button', { name: /Trả phòng lúc 11:00: Mường Thanh/ });
+    expect(checkout.textContent).not.toContain('2,4tr');
+    expect(checkout.getAttribute('aria-label')).not.toContain('giá');
+  });
+
+  it('desktop table puts it in the Chi phí column', () => {
+    const trip = seed();
+    render(
+      <ActivityTable
+        activities={trip.days[0]!.activities}
+        events={bookingEventsOn(trip.bookings, trip.days[0]!.date)}
+        dayIndex={0}
+        selectedId={null}
+        onSelect={() => {}}
+        onEdit={() => {}}
+      />,
+    );
+    const rows = [...document.querySelectorAll<HTMLTableRowElement>('tr[data-booking-row]')];
+    expect(rows.map((r) => r.cells[3]!.textContent)).toEqual(['–', '2.400.000đ']);
+    expect(rows.every((r) => r.cells.length === 5)).toBe(true);
   });
 });
 

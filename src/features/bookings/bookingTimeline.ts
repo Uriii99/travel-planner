@@ -1,3 +1,4 @@
+import { formatVnd } from '../../lib/money';
 import type { Booking } from '../../types/trip';
 import { BOOKING_TYPE_LABEL, timeOf } from './bookingTypes';
 
@@ -49,10 +50,21 @@ export function bookingEventLabel(ev: BookingEvent): string {
   return ev.booking.type === 'other' ? 'Đặt chỗ' : BOOKING_TYPE_LABEL[ev.booking.type];
 }
 
-/** Full accessible name of a row — type, time, title, and what tapping it does. */
+/**
+ * Price shown on this row, like the planned cost on an activity card — on the row where
+ * the booking starts only: a hotel's "Trả phòng" row repeats nothing, so one stay never
+ * reads as two charges.
+ */
+export function bookingEventCost(ev: BookingEvent): number | undefined {
+  return ev.kind === 'checkout' ? undefined : ev.booking.cost || undefined;
+}
+
+/** Full accessible name of a row — type, time, title, price, and what tapping it does. */
 export function bookingEventAria(ev: BookingEvent): string {
   const when = ev.time ? `lúc ${ev.time}` : 'trong ngày';
-  return `Đặt chỗ — ${bookingEventLabel(ev)} ${when}: ${ev.booking.title}. Mở để sửa`;
+  const cost = bookingEventCost(ev);
+  const price = cost ? `, giá ${formatVnd(cost)}` : '';
+  return `Đặt chỗ — ${bookingEventLabel(ev)} ${when}: ${ev.booking.title}${price}. Mở để sửa`;
 }
 
 /** Selection id of a booking on the map / timeline — kept apart from activity ids; its

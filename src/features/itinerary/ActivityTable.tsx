@@ -9,6 +9,7 @@ import { CategoryChip, NumberBadge } from './ActivityCard';
 import { BookingMark } from '../bookings/BookingEventCard';
 import {
   bookingEventAria,
+  bookingEventCost,
   bookingEventLabel,
   mergeTimeline,
   type BookingEvent,
@@ -89,7 +90,7 @@ export function ActivityTable({
                   <td className="px-2 py-2.5 font-semibold whitespace-nowrap text-accent-800 tabular-nums xl:px-3">
                     {ev.time || 'Trong ngày'}
                   </td>
-                  <td colSpan={4} className="px-2 py-1.5 xl:px-3">
+                  <td colSpan={2} className="px-2 py-1.5 xl:px-3">
                     <button
                       type="button"
                       onClick={() => onOpenBooking?.(ev.booking.id)}
@@ -114,6 +115,12 @@ export function ActivityTable({
                       />
                     </button>
                   </td>
+                  {/* Chi phí column, like the activity rows (Trả phòng shows none: one stay,
+                      one price). */}
+                  <td className="px-2 py-2.5 text-right whitespace-nowrap tabular-nums xl:px-3">
+                    {bookingEventCost(ev) ? formatVnd(bookingEventCost(ev)!) : '–'}
+                  </td>
+                  <td />
                 </tr>
               );
             }

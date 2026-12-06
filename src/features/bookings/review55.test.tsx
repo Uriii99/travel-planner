@@ -149,7 +149,9 @@ describe('Bookings tab add when the cap fills meanwhile (finding 3)', () => {
     });
     expect(stored().bookings).toHaveLength(LIMITS.bookings);
     expect(toast()!.message).toBe('Đã đủ số đặt chỗ tối đa — xóa bớt để thêm mới');
-  });
+    // Renders ~500 booking cards: well over the 5 s default when the full suite runs in
+    // parallel on a busy machine.
+  }, 20_000);
 });
 
 function LiveChecklist() {

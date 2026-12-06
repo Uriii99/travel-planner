@@ -1,6 +1,12 @@
 import { ChevronRight, MapPin } from 'lucide-react';
 import { BOOKING_TYPE_ICON, EVENT_ICON, eventIconKey } from './bookingIcons';
-import { bookingEventAria, bookingEventLabel, type BookingEvent } from './bookingTimeline';
+import { formatVndShort } from '../../lib/money';
+import {
+  bookingEventAria,
+  bookingEventCost,
+  bookingEventLabel,
+  type BookingEvent,
+} from './bookingTimeline';
 
 /**
  * Booking marker: a ROUNDED SQUARE with the type icon — activities are numbered CIRCLES
@@ -47,6 +53,7 @@ export function BookingEventCard({
 }) {
   const b = event.booking;
   const TypeIcon = BOOKING_TYPE_ICON[b.type];
+  const cost = bookingEventCost(event);
   const other =
     event.kind === 'checkin' && b.end
       ? `đến ${b.end.slice(8, 10)}/${b.end.slice(5, 7)}`
@@ -75,6 +82,12 @@ export function BookingEventCard({
               Đã qua
             </span>
           )}
+          {/* Same spot and style as the planned cost on an activity card. */}
+          {cost ? (
+            <span className="ml-auto text-sm font-medium whitespace-nowrap text-slate-700 tabular-nums">
+              {formatVndShort(cost)}
+            </span>
+          ) : null}
         </div>
         <div className="font-medium break-words">{b.title}</div>
         <div className="flex flex-wrap items-center gap-x-2 text-sm text-slate-600">
