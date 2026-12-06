@@ -68,6 +68,8 @@ export function BookingForm({
         onSave(input);
         onClose();
       },
+      // Clear only the title — dates/type/place the user picked are probably still right.
+      () => set({ title: '' }),
     );
   };
 

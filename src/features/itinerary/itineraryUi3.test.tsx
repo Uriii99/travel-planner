@@ -504,6 +504,9 @@ describe('speed dial — review round 5 (auto-reveal + duplicate guard)', () => 
     const confirm = await screen.findByRole('dialog', { name: 'Đã có món trùng tên' });
     fireEvent.click(within(confirm).getByRole('button', { name: 'Hủy' }));
     expect(useTrips.getState().trips[0]!.checklist).toHaveLength(1);
+    // Hủy = "I don't want this": the stale text is cleared for the user (owner feedback)
+    const form = screen.getByRole('dialog', { name: 'Thêm món đồ' });
+    expect((within(form).getByLabelText(/Món cần mang/) as HTMLInputElement).value).toBe('');
 
     await addChecklistViaDial('Ô dù');
     const confirm2 = await screen.findByRole('dialog', { name: 'Đã có món trùng tên' });
@@ -525,7 +528,13 @@ describe('speed dial — review round 5 (auto-reveal + duplicate guard)', () => 
     type('Kính râm');
     expect(useTrips.getState().trips[0]!.checklist).toHaveLength(1);
     const confirm = await screen.findByRole('dialog', { name: 'Đã có món trùng tên' });
-    fireEvent.click(within(confirm).getByRole('button', { name: 'Thêm nữa' }));
+    // cancel first: the typed text must not linger in the bar
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Hủy' }));
+    expect((within(bar).getByLabelText('Món cần mang') as HTMLInputElement).value).toBe('');
+    expect(useTrips.getState().trips[0]!.checklist).toHaveLength(1);
+    type('Kính râm');
+    const confirm2 = await screen.findByRole('dialog', { name: 'Đã có món trùng tên' });
+    fireEvent.click(within(confirm2).getByRole('button', { name: 'Thêm nữa' }));
     expect(useTrips.getState().trips[0]!.checklist).toHaveLength(2);
   });
 

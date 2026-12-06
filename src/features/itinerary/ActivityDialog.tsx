@@ -65,6 +65,7 @@ export function ActivityDialog({ days, dayId, activity, onClose, onSave, onDelet
         onSave(result.input, values.dayId);
         onClose();
       },
+      () => set({ title: '' }),
     );
   };
 

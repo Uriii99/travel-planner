@@ -14,14 +14,20 @@ export const normName = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase
  * not a destructive action (skill: reserve red for irreversible).
  */
 export function useDuplicateConfirm() {
-  const [pending, setPending] = useState<{ name: string; proceed: () => void } | null>(null);
-  /** Run `proceed` at once — or, when `duplicate`, only after the user confirms. */
-  const guard = (duplicate: boolean, name: string, proceed: () => void) => {
+  const [pending, setPending] = useState<{
+    name: string;
+    proceed: () => void;
+    onCancel?: () => void;
+  } | null>(null);
+  /** Run `proceed` at once — or, when `duplicate`, only after the user confirms. `onCancel`
+   *  fires on Hủy: the user said "I don't want this" — forms clear the would-be name so
+   *  nobody has to delete the stale text by hand (owner feedback, review round 5). */
+  const guard = (duplicate: boolean, name: string, proceed: () => void, onCancel?: () => void) => {
     if (!duplicate) {
       proceed();
       return;
     }
-    setPending({ name, proceed });
+    setPending({ name, proceed, onCancel });
   };
   const dialog = pending ? (
     <ConfirmDialog
@@ -31,7 +37,11 @@ export function useDuplicateConfirm() {
       message={<>“{pending.name}” đã có trong danh sách. Bạn vẫn muốn thêm nữa không?</>}
       confirmLabel="Thêm nữa"
       onConfirm={pending.proceed}
-      onClose={() => setPending(null)}
+      onClose={() => {
+        const cancel = pending.onCancel;
+        setPending(null);
+        cancel?.();
+      }}
     />
   ) : null;
   return { guard, dialog };

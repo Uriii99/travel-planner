@@ -43,6 +43,7 @@ export function ChecklistItemDialog({
         onSave(name, group.trim() || undefined);
         onClose();
       },
+      () => setText(''),
     );
   };
 

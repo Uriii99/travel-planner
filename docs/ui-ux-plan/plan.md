@@ -442,7 +442,7 @@ _Tài liệu đi kèm:_
 
 - **Auto-reveal ngay sau save (review round 5):** đang ở đúng tab thì món mới tự cuộn + flash luôn, không cần bấm Xem. Auto KHÔNG BAO GIỜ cướp điều hướng: thêm hoạt động cho ngày khác trong khi xem ngày này thì không nhảy ngày — Xem vẫn là đường đi chủ động. Thanh nhập hành lý docked cố tình KHÔNG auto-reveal: nhập liên tiếp nhiều món mà cuộn giật là phá flow.
 - **Nút inline "Ghi chi tiêu" cuối danh sách (owner chốt):** pattern giống nút `+ Thêm hoạt động` cuối ngày — Chi tiêu từng là tab duy nhất thiếu hành động thêm tại chỗ. Thay luôn vai trò fallback khi sync-conflict (nú FAB ẩn thì nút này vẫn ở).
-- **Chốt chặn trùng tên (owner, review round 5):** hook `useDuplicateConfirm` dùng chung — thêm đúng tên đã có (trim/case-insensitive) thì dừng lại hỏi "Đã có món trùng tên — vẫn thêm nữa?" (tone primary, không đỏ vì không phá hoại). Áp dụng: hành lý (dialog + thanh docked), đặt chỗ (thêm mới), hoạt động (cùng ngày — khác ngày như "Ăn sáng" mỗi sáng là hợp lệ). **Chi tiêu miễn trừ** — trùng số tiền/ghi chú là đời thường.
+- **Chốt chặn trùng tên (owner, review round 5):** hook `useDuplicateConfirm` dùng chung — thêm đúng tên đã có (trim/case-insensitive) thì dừng lại hỏi "Đã có món trùng tên — vẫn thêm nữa?" (tone primary, không đỏ vì không phá hoại). Áp dụng: hành lý (dialog + thanh docked), đặt chỗ (thêm mới), hoạt động (cùng ngày — khác ngày như "Ăn sáng" mỗi sáng là hợp lệ). **Chi tiêu miễn trừ** — trùng số tiền/ghi chú là đời thường. Hủy không chỉ đóng bảng hỏi mà còn **xóa luôn tên đã gõ** (feedback chủ dự án: chữ cũ nằm lì trong ô nhập bắt người dùng xóa tay) — form/bar vẫn mở sẵn cho tên mới.
 
 
 

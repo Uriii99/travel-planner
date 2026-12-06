@@ -83,6 +83,11 @@ export function ChecklistView({ trip }: { trip: Trip }) {
         // Keep typing: back to the item field (also after tapping +), group is kept.
         textRef.current?.focus();
       },
+      // Hủy = "I don't want this after all": drop the stale text, keep typing position.
+      () => {
+        setText('');
+        textRef.current?.focus();
+      },
     );
   };
 
