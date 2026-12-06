@@ -295,3 +295,28 @@ input[type='password']::-ms-clear {
     transparent 2px 5px
   );
 }
+
+/* Speed-dial action tints (owner-approved mockup): the app's chip recipe scaled up —
+   solid PALE fill + deep same-hue icon, so colour differentiates without a rainbow of
+   saturated fills (one solid accent per view stays on the main FAB). Hues come from the
+   existing cat/sage token families: ticket-aqua, transport-amber, food-coral, stay-mint. */
+.dial-activity {
+  background: #d6f0f1;
+  border-color: #9fdadd;
+  color: #176b70;
+}
+.dial-expense {
+  background: #faecd0;
+  border-color: #ecd29e;
+  color: #8a5f25;
+}
+.dial-booking {
+  background: #fbdfe4;
+  border-color: #f4b3be;
+  color: #c9402a;
+}
+.dial-item {
+  background: #d6f3e5;
+  border-color: #a5e0c6;
+  color: #047857;
+}

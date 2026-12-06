@@ -23,6 +23,9 @@ export const Z = {
   /** Trip tabs docked at the bottom on phones (GĐ 6 UI-1). */
   bottomNav: 900,
   header: 1000,
+  /** Speed-dial scrim: dims the page (and the bottom nav) under the open dial,
+   *  stays below the dial itself. */
+  fabScrim: 1050,
   fab: 1100,
   /** "Có bản mới · Tải lại" (fix #23) — rare and must stay tappable: above the FAB and
    *  the conflict banners it may overlap, below toast and dialogs. */

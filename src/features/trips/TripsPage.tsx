@@ -37,7 +37,6 @@ import { useTrips } from '../../store/trips';
 import type { Activity, Trip } from '../../types/trip';
 import { TripFormDialog } from './TripFormDialog';
 import { AccountMenu } from '../../components/AccountMenu';
-import { ExpenseFab } from '../expenses/ExpenseFab';
 
 // Lazy: the import feature (and its worker) is not part of the app shell (GĐ5).
 import ImportDialog from '../../components/LazyImportDialog';
@@ -75,7 +74,6 @@ export function TripsPage() {
   const sorted = sortTrips(trips, today);
   const groups: Record<TripStatus, Trip[]> = { ongoing: [], upcoming: [], past: [] };
   for (const t of sorted) groups[tripStatus(t, today)].push(t);
-  const ongoing = groups.ongoing[0];
 
   // GĐ4 utilities. Both insert a trip with brand-new ids (version 1), so it syncs as a
   // creation and can never overwrite or collide with the original.
@@ -200,8 +198,6 @@ export function TripsPage() {
           </div>
         )}
       </div>
-
-      {ongoing && <ExpenseFab trip={ongoing} />}
 
       {importing && (
         <Suspense fallback={null}>

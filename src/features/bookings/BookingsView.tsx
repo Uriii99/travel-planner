@@ -13,7 +13,7 @@ import {
   TrainFront,
   Trash2,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ConfirmDialog } from '../../components/Dialog';
 import { EmptyState } from '../../components/EmptyState';
 import { btnPrimary, CARD_CLS } from '../../components/ui';
@@ -68,7 +68,16 @@ async function copyText(text: string): Promise<boolean> {
  * stub — big departure → arrival times, the booking code large and one tap to copy (to
  * show staff at the counter). CRUD stays plain trip edits.
  */
-export function BookingsView({ trip }: { trip: Trip }) {
+export function BookingsView({
+  trip,
+  openAdd,
+  onOpenAddDone,
+}: {
+  trip: Trip;
+  /** Speed-dial "+ Đặt chỗ": opens the same BookingForm as "Thêm đặt chỗ". */
+  openAdd?: boolean;
+  onOpenAddDone?: () => void;
+}) {
   const updateTrip = useTrips((s) => s.updateTrip);
   const [form, setForm] = useState<{ edit?: Booking } | null>(null);
   const [deleting, setDeleting] = useState<Booking | null>(null);
@@ -78,6 +87,16 @@ export function BookingsView({ trip }: { trip: Trip }) {
 
   const totalCost = trip.bookings.reduce((s, b) => s + (b.cost ?? 0), 0);
   const full = roomFor.bookings(trip) === 0;
+  useEffect(() => {
+    if (!openAdd) return;
+    // Same guard as the inline button: a full booking list cannot grow (roomFor cap).
+    // Deferred — see Itinerary's openAdd consumption for why (react-hooks/set-state-in-effect).
+    const t = setTimeout(() => {
+      if (!full) setForm({});
+      onOpenAddDone?.();
+    }, 0);
+    return () => clearTimeout(t);
+  }, [openAdd, full, onOpenAddDone]);
   const card = (b: Booking) => (
     <TicketCard key={b.id} b={b} onEdit={() => setForm({ edit: b })} onDelete={setDeleting} />
   );

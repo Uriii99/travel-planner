@@ -255,36 +255,94 @@ describe('F24 · width contract', () => {
   });
 });
 
-describe('contextual FAB per tab (owner decision — replaces FAB-everywhere)', () => {
+describe('speed dial — one + button on every tab (owner decision, supersedes contextual FABs)', () => {
   const nav = () => screen.getByRole('navigation', { name: 'Chế độ xem kế hoạch' });
+  const fab = () => document.querySelector<HTMLElement>('[data-fab]')!;
+  const openDial = () => {
+    fireEvent.click(fab());
+    return screen.getByRole('menu', { name: 'Thêm nhanh' });
+  };
 
-  it('Lịch trình: "+ Hoạt động" floats and opens the same add dialog as the inline button', () => {
+  it('exactly one circular aqua + button floats on EVERY tab', () => {
     const trip = seed();
     render(<TripPage id={trip.id} />);
-    fireEvent.click(within(nav()).getByRole('button', { name: 'Lịch trình' }));
-    const fab = document.querySelector('[data-fab]')!;
-    expect(fab.textContent).toContain('Hoạt động');
-    expect(fab.className).toContain('fixed');
-    expect(fab.className).toContain('bg-brand-400'); // Aqua Splash, owner-specified
-    fireEvent.click(fab);
-    expect(screen.getByRole('dialog')).toBeDefined(); // the one shared ActivityDialog flow
+    for (const tab of ['Lịch trình', 'Hôm nay', 'Đặt chỗ', 'Chi tiêu', 'Hành lý']) {
+      fireEvent.click(within(nav()).getByRole('button', { name: tab }));
+      expect(document.querySelectorAll('[data-fab]'), tab).toHaveLength(1);
+      expect(fab().className).toContain('bg-brand-400'); // Aqua Splash, owner-specified
+      expect(fab().className).toContain('rounded-full');
+    }
   });
 
-  it('Chi tiêu: "+ Chi tiêu" floats — Hôm nay / Đặt chỗ / Hành lý have no FAB at all', () => {
+  it('opens a menu with the 4 owner-specified quick actions in order + scrim, aria-expanded flips', () => {
     const trip = seed();
     render(<TripPage id={trip.id} />);
-    fireEvent.click(within(nav()).getByRole('button', { name: 'Chi tiêu' }));
-    const fab = document.querySelector('[data-fab]')!;
-    expect(fab.textContent).toContain('Chi tiêu');
-    expect(fab.className).toContain('fixed');
-    for (const tab of ['Hôm nay', 'Đặt chỗ', 'Hành lý']) {
-      fireEvent.click(within(nav()).getByRole('button', { name: tab }));
-      expect(document.querySelectorAll('[data-fab]'), tab).toHaveLength(0);
-    }
-    // …and the plan tab shows its own FAB instead, never the expense one.
-    fireEvent.click(within(nav()).getByRole('button', { name: 'Lịch trình' }));
-    expect(document.querySelectorAll('[data-fab]')).toHaveLength(1);
-    expect(document.querySelector('[data-fab]')!.textContent).toContain('Hoạt động');
+    expect(screen.queryByRole('menu')).toBeNull();
+    const menu = openDial();
+    const items = within(menu).getAllByRole('menuitem');
+    expect(items.map((i) => i.textContent)).toEqual([
+      '+ Hoạt động',
+      '+ Chi tiêu',
+      '+ Đặt chỗ',
+      '+ Hành lý',
+    ]);
+    expect(fab().getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByTestId('dial-scrim')).toBeTruthy();
+  });
+
+  it('"Hoạt động" from a non-plan tab switches to Lịch trình and opens the shared ActivityDialog', async () => {
+    const trip = seed();
+    render(<TripPage id={trip.id} />);
+    fireEvent.click(within(nav()).getByRole('button', { name: 'Hôm nay' }));
+    const menu = openDial();
+    fireEvent.click(within(menu).getByRole('menuitem', { name: /Hoạt động/ }));
+    expect(
+      within(nav()).getByRole('button', { name: 'Lịch trình' }).getAttribute('aria-current'),
+    ).toBe('true');
+    expect(await screen.findByRole('dialog')).toBeDefined(); // the one shared add-activity flow
+  });
+
+  it('"Chi tiêu" opens the expense form without leaving the current tab', () => {
+    const trip = seed();
+    render(<TripPage id={trip.id} />);
+    fireEvent.click(within(nav()).getByRole('button', { name: 'Hôm nay' }));
+    const menu = openDial();
+    fireEvent.click(within(menu).getByRole('menuitem', { name: /Chi tiêu/ }));
+    expect(screen.getByRole('dialog')).toBeDefined();
+    // still on Hôm nay — expenses is a modal flow, not a tab switch
+    expect(
+      within(nav()).getByRole('button', { name: 'Hôm nay' }).getAttribute('aria-current'),
+    ).toBe('true');
+  });
+
+  it('"Đặt chỗ" lands on the bookings tab with its form open; "Hành lý" focuses the checklist add field', async () => {
+    const trip = seed();
+    render(<TripPage id={trip.id} />);
+    let menu = openDial();
+    fireEvent.click(within(menu).getByRole('menuitem', { name: /Đặt chỗ/ }));
+    expect(
+      within(nav()).getByRole('button', { name: 'Đặt chỗ' }).getAttribute('aria-current'),
+    ).toBe('true');
+    expect(await screen.findByRole('dialog')).toBeDefined();
+
+    menu = openDial();
+    fireEvent.click(within(menu).getByRole('menuitem', { name: /Hành lý/ }));
+    expect(
+      within(nav()).getByRole('button', { name: 'Hành lý' }).getAttribute('aria-current'),
+    ).toBe('true');
+    expect(document.activeElement).toBe(screen.getByPlaceholderText(/Thêm đồ cần mang/));
+  });
+
+  it('Escape and scrim click both close the menu', () => {
+    const trip = seed();
+    render(<TripPage id={trip.id} />);
+    openDial();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+
+    openDial();
+    fireEvent.click(screen.getByTestId('dial-scrim'));
+    expect(screen.queryByRole('menu')).toBeNull();
   });
 });
 

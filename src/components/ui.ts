@@ -3,21 +3,6 @@
  * Tailwind can see them.
  */
 
-/**
- * FAB look: aqua primary (not red — red means danger here), dark text for contrast.
- * Landscape PHONES (F19, height ≤ 480 px, max-lg only — desktop windows keep the full
- * size at any height, review UI-2): shrinks to h-10 so the floating layer stops eating
- * the short viewport — the bottom-sheet padding in TripPage shrinks with it.
- */
-const FAB_LOOK =
-  'flex h-14 items-center gap-1.5 rounded-full bg-brand-400 px-5 font-semibold text-brand-900 shadow-lg shadow-brand-900/25 outline-none hover:bg-brand-500 active:bg-brand-500 focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 max-lg:[@media(max-height:480px)]:h-10 max-lg:[@media(max-height:480px)]:px-4';
-
-/** "+ Chi tiêu" FAB inside a trip: just above the bottom tab bar (+ safe area) on phones. */
-export const FAB_CLS = `fixed right-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] max-lg:[@media(max-height:480px)]:bottom-[calc(3.75rem+env(safe-area-inset-bottom))] lg:bottom-6 ${FAB_LOOK}`;
-
-/** Same FAB on screens without a bottom tab bar (trips list). */
-export const FAB_FREE_CLS = `fixed right-3 bottom-[calc(1.25rem+env(safe-area-inset-bottom))] lg:bottom-6 ${FAB_LOOK}`;
-
 /** Washi-tape strip across the top-right corner of a hero card (sand on sunset / sea):
  *  a hand-made touch instead of a gradient. Decorative — render with aria-hidden. The
  *  card must be a stacking context (HERO_*: `isolate`): -z-10 keeps the tape above the

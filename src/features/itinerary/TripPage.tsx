@@ -60,7 +60,7 @@ import { isDayDropId, resolveDrop } from './dnd';
 import { SortableActivityCard } from './SortableActivityCard';
 import { AccountMenu } from '../../components/AccountMenu';
 import { OfflineBar, SyncStatus } from '../../components/SyncStatus';
-import { FAB_CLS } from '../../components/ui';
+import { SpeedDial } from '../../components/SpeedDial';
 import { btnPrimary, btnSecondary } from '../../components/ui';
 import { EmptyState } from '../../components/EmptyState';
 import { safeHttpUrl } from '../../lib/url';
@@ -86,6 +86,11 @@ export function TripPage({ id }: { id: string }) {
       : 'plan',
   );
   const [expenseForm, setExpenseForm] = useState<ExpensePrefill | null>(null);
+  // Speed-dial intents: the target tab consumes its flag once mounted (the dial can fire
+  // from ANY tab, so e.g. "+ Hoạt động" switches to the planner first — the flag waits).
+  const [addActivity, setAddActivity] = useState(false);
+  const [addBooking, setAddBooking] = useState(false);
+  const [addItem, setAddItem] = useState(false);
   // Sync conflicts demand a decision at the bottom of the screen — the FAB must not sit
   // on top of them or "Dùng bản server" becomes untappable on phones (review phase-3 1.2).
   const hasConflicts = useSync((st) => Object.keys(st.conflicts).length > 0);
@@ -139,21 +144,12 @@ export function TripPage({ id }: { id: string }) {
           }
         </div>
       </nav>
-      {/* Bottom padding, per tab (review UI-5: the FAB is tab-specific now).
-          Tabs WITH a FAB (Lịch trình, Chi tiêu) clear it — formula: pb = FAB bottom + FAB
-          height + 12 px gap. Portrait: 4.75rem + 56px + 12px = 9rem. Landscape phone:
-          3.75rem + 40px + 12px = 7rem (review UI-2: was 5.5rem — the day-end content slid
-          under the FAB). Desktop: bottom-6 + 56px + 12px = 5.75rem. Change FAB_CLS /
-          FAB_LOOK in ui.ts? Change these numbers with them.
-          Tabs WITHOUT a FAB only clear the bottom tab bar (3.8125rem portrait / 2.8125rem
-          landscape) + ≥ 12 px = the FAB's own bottom offsets 4.75rem / 3.75rem; desktop has
-          no bottom bar → 2rem. Hành lý adds its own pb-24 for the docked add bar. */}
+      {/* Bottom padding clears the one speed dial present on every tab: pb = FAB bottom +
+          56px height + 12px gap — portrait 4.75rem + 56px + 12px = 9rem, landscape phone
+          3.75rem + 40px + 12px = 7rem, desktop bottom-6 + 56px + 12px = 5.75rem. Hành lý
+          adds its own pb-24 for the docked add bar (the dial rides above that bar there). */}
       <main
-        className={`mx-auto max-w-7xl px-3 py-4 ${
-          screen === 'plan' || screen === 'expenses'
-            ? 'pb-[calc(9rem+env(safe-area-inset-bottom))] max-lg:[@media(max-height:480px)]:pb-[calc(7rem+env(safe-area-inset-bottom))] lg:pb-[calc(5.75rem+env(safe-area-inset-bottom))]'
-            : 'pb-[calc(4.75rem+env(safe-area-inset-bottom))] max-lg:[@media(max-height:480px)]:pb-[calc(3.75rem+env(safe-area-inset-bottom))] lg:pb-[calc(2rem+env(safe-area-inset-bottom))]'
-        }`}
+        className={`mx-auto max-w-7xl px-3 py-4 pb-[calc(9rem+env(safe-area-inset-bottom))] max-lg:[@media(max-height:480px)]:pb-[calc(7rem+env(safe-area-inset-bottom))] lg:pb-[calc(5.75rem+env(safe-area-inset-bottom))]`}
       >
         {screen === 'today' && (
           <div className="mx-auto max-w-3xl">
@@ -164,15 +160,30 @@ export function TripPage({ id }: { id: string }) {
             />
           </div>
         )}
-        {screen === 'plan' && <Itinerary trip={trip} onLogExpense={openLogExpense} />}
+        {screen === 'plan' && (
+          <Itinerary
+            trip={trip}
+            onLogExpense={openLogExpense}
+            openAdd={addActivity}
+            onOpenAddDone={() => setAddActivity(false)}
+          />
+        )}
         {screen === 'bookings' && (
           <div className="mx-auto max-w-3xl">
-            <BookingsView trip={trip} />
+            <BookingsView
+              trip={trip}
+              openAdd={addBooking}
+              onOpenAddDone={() => setAddBooking(false)}
+            />
           </div>
         )}
         {screen === 'checklist' && (
           <div className="mx-auto max-w-3xl">
-            <ChecklistView trip={trip} />
+            <ChecklistView
+              trip={trip}
+              focusAdd={addItem}
+              onFocusAddDone={() => setAddItem(false)}
+            />
           </div>
         )}
         {screen === 'expenses' && (
@@ -187,24 +198,56 @@ export function TripPage({ id }: { id: string }) {
         )}
       </main>
 
-      {/* Contextual FAB (owner decision, replaces "FAB on every tab" of review 1.7): the
-          floating add button follows the tab's OWN primary add action — Chi tiêu gets
-          "+ Chi tiêu", Lịch trình gets "+ Hoạt động" (rendered inside Itinerary), the
-          other tabs have their add actions inline already (Hôm nay: per-card "Ghi chi
-          phí"; Đặt chỗ/Hành lý: their own add bars) so nothing floats there. Still hidden
-          during a sync conflict — it would sit on the resolution buttons. */}
-      {screen === 'expenses' && (
-        <button
-          data-fab=""
-          onClick={() => setExpenseForm({})}
-          aria-label="Ghi chi tiêu"
-          style={{ zIndex: Z.fab, display: hasConflicts ? 'none' : undefined }}
-          className={FAB_CLS}
-        >
-          <Plus size={20} />
-          Chi tiêu
-        </button>
-      )}
+      {/* One speed dial for the whole trip (owner decision, supersedes the per-tab
+          contextual FABs of UI-5): every quick-add lives behind the same + button in the
+          same corner on every tab — and it also closes the "quick expense" gap the
+          contextual design left on Hôm nay/Đặt chỗ/Hành lý. Each item opens the very same
+          form/flow as its inline counterpart; activity/booking/item first switch to their
+          tab, where the view consumes the pending intent. Hidden during a sync conflict —
+          it would sit on the resolution buttons. */}
+      <SpeedDial
+        hidden={hasConflicts}
+        lifted={screen === 'checklist'}
+        actions={[
+          {
+            key: 'activity',
+            label: '+ Hoạt động',
+            icon: CalendarPlus,
+            tint: 'dial-activity',
+            onSelect: () => {
+              setScreen('plan');
+              setAddActivity(true);
+            },
+          },
+          {
+            key: 'expense',
+            label: '+ Chi tiêu',
+            icon: Wallet,
+            tint: 'dial-expense',
+            onSelect: () => setExpenseForm({}),
+          },
+          {
+            key: 'booking',
+            label: '+ Đặt chỗ',
+            icon: Ticket,
+            tint: 'dial-booking',
+            onSelect: () => {
+              setScreen('bookings');
+              setAddBooking(true);
+            },
+          },
+          {
+            key: 'item',
+            label: '+ Hành lý',
+            icon: Backpack,
+            tint: 'dial-item',
+            onSelect: () => {
+              setScreen('checklist');
+              setAddItem(true);
+            },
+          },
+        ]}
+      />
 
       {expenseForm && (
         <ExpenseForm trip={trip} prefill={expenseForm} onClose={() => setExpenseForm(null)} />
@@ -338,12 +381,18 @@ function initialDay(trip: Trip): number {
 function Itinerary({
   trip,
   onLogExpense,
+  openAdd,
+  onOpenAddDone,
 }: {
   trip: Trip;
   onLogExpense: (activity: Activity) => void;
+  /** Speed-dial "+ Hoạt động": opens the very same ActivityDialog as the inline buttons
+   *  (viewed day, same defaults). The flag can arrive before this tab mounts — consumed
+   *  here, then cleared so a later remount does not re-fire it. */
+  openAdd?: boolean;
+  onOpenAddDone?: () => void;
 }) {
   const updateTrip = useTrips((s) => s.updateTrip);
-  const hasConflicts = useSync((st) => Object.keys(st.conflicts).length > 0);
   const [importing, setImporting] = useState(false);
   const update = (fn: (t: Trip) => Trip) => updateTrip(trip.id, fn);
 
@@ -363,6 +412,17 @@ function Itinerary({
   const [mapOpened, setMapOpened] = useState(false);
   const loadMap = isDesktop || mapOpened;
   const [editing, setEditing] = useState<{ activity?: Activity } | null>(null);
+  useEffect(() => {
+    if (!openAdd) return;
+    // Deferred a macrotask: consuming an external intent is a legitimate effect, but a
+    // synchronous setState here would cascade inside the dial's own close-commit
+    // (react-hooks/set-state-in-effect).
+    const t = setTimeout(() => {
+      setEditing({});
+      onOpenAddDone?.();
+    }, 0);
+    return () => clearTimeout(t);
+  }, [openAdd, onOpenAddDone]);
   /** Card / table "Xóa": delete now, undo from the toast (back in place, expenses re-linked). */
   const removeActivity = (a: Activity) => {
     const at = findActivity(trip, a.id);
@@ -678,22 +738,6 @@ function Itinerary({
           <ImportDialog trip={trip} defaultDate={day.date} onClose={() => setImporting(false)} />
         </Suspense>
       )}
-
-      {/* The plan tab's contextual FAB: one tap to the very same ActivityDialog the inline
-          "Thêm hoạt động" buttons open (same flow, same defaults for the viewed day) —
-          reachable even at the bottom of a long day list. Hidden during a sync conflict,
-          same as the expense one. */}
-      <button
-        data-fab=""
-        type="button"
-        onClick={() => setEditing({})}
-        aria-label="Thêm hoạt động"
-        style={{ zIndex: Z.fab, display: hasConflicts ? 'none' : undefined }}
-        className={FAB_CLS}
-      >
-        <Plus size={20} />
-        Hoạt động
-      </button>
 
       {editing && (
         <ActivityDialog

@@ -15,15 +15,7 @@ import { useTrips } from '../store/trips';
 import { stubDialog, stubMatchMedia } from '../test/jsdom';
 import { AccountMenu } from './AccountMenu';
 import { Segment, Segmented } from './Segmented';
-import {
-  btnDanger,
-  btnGhost,
-  btnPrimary,
-  btnSecondary,
-  FAB_CLS,
-  MENU_ITEM_CLS,
-  pickerCls,
-} from './ui';
+import { btnDanger, btnGhost, btnPrimary, btnSecondary, MENU_ITEM_CLS, pickerCls } from './ui';
 import { DayHeader } from '../features/itinerary/DayHeader';
 import { TripPage } from '../features/itinerary/TripPage';
 import { TripsPage } from '../features/trips/TripsPage';
@@ -219,24 +211,21 @@ describe('F19 · landscape phone frame', () => {
   };
   const CLEARANCE_REM = 0.75; // 12 px gap between the FAB's top edge and the content end
 
-  it('review UI-5: tabs WITHOUT a FAB only clear the bottom tab bar (no 9rem gap)', () => {
+  it('speed dial: bottom padding is uniform across tabs (one dial on every tab)', () => {
     const trip = seed();
     render(<TripPage id={trip.id} />);
     const main = () => tokens(document.querySelector('main')!.className);
-    for (const tab of ['Hôm nay', 'Đặt chỗ', 'Hành lý']) {
+    for (const tab of ['Hôm nay', 'Đặt chỗ', 'Hành lý', 'Chi tiêu', 'Lịch trình']) {
       fireEvent.click(screen.getByRole('button', { name: tab }));
-      expect(document.querySelector('[data-fab]'), tab).toBeNull();
-      expect(main(), tab).toContain('pb-[calc(4.75rem+env(safe-area-inset-bottom))]');
+      expect(document.querySelector('[data-fab]'), tab).toBeTruthy();
+      expect(main(), tab).toContain('pb-[calc(9rem+env(safe-area-inset-bottom))]');
       expect(main(), tab).toContain(
-        'max-lg:[@media(max-height:480px)]:pb-[calc(3.75rem+env(safe-area-inset-bottom))]',
+        'max-lg:[@media(max-height:480px)]:pb-[calc(7rem+env(safe-area-inset-bottom))]',
       );
-      expect(main(), tab).not.toContain('pb-[calc(9rem+env(safe-area-inset-bottom))]');
     }
-    fireEvent.click(screen.getByRole('button', { name: 'Chi tiêu' }));
-    expect(main()).toContain('pb-[calc(9rem+env(safe-area-inset-bottom))]');
   });
 
-  it('main bottom padding matches the floating FAB (pb ≥ FAB bottom + height + 12px)', () => {
+  it('main bottom padding matches the floating speed dial (pb ≥ dial bottom + height + 12px)', () => {
     const trip = seed();
     render(<TripPage id={trip.id} />);
     const main = document.querySelector('main');
@@ -250,25 +239,30 @@ describe('F19 · landscape phone frame', () => {
     );
     expect(tokens(cls)).toContain('lg:pb-[calc(5.75rem+env(safe-area-inset-bottom))]');
 
+    // Then the formula itself, parsed from the RENDERED dial — the positioned wrapper
+    // carries the bottom offsets, the + button carries the heights — so editing either
+    // side is caught. Portrait: bare bottom-[calc(Xrem…)] / h-N; landscape: 480px variants.
+    const FAB_CLS = document.querySelector('[data-fab]')!.parentElement!.className;
+    const BTN_CLS = document.querySelector('[data-fab]')!.className;
     // Then the formula itself, parsed from BOTH sides so editing either one is caught.
     // Portrait: bare bottom-[calc(Xrem…)] / h-N; landscape: the 480px-prefixed variants.
     const cases = [
       {
         mode: 'portrait phone',
         bottom: num(FAB_CLS, /(?:^|\s)bottom-\[calc\(([\d.]+)rem/),
-        height: num(FAB_CLS, /(?:^|\s)h-(\d+)(?:\s|$)/) * 0.25,
+        height: num(BTN_CLS, /(?:^|\s)h-(\d+)(?:\s|$)/) * 0.25,
         pb: num(cls, /(?:^|\s)pb-\[calc\(([\d.]+)rem/),
       },
       {
         mode: 'landscape phone',
         bottom: num(FAB_CLS, /480px\)\]:bottom-\[calc\(([\d.]+)rem/),
-        height: num(FAB_CLS, /480px\)\]:h-(\d+)(?:\s|$)/) * 0.25,
+        height: num(BTN_CLS, /480px\)\]:h-(\d+)(?:\s|$)/) * 0.25,
         pb: num(cls, /480px\)\]:pb-\[calc\(([\d.]+)rem/),
       },
       {
         mode: 'desktop',
         bottom: num(FAB_CLS, /lg:bottom-(\d+)(?:\s|$)/) * 0.25,
-        height: num(FAB_CLS, /(?:^|\s)h-(\d+)(?:\s|$)/) * 0.25,
+        height: num(BTN_CLS, /(?:^|\s)h-(\d+)(?:\s|$)/) * 0.25,
         pb: num(cls, /lg:pb-\[calc\(([\d.]+)rem/),
       },
     ];
