@@ -27,7 +27,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { SectionBoundary } from '../../components/SectionBoundary';
 import { Z } from '../../lib/z';
 import { LG_QUERY, useMediaQuery } from '../../lib/useMediaQuery';
@@ -91,6 +91,13 @@ export function TripPage({ id }: { id: string }) {
   const [addActivity, setAddActivity] = useState(false);
   const [addBooking, setAddBooking] = useState(false);
   const [addItem, setAddItem] = useState(false);
+  // Stable "consumed" callbacks: an inline arrow changed every render and restarted the
+  // views' deferred open timers (review UI-6). A tab click also drops any intent not yet
+  // consumed — a view unmounted before its timer fired must not open a form on a later
+  // visit.
+  const activityAddDone = useCallback(() => setAddActivity(false), []);
+  const bookingAddDone = useCallback(() => setAddBooking(false), []);
+  const itemAddDone = useCallback(() => setAddItem(false), []);
   // Sync conflicts demand a decision at the bottom of the screen — the FAB must not sit
   // on top of them or "Dùng bản server" becomes untappable on phones (review phase-3 1.2).
   const hasConflicts = useSync((st) => Object.keys(st.conflicts).length > 0);
@@ -127,7 +134,12 @@ export function TripPage({ id }: { id: string }) {
             ).map(([key, label, Icon]) => (
               <button
                 key={key}
-                onClick={() => setScreen(key)}
+                onClick={() => {
+                  setScreen(key);
+                  setAddActivity(false);
+                  setAddBooking(false);
+                  setAddItem(false);
+                }}
                 aria-current={screen === key}
                 // Desktop: underlined tabs like the login screen — the old solid teal block
                 // took a fifth of the bar and outweighed the page itself.
@@ -148,9 +160,7 @@ export function TripPage({ id }: { id: string }) {
           56px height + 12px gap — portrait 4.75rem + 56px + 12px = 9rem, landscape phone
           3.75rem + 40px + 12px = 7rem, desktop bottom-6 + 56px + 12px = 5.75rem. Hành lý
           adds its own pb-24 for the docked add bar (the dial rides above that bar there). */}
-      <main
-        className={`mx-auto max-w-7xl px-3 py-4 pb-[calc(9rem+env(safe-area-inset-bottom))] max-lg:[@media(max-height:480px)]:pb-[calc(7rem+env(safe-area-inset-bottom))] lg:pb-[calc(5.75rem+env(safe-area-inset-bottom))]`}
-      >
+      <main className="mx-auto max-w-7xl px-3 py-4 pb-[calc(9rem+env(safe-area-inset-bottom))] max-lg:[@media(max-height:480px)]:pb-[calc(7rem+env(safe-area-inset-bottom))] lg:pb-[calc(5.75rem+env(safe-area-inset-bottom))]">
         {screen === 'today' && (
           <div className="mx-auto max-w-3xl">
             <TodayView
@@ -165,25 +175,17 @@ export function TripPage({ id }: { id: string }) {
             trip={trip}
             onLogExpense={openLogExpense}
             openAdd={addActivity}
-            onOpenAddDone={() => setAddActivity(false)}
+            onOpenAddDone={activityAddDone}
           />
         )}
         {screen === 'bookings' && (
           <div className="mx-auto max-w-3xl">
-            <BookingsView
-              trip={trip}
-              openAdd={addBooking}
-              onOpenAddDone={() => setAddBooking(false)}
-            />
+            <BookingsView trip={trip} openAdd={addBooking} onOpenAddDone={bookingAddDone} />
           </div>
         )}
         {screen === 'checklist' && (
           <div className="mx-auto max-w-3xl">
-            <ChecklistView
-              trip={trip}
-              focusAdd={addItem}
-              onFocusAddDone={() => setAddItem(false)}
-            />
+            <ChecklistView trip={trip} focusAdd={addItem} onFocusAddDone={itemAddDone} />
           </div>
         )}
         {screen === 'expenses' && (

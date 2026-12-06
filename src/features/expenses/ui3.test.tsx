@@ -407,7 +407,8 @@ describe('Chi tiêu tab', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' }));
       const scroller = screen.getByRole('group', { name: /Biểu đồ chi theo ngày/ });
       expect(scroller.getAttribute('aria-hidden')).toBeNull();
-      expect(scroller.getAttribute('tabindex')).toBe('0');
+      // jsdom has no layout → the row "fits": no Tab stop (review UI-6 round 2).
+      expect(scroller.getAttribute('tabindex')).toBeNull();
       const col = scroller.firstElementChild!;
       expect(col.getAttribute('aria-hidden')).toBe('true');
       expect(col.className).toContain('min-w-12');
@@ -419,6 +420,27 @@ describe('Chi tiêu tab', () => {
       expect(scroller.textContent).toContain('09/08');
       expect(screen.getByText(/xám: dự kiến · xanh: thực tế · đỏ sọc: vượt dự kiến/)).toBeDefined();
     });
+  });
+
+  it('review UI-6: the day chart is a Tab stop only while it overflows', () => {
+    const trip = seed({
+      budget: 5_000_000,
+      expenses: [exp({ id: 'x', amount: 100_000, date: '2026-08-09' })],
+    });
+    const proto = Element.prototype; // jsdom defines the metrics here
+    const sw = Object.getOwnPropertyDescriptor(proto, 'scrollWidth')!;
+    const cw = Object.getOwnPropertyDescriptor(proto, 'clientWidth')!;
+    Object.defineProperty(proto, 'scrollWidth', { configurable: true, get: () => 900 });
+    Object.defineProperty(proto, 'clientWidth', { configurable: true, get: () => 300 });
+    try {
+      render(<BudgetReport trip={trip} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' }));
+      const scroller = screen.getByRole('group', { name: /Biểu đồ chi theo ngày/ });
+      expect(scroller.getAttribute('tabindex')).toBe('0');
+    } finally {
+      Object.defineProperty(proto, 'scrollWidth', sw);
+      Object.defineProperty(proto, 'clientWidth', cw);
+    }
   });
 
   it('quick form: amount focused, icon categories, save → toast with Hoàn tác', () => {

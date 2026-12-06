@@ -70,6 +70,11 @@ export function SpeedDial({
         <div
           data-testid="dial-scrim"
           aria-hidden="true"
+          // The shared menu hook closes on ANY pointerdown outside the dial — the scrim
+          // included. Closing on pointerdown removed the scrim before the tap's click, so
+          // the click landed on whatever lay under it (a tab, a card's Xóa) (review UI-6).
+          // Keep pointerdown here and close on the scrim's own click instead.
+          onPointerDown={(e) => e.stopPropagation()}
           onClick={() => setOpen(false)}
           className="fixed inset-0 bg-brand-900/45"
           style={{ zIndex: Z.fabScrim }}
@@ -81,7 +86,14 @@ export function SpeedDial({
         style={{ zIndex: Z.fab }}
       >
         {open && (
-          <div role="menu" aria-label="Thêm nhanh" className="flex flex-col items-end gap-2.5">
+          // Low screens (landscape phone, esp. lifted on Hành lý): 4 rows + the + button
+          // outgrow the viewport — cap the stack to the room above the button and scroll
+          // inside it (arrow keys reveal items via the shared hook) (review UI-6).
+          <div
+            role="menu"
+            aria-label="Thêm nhanh"
+            className="flex flex-col items-end gap-2.5 max-lg:[@media(max-height:480px)]:max-h-[calc(100dvh-12rem)] max-lg:[@media(max-height:480px)]:overflow-y-auto max-lg:[@media(max-height:480px)]:p-1"
+          >
             {actions.map((a, i) => (
               <button
                 key={a.key}

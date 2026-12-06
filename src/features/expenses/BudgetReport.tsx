@@ -1,5 +1,5 @@
 import { ChevronDown, Copy, Download } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { btnSecondary, CARD_CLS } from '../../components/ui';
 import { daysBetween, formatDayMonth, todayInVietnam } from '../../lib/dates';
 import { getTripPhase } from '../../lib/tripPhase';
@@ -297,6 +297,19 @@ function ReportDetails({
   maxDay: number;
 }) {
   const stats = { total };
+  // The chart row is a Tab stop only while it actually overflows (keyboard scrolling);
+  // a chart that fits is no stop at all — its numbers are read from the list after it
+  // (review UI-6). Measured on mount and on every resize of the row.
+  const [chartScrolls, setChartScrolls] = useState(false);
+  const chartRef = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    const measure = () => setChartScrolls(el.scrollWidth > el.clientWidth + 1);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   return (
     <>
       {trip.expenses.length > 0 && (
@@ -362,7 +375,8 @@ function ReportDetails({
           <div
             role="group"
             aria-label="Biểu đồ chi theo ngày — số liệu đọc ở danh sách ngay sau"
-            tabIndex={0}
+            ref={chartRef}
+            tabIndex={chartScrolls ? 0 : undefined}
             className="flex h-32 items-end gap-1 overflow-x-auto rounded outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
           >
             {pvaDay.map((d) => {

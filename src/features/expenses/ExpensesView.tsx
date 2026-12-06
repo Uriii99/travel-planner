@@ -50,7 +50,7 @@ export function ExpensesView({
   trip: Trip;
   onAdd: () => void;
   onEdit: (expense: Expense) => void;
-  /** The page hides its "+ Chi tiêu" FAB (sync conflict bar) — show an inline add instead. */
+  /** The page hides its speed dial (sync conflict bar) — show an inline add instead. */
   fabHidden?: boolean;
 }) {
   const fltId = useId();
@@ -90,11 +90,11 @@ export function ExpensesView({
 
   return (
     <div className="space-y-4">
-      {/* The contextual FAB owns quick-add on this tab (UI-5/UI-6 decision — the old inline
+      {/* The speed dial ("+ Chi tiêu") owns quick-add on this tab (UI-6 — the old inline
           button under the numbers was its duplicate); only the empty state keeps its own. */}
       <BudgetReport trip={trip} />
 
-      {/* Fallback while the FAB is hidden (sync conflict): without it a trip that already
+      {/* Fallback while the dial is hidden (sync conflict): without it a trip that already
           has expenses had no way to add one on this tab (review UI-6). */}
       {fabHidden && trip.expenses.length > 0 && (
         <button type="button" onClick={onAdd} className={`${btnPrimary} min-h-12 w-full text-base`}>

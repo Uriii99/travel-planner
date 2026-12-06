@@ -242,26 +242,24 @@ describe('F19 · landscape phone frame', () => {
     // Then the formula itself, parsed from the RENDERED dial — the positioned wrapper
     // carries the bottom offsets, the + button carries the heights — so editing either
     // side is caught. Portrait: bare bottom-[calc(Xrem…)] / h-N; landscape: 480px variants.
-    const FAB_CLS = document.querySelector('[data-fab]')!.parentElement!.className;
+    const dialWrapCls = document.querySelector('[data-fab]')!.parentElement!.className;
     const BTN_CLS = document.querySelector('[data-fab]')!.className;
-    // Then the formula itself, parsed from BOTH sides so editing either one is caught.
-    // Portrait: bare bottom-[calc(Xrem…)] / h-N; landscape: the 480px-prefixed variants.
     const cases = [
       {
         mode: 'portrait phone',
-        bottom: num(FAB_CLS, /(?:^|\s)bottom-\[calc\(([\d.]+)rem/),
+        bottom: num(dialWrapCls, /(?:^|\s)bottom-\[calc\(([\d.]+)rem/),
         height: num(BTN_CLS, /(?:^|\s)h-(\d+)(?:\s|$)/) * 0.25,
         pb: num(cls, /(?:^|\s)pb-\[calc\(([\d.]+)rem/),
       },
       {
         mode: 'landscape phone',
-        bottom: num(FAB_CLS, /480px\)\]:bottom-\[calc\(([\d.]+)rem/),
+        bottom: num(dialWrapCls, /480px\)\]:bottom-\[calc\(([\d.]+)rem/),
         height: num(BTN_CLS, /480px\)\]:h-(\d+)(?:\s|$)/) * 0.25,
         pb: num(cls, /480px\)\]:pb-\[calc\(([\d.]+)rem/),
       },
       {
         mode: 'desktop',
-        bottom: num(FAB_CLS, /lg:bottom-(\d+)(?:\s|$)/) * 0.25,
+        bottom: num(dialWrapCls, /lg:bottom-(\d+)(?:\s|$)/) * 0.25,
         height: num(BTN_CLS, /(?:^|\s)h-(\d+)(?:\s|$)/) * 0.25,
         pb: num(cls, /lg:pb-\[calc\(([\d.]+)rem/),
       },

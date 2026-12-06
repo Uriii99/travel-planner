@@ -492,6 +492,87 @@ describe('speed dial — review UI-6', () => {
   });
 });
 
+describe('speed dial — review UI-6 round 2', () => {
+  const nav = () => screen.getByRole('navigation', { name: 'Chế độ xem kế hoạch' });
+  const fab = () => document.querySelector<HTMLElement>('[data-fab]')!;
+  const acts = () =>
+    [0, 1, 2, 3].map((i) => ({
+      key: `k${i}`,
+      label: `Mục ${i}`,
+      icon: Wallet,
+      tint: 'dial-expense',
+      onSelect: vi.fn(),
+    }));
+
+  it('a scrim tap closes on its CLICK — pointerdown never reaches the hook (no click-through)', () => {
+    const under = vi.fn();
+    render(
+      <>
+        <button type="button" onPointerDown={under}>
+          Dưới
+        </button>
+        <SpeedDial actions={acts()} />
+      </>,
+    );
+    fireEvent.click(fab());
+    const scrim = screen.getByTestId('dial-scrim');
+    fireEvent.pointerDown(scrim);
+    // Still open (and the scrim still covers the page) until the click itself.
+    expect(screen.getByRole('menu')).toBeTruthy();
+    expect(screen.getByTestId('dial-scrim')).toBe(scrim);
+    fireEvent.click(scrim);
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(under).not.toHaveBeenCalled();
+  });
+
+  it('a pointerdown elsewhere outside the dial still closes it (hook unchanged)', () => {
+    render(<SpeedDial actions={acts()} />);
+    fireEvent.click(fab());
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('low screens: the action stack is height-capped and scrolls inside itself', () => {
+    render(<SpeedDial actions={acts()} lifted />);
+    fireEvent.click(fab());
+    const cls = screen.getByRole('menu').className.split(/\s+/);
+    expect(cls).toContain('max-lg:[@media(max-height:480px)]:max-h-[calc(100dvh-12rem)]');
+    expect(cls).toContain('max-lg:[@media(max-height:480px)]:overflow-y-auto');
+  });
+
+  it('a tab click drops a dial intent not yet consumed (no surprise form on a later visit)', async () => {
+    const trip = seed();
+    render(<TripPage id={trip.id} />);
+    fireEvent.click(fab());
+    fireEvent.click(screen.getByRole('menuitem', { name: /Đặt chỗ/ }));
+    // Leave before the bookings view's deferred open fires.
+    fireEvent.click(within(nav()).getByRole('button', { name: 'Hôm nay' }));
+    fireEvent.click(within(nav()).getByRole('button', { name: 'Đặt chỗ' }));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 10));
+    });
+    expect(document.querySelector('dialog[open]')).toBeNull();
+  });
+
+  it('"+ Hành lý" on a FULL checklist: the field is focused AND the reason is on screen', () => {
+    const base = seed();
+    const full = {
+      ...base,
+      checklist: Array.from({ length: LIMITS.checklist }, (_, i) => ({
+        id: `c${i}`,
+        text: `Món ${i}`,
+        checked: false,
+      })),
+    } as Trip;
+    useTrips.setState({ trips: [full] });
+    render(<TripPage id={full.id} />);
+    fireEvent.click(fab());
+    fireEvent.click(screen.getByRole('menuitem', { name: /Hành lý/ }));
+    expect(document.activeElement).toBe(screen.getByPlaceholderText(/Thêm đồ cần mang/));
+    expect(screen.getByRole('alert').textContent).toMatch(/Đã đủ .* món — xóa bớt món cũ/);
+  });
+});
+
 describe('F9 · menu does not start a drag; delete flows through the menu', () => {
   it('opening the ⋯ menu leaves the drag handle untouched and delete fires from the menu', () => {
     const onDelete = vi.fn();
