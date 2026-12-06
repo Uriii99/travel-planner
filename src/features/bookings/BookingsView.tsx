@@ -26,7 +26,7 @@ import {
   roomFor,
   updateBooking,
 } from '../../store/tripOps';
-import { showToast } from '../../store/toast';
+import { showToast, useToast } from '../../store/toast';
 import { useTrips } from '../../store/trips';
 import type { Booking, BookingType, Trip } from '../../types/trip';
 import { BookingForm } from './BookingForm';
@@ -115,20 +115,41 @@ export function BookingsView({
    * same pattern as expenses and activities). Focus moves to the neighbour card's
    * delete button so it does not fall to <body> with the removed one.
    */
+  const undoBatch = useRef<{ undo: () => void; items: Booking[] } | null>(null);
   const removeBooking = (b: Booking) => {
     if (!trip.bookings.some((x) => x.id === b.id)) return;
-    const shown = [...upcoming, ...past].map((x) => x.id);
+    // Only cards actually on screen: a collapsed "Đã qua" renders none (review PR #55).
+    const shown = [...upcoming, ...(pastOpen ? past : [])].map((x) => x.id);
     const neighbour: string | undefined =
       shown[shown.indexOf(b.id) + 1] ?? shown[shown.indexOf(b.id) - 1];
     updateTrip(trip.id, (t) => deleteBooking(t, b.id));
     setTimeout(() => {
-      if (!neighbour) return;
-      document
-        .querySelector(`[data-reveal-id="${neighbour}"]`)
-        ?.querySelector<HTMLElement>('button[aria-label^="Xóa"]')
-        ?.focus();
+      const btn =
+        (neighbour
+          ? document
+              .querySelector(`[data-reveal-id="${neighbour}"]`)
+              ?.querySelector<HTMLElement>('button[aria-label^="Xóa"]')
+          : null) ?? document.querySelector<HTMLElement>('[data-add-booking]');
+      btn?.focus();
     });
-    showToast(`Đã xóa “${b.title}”`, () => updateTrip(trip.id, (t) => restoreBooking(t, b)));
+    // One undo for deletes made while the previous delete's toast is up (see ExpensesView).
+    const prev = undoBatch.current;
+    const items = prev && useToast.getState().toast?.undo === prev.undo ? [...prev.items, b] : [b];
+    const undo = () => {
+      let lost = 0;
+      updateTrip(trip.id, (t) => {
+        let next = t;
+        for (const it of items) {
+          const r = restoreBooking(next, it);
+          if (r === next && !next.bookings.some((x) => x.id === it.id)) lost += 1;
+          next = r;
+        }
+        return next;
+      });
+      if (lost) showToast('Không hoàn tác được — đã đủ số đặt chỗ tối đa');
+    };
+    undoBatch.current = { undo, items };
+    showToast(items.length > 1 ? `Đã xóa ${items.length} đặt chỗ` : `Đã xóa “${b.title}”`, undo);
   };
 
   const card = (b: Booking) => (
@@ -144,6 +165,7 @@ export function BookingsView({
         </p>
         <button
           type="button"
+          data-add-booking=""
           onClick={() => setForm({})}
           disabled={full}
           title={full ? 'Đã đủ số đặt chỗ tối đa — xóa bớt để thêm mới' : undefined}

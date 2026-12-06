@@ -46,6 +46,9 @@ export function ImportSteps({
             >
               {done ? <Check size={15} strokeWidth={2.5} /> : s.n}
             </span>
+            {/* The circle is decorative; screen readers get the number and the done state
+                as text instead (review PR #55): "Bước 1: Nguồn (xong)". */}
+            <span className="sr-only">Bước {s.n}: </span>
             <span
               className={
                 done
@@ -57,6 +60,7 @@ export function ImportSteps({
             >
               {s.label}
             </span>
+            {done && <span className="sr-only"> (xong)</span>}
           </>
         );
         return (

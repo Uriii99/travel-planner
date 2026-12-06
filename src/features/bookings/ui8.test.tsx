@@ -5,10 +5,13 @@
  * first-sync skeleton on the trips list (skeleton cards while the initial pull runs, the
  * empty state only once the server has answered). All data invented.
  */
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dismissToast, useToast } from '../../store/toast';
-import { createTrip } from '../../store/tripOps';
+import { createTrip, restoreBooking, restoreExpense } from '../../store/tripOps';
+import { LIMITS } from '../../types/limits';
+import { TripPage } from '../itinerary/TripPage';
+import { ImportSteps } from '../import/ImportSteps';
 import { useSync } from '../../store/sync';
 import { useTrips } from '../../store/trips';
 import { stubDialog, stubMatchMedia } from '../../test/jsdom';
@@ -151,5 +154,146 @@ describe('first-sync skeleton — trips list', () => {
     render(<TripsPage />);
     expect(screen.queryByTestId('trips-sync-skeleton')).toBeNull();
     expect(screen.getByText('Chưa có kế hoạch nào')).toBeDefined();
+  });
+});
+
+describe('review PR #55', () => {
+  const tick = () => act(async () => await new Promise((r) => setTimeout(r, 10)));
+
+  it('undo never pushes a refilled list past its cap — and says why', () => {
+    seed({ bookings: [booking({ id: 'b1', title: 'Khách sạn' })] });
+    render(<LiveBookings />);
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa Khách sạn' }));
+    const undo = useToast.getState().toast!.undo!;
+    // the list fills up again before the undo
+    act(() => {
+      // braces: a persisted store's setState returns a promise — act() must not get it
+      void useTrips.setState((st) => ({
+        trips: st.trips.map((t) => ({
+          ...t,
+          bookings: Array.from({ length: LIMITS.bookings }, (_, i) =>
+            booking({ id: `x${i}`, title: `Vé ${i}` }),
+          ),
+        })),
+      }));
+    });
+    act(() => {
+      undo();
+    });
+    expect(stored().bookings).toHaveLength(LIMITS.bookings);
+    expect(useToast.getState().toast?.message).toContain('Không hoàn tác được');
+  });
+
+  it('the ops refuse at the cap (expenses and bookings)', () => {
+    const t = seed({
+      expenses: Array.from({ length: LIMITS.expenses }, (_, i) =>
+        exp({ id: `e${i}`, amount: 1000 }),
+      ),
+      bookings: Array.from({ length: LIMITS.bookings }, (_, i) =>
+        booking({ id: `b${i}`, title: `Vé ${i}` }),
+      ),
+    });
+    expect(restoreExpense(t, 0, exp({ id: 'new', amount: 1 }))).toBe(t);
+    expect(restoreBooking(t, booking({ id: 'new', title: 'Mới' }))).toBe(t);
+  });
+
+  it('two deletes in a row share one undo that brings both back (expenses)', () => {
+    seed({
+      expenses: [
+        exp({ id: 'e1', amount: 40_000, note: 'Cà phê' }),
+        exp({ id: 'e2', amount: 60_000, note: 'Bánh xèo' }),
+        exp({ id: 'e3', amount: 20_000, note: 'Nước mía' }),
+      ],
+    });
+    render(<LiveExpenses />);
+    const before = stored().expenses.map((e) => e.id);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Xóa khoản chi' })[0]!);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Xóa khoản chi' })[0]!);
+    expect(stored().expenses).toHaveLength(1);
+    const toast = useToast.getState().toast!;
+    expect(toast.message).toBe('Đã xóa 2 khoản chi');
+    act(() => {
+      toast.undo!();
+    });
+    expect(stored().expenses.map((e) => e.id)).toEqual(before); // same order as before
+  });
+
+  it('two deletes in a row share one undo (bookings)', () => {
+    seed({
+      bookings: [
+        booking({ id: 'b1', title: 'Khách sạn' }),
+        booking({ id: 'b2', title: 'Vé tàu', start: '2026-08-10T06:00' }),
+      ],
+    });
+    render(<LiveBookings />);
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa Khách sạn' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa Vé tàu' }));
+    const toast = useToast.getState().toast!;
+    expect(toast.message).toBe('Đã xóa 2 đặt chỗ');
+    act(() => {
+      toast.undo!();
+    });
+    expect(
+      stored()
+        .bookings.map((b) => b.id)
+        .sort(),
+    ).toEqual(['b1', 'b2']);
+  });
+
+  it('a delete after the toast is gone starts a fresh undo (no merge with an old batch)', () => {
+    seed({
+      expenses: [
+        exp({ id: 'e1', amount: 40_000, note: 'Cà phê' }),
+        exp({ id: 'e2', amount: 60_000, note: 'Bánh xèo' }),
+      ],
+    });
+    render(<LiveExpenses />);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Xóa khoản chi' })[0]!);
+    act(() => {
+      dismissToast();
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa khoản chi' }));
+    expect(useToast.getState().toast!.message).not.toContain('2 khoản chi');
+  });
+
+  it('deleting the last upcoming booking with "Đã qua" collapsed: focus goes to a card on screen, else "Thêm đặt chỗ"', async () => {
+    seed({
+      bookings: [
+        booking({ id: 'a', title: 'Khách sạn', start: '2026-08-09T14:00' }),
+        booking({ id: 'b', title: 'Vé tàu', start: '2026-08-10T06:00' }),
+        booking({ id: 'old', title: 'Xe khách', start: '2026-08-08T06:00' }),
+      ],
+    });
+    render(<LiveBookings />);
+    expect(screen.queryByText('Xe khách')).toBeNull(); // collapsed
+    // the next card in line is the collapsed past one — skip it, take the previous card
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa Vé tàu' }));
+    await tick();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Xóa Khách sạn' }));
+    // no rendered neighbour left at all: the add button, never <body>
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa Khách sạn' }));
+    await tick();
+    expect(document.activeElement?.hasAttribute('data-add-booking')).toBe(true);
+  });
+
+  it('opening a trip link during the first sync shows the loading shape, not a 404', () => {
+    useTrips.setState({ trips: [], hydrated: true });
+    useSync.setState({ pulling: true });
+    render(<TripPage id="not-here-yet" />);
+    expect(screen.getByTestId('start-skeleton')).toBeDefined();
+    expect(screen.queryByText('Không tìm thấy kế hoạch này.')).toBeNull();
+    cleanup();
+    useSync.setState({ pulling: false });
+    render(<TripPage id="not-here-yet" />);
+    expect(screen.getByText('Không tìm thấy kế hoạch này.')).toBeDefined();
+  });
+
+  it('import steps tell screen readers the step number and which are done', () => {
+    render(<ImportSteps current="preview" hasColumns onGo={() => {}} />);
+    const list = screen.getByRole('list', { name: 'Các bước nhập' });
+    expect(list.textContent).toContain('Bước 3: Xem trước');
+    // a done step: its button keeps the action name, the hidden text says done
+    expect(within(list).getByRole('button', { name: 'Quay lại bước Nguồn' })).toBeDefined();
+    expect(list.textContent).toContain('Bước 1: Nguồn (xong)');
   });
 });

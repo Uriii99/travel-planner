@@ -214,6 +214,9 @@ export function deleteExpense(trip: Trip, expenseId: string): Trip {
  */
 export function restoreExpense(trip: Trip, index: number, expense: Expense): Trip {
   if (trip.expenses.some((e) => e.id === expense.id)) return trip;
+  // The list may have filled up again since the delete — never past the schema cap
+  // (the Worker would 400 the whole trip; review PR #55). The caller says why.
+  if (roomFor.expenses(trip) === 0) return trip;
   const at = Math.max(0, Math.min(index, trip.expenses.length));
   return touch({
     ...trip,
@@ -285,6 +288,7 @@ export function deleteBooking(trip: Trip, bookingId: string): Trip {
  */
 export function restoreBooking(trip: Trip, booking: Booking): Trip {
   if (trip.bookings.some((b) => b.id === booking.id)) return trip;
+  if (roomFor.bookings(trip) === 0) return trip; // cap — see restoreExpense
   return touch({ ...trip, bookings: [...trip.bookings, booking].sort(byStart) });
 }
 

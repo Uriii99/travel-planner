@@ -15,7 +15,7 @@ import { formatDayMonth, weekdayVi } from '../../lib/dates';
 import { formatVnd } from '../../lib/money';
 import { sumExpenses } from '../../lib/todayLogic';
 import { deleteExpense, restoreExpense } from '../../store/tripOps';
-import { showToast } from '../../store/toast';
+import { showToast, useToast } from '../../store/toast';
 import { useTrips } from '../../store/trips';
 import type { Expense, ExpenseCategory, PaymentMethod, Trip } from '../../types/trip';
 import { filterExpenses } from '../../lib/expenseStats';
@@ -109,6 +109,10 @@ export function ExpensesView({
    * Focus would fall to <body> with the removed button: hand it to the neighbour row's
    * delete button (same pattern as the itinerary's removeActivity, review PR #38).
    */
+  const undoBatch = useRef<{
+    undo: () => void;
+    items: { index: number; e: Expense }[];
+  } | null>(null);
   const removeExpense = (e: Expense) => {
     const index = trip.expenses.findIndex((x) => x.id === e.id);
     if (index < 0) return;
@@ -123,8 +127,34 @@ export function ExpensesView({
         document.querySelector<HTMLElement>('[data-add-expense]');
       btn?.focus();
     });
-    showToast(`Đã xóa “${e.note || EXPENSE_CATEGORY_LABEL[e.category]}”`, () =>
-      updateTrip(trip.id, (t) => restoreExpense(t, index, e)),
+    // Deletes made while the previous delete's toast is still up share ONE undo — the
+    // single toast would otherwise drop the earlier undo, and with no confirm left that
+    // delete would be final (review PR #55).
+    const prev = undoBatch.current;
+    const items =
+      prev && useToast.getState().toast?.undo === prev.undo
+        ? [...prev.items, { index, e }]
+        : [{ index, e }];
+    const undo = () => {
+      let lost = 0;
+      updateTrip(trip.id, (t) => {
+        let next = t;
+        // Newest first, so each index is the one it had when it was deleted.
+        for (const it of [...items].reverse()) {
+          const r = restoreExpense(next, it.index, it.e);
+          if (r === next && !next.expenses.some((x) => x.id === it.e.id)) lost += 1;
+          next = r;
+        }
+        return next;
+      });
+      if (lost) showToast('Không hoàn tác được — đã đủ số khoản chi tối đa');
+    };
+    undoBatch.current = { undo, items };
+    showToast(
+      items.length > 1
+        ? `Đã xóa ${items.length} khoản chi`
+        : `Đã xóa “${e.note || EXPENSE_CATEGORY_LABEL[e.category]}”`,
+      undo,
     );
   };
 

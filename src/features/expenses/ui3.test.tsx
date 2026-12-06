@@ -768,8 +768,10 @@ describe('review UI-6 round 8: docked bar when the list fills during the confirm
     fireEvent.click(within(bar).getByRole('button', { name: 'Thêm món' }));
     const confirm = await screen.findByRole('dialog', { name: 'Đã có món trùng tên' });
     // another device fills the list while the confirm is open
-    act(() =>
-      useTrips.setState((st) => ({
+    act(() => {
+      // braces: a persisted store's setState returns a promise — act() must not get it,
+      // or the act scope never closes and later renders in this file never commit
+      void useTrips.setState((st) => ({
         trips: st.trips.map((t) => ({
           ...t,
           checklist: Array.from({ length: LIMITS.checklist }, (_, k) => ({
@@ -778,8 +780,8 @@ describe('review UI-6 round 8: docked bar when the list fills during the confirm
             checked: false,
           })),
         })),
-      })),
-    );
+      }));
+    });
     fireEvent.click(within(confirm).getByRole('button', { name: 'Thêm nữa' }));
     expect(field.value).toBe('Kính râm');
     expect(useToast.getState().toast?.message).toContain('Đã đủ số món tối đa');

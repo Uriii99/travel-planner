@@ -71,6 +71,7 @@ import { BookingForm } from '../bookings/BookingForm';
 import { ChecklistItemDialog } from '../checklist/ChecklistItemDialog';
 import { btnPrimary, btnSecondary } from '../../components/ui';
 import { EmptyState } from '../../components/EmptyState';
+import { StartSkeleton } from '../../components/StartSkeleton';
 import { safeHttpUrl } from '../../lib/url';
 import { getTripPhase } from '../../lib/tripPhase';
 import { TodayView } from '../today/TodayView';
@@ -119,6 +120,7 @@ export function TripPage({ id }: { id: string }) {
   // Sync conflicts demand a decision at the bottom of the screen — the FAB must not sit
   // on top of them or "Dùng bản server" becomes untappable on phones (review phase-3 1.2).
   const hasConflicts = useSync((st) => Object.keys(st.conflicts).length > 0);
+  const firstPull = useSync((st) => st.pulling);
 
   // "Xem" drives THIS page's tab/reveal state; the toast lives in App and can outlast the
   // page (back to the trips list within 5 s), where Xem would silently do nothing. Drop the
@@ -183,7 +185,11 @@ export function TripPage({ id }: { id: string }) {
     };
   }, [reveal]);
 
-  if (!trip) return <NotFound message="Không tìm thấy kế hoạch này." />;
+  // A trip link opened on a new device during its first sync: the trip may simply not be
+  // here YET — show the loading shape, not a 404 that says it may have been deleted
+  // (review PR #55).
+  if (!trip)
+    return firstPull ? <StartSkeleton /> : <NotFound message="Không tìm thấy kế hoạch này." />;
 
   const openLogExpense = (activity?: Activity) =>
     setExpenseForm(
