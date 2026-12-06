@@ -64,10 +64,20 @@ export type Expense = {
   paymentMethod: PaymentMethod;
   note?: string;
   activityId?: string;
+  /** Set when the entry was logged from a booking's one-tap "Ghi chi" action — the link
+   *  is what stops the offer from repeating, so the same money never lands twice. */
+  bookingId?: string;
   /** Where the entry came from: 'import' = "đã thanh toán" rows of an itinerary import
    *  (GĐ 5). Absent on hand-logged entries and on all data written before UI-3. */
   source?: 'import';
   createdAt: string;
 };
 
-export type ChecklistItem = { id: string; text: string; group?: string; checked: boolean };
+export type ChecklistItem = {
+  id: string;
+  text: string;
+  group?: string;
+  /** Small note under the item ("loại gấp gọn", "mua size 50+ cho bé") — optional. */
+  note?: string;
+  checked: boolean;
+};

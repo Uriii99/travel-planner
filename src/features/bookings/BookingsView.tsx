@@ -30,6 +30,7 @@ import { showToast, useToast } from '../../store/toast';
 import { useTrips } from '../../store/trips';
 import type { Booking, BookingType, Trip } from '../../types/trip';
 import { BookingForm } from './BookingForm';
+import { logBookingExpenseOnce } from './bookingExpense';
 import { BOOKING_TYPE_LABEL, splitBookings, timeOf } from './bookingTypes';
 
 const TYPE_ICON: Record<BookingType, typeof Plane> = {
@@ -215,9 +216,32 @@ export function BookingsView({
           onClose={() => setForm(null)}
           onSave={(input) => {
             const editId = form.edit?.id;
-            updateTrip(trip.id, (t) =>
-              editId ? updateBooking(t, editId, input) : addBooking(t, input),
-            );
+            let addedId: string | undefined;
+            updateTrip(trip.id, (t) => {
+              if (editId) return updateBooking(t, editId, input);
+              // Diff against the store's current list, not the last render's (same race
+              // as the speed-dial path in TripPage).
+              const before = new Set(t.bookings.map((b) => b.id));
+              const next = addBooking(t, input);
+              if (next !== t) addedId = next.bookings.find((b) => !before.has(b.id))?.id;
+              return next;
+            });
+            // One-tap expense logging (owner decision — see bookingExpense.ts): only on
+            // ADD, only when a price was typed. Edit never re-offers: the money reality
+            // of an existing booking is the user's own to track.
+            if (!editId && addedId && input.cost) {
+              const id = addedId;
+              showToast(`Đã thêm đặt chỗ “${input.title}”`, undefined, {
+                label: `Ghi chi ${formatVnd(input.cost)}`,
+                onClick: () => {
+                  updateTrip(trip.id, (t) => {
+                    const booking = t.bookings.find((b) => b.id === id);
+                    return booking ? logBookingExpenseOnce(t, booking) : t;
+                  });
+                  showToast(`Đã ghi chi ${formatVnd(input.cost!)} cho “${input.title}”`);
+                },
+              });
+            }
           }}
         />
       )}

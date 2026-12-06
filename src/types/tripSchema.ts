@@ -93,6 +93,7 @@ const expense = z.object({
   paymentMethod: z.enum(['cash', 'transfer', 'card']),
   note: z.string().max(2000).optional(),
   activityId: id.optional(),
+  bookingId: id.optional(),
   // Additive + optional (UI-3): stored trips without it stay valid, no D1 migration.
   source: z.literal('import').optional(),
   createdAt: z.string().max(50),
@@ -102,6 +103,7 @@ const checklistItem = z.object({
   id,
   text: z.string().min(1).max(500),
   group: z.string().max(200).optional(),
+  note: z.string().max(500).optional(),
   checked: z.boolean(),
 });
 

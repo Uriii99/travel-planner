@@ -25,6 +25,8 @@ import type { Booking, ChecklistItem, Expense, Trip } from '../../types/trip';
 import { splitBookings } from '../bookings/bookingTypes';
 import { BookingsView } from '../bookings/BookingsView';
 import { ChecklistView } from '../checklist/ChecklistView';
+import { applyChecklistTemplate, checklistToTemplateItems } from '../../store/tripOps';
+import { logBookingExpenseOnce } from '../bookings/bookingExpense';
 import { BudgetReport } from './BudgetReport';
 import { ExpenseForm } from './ExpenseForm';
 import { ExpensesView } from './ExpensesView';
@@ -785,5 +787,171 @@ describe('review UI-6 round 8: docked bar when the list fills during the confirm
     fireEvent.click(within(confirm).getByRole('button', { name: 'Thêm nữa' }));
     expect(field.value).toBe('Kính râm');
     expect(useToast.getState().toast?.message).toContain('Đã đủ số món tối đa');
+  });
+});
+
+describe('checklist item notes', () => {
+  const withNote = () =>
+    seed({
+      checklist: [
+        { id: 'c1', text: 'Ô dù', note: 'loại gấp gọn', checked: false },
+        { id: 'c2', text: 'Kem chống nắng', checked: false },
+      ],
+    });
+
+  it('a saved note rides small under the item name', () => {
+    withNote();
+    render(<LiveChecklist />);
+    const note = screen.getByText('loại gấp gọn');
+    expect(note.className).toContain('text-xs');
+    // same row shell as the item it annotates
+    expect(note.closest('[data-reveal-id]')).toBe(
+      screen.getByText('Ô dù').closest('[data-reveal-id]'),
+    );
+  });
+
+  it('pen button opens the inline editor prefilled; Enter saves to the store', () => {
+    const trip = withNote();
+    render(<LiveChecklist />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sửa ghi chú Ô dù' }));
+    const input = screen.getByRole('textbox', { name: 'Nội dung ghi chú cho Ô dù' });
+    expect((input as HTMLInputElement).value).toBe('loại gấp gọn');
+    fireEvent.change(input, { target: { value: 'loại che mưa to' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(stored().checklist.find((c) => c.id === 'c1')!.note).toBe('loại che mưa to');
+    expect(trip.checklist).toHaveLength(2); // untouched otherwise
+    // editor closed after saving
+    expect(screen.queryByRole('textbox', { name: 'Nội dung ghi chú cho Ô dù' })).toBeNull();
+  });
+
+  it('items without a note offer "Ghi chú cho …"; blur saves what was typed', () => {
+    withNote();
+    render(<LiveChecklist />);
+    fireEvent.click(screen.getByRole('button', { name: 'Ghi chú cho Kem chống nắng' }));
+    const input = screen.getByRole('textbox', { name: 'Nội dung ghi chú cho Kem chống nắng' });
+    fireEvent.change(input, { target: { value: 'loại 50+ cho bé' } });
+    fireEvent.blur(input);
+    expect(stored().checklist.find((c) => c.id === 'c2')!.note).toBe('loại 50+ cho bé');
+  });
+
+  it('Escape closes the editor without saving', () => {
+    withNote();
+    render(<LiveChecklist />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sửa ghi chú Ô dù' }));
+    const input = screen.getByRole('textbox', { name: 'Nội dung ghi chú cho Ô dù' });
+    fireEvent.change(input, { target: { value: 'đổi rồi hối' } });
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(stored().checklist.find((c) => c.id === 'c1')!.note).toBe('loại gấp gọn');
+    expect(screen.queryByRole('textbox', { name: 'Nội dung ghi chú cho Ô dù' })).toBeNull();
+  });
+
+  it('saving an empty note removes it', () => {
+    withNote();
+    render(<LiveChecklist />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sửa ghi chú Ô dù' }));
+    const input = screen.getByRole('textbox', { name: 'Nội dung ghi chú cho Ô dù' });
+    fireEvent.change(input, { target: { value: '   ' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(stored().checklist.find((c) => c.id === 'c1')!.note).toBeUndefined();
+  });
+
+  it('unchanged notes do not touch the trip (no phantom version bump)', () => {
+    withNote();
+    render(<LiveChecklist />);
+    const v0 = stored().version;
+    fireEvent.click(screen.getByRole('button', { name: 'Sửa ghi chú Ô dù' }));
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Nội dung ghi chú cho Ô dù' }), {
+      key: 'Enter',
+    });
+    expect(stored().version).toBe(v0);
+  });
+
+  it('templates carry notes round-trip: save from list, apply into a fresh trip', () => {
+    const trip = withNote();
+    const payload = checklistToTemplateItems(trip);
+    expect(payload).toContainEqual({ text: 'Ô dù', note: 'loại gấp gọn' });
+    const fresh = seed({ checklist: [] });
+    const merged = applyChecklistTemplate(fresh, payload);
+    expect(merged.checklist.find((c) => c.text === 'Ô dù')!.note).toBe('loại gấp gọn');
+    expect(merged.checklist.find((c) => c.text === 'Kem chống nắng')!.note).toBeUndefined();
+  });
+});
+
+describe('booking one-tap expense logging', () => {
+  const busBooking = {
+    id: 'bk1',
+    type: 'bus' as const,
+    title: 'Phương Trang Chiều Đi',
+    start: '2026-08-09T06:30',
+    cost: 640_000,
+  };
+
+  it('creates a linked expense mapped from the booking type and date', () => {
+    const trip = seed({});
+    const next = logBookingExpenseOnce(trip, busBooking);
+    expect(next.expenses).toHaveLength(1);
+    const e = next.expenses[0]!;
+    expect(e.amount).toBe(640_000);
+    expect(e.category).toBe('transport');
+    expect(e.date).toBe('2026-08-09');
+    expect(e.bookingId).toBe('bk1');
+    expect(e.note).toBe('Phương Trang Chiều Đi');
+  });
+
+  it('never duplicates: a second call with the same booking is a no-op', () => {
+    const trip = seed({});
+    const once = logBookingExpenseOnce(trip, busBooking);
+    const twice = logBookingExpenseOnce(once, busBooking);
+    expect(twice.expenses).toHaveLength(1);
+  });
+
+  it('hotel maps to stay; costless bookings create nothing', () => {
+    const trip = seed({});
+    const hotel = logBookingExpenseOnce(trip, { ...busBooking, type: 'hotel' as const });
+    expect(hotel.expenses[0]!.category).toBe('stay');
+    const free = logBookingExpenseOnce(trip, { ...busBooking, id: 'bk2', cost: undefined });
+    expect(free.expenses).toHaveLength(0);
+  });
+});
+
+describe('budget editing in the expenses tab', () => {
+  it('pen opens the dialog prefilled; saving updates the trip budget', () => {
+    seed({ budget: 8_000_000 });
+    render(<BudgetReport trip={useTrips.getState().trips[0]!} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sửa ngân sách' }));
+    const input = screen.getByLabelText(/Tổng ngân sách/) as HTMLInputElement;
+    expect(input.value).toBe('8000000');
+    fireEvent.change(input, { target: { value: '10.000.000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu ngân sách' }));
+    expect(stored().budget).toBe(10_000_000);
+  });
+
+  it('empty input removes the budget; invalid input cannot be saved', () => {
+    seed({ budget: 8_000_000 });
+    const live = () => <BudgetReport trip={useTrips.getState().trips[0]!} />;
+    const { rerender } = render(live());
+    fireEvent.click(screen.getByRole('button', { name: 'Sửa ngân sách' }));
+    const input = screen.getByLabelText(/Tổng ngân sách/);
+    fireEvent.change(input, { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu ngân sách' }));
+    expect(stored().budget).toBeUndefined();
+    // invalid: reopen, type garbage — the save button is disabled and budget untouched
+    rerender(live());
+    fireEvent.click(screen.getByRole('button', { name: 'Đặt ngân sách' }));
+    fireEvent.change(screen.getByLabelText(/Tổng ngân sách/), { target: { value: '-5' } });
+    expect(
+      (screen.getByRole('button', { name: 'Lưu ngân sách' }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+  });
+
+  it('editing the budget keeps days and activities intact', () => {
+    const trip = seed({ budget: 5_000_000 });
+    const dayCount = trip.days.length;
+    render(<BudgetReport trip={useTrips.getState().trips[0]!} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sửa ngân sách' }));
+    fireEvent.change(screen.getByLabelText(/Tổng ngân sách/), { target: { value: '6000000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu ngân sách' }));
+    expect(stored().days).toHaveLength(dayCount);
+    expect(stored().name).toBe(trip.name);
   });
 });

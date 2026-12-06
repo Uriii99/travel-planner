@@ -1,4 +1,4 @@
-import { Link2, MapPin, Navigation, Pencil, Trash2 } from 'lucide-react';
+import { ChevronRight, Link2, MapPin, Navigation, Pencil, Trash2 } from 'lucide-react';
 import { CARD_CLS } from '../../components/ui';
 import { formatTimeRange } from '../../lib/dates';
 import { directionsUrl } from '../../lib/maps';
@@ -6,9 +6,19 @@ import { formatVnd } from '../../lib/money';
 import { safeHttpUrl } from '../../lib/url';
 import type { Activity } from '../../types/trip';
 import { CategoryChip, NumberBadge } from './ActivityCard';
+import { BookingMark } from '../bookings/BookingEventCard';
+import {
+  bookingEventAria,
+  bookingEventLabel,
+  mergeTimeline,
+  type BookingEvent,
+} from '../bookings/bookingTimeline';
 
 type Props = {
   activities: Activity[];
+  /** The day's booking rows — placed by time between the activities, read-only. */
+  events?: BookingEvent[];
+  onOpenBooking?: (bookingId: string) => void;
   /** 0-based day index — the order dots take the day's colour (decision 1b). */
   dayIndex: number;
   selectedId: string | null;
@@ -30,6 +40,8 @@ const iconBtn = 'inline-flex h-8 w-8 items-center justify-center rounded-chip te
  */
 export function ActivityTable({
   activities,
+  events = [],
+  onOpenBooking,
   dayIndex,
   selectedId,
   onSelect,
@@ -60,7 +72,53 @@ export function ActivityTable({
           </tr>
         </thead>
         <tbody>
-          {activities.map((a, i) => {
+          {mergeTimeline(activities, events).map((item) => {
+            if (item.kind === 'booking') {
+              const ev = item.event;
+              // Same fixed, read-only row as on the cards timeline: square marker instead
+              // of a number, no edit/delete icons — the whole title opens the booking.
+              return (
+                <tr
+                  key={ev.key}
+                  data-booking-row=""
+                  className="border-b border-slate-100 bg-accent-50 align-top last:border-0"
+                >
+                  <td className="px-2 py-2 xl:px-3">
+                    <BookingMark event={ev} small />
+                  </td>
+                  <td className="px-2 py-2.5 font-semibold whitespace-nowrap text-accent-800 tabular-nums xl:px-3">
+                    {ev.time || 'Trong ngày'}
+                  </td>
+                  <td colSpan={4} className="px-2 py-1.5 xl:px-3">
+                    <button
+                      type="button"
+                      onClick={() => onOpenBooking?.(ev.booking.id)}
+                      aria-label={bookingEventAria(ev)}
+                      className="-mx-1 flex min-h-9 w-full items-center gap-2 rounded px-1 text-left outline-none hover:bg-accent-100 focus-visible:ring-2 focus-visible:ring-brand-700"
+                    >
+                      <span className="shrink-0 text-caption font-semibold tracking-wide text-accent-800 uppercase">
+                        {bookingEventLabel(ev)}
+                      </span>
+                      <span className="min-w-0 flex-1 font-medium break-words">
+                        {ev.booking.title}
+                        {ev.booking.code && (
+                          <span className="ml-2 text-xs font-normal text-slate-600">
+                            Mã {ev.booking.code}
+                          </span>
+                        )}
+                      </span>
+                      <ChevronRight
+                        size={16}
+                        className="shrink-0 text-accent-700"
+                        aria-hidden="true"
+                      />
+                    </button>
+                  </td>
+                </tr>
+              );
+            }
+            const a = item.activity;
+            const i = item.index;
             const skipped = a.status === 'skipped';
             const link = safeHttpUrl(a.link);
             return (

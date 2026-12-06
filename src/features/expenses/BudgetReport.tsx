@@ -1,6 +1,9 @@
-import { ChevronDown, Copy, Download } from 'lucide-react';
+import { ChevronDown, Copy, Download, Pencil } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
-import { btnSecondary, CARD_CLS } from '../../components/ui';
+import { btnPrimary, btnSecondary, CARD_CLS, INPUT_CLS } from '../../components/ui';
+import { Dialog } from '../../components/Dialog';
+import { updateTripInfo } from '../../store/tripOps';
+import { useTrips } from '../../store/trips';
 import { daysBetween, formatDayMonth, todayInVietnam } from '../../lib/dates';
 import { getTripPhase } from '../../lib/tripPhase';
 import { expensesOn, sumExpenses } from '../../lib/todayLogic';
@@ -17,7 +20,7 @@ import {
   topExpenses,
   type BudgetLevel,
 } from '../../lib/expenseStats';
-import { formatVnd, formatVndShort } from '../../lib/money';
+import { formatVnd, formatVndShort, parseVnd } from '../../lib/money';
 import type { Expense, ExpenseCategory, PaymentMethod, Trip } from '../../types/trip';
 import { CATEGORY_FILL, EXPENSE_CATEGORY_LABEL, PAYMENT_METHOD_LABEL } from './categories';
 
@@ -47,6 +50,31 @@ const LEVEL_TEXT: Record<BudgetLevel, string> = {
  * functions as before. Charts are plain CSS bars (0 KB, renders offline).
  */
 export function BudgetReport({ trip }: { trip: Trip }) {
+  const updateTrip = useTrips((s) => s.updateTrip);
+  const [budgetEdit, setBudgetEdit] = useState(false);
+  const [budgetRaw, setBudgetRaw] = useState('');
+  const openBudgetEdit = () => {
+    setBudgetRaw(trip.budget != null ? String(trip.budget) : '');
+    setBudgetEdit(true);
+  };
+  const parsedBudget = budgetRaw.trim() ? parseVnd(budgetRaw) : null;
+  const budgetInvalid =
+    budgetRaw.trim() !== '' && (parsedBudget === null || parsedBudget <= 0 || parsedBudget > 1e12);
+  // Budget-only edit reuses updateTripInfo with the unchanged identity fields — dates
+  // intact means every day object is preserved as-is (matched by date inside).
+  const saveBudget = () => {
+    if (budgetInvalid) return;
+    const budget = parsedBudget ?? undefined;
+    updateTrip(trip.id, (t) =>
+      updateTripInfo(t, {
+        name: t.name,
+        startDate: t.startDate,
+        endDate: t.endDate,
+        budget,
+      }),
+    );
+    setBudgetEdit(false);
+  };
   const [copied, setCopied] = useState<'ok' | 'fail' | null>(null);
   const [open, setOpen] = useState(() => getTripPhase(trip).phase === 'after');
   const stats = useMemo(() => {
@@ -91,9 +119,21 @@ export function BudgetReport({ trip }: { trip: Trip }) {
       {/* Spec §5.4: during a trip the only question is "how much is left" — three numbers
           and the budget bar; the detailed report folds away under "Xem báo cáo". */}
       <section aria-label="Tóm tắt chi tiêu" className={`${CARD_CLS} p-4`}>
-        <p className="text-caption font-semibold tracking-wide text-slate-500 uppercase">
-          Đã chi / Ngân sách
-        </p>
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-caption font-semibold tracking-wide text-slate-500 uppercase">
+            Đã chi / Ngân sách
+          </p>
+          {/* Budget corrections happen mid-trip ("phát sinh thêm") — edit in place instead
+              of sending the user back out to the trips list (owner request). */}
+          <button
+            type="button"
+            onClick={openBudgetEdit}
+            aria-label={trip.budget == null || trip.budget <= 0 ? 'Đặt ngân sách' : 'Sửa ngân sách'}
+            className="-my-1 -mr-1 flex min-h-8 min-w-8 items-center justify-center rounded-chip text-slate-400 outline-none hover:text-brand-700 focus-visible:ring-2 focus-visible:ring-brand-700"
+          >
+            <Pencil size={14} aria-hidden="true" />
+          </button>
+        </div>
         <div className="mt-1 flex flex-wrap items-baseline gap-x-2">
           <p
             className={`text-3xl font-bold tabular-nums ${level === 'over' ? 'text-red-600' : 'text-brand-900'}`}
@@ -267,6 +307,51 @@ export function BudgetReport({ trip }: { trip: Trip }) {
             maxDay={maxDay}
           />
         </div>
+      )}
+
+      {budgetEdit && (
+        <Dialog open onClose={() => setBudgetEdit(false)} title="Ngân sách kế hoạch">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              saveBudget();
+            }}
+            className="space-y-3"
+          >
+            <div>
+              <label
+                htmlFor="budget-edit"
+                className="mb-1 block text-sm font-medium text-slate-700"
+              >
+                Tổng ngân sách (đ)
+              </label>
+              <input
+                id="budget-edit"
+                className={INPUT_CLS}
+                inputMode="numeric"
+                placeholder="Ví dụ: 8.000.000"
+                value={budgetRaw}
+                autoFocus
+                data-autofocus
+                onChange={(e) => setBudgetRaw(e.target.value)}
+              />
+              <p className="mt-1 text-xs text-slate-500">Để trống nếu không muốn đặt ngân sách.</p>
+              {budgetInvalid && (
+                <p role="alert" className="mt-1 text-xs font-medium text-red-600">
+                  Ngân sách chưa hợp lệ.
+                </p>
+              )}
+            </div>
+            <div className="flex gap-2 pt-1">
+              <button type="button" onClick={() => setBudgetEdit(false)} className={btnSecondary}>
+                Hủy
+              </button>
+              <button type="submit" disabled={budgetInvalid} className={`${btnPrimary} flex-1`}>
+                Lưu ngân sách
+              </button>
+            </div>
+          </form>
+        </Dialog>
       )}
     </div>
   );

@@ -294,11 +294,11 @@ export function restoreBooking(trip: Trip, booking: Booking): Trip {
 
 // ---------- Checklist (GĐ4) ----------
 
-export function addChecklistItem(trip: Trip, text: string, group?: string): Trip {
+export function addChecklistItem(trip: Trip, text: string, group?: string, note?: string): Trip {
   if (roomFor.checklist(trip) === 0) return trip;
   return touch({
     ...trip,
-    checklist: [...trip.checklist, { id: newId(), text, group, checked: false }],
+    checklist: [...trip.checklist, { id: newId(), text, group, note, checked: false }],
   });
 }
 
@@ -332,7 +332,7 @@ const itemKey = (text: string, group?: string) =>
  */
 export function applyChecklistTemplate(
   trip: Trip,
-  items: { text: string; group?: string }[],
+  items: { text: string; group?: string; note?: string }[],
 ): Trip {
   const have = new Set(trip.checklist.map((c) => itemKey(c.text, c.group)));
   const added: ChecklistItem[] = [];
@@ -342,7 +342,7 @@ export function applyChecklistTemplate(
     const key = itemKey(i.text, i.group);
     if (have.has(key)) continue;
     have.add(key);
-    added.push({ id: newId(), text: i.text, group: i.group, checked: false });
+    added.push({ id: newId(), text: i.text, group: i.group, note: i.note, checked: false });
   }
   if (added.length === 0) return trip;
   return touch({ ...trip, checklist: [...trip.checklist, ...added] });
@@ -357,15 +357,21 @@ export function missingTemplateItems(
   return new Set(items.map((i) => itemKey(i.text, i.group)).filter((k) => !have.has(k))).size;
 }
 
-/** Template payload from the current checklist: text/group only, duplicates removed. */
-export function checklistToTemplateItems(trip: Trip): { text: string; group?: string }[] {
+/** Template payload from the current checklist: text/group/note, duplicates removed. */
+export function checklistToTemplateItems(
+  trip: Trip,
+): { text: string; group?: string; note?: string }[] {
   const seen = new Set<string>();
-  const out: { text: string; group?: string }[] = [];
+  const out: { text: string; group?: string; note?: string }[] = [];
   for (const c of trip.checklist) {
     const key = itemKey(c.text, c.group);
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push(c.group ? { text: c.text, group: c.group } : { text: c.text });
+    out.push({
+      text: c.text,
+      ...(c.group ? { group: c.group } : {}),
+      ...(c.note ? { note: c.note } : {}),
+    });
   }
   return out;
 }

@@ -20,7 +20,7 @@ import type { Expense, ExpenseCategory, PaymentMethod, Trip } from '../../types/
 
 /** Payment method of the previous entry — one less tap when logging a string of cash spends. */
 const METHOD_KEY = 'travel-planner:last-payment-method';
-const rememberedMethod = (): PaymentMethod => {
+export const rememberedMethod = (): PaymentMethod => {
   try {
     const v = localStorage.getItem(METHOD_KEY);
     return v === 'transfer' || v === 'card' ? v : 'cash';

@@ -68,6 +68,24 @@ export function markerElement(
   return outer;
 }
 
+/**
+ * Booking marker (decision 3, mockup booking-timeline.html): a rounded SQUARE carrying the
+ * type icon — activity markers are numbered discs, so shape + icon tell them apart, never
+ * the colour alone. Same keyboard contract as the activity markers (wired by TripMap).
+ */
+export function bookingMarkerElement(ariaLabel: string, icon?: SVGElement) {
+  const outer = document.createElement('div');
+  outer.className = 'mk-wrap';
+  outer.setAttribute('role', 'button');
+  outer.tabIndex = 0;
+  outer.setAttribute('aria-label', ariaLabel);
+  const inner = document.createElement('div');
+  inner.className = 'mk-booking';
+  if (icon) inner.append(icon);
+  outer.append(inner);
+  return outer;
+}
+
 export function setMarkerSelected(el: HTMLElement, selected: boolean) {
   el.classList.toggle('mk-wrap-sel', selected);
   el.firstElementChild?.classList.toggle('mk-sel', selected);

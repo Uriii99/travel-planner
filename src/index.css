@@ -299,6 +299,41 @@ body {
   transform: scale(1.25);
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-brand-700) 35%, transparent);
 }
+/* Booking marker: rounded square + lucide type icon (TripMap clones it in). Shape and
+   icon carry the meaning, not the sand colour; accent-800 on accent-100 > 7:1. */
+.mk-booking {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  border: 2px solid var(--color-accent-600);
+  background: var(--color-accent-100);
+  color: var(--color-accent-800);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+  transition:
+    transform 0.15s,
+    box-shadow 0.15s;
+}
+.mk-booking.mk-sel {
+  transform: scale(1.2);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-brand-700) 35%, transparent);
+}
+.mk-wrap:focus-visible .mk-booking {
+  outline: 3px solid var(--color-brand-800);
+  outline-offset: 1px;
+}
+/* Spiderfy centre dot: marks the exact spot a fanned-out ring of co-located markers
+   surrounds. Small, quiet, non-interactive — the numbered discs carry the meaning. */
+.mk-center {
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+  border: 2px solid #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+  pointer-events: none;
+}
 
 /* Edge/Chrome render their own reveal-button inside password inputs — hide it,
    the app provides its own accessible toggle. */
