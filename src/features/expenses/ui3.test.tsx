@@ -142,7 +142,7 @@ describe('Chi tiêu tab', () => {
     const trip = seed({ budget: 5_000_000, expenses });
     render(<BudgetReport trip={trip} />);
     expect(screen.getByTestId('spent-total').textContent).toBe('1.500.000đ');
-    expect(screen.getByTestId('budget-left').textContent).toBe('3.500.000đ');
+    expect(screen.getByTestId('budget-left').textContent).toBe('Còn lại 3.500.000đ');
     expect(screen.getByTestId('spent-today').textContent).toBe('200.000đ');
     expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('30');
     expect(screen.queryByText('Theo hình thức thanh toán')).toBeNull();
@@ -165,8 +165,10 @@ describe('Chi tiêu tab', () => {
   it('over budget shows "Đã vượt"; no budget shows a dash', () => {
     const over = seed({ budget: 1_000_000, expenses });
     const { unmount } = render(<BudgetReport trip={over} />);
-    expect(screen.getByText('Đã vượt')).toBeDefined();
-    expect(screen.getByTestId('budget-left').textContent).toBe('500.000đ');
+    expect(screen.getByTestId('budget-left').textContent).toBe('Đã vượt 500.000đ');
+    // F13: over budget also turns the hero red.
+    expect(screen.getByTestId('spent-total').className).toContain('text-red-600');
+    expect(screen.getByTestId('budget-left').className).toContain('text-red-700');
     unmount();
     render(<BudgetReport trip={seed({ expenses })} />);
     expect(screen.getByTestId('budget-left').textContent).toBe('—');
@@ -187,10 +189,18 @@ describe('Chi tiêu tab', () => {
     expect(screen.getByRole('progressbar').className).toContain('ring-red-500');
   });
 
-  it('list labels imported entries "từ file" and offers "Ghi chi tiêu"', () => {
+  it('list labels imported entries "từ file"; no inline add button next to the FAB', () => {
     const onAdd = vi.fn();
     render(<ExpensesView trip={seed({ expenses })} onAdd={onAdd} onEdit={() => {}} />);
     expect(screen.getAllByText('từ file')).toHaveLength(1);
+    // UI-6: the contextual FAB is the one add action on this tab — the old inline
+    // "Ghi chi tiêu" under the numbers was removed as its exact duplicate.
+    expect(screen.queryByRole('button', { name: /Ghi chi tiêu/ })).toBeNull();
+  });
+
+  it('empty state keeps its own "Ghi chi tiêu" button', () => {
+    const onAdd = vi.fn();
+    render(<ExpensesView trip={seed()} onAdd={onAdd} onEdit={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: /Ghi chi tiêu/ }));
     expect(onAdd).toHaveBeenCalledTimes(1);
   });
@@ -204,8 +214,113 @@ describe('Chi tiêu tab', () => {
     const rows = screen.getAllByTestId('expense-title').map((t) => t.closest('li')!);
     const plain = rows.find((r) => !r.textContent!.includes('Bún chả'))!;
     const noted = rows.find((r) => r.textContent!.includes('Bún chả'))!;
-    expect(within(plain).getAllByText('Ăn uống')).toHaveLength(1);
-    expect(within(noted).getAllByText('Ăn uống').length).toBeGreaterThan(0);
+    // Plain row: the title is the only "Ăn uống" text; noted row: it lives in the meta line.
+    expect(within(plain).getByTestId('expense-title').textContent).toBe('Ăn uống');
+    expect(plain.textContent!.split('Ăn uống')).toHaveLength(2); // exactly once
+    expect(within(noted).getByTestId('expense-title').textContent).toBe('Bún chả');
+    expect(noted.textContent).toContain('Ăn uống ·');
+    // UI-6: every row leads with a tinted category icon cell (decorative — aria-hidden).
+    expect(plain.querySelector('[aria-hidden="true"] svg')).not.toBeNull();
+  });
+
+  it('F12: filters are wrapping chip groups with aria-pressed — same state, toggle-off, Xóa lọc', () => {
+    render(<ExpensesView trip={seed({ expenses })} onAdd={() => {}} onEdit={() => {}} />);
+    const filters = screen.getByTestId('expense-filters');
+    // No <select> anymore; three labelled chip groups (Ngày group needs 2+ dates).
+    expect(within(filters).queryByRole('combobox')).toBeNull();
+    const catGroup = within(filters).getByRole('group', { name: 'Danh mục' });
+    const payGroup = within(filters).getByRole('group', { name: 'Thanh toán' });
+    expect(within(filters).getByRole('group', { name: 'Ngày' })).toBeDefined();
+    expect(
+      within(catGroup).getByRole('button', { name: 'Ăn uống' }).getAttribute('aria-pressed'),
+    ).toBe('false');
+    expect(within(payGroup).getByRole('button', { name: 'Thẻ' }).getAttribute('aria-pressed')).toBe(
+      'false',
+    );
+
+    // Press a category chip → only matching rows stay; all three expenses listed before.
+    expect(screen.getAllByTestId('expense-title')).toHaveLength(3);
+    fireEvent.click(within(catGroup).getByRole('button', { name: 'Lưu trú' }));
+    expect(
+      within(catGroup).getByRole('button', { name: 'Lưu trú' }).getAttribute('aria-pressed'),
+    ).toBe('true');
+    expect(screen.getAllByTestId('expense-title')).toHaveLength(1);
+
+    // Pressing the active chip again toggles it off.
+    fireEvent.click(within(catGroup).getByRole('button', { name: 'Lưu trú' }));
+    expect(screen.getAllByTestId('expense-title')).toHaveLength(3);
+
+    // Payment + date filters combine; Xóa lọc resets everything in one tap.
+    fireEvent.click(within(payGroup).getByRole('button', { name: 'Chuyển khoản' }));
+    expect(screen.getAllByTestId('expense-title')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa lọc' }));
+    expect(screen.getAllByTestId('expense-title')).toHaveLength(3);
+    expect(
+      within(payGroup).getByRole('button', { name: 'Chuyển khoản' }).getAttribute('aria-pressed'),
+    ).toBe('false');
+  });
+
+  it('F12: chip groups wrap instead of scrolling sideways or clipping', () => {
+    render(<ExpensesView trip={seed({ expenses })} onAdd={() => {}} onEdit={() => {}} />);
+    for (const group of screen.getAllByRole('group')) {
+      expect(group.className).toContain('flex-wrap');
+      expect(group.className).not.toContain('overflow-x');
+    }
+  });
+
+  it('F13: "Còn lại" is a medium line right under the hero, not a legend footnote', () => {
+    seed({ budget: 5_000_000, expenses });
+    render(<BudgetReport trip={stored()} />);
+    const hero = screen.getByTestId('spent-total');
+    const left = screen.getByTestId('budget-left');
+    // Medium emphasis: bigger than caption copy, smaller than the hero; brand colour.
+    expect(left.className).toContain('text-lg');
+    expect(left.className).toContain('font-semibold');
+    expect(left.className).toContain('text-brand-700');
+    // Position: the line directly follows the hero row in reading order.
+    expect(hero.compareDocumentPosition(left) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('F17: day chart — direct value labels, striped+labelled overs, full text alternative', () => {
+    const days = [
+      exp({ id: 'd1', amount: 100_000, date: '2026-08-08' }), // under a 400k planned day? no plan → plain
+      exp({ id: 'd2', amount: 900_000, date: '2026-08-09' }),
+    ];
+    const trip = seed({
+      budget: 5_000_000,
+      expenses: days,
+      days: [
+        { id: 'day1', date: '2026-08-08', activities: [] },
+        {
+          id: 'day2',
+          date: '2026-08-09',
+          activities: [
+            {
+              id: 'act1',
+              title: 'Vé',
+              category: 'sightseeing',
+              plannedCost: 300_000,
+              status: 'planned',
+            } as never,
+          ],
+        },
+        { id: 'day3', date: '2026-08-10', activities: [] },
+      ],
+    });
+    render(<BudgetReport trip={trip} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' }));
+    // Direct labels: the actual values are visible text — nothing hover-only.
+    const chartCard = screen.getByText('Theo ngày', { exact: false }).closest('div')!;
+    const label = within(chartCard).getByText('900k');
+    expect(label).toBeDefined();
+    expect(label.className).toContain('text-red-600');
+    expect(label.className).toContain('font-bold');
+    expect(document.querySelector('.bar-stripes')).not.toBeNull();
+    // Full keyboard/screen-reader alternative: every value in a text list.
+    const text = screen.getByTestId('day-chart-text');
+    expect(text.textContent).toContain('thực tế 900.000đ');
+    expect(text.textContent).toContain('vượt dự kiến');
+    expect(text.textContent).toContain('dự kiến 300.000đ');
   });
 
   it('quick form: amount focused, icon categories, save → toast with Hoàn tác', () => {

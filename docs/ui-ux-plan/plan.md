@@ -410,3 +410,12 @@ _Tài liệu đi kèm:_
 - `mockups/A-hanh-trinh.html`, `B-buu-thiep.html`, `C-so-tay-toi-gian.html`, `tokens.html` cùng ảnh `.png`.
 - `mockups/base.css`, `icons.js` (sinh từ lucide-react, ISC), `notes.js`.
 - Mockup chỉ là tài liệu, không phải code app. Mở trực tiếp bằng trình duyệt.
+
+### Kết quả UI-6 (đã làm)
+
+- **F13 hòa giải áp vào code:** "Đã chi" giữ hero `text-3xl`; **"Còn lại Xđ"** chuyển từ chú thích cuối legend lên **dòng cỡ vừa (`text-lg` semibold brand-700) ngay dưới hero**; vượt ngân sách → hero chuyển `text-red-600` + dòng phụ đọc **"Đã vượt Xđ"** `text-red-700` (bỏ dòng cảnh báo riêng "Đã vượt ngân sách X!" vì trùng nghĩa). `data-testid="budget-left"` giữ nguyên trên dòng mới.
+- **F12 — chip lọc xuống dòng thay 3 `<select>`:** 3 nhóm `role="group"` (Danh mục / Thanh toán / Ngày) có nhãn dẫn đầu kiêm `aria-labelledby` (đúng tên nhãn select cũ), chip hình pill `flex-wrap` — **không cuộn ngang, không clip** (chip-collection-reflow); `aria-pressed`, bấm lại chip đang chọn để gỡ lọc; "Xóa lọc" giữ nguyên. Nhóm Ngày chỉ hiện khi có ≥ 2 ngày chi. Active = một ngôn ngữ brand đặc của app (`bg-brand-400`/`text-brand-900` ≈ 7.9:1), idle `bg-brand-50`/`text-brand-800` — pill phân biệt với nút picker form (rounded-btn) để không đọc nhầm là ô form.
+- **F17 — biểu đồ "Theo ngày":** nhãn số thực tế **trực tiếp trên cột** (`formatVndShort` — hết hover-only); ngày vượt dự kiến = **sọc chéo trắng trên nền đỏ** (`.bar-stripes`) + nhãn đỏ đậm — không còn chỉ màu đỏ; toàn bộ chuỗi có bản chữ `sr-only` (`day-chart-text`: "dự kiến X, thực tế Y — vượt dự kiến") nên bàn phím/screen reader đọc đủ không cần chuột; chart trang trí `aria-hidden`.
+- **Ô icon danh mục:** đầu mỗi hàng khoản chi — vuông tint `--color-cat-*` + icon lucide (mockup aqua), thay cả hai chip chữ responsive (chip `sm:inline` lẫn chip nhỏ dòng phụ) — xóa luôn bài toán co giãn B19; danh mục vẫn xuất hiện **bằng chữ** trong meta khi tiêu đề là ghi chú ("Ăn uống · Tiền mặt"), hàng không ghi chú vẫn nói tên danh mục đúng một lần.
+- **Bỏ nút inline "Ghi chi tiêu" dưới thẻ ngân sách (chủ dự án chốt):** trùng FAB `+ Chi tiêu` — nút inline vốn tồn tại chỉ vì FAB từng ẩn ở tab này; empty state giữ nút riêng trong hộp "Chưa có khoản chi nào".
+- **Kiểm chứng:** `ui3.test.tsx` 20/20 — test mới: F12 nhóm chip/aria-pressed/toggle-off/Xóa lọc, chip wrap không overflow-x, F13 vị trí+cỡ dòng Còn lại, F17 nhãn trực tiếp/sọc/sr-only, hàng không-nút-inline + empty state giữ nút. Ảnh chụp localhost 390 px: thẻ F13, 3 nhóm chip, ô icon, chart sọc đỏ ngày vượt.

@@ -1,6 +1,13 @@
 import { BudgetReport } from './BudgetReport';
 import { Pencil, Plus, Trash2, Wallet } from 'lucide-react';
-import { CATEGORY_CHIP, EXPENSE_CATEGORY_LABEL, PAYMENT_METHOD_LABEL } from './categories';
+import {
+  CATEGORY_CHIP,
+  EXPENSE_CATEGORIES,
+  EXPENSE_CATEGORY_ICON,
+  EXPENSE_CATEGORY_LABEL,
+  PAYMENT_METHOD_LABEL,
+  PAYMENT_METHODS,
+} from './categories';
 import { useState } from 'react';
 import { Button } from '../../components/Button';
 import { Chip } from '../../components/Chip';
@@ -13,8 +20,20 @@ import { useTrips } from '../../store/trips';
 import type { Expense, ExpenseCategory, PaymentMethod, Trip } from '../../types/trip';
 import { filterExpenses } from '../../lib/expenseStats';
 
-const filterCls =
-  'min-h-11 w-full min-w-0 truncate rounded-btn border border-field bg-white px-2 text-xs';
+/**
+ * Filter-chip look (F12): pill shape — distinct from form pickers (rounded-btn) so a
+ * filter never reads as a form field. Active = the app's one solid-brand language
+ * (bg-brand-400/text-brand-900, same as btnPrimary/picker active). Idle stays quiet on
+ * brand-50; both states pass contrast (brand-800/brand-50 far above 4.5:1, brand-900 on
+ * brand-400 ≈ 7.9:1) and share the standard focus ring. min-h-9 (36 px) matches the
+ * app's small-control target size; chips are wide, so the thumb target is generous.
+ */
+const filterChipCls = (active: boolean) =>
+  `inline-flex min-h-9 items-center rounded-full px-3 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand-700 ${
+    active
+      ? 'bg-brand-400 text-brand-900'
+      : 'bg-brand-50 text-brand-800 hover:bg-brand-100 active:bg-brand-100'
+  }`;
 
 /**
  * Expenses tab: entries grouped by day (newest first) with per-day totals, edit and
@@ -58,60 +77,86 @@ export function ExpensesView({
 
   return (
     <div className="space-y-4">
-      {/* The FAB is hidden on this tab, so the add button lives under the numbers (the
-          empty state below has its own). */}
-      <BudgetReport trip={trip} onAdd={trip.expenses.length > 0 ? onAdd : undefined} />
+      {/* The contextual FAB owns quick-add on this tab (UI-5/UI-6 decision — the old inline
+          button under the numbers was its duplicate); only the empty state keeps its own. */}
+      <BudgetReport trip={trip} />
 
       {/* Shown whenever there ARE expenses — keyed on the filtered list, a filter with no
           match used to hide the bar and its own "Xóa lọc" button (no way back). */}
       {trip.expenses.length > 0 && (
-        // B9: two equal columns that shrink with the screen (three were cut once text fields are 16 px on touch screens, #11) — the old scrolling row of
-        // auto-width selects overflowed sideways at 360–390 px. Short default labels.
-        <div className="grid grid-cols-2 gap-1.5" data-testid="expense-filters">
-          <select
-            aria-label="Lọc danh mục"
-            className={filterCls}
-            value={catFilter}
-            onChange={(e) => setCatFilter(e.target.value as ExpenseCategory | '')}
+        // F12: the three <select> filters become chip groups that WRAP (never a clipped or
+        // sideways-scrolling row — chip-collection-reflow). Same single-value filter state
+        // as before; a pressed chip toggles off when tapped again. Group captions double as
+        // the groups' accessible names (aria-labelledby), matching the old select labels.
+        <div className="space-y-2" data-testid="expense-filters">
+          <div
+            className="flex flex-wrap items-center gap-1.5"
+            role="group"
+            aria-labelledby="flt-cat"
           >
-            <option value="">Danh mục</option>
-            {Object.entries(EXPENSE_CATEGORY_LABEL).map(([k, v]) => (
-              <option key={k} value={k}>
-                {v}
-              </option>
+            <span id="flt-cat" className="mr-0.5 text-caption font-medium text-slate-500">
+              Danh mục
+            </span>
+            {EXPENSE_CATEGORIES.map((c) => (
+              <button
+                key={c}
+                type="button"
+                aria-pressed={catFilter === c}
+                onClick={() => setCatFilter(catFilter === c ? '' : c)}
+                className={filterChipCls(catFilter === c)}
+              >
+                {EXPENSE_CATEGORY_LABEL[c]}
+              </button>
             ))}
-          </select>
-          <select
-            aria-label="Lọc thanh toán"
-            className={filterCls}
-            value={payFilter}
-            onChange={(e) => setPayFilter(e.target.value as PaymentMethod | '')}
+          </div>
+          <div
+            className="flex flex-wrap items-center gap-1.5"
+            role="group"
+            aria-labelledby="flt-pay"
           >
-            <option value="">Thanh toán</option>
-            {Object.entries(PAYMENT_METHOD_LABEL).map(([k, v]) => (
-              <option key={k} value={k}>
-                {v}
-              </option>
+            <span id="flt-pay" className="mr-0.5 text-caption font-medium text-slate-500">
+              Thanh toán
+            </span>
+            {PAYMENT_METHODS.map((m) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={payFilter === m}
+                onClick={() => setPayFilter(payFilter === m ? '' : m)}
+                className={filterChipCls(payFilter === m)}
+              >
+                {PAYMENT_METHOD_LABEL[m]}
+              </button>
             ))}
-          </select>
-          <select
-            aria-label="Lọc theo ngày"
-            className={filterCls}
-            value={dateFilter}
-            onChange={(e) => setDateFilter(e.target.value)}
-          >
-            <option value="">Ngày</option>
-            {expenseDates.map((d) => (
-              <option key={d} value={d}>
-                {weekdayVi(d)} {formatDayMonth(d)}
-              </option>
-            ))}
-          </select>
+          </div>
+          {expenseDates.length > 1 && (
+            <div
+              className="flex flex-wrap items-center gap-1.5"
+              role="group"
+              aria-labelledby="flt-date"
+            >
+              <span id="flt-date" className="mr-0.5 text-caption font-medium text-slate-500">
+                Ngày
+              </span>
+              {expenseDates.map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  aria-pressed={dateFilter === d}
+                  aria-label={`${weekdayVi(d)} ${formatDayMonth(d)}`}
+                  onClick={() => setDateFilter(dateFilter === d ? '' : d)}
+                  className={`${filterChipCls(dateFilter === d)} tabular-nums`}
+                >
+                  {formatDayMonth(d).slice(0, 5)}
+                </button>
+              ))}
+            </div>
+          )}
           {filtering && (
             <button
               type="button"
               onClick={clearFilters}
-              className="min-h-11 rounded-btn px-2 text-sm font-medium text-brand-700"
+              className="min-h-9 rounded-btn px-2 text-sm font-medium text-brand-700 outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
             >
               Xóa lọc
             </button>
@@ -149,64 +194,59 @@ export function ExpensesView({
               </p>
             </header>
             <ul className="divide-y">
-              {items.map((e) => (
-                <li key={e.id} className="flex items-center gap-3 px-4 py-2.5">
-                  {/* Category chip only when the title is a note: without one the title IS the
-                      category ("Ăn uống" + chip "Ăn uống" said it twice). */}
-                  {e.note && (
+              {items.map((e) => {
+                const Icon = EXPENSE_CATEGORY_ICON[e.category];
+                return (
+                  <li key={e.id} className="flex items-center gap-3 px-4 py-2.5">
+                    {/* Category icon cell (UI-6 mockup): one tinted square per row — scannable
+                      at a glance, and it replaces both responsive text chips (the B19 squeeze
+                      is gone with them). The category still appears as TEXT in the meta line
+                      whenever the title is a note — an icon alone is not self-explanatory. */}
                     <span
-                      className={`hidden shrink-0 rounded-chip px-2 py-1 text-xs font-medium sm:inline ${CATEGORY_CHIP[e.category]}`}
+                      aria-hidden="true"
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${CATEGORY_CHIP[e.category]}`}
                     >
-                      {EXPENSE_CATEGORY_LABEL[e.category]}
+                      <Icon size={16} />
                     </span>
-                  )}
-                  <div className="min-w-0 flex-1">
-                    {/* B19: at 360 px the chip, amount and buttons left the name ~57 px, cut to
-                        a few letters. Below `sm` the chip moves to the second line and the
-                        name gets up to 3 lines (2 from `sm`). */}
-                    <p
-                      data-testid="expense-title"
-                      className="line-clamp-3 text-sm font-medium break-words sm:line-clamp-2"
-                      title={e.note || undefined}
+                    <div className="min-w-0 flex-1">
+                      <p
+                        data-testid="expense-title"
+                        className="line-clamp-3 text-sm font-medium break-words sm:line-clamp-2"
+                        title={e.note || undefined}
+                      >
+                        {e.note || EXPENSE_CATEGORY_LABEL[e.category]}
+                      </p>
+                      <p className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                        {e.note && `${EXPENSE_CATEGORY_LABEL[e.category]} · `}
+                        {PAYMENT_METHOD_LABEL[e.paymentMethod]}
+                        {e.source === 'import' && (
+                          <Chip tone="slate" className="px-1.5 py-0 text-caption">
+                            từ file
+                          </Chip>
+                        )}
+                      </p>
+                    </div>
+                    <span className="shrink-0 text-sm font-semibold whitespace-nowrap tabular-nums">
+                      {formatVnd(e.amount)}
+                    </span>
+                    <button
+                      onClick={() => onEdit(e)}
+                      aria-label="Sửa khoản chi"
+                      // 36 px targets (were 27): thumb-sized without crowding the amount.
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-chip text-slate-500 hover:bg-slate-100 hover:text-slate-600"
                     >
-                      {e.note || EXPENSE_CATEGORY_LABEL[e.category]}
-                    </p>
-                    <p className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
-                      {e.note && (
-                        <span
-                          className={`rounded px-1.5 py-px text-caption font-medium sm:hidden ${CATEGORY_CHIP[e.category]}`}
-                        >
-                          {EXPENSE_CATEGORY_LABEL[e.category]}
-                        </span>
-                      )}
-                      {PAYMENT_METHOD_LABEL[e.paymentMethod]}
-                      {e.source === 'import' && (
-                        <Chip tone="slate" className="px-1.5 py-0 text-caption">
-                          từ file
-                        </Chip>
-                      )}
-                    </p>
-                  </div>
-                  <span className="shrink-0 text-sm font-semibold whitespace-nowrap tabular-nums">
-                    {formatVnd(e.amount)}
-                  </span>
-                  <button
-                    onClick={() => onEdit(e)}
-                    aria-label="Sửa khoản chi"
-                    // 36 px targets (were 27): thumb-sized without crowding the amount.
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-chip text-slate-500 hover:bg-slate-100 hover:text-slate-600"
-                  >
-                    <Pencil size={15} />
-                  </button>
-                  <button
-                    onClick={() => setDeleting(e)}
-                    aria-label="Xóa khoản chi"
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-chip text-slate-500 hover:bg-red-50 hover:text-red-600"
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </li>
-              ))}
+                      <Pencil size={15} />
+                    </button>
+                    <button
+                      onClick={() => setDeleting(e)}
+                      aria-label="Xóa khoản chi"
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-chip text-slate-500 hover:bg-red-50 hover:text-red-600"
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           </section>
         ))
