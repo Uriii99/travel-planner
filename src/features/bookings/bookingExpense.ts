@@ -1,4 +1,4 @@
-import { rememberedMethod } from '../expenses/ExpenseForm';
+import { rememberedMethod } from '../expenses/paymentMemory';
 import { addExpense } from '../../store/tripOps';
 import type { Booking, Trip } from '../../types/trip';
 
