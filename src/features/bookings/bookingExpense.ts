@@ -47,6 +47,8 @@ export function bookingExpenseAction(
 ) {
   return {
     label: `Ghi chi ${formatVnd(cost)}`,
+    // Touches only the store: still valid after leaving the trip page.
+    keep: true,
     onClick: () => {
       // An object, not a let: TypeScript cannot see assignments made inside the updater
       // closure and would narrow a plain variable to its initial value.

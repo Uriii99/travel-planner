@@ -46,6 +46,16 @@ export function daysLostByRange(trip: Trip, startDate: string, endDate: string):
 }
 
 /** Change trip info; days keep their activities when their date stays in range. */
+/**
+ * Budget only — days, dates and everything else untouched. updateTripInfo rebuilds the
+ * days from the date range, which would drop days outside it (or invent days for a trip
+ * imported without any) on a budget-only edit (review PR #55).
+ */
+export function setTripBudget(trip: Trip, budget: number | undefined): Trip {
+  if (trip.budget === budget) return trip;
+  return touch({ ...trip, budget });
+}
+
 export function updateTripInfo(trip: Trip, { name, startDate, endDate, budget }: TripInput): Trip {
   const byDate = new Map(trip.days.map((d) => [d.date, d]));
   const days = datesInRange(startDate, endDate).map(

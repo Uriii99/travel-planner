@@ -9,7 +9,9 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Dialog } from '../../components/Dialog';
-import { dismissToast, useToast } from '../../store/toast';
+import { dismissToast, showToast, useToast } from '../../store/toast';
+import { useSync } from '../../store/sync';
+import { useAuth } from '../../store/auth';
 import { createTrip, rekeyTrip } from '../../store/tripOps';
 import { useTrips } from '../../store/trips';
 import { stubDialog, stubMatchMedia } from '../../test/jsdom';
@@ -17,6 +19,9 @@ import { LIMITS } from '../../types/limits';
 import type { Booking, Expense, Trip } from '../../types/trip';
 import { ChecklistView } from '../checklist/ChecklistView';
 import { ActivityTable } from '../itinerary/ActivityTable';
+import { TripPage } from '../itinerary/TripPage';
+import { BudgetReport } from '../expenses/BudgetReport';
+import { TripsPage } from '../trips/TripsPage';
 import { popupOffset } from '../map/spiderfy';
 import { bookingExpenseAction } from './bookingExpense';
 import { bookingEventsOn } from './bookingTimeline';
@@ -329,5 +334,102 @@ describe('review PR #55, round 3', () => {
       '2026-08-09',
     ).map((e) => e.key);
     expect(timed).toEqual(['h2:out', 'h1:in']);
+  });
+});
+
+describe('review PR #55, round 4', () => {
+  it('budget-only save keeps every day, even one outside the date range', () => {
+    const base = seed();
+    const extra = { id: 'dx', date: '2026-08-15', activities: [] };
+    const trip = seed({ days: [...base.days, extra] });
+    function Live() {
+      const t = useTrips((st) => st.trips[0]!);
+      return <BudgetReport trip={t} />;
+    }
+    render(<Live />);
+    fireEvent.click(screen.getByRole('button', { name: 'Đặt ngân sách' }));
+    fireEvent.change(screen.getByLabelText('Tổng ngân sách (đ)'), { target: { value: '8tr' } });
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Lưu ngân sách' }));
+    });
+    expect(stored().budget).toBe(8_000_000);
+    expect(stored().days.map((d) => d.id)).toEqual(trip.days.map((d) => d.id));
+  });
+
+  it('a trip with no days stays without days after a budget edit', () => {
+    seed({ days: [] });
+    function Live() {
+      const t = useTrips((st) => st.trips[0]!);
+      return <BudgetReport trip={t} />;
+    }
+    render(<Live />);
+    fireEvent.click(screen.getByRole('button', { name: 'Đặt ngân sách' }));
+    fireEvent.change(screen.getByLabelText('Tổng ngân sách (đ)'), { target: { value: '5tr' } });
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Lưu ngân sách' }));
+    });
+    expect(stored().days).toEqual([]);
+  });
+
+  it('leaving the trip page keeps a store-only action ("Ghi chi"), drops page-bound ones', () => {
+    useAuth.setState({ user: { id: 'u', username: 'an' }, status: 'authed' } as never);
+    const trip = seed({ bookings: [HOTEL] });
+    const first = render(<TripPage id={trip.id} />);
+    act(() => {
+      showToast('Đã thêm đặt chỗ', undefined, bookingExpenseAction(update, 'h1', 1, 'x'));
+    });
+    first.unmount();
+    expect(toast()!.action?.label).toMatch(/^Ghi chi/);
+    const second = render(<TripPage id={trip.id} />);
+    act(() => {
+      showToast('Đã thêm', undefined, { label: 'Xem', onClick: () => {} });
+    });
+    second.unmount();
+    expect(toast()!.action).toBeUndefined();
+  });
+
+  it('Bookings tab: an add without a price still confirms, with "Hoàn tác"', () => {
+    seed();
+    render(<LiveBookings />);
+    fireEvent.click(screen.getAllByRole('button', { name: /Thêm đặt chỗ/ })[0]!);
+    const dialog = screen.getByRole('dialog', { name: 'Thêm đặt chỗ' });
+    fireEvent.change(within(dialog).getByLabelText(/Tên/), { target: { value: 'VN245' } });
+    act(() => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Thêm' }));
+    });
+    expect(toast()!.message).toBe('Đã thêm đặt chỗ “VN245”');
+    expect(toast()!.action).toBeUndefined(); // no price → no "Ghi chi"
+    act(() => {
+      toast()!.undo!();
+    });
+    expect(stored().bookings).toHaveLength(0);
+  });
+
+  it('phone: a day whose only mapped item is a booking still gets the map summary', () => {
+    useAuth.setState({ user: { id: 'u', username: 'an' }, status: 'authed' } as never);
+    const trip = seed({
+      bookings: [{ ...HOTEL, place: { name: 'Mường Thanh', lat: 13.76, lng: 109.22 } }],
+    });
+    render(<TripPage id={trip.id} />);
+    expect(screen.getByTestId('map-summary').textContent).toContain('1 đặt chỗ');
+  });
+
+  it('the first-sync skeleton gives up after 10 s and shows the empty state', () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(NOW);
+    useTrips.setState({ trips: [], hydrated: true });
+    useSync.setState({ pulling: true });
+    render(<TripsPage />);
+    expect(screen.getByTestId('trips-sync-skeleton')).toBeDefined();
+    act(() => {
+      vi.advanceTimersByTime(9_000);
+    });
+    expect(screen.getByTestId('trips-sync-skeleton')).toBeDefined();
+    act(() => {
+      vi.advanceTimersByTime(1_500);
+    });
+    expect(screen.queryByTestId('trips-sync-skeleton')).toBeNull();
+    expect(screen.getByText('Chưa có kế hoạch nào')).toBeDefined();
+    useSync.setState({ pulling: false });
   });
 });

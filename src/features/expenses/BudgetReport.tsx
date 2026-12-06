@@ -2,7 +2,7 @@ import { ChevronDown, Copy, Download, Pencil } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { btnPrimary, btnSecondary, CARD_CLS, INPUT_CLS } from '../../components/ui';
 import { Dialog } from '../../components/Dialog';
-import { updateTripInfo } from '../../store/tripOps';
+import { setTripBudget } from '../../store/tripOps';
 import { useTrips } from '../../store/trips';
 import { daysBetween, formatDayMonth, todayInVietnam } from '../../lib/dates';
 import { getTripPhase } from '../../lib/tripPhase';
@@ -60,19 +60,11 @@ export function BudgetReport({ trip }: { trip: Trip }) {
   const parsedBudget = budgetRaw.trim() ? parseVnd(budgetRaw) : null;
   const budgetInvalid =
     budgetRaw.trim() !== '' && (parsedBudget === null || parsedBudget <= 0 || parsedBudget > 1e12);
-  // Budget-only edit reuses updateTripInfo with the unchanged identity fields — dates
-  // intact means every day object is preserved as-is (matched by date inside).
+  // Budget-only edit: patches just the budget (setTripBudget), never the days.
   const saveBudget = () => {
     if (budgetInvalid) return;
     const budget = parsedBudget ?? undefined;
-    updateTrip(trip.id, (t) =>
-      updateTripInfo(t, {
-        name: t.name,
-        startDate: t.startDate,
-        endDate: t.endDate,
-        budget,
-      }),
-    );
+    updateTrip(trip.id, (t) => setTripBudget(t, budget));
     setBudgetEdit(false);
   };
   const [copied, setCopied] = useState<'ok' | 'fail' | null>(null);

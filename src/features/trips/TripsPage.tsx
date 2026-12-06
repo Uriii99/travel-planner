@@ -15,7 +15,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { BrandMark } from '../../components/BrandMark';
-import { Fragment, Suspense, useCallback, useId, useRef, useState } from 'react';
+import { Fragment, Suspense, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ConfirmDialog } from '../../components/Dialog';
 import { btnPrimary, btnSecondary, menuItemCls } from '../../components/ui';
 import { menuPlacement, useMenuKeyboard, type MenuPlacement } from '../../lib/useMenuKeyboard';
@@ -65,9 +65,20 @@ type Editing = { mode: 'new' } | { mode: 'edit'; trip: Trip } | null;
  * big card with a shortcut to "Hôm nay", upcoming with a countdown, past ones collapsed.
  * Secondary actions live in a ⋯ menu per card.
  */
+const SKELETON_MAX_MS = 10_000;
+
 export function TripsPage() {
   const { trips, addTrip, insertTrip, updateTrip, deleteTrip } = useTrips();
   const pulling = useSync((s) => s.pulling);
+  // A first pull that never settles (captive-portal Wi-Fi: fetch neither resolves nor
+  // fails) must not hide the empty state and its create button forever — the skeleton
+  // gives up after SKELETON_MAX_MS (review PR #55).
+  const [skeletonExpired, setSkeletonExpired] = useState(false);
+  useEffect(() => {
+    if (!pulling) return;
+    const timer = setTimeout(() => setSkeletonExpired(true), SKELETON_MAX_MS);
+    return () => clearTimeout(timer);
+  }, [pulling]);
   const [importing, setImporting] = useState(false);
   const [editing, setEditing] = useState<Editing>(null);
   const [deleting, setDeleting] = useState<Trip | null>(null);
@@ -136,7 +147,7 @@ export function TripsPage() {
 
         <InstallHint />
 
-        {sorted.length === 0 && pulling ? (
+        {sorted.length === 0 && pulling && !skeletonExpired ? (
           /* First sync on a new device: skeleton cards in the list's shape instead of a
              "no trips" empty state that would lie for a beat (sau phase-8; same visual
              language as StartSkeleton — grey blocks, pulse only without reduced motion). */

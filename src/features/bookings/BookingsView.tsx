@@ -235,18 +235,21 @@ export function BookingsView({
               showToast('Đã đủ số đặt chỗ tối đa — xóa bớt để thêm mới');
               return;
             }
-            if (!editId && addedId && input.cost) {
+            if (!editId && addedId) {
+              // Every add confirms with "Hoàn tác", like the speed-dial path; "Ghi chi …"
+              // rides along only when a price was typed (review PR #55).
               const id = addedId;
               showToast(
                 `Đã thêm đặt chỗ “${input.title}”`,
-                // Same undo as the speed-dial add (review PR #55).
                 () => updateTrip(trip.id, (t) => deleteBooking(t, id)),
-                bookingExpenseAction(
-                  (fn) => updateTrip(trip.id, fn),
-                  addedId,
-                  input.cost,
-                  input.title,
-                ),
+                input.cost
+                  ? bookingExpenseAction(
+                      (fn) => updateTrip(trip.id, fn),
+                      id,
+                      input.cost,
+                      input.title,
+                    )
+                  : undefined,
               );
             }
           }}

@@ -136,7 +136,8 @@ export function TripPage({ id }: { id: string }) {
   useEffect(
     () => () => {
       const t = useToast.getState().toast;
-      if (t?.action) useToast.setState({ toast: { ...t, action: undefined } });
+      // Store-only actions (keep: "Ghi chi …") still work anywhere — keep them (review PR #55).
+      if (t?.action && !t.action.keep) useToast.setState({ toast: { ...t, action: undefined } });
     },
     [id],
   );
@@ -870,7 +871,7 @@ function Itinerary({
             />
             {/* Phones: a one-line map summary instead of an embedded mini-map (spec §5.2:
                 a map canvas over the list would swallow vertical scrolling). */}
-            {day.activities.length > 0 && (
+            {(day.activities.length > 0 || placedBookings > 0) && (
               <button
                 type="button"
                 onClick={openMap}

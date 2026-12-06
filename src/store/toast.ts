@@ -6,8 +6,12 @@ export type Toast = {
   undo?: () => void;
   /** A second, non-destructive action next to "Hoàn tác" — e.g. "Xem" jumping to where a
    *  quick-added item landed (speed-dial flow B: confirm in place, navigate by choice). */
-  action?: { label: string; onClick: () => void };
+  action?: ToastAction;
 };
+
+/** `keep`: the action only touches the store (e.g. "Ghi chi …"), so it stays useful after
+ *  the trip page that showed it unmounts; page-bound ones ("Xem") are dropped then. */
+export type ToastAction = { label: string; onClick: () => void; keep?: boolean };
 
 type ToastState = {
   toast: Toast | null;
@@ -33,11 +37,7 @@ export const TOAST_MS = 5000;
  * Show a short confirmation, optionally with "Hoàn tác" (spec §1.2 rule 5: undo beats
  * asking first). Auto-hides after 5 s.
  */
-export function showToast(
-  message: string,
-  undo?: () => void,
-  action?: { label: string; onClick: () => void },
-): void {
+export function showToast(message: string, undo?: () => void, action?: ToastAction): void {
   const toast = { id: ++seq, message, undo, action };
   useToast.setState({ toast });
   clearTimeout(timer);
