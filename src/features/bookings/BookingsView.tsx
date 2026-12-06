@@ -13,8 +13,7 @@ import {
   TrainFront,
   Trash2,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { showToast } from '../../store/toast';
+import { useState } from 'react';
 import { ConfirmDialog } from '../../components/Dialog';
 import { EmptyState } from '../../components/EmptyState';
 import { btnPrimary, CARD_CLS } from '../../components/ui';
@@ -69,16 +68,7 @@ async function copyText(text: string): Promise<boolean> {
  * stub — big departure → arrival times, the booking code large and one tap to copy (to
  * show staff at the counter). CRUD stays plain trip edits.
  */
-export function BookingsView({
-  trip,
-  openAdd,
-  onOpenAddDone,
-}: {
-  trip: Trip;
-  /** Speed-dial "+ Đặt chỗ": opens the same BookingForm as "Thêm đặt chỗ". */
-  openAdd?: boolean;
-  onOpenAddDone?: () => void;
-}) {
+export function BookingsView({ trip }: { trip: Trip }) {
   const updateTrip = useTrips((s) => s.updateTrip);
   const [form, setForm] = useState<{ edit?: Booking } | null>(null);
   const [deleting, setDeleting] = useState<Booking | null>(null);
@@ -88,19 +78,6 @@ export function BookingsView({
 
   const totalCost = trip.bookings.reduce((s, b) => s + (b.cost ?? 0), 0);
   const full = roomFor.bookings(trip) === 0;
-  useEffect(() => {
-    if (!openAdd) return;
-    // Same guard as the inline button: a full booking list cannot grow (roomFor cap).
-    // Deferred — see Itinerary's openAdd consumption for why (react-hooks/set-state-in-effect).
-    const t = setTimeout(() => {
-      if (!full) setForm({});
-      // The inline button explains itself with a title — invisible on touch; the dial
-      // path must say why nothing opened (review UI-6).
-      else showToast('Đã đủ số đặt chỗ tối đa — xóa bớt để thêm mới');
-      onOpenAddDone?.();
-    }, 0);
-    return () => clearTimeout(t);
-  }, [openAdd, full, onOpenAddDone]);
   const card = (b: Booking) => (
     <TicketCard key={b.id} b={b} onEdit={() => setForm({ edit: b })} onDelete={setDeleting} />
   );

@@ -44,10 +44,14 @@ export function ExpenseForm({
   trip,
   prefill,
   onClose,
+  addAction,
 }: {
   trip: Trip;
   prefill: ExpensePrefill;
   onClose: () => void;
+  /** Extra toast action after a quick-ADD away from the expenses tab (speed-dial flow B:
+   *  "Xem" jumps there by choice). Edits and on-tab adds never show it. */
+  addAction?: { label: string; onClick: () => void };
 }) {
   const updateTrip = useTrips((s) => s.updateTrip);
   const editing = prefill.edit;
@@ -95,9 +99,13 @@ export function ExpenseForm({
       const id = addedId;
       // Spec §1.2 rule 5: undo beats asking first.
       if (id)
-        showToast(`Đã ghi ${formatVnd(amount)}`, () => {
-          updateTrip(trip.id, (t) => deleteExpense(t, id));
-        });
+        showToast(
+          `Đã ghi ${formatVnd(amount)}`,
+          () => {
+            updateTrip(trip.id, (t) => deleteExpense(t, id));
+          },
+          addAction,
+        );
     }
     onClose();
   };

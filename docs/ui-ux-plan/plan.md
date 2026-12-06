@@ -430,3 +430,13 @@ _Tài liệu đi kèm:_
 - **Vị trí:** cùng toạ độ FAB cũ (pb công thức 9rem giữ nguyên, giờ đồng nhất mọi tab); tab Hành lý nâng lên trên thanh thêm dính đáy; ẩn khi có xung đột sync như trước. `FAB_CLS`/`FAB_LOOK`/`FAB_FREE_CLS` trong ui.ts bị xóa (dead) — test công thức clearance giờ đo DOM thật của dial.
 - **Kiểm chứng:** `itineraryUi3.test.tsx` — 6 test speed dial (một dial mọi tab, 4 mục đúng thứ tự, từng mục vào đúng flow + đúng tab, Escape/scrim đóng); `ui2.test.tsx` padding đồng nhất + công thức clearance đo từ DOM render; `today/ui2.test.tsx` hợp đồng nút inline cập nhật.
 
+### Flow B — form tại chỗ, toast "Xem" (chủ dự án chốt qua mockup `speeddial-inplace.html`)
+
+- **Chọn mục speed dial KHÔNG nhảy tab nữa:** form mở ngay trên tab đang đứng — nhất quán với `+ Chi tiêu` vốn đã thế. Hủy/đóng form = không đi đâu cả. Cơ chế "intent flag + tab consume" (vòng 1) bị xóa hoàn toàn khỏi Itinerary/BookingsView/ChecklistView.
+- **Sau khi Lưu: ở nguyên tab + toast** `Đã thêm …` với **hai hành động `Xem` · `Hoàn tác`** — Xem mới nhảy sang tab đích (quyền quyết định của người dùng), Hoàn tác xóa món vừa thêm (id capture qua synchronous updater — pattern sẵn có của ExpenseForm). Thêm khi đã đứng sẵn tab đích → toast chỉ có Hoàn tác (món đã thấy ngay, Xem thừa).
+- **`+ Hành lý` có dialog riêng mới** (`ChecklistItemDialog` — tên món + nhóm với datalist nhóm hiện có): hành lý vốn chỉ có thanh nhập dính đáy trong tab, không với tới được từ tab khác.
+- **`+ Hoạt động` mặc định ngày hôm nay** (trong chuyến) hoặc ngày 1 — đổi được ngay bằng ô chọn ngày sẵn có trong ActivityDialog.
+- **Chốt chặn đầy danh sách ở dial:** bookings/checklist chạm trần → toast giải thích ngay, không mở form chết.
+- **Toast system mở rộng:** `showToast(message, undo?, action?)` — action tùy chọn render trước Hoàn tác, backward-compatible với mọi caller cũ.
+
+

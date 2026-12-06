@@ -27,7 +27,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { SectionBoundary } from '../../components/SectionBoundary';
 import { Z } from '../../lib/z';
 import { LG_QUERY, useMediaQuery } from '../../lib/useMediaQuery';
@@ -37,7 +37,12 @@ import { formatDateRange, todayInVietnam } from '../../lib/dates';
 import { linkClick } from '../../lib/router';
 import {
   addActivity,
+  addBooking,
+  addChecklistItem,
   deleteActivity,
+  deleteBooking,
+  removeChecklistItems,
+  roomFor,
   findActivity,
   moveActivity,
   restoreActivity,
@@ -61,6 +66,8 @@ import { SortableActivityCard } from './SortableActivityCard';
 import { AccountMenu } from '../../components/AccountMenu';
 import { OfflineBar, SyncStatus } from '../../components/SyncStatus';
 import { SpeedDial } from '../../components/SpeedDial';
+import { BookingForm } from '../bookings/BookingForm';
+import { ChecklistItemDialog } from '../checklist/ChecklistItemDialog';
 import { btnPrimary, btnSecondary } from '../../components/ui';
 import { EmptyState } from '../../components/EmptyState';
 import { safeHttpUrl } from '../../lib/url';
@@ -86,18 +93,15 @@ export function TripPage({ id }: { id: string }) {
       : 'plan',
   );
   const [expenseForm, setExpenseForm] = useState<ExpensePrefill | null>(null);
-  // Speed-dial intents: the target tab consumes its flag once mounted (the dial can fire
-  // from ANY tab, so e.g. "+ Hoạt động" switches to the planner first — the flag waits).
-  const [addActivity, setAddActivity] = useState(false);
-  const [addBooking, setAddBooking] = useState(false);
-  const [addItem, setAddItem] = useState(false);
-  // Stable "consumed" callbacks: an inline arrow changed every render and restarted the
-  // views' deferred open timers (review UI-6). A tab click also drops any intent not yet
-  // consumed — a view unmounted before its timer fired must not open a form on a later
-  // visit.
-  const activityAddDone = useCallback(() => setAddActivity(false), []);
-  const bookingAddDone = useCallback(() => setAddBooking(false), []);
-  const itemAddDone = useCallback(() => setAddItem(false), []);
+  // Speed-dial quick-adds open their form IN PLACE over whichever tab is showing (owner
+  // decision — flow B of mockup/speeddial-inplace.html): the tab never jumps first, and
+  // Hủy never navigates. After a successful save the user stays put and a toast confirms
+  // with "Hoàn tác" — plus "Xem" to jump to the item's tab BY CHOICE when the add happened
+  // away from it.
+  const [activityAdd, setActivityAdd] = useState(false);
+  const [bookingAdd, setBookingAdd] = useState(false);
+  const [itemAdd, setItemAdd] = useState(false);
+  const updateTrip = useTrips((s) => s.updateTrip);
   // Sync conflicts demand a decision at the bottom of the screen — the FAB must not sit
   // on top of them or "Dùng bản server" becomes untappable on phones (review phase-3 1.2).
   const hasConflicts = useSync((st) => Object.keys(st.conflicts).length > 0);
@@ -134,12 +138,7 @@ export function TripPage({ id }: { id: string }) {
             ).map(([key, label, Icon]) => (
               <button
                 key={key}
-                onClick={() => {
-                  setScreen(key);
-                  setAddActivity(false);
-                  setAddBooking(false);
-                  setAddItem(false);
-                }}
+                onClick={() => setScreen(key)}
                 aria-current={screen === key}
                 // Desktop: underlined tabs like the login screen — the old solid teal block
                 // took a fifth of the bar and outweighed the page itself.
@@ -170,22 +169,15 @@ export function TripPage({ id }: { id: string }) {
             />
           </div>
         )}
-        {screen === 'plan' && (
-          <Itinerary
-            trip={trip}
-            onLogExpense={openLogExpense}
-            openAdd={addActivity}
-            onOpenAddDone={activityAddDone}
-          />
-        )}
+        {screen === 'plan' && <Itinerary trip={trip} onLogExpense={openLogExpense} />}
         {screen === 'bookings' && (
           <div className="mx-auto max-w-3xl">
-            <BookingsView trip={trip} openAdd={addBooking} onOpenAddDone={bookingAddDone} />
+            <BookingsView trip={trip} />
           </div>
         )}
         {screen === 'checklist' && (
           <div className="mx-auto max-w-3xl">
-            <ChecklistView trip={trip} focusAdd={addItem} onFocusAddDone={itemAddDone} />
+            <ChecklistView trip={trip} />
           </div>
         )}
         {screen === 'expenses' && (
@@ -203,9 +195,7 @@ export function TripPage({ id }: { id: string }) {
       {/* One speed dial for the whole trip (owner decision, supersedes the per-tab
           contextual FABs of UI-5): every quick-add lives behind the same + button in the
           same corner on every tab — and it also closes the "quick expense" gap the
-          contextual design left on Hôm nay/Đặt chỗ/Hành lý. Each item opens the very same
-          form/flow as its inline counterpart; activity/booking/item first switch to their
-          tab, where the view consumes the pending intent. Hidden during a sync conflict —
+          contextual design left on Hôm nay/Đặt chỗ/Hành lý. Hidden during a sync conflict —
           it would sit on the resolution buttons. */}
       <SpeedDial
         hidden={hasConflicts}
@@ -216,10 +206,7 @@ export function TripPage({ id }: { id: string }) {
             label: '+ Hoạt động',
             icon: CalendarPlus,
             tint: 'dial-activity',
-            onSelect: () => {
-              setScreen('plan');
-              setAddActivity(true);
-            },
+            onSelect: () => setActivityAdd(true),
           },
           {
             key: 'expense',
@@ -234,8 +221,13 @@ export function TripPage({ id }: { id: string }) {
             icon: Ticket,
             tint: 'dial-booking',
             onSelect: () => {
-              setScreen('bookings');
-              setAddBooking(true);
+              // Same cap as the bookings tab's own disabled button — say why instead of
+              // opening a form whose save would no-op (review UI-6 round 2).
+              if (roomFor.bookings(trip) === 0) {
+                showToast('Đã đủ số đặt chỗ tối đa — xóa bớt để thêm mới');
+                return;
+              }
+              setBookingAdd(true);
             },
           },
           {
@@ -244,15 +236,111 @@ export function TripPage({ id }: { id: string }) {
             icon: Backpack,
             tint: 'dial-item',
             onSelect: () => {
-              setScreen('checklist');
-              setAddItem(true);
+              if (roomFor.checklist(trip) === 0) {
+                showToast('Đã đủ số món tối đa — xóa bớt món cũ để thêm mới');
+                return;
+              }
+              setItemAdd(true);
             },
           },
         ]}
       />
 
       {expenseForm && (
-        <ExpenseForm trip={trip} prefill={expenseForm} onClose={() => setExpenseForm(null)} />
+        <ExpenseForm
+          trip={trip}
+          prefill={expenseForm}
+          onClose={() => setExpenseForm(null)}
+          addAction={
+            screen !== 'expenses'
+              ? { label: 'Xem', onClick: () => setScreen('expenses') }
+              : undefined
+          }
+        />
+      )}
+
+      {/* In-place quick-add dialogs (speed-dial flow B). Every save wrapper uses the
+          synchronous-updater id capture of ExpenseForm, then confirms with the app's
+          undo-toast idiom — plus a "Xem" action when the item landed on another tab, so
+          navigating there is the user's choice, never a surprise. */}
+      {activityAdd && (
+        <ActivityDialog
+          days={trip.days}
+          dayId={(trip.days.find((d) => d.date === todayInVietnam()) ?? trip.days[0]!).id}
+          onClose={() => setActivityAdd(false)}
+          near={nearPlace(
+            trip,
+            (trip.days.find((d) => d.date === todayInVietnam()) ?? trip.days[0]!).id,
+          )}
+          onSave={(input, toDayId) => {
+            let addedId: string | undefined;
+            updateTrip(trip.id, (t) => {
+              const next = addActivity(t, toDayId, input);
+              if (next !== t) {
+                const day = next.days.find((d) => d.id === toDayId);
+                addedId = day?.activities[day.activities.length - 1]?.id;
+              }
+              return next;
+            });
+            if (!addedId) return;
+            const id = addedId;
+            showToast(
+              `Đã thêm “${input.title}”`,
+              () => updateTrip(trip.id, (t) => deleteActivity(t, id)),
+              screen !== 'plan' ? { label: 'Xem', onClick: () => setScreen('plan') } : undefined,
+            );
+          }}
+          onDelete={() => {}}
+        />
+      )}
+
+      {bookingAdd && (
+        <BookingForm
+          trip={trip}
+          onClose={() => setBookingAdd(false)}
+          onSave={(input) => {
+            const before = new Set(trip.bookings.map((b) => b.id));
+            let addedId: string | undefined;
+            updateTrip(trip.id, (t) => {
+              const next = addBooking(t, input);
+              if (next !== t) addedId = next.bookings.find((b) => !before.has(b.id))?.id;
+              return next;
+            });
+            if (!addedId) return;
+            const id = addedId;
+            showToast(
+              `Đã thêm đặt chỗ “${input.title}”`,
+              () => updateTrip(trip.id, (t) => deleteBooking(t, id)),
+              screen !== 'bookings'
+                ? { label: 'Xem', onClick: () => setScreen('bookings') }
+                : undefined,
+            );
+          }}
+        />
+      )}
+
+      {itemAdd && (
+        <ChecklistItemDialog
+          trip={trip}
+          onClose={() => setItemAdd(false)}
+          onSave={(text, group) => {
+            let addedId: string | undefined;
+            updateTrip(trip.id, (t) => {
+              const next = addChecklistItem(t, text, group);
+              if (next !== t) addedId = next.checklist[next.checklist.length - 1]?.id;
+              return next;
+            });
+            if (!addedId) return;
+            const id = addedId;
+            showToast(
+              `Đã thêm “${text}” vào hành lý`,
+              () => updateTrip(trip.id, (t) => removeChecklistItems(t, new Set([id]))),
+              screen !== 'checklist'
+                ? { label: 'Xem', onClick: () => setScreen('checklist') }
+                : undefined,
+            );
+          }}
+        />
       )}
     </>
   );
@@ -383,16 +471,9 @@ function initialDay(trip: Trip): number {
 function Itinerary({
   trip,
   onLogExpense,
-  openAdd,
-  onOpenAddDone,
 }: {
   trip: Trip;
   onLogExpense: (activity: Activity) => void;
-  /** Speed-dial "+ Hoạt động": opens the very same ActivityDialog as the inline buttons
-   *  (viewed day, same defaults). The flag can arrive before this tab mounts — consumed
-   *  here, then cleared so a later remount does not re-fire it. */
-  openAdd?: boolean;
-  onOpenAddDone?: () => void;
 }) {
   const updateTrip = useTrips((s) => s.updateTrip);
   const [importing, setImporting] = useState(false);
@@ -414,17 +495,6 @@ function Itinerary({
   const [mapOpened, setMapOpened] = useState(false);
   const loadMap = isDesktop || mapOpened;
   const [editing, setEditing] = useState<{ activity?: Activity } | null>(null);
-  useEffect(() => {
-    if (!openAdd) return;
-    // Deferred a macrotask: consuming an external intent is a legitimate effect, but a
-    // synchronous setState here would cascade inside the dial's own close-commit
-    // (react-hooks/set-state-in-effect).
-    const t = setTimeout(() => {
-      setEditing({});
-      onOpenAddDone?.();
-    }, 0);
-    return () => clearTimeout(t);
-  }, [openAdd, onOpenAddDone]);
   /** Card / table "Xóa": delete now, undo from the toast (back in place, expenses re-linked). */
   const removeActivity = (a: Activity) => {
     const at = findActivity(trip, a.id);

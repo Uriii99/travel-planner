@@ -25,6 +25,18 @@ export function Toaster() {
       }`}
     >
       <span className="min-w-0 flex-1">{toast.message}</span>
+      {toast.action && (
+        <button
+          type="button"
+          onClick={() => {
+            toast.action?.onClick();
+            dismissToast(toast.id);
+          }}
+          className="shrink-0 rounded-chip px-2 py-1 font-semibold text-brand-200 hover:bg-white/10"
+        >
+          {toast.action.label}
+        </button>
+      )}
       {toast.undo && (
         <button
           type="button"

@@ -34,17 +34,7 @@ const MAX_TEMPLATE_ITEMS = 200;
  * Templates are per-user server rows (cached locally for offline APPLY); applying one
  * MERGES into the list — what is already packed stays ticked.
  */
-export function ChecklistView({
-  trip,
-  focusAdd,
-  onFocusAddDone,
-}: {
-  trip: Trip;
-  /** Speed-dial "+ Hành lý": the checklist's own add bar IS the add flow (no dialog) —
-   *  so the dial lands the user on this tab with the item field already focused. */
-  focusAdd?: boolean;
-  onFocusAddDone?: () => void;
-}) {
+export function ChecklistView({ trip }: { trip: Trip }) {
   const updateTrip = useTrips((s) => s.updateTrip);
   const templates = useTemplates((s) => s.templates);
   const [text, setText] = useState('');
@@ -54,12 +44,6 @@ export function ChecklistView({
   const [tplMsg, setTplMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const textRef = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (focusAdd) {
-      textRef.current?.focus();
-      onFocusAddDone?.();
-    }
-  }, [focusAdd, onFocusAddDone]);
 
   useEffect(() => {
     void loadTemplates();
