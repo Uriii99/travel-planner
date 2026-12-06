@@ -964,6 +964,20 @@ describe('speed dial — review UI-6 round 4', () => {
     expect(useToast.getState().toast?.message).toContain('chưa có ngày');
   });
 
+  it('the Lịch trình tab of a trip with no days shows an empty state instead of crashing', () => {
+    const trip = { ...seed(), days: [] };
+    useTrips.setState({ trips: [trip], hydrated: true });
+    render(<TripPage id={trip.id} />); // a future trip opens on Lịch trình
+    expect(
+      within(nav()).getByRole('button', { name: 'Lịch trình' }).getAttribute('aria-current'),
+    ).toBe('true');
+    expect(screen.getByText('Kế hoạch này chưa có ngày nào')).toBeDefined();
+    // every other tab still renders for it
+    for (const tab of ['Hôm nay', 'Đặt chỗ', 'Chi tiêu', 'Hành lý', 'Lịch trình'])
+      fireEvent.click(within(nav()).getByRole('button', { name: tab }));
+    expect(screen.getByText('Kế hoạch này chưa có ngày nào')).toBeDefined();
+  });
+
   it('confirming a duplicate does not also run its cancel callback', () => {
     const proceed = vi.fn();
     const onCancel = vi.fn();

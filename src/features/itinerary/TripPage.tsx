@@ -3,6 +3,7 @@ import {
   Backpack,
   CalendarPlus,
   CalendarCheck,
+  CalendarX,
   Check,
   FileUp,
   List,
@@ -226,9 +227,20 @@ export function TripPage({ id }: { id: string }) {
             />
           </div>
         )}
-        {screen === 'plan' && (
-          <Itinerary trip={trip} onLogExpense={openLogExpense} reveal={reveal} />
-        )}
+        {screen === 'plan' &&
+          // An imported trip may carry no days (the schema has no minimum) — Itinerary
+          // needs a day to show, so say so instead of crashing the page.
+          (trip.days.length > 0 ? (
+            <Itinerary trip={trip} onLogExpense={openLogExpense} reveal={reveal} />
+          ) : (
+            <div className="mx-auto max-w-3xl">
+              <EmptyState
+                icon={CalendarX}
+                title="Kế hoạch này chưa có ngày nào"
+                hint="Lịch trình cần ít nhất một ngày để xếp hoạt động. Các tab khác vẫn dùng bình thường."
+              />
+            </div>
+          ))}
         {screen === 'bookings' && (
           <div className="mx-auto max-w-3xl">
             <BookingsView trip={trip} />
