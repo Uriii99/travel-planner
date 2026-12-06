@@ -148,7 +148,7 @@ export function TripPage({ id }: { id: string }) {
       const matches = [...document.querySelectorAll<HTMLElement>(selector)];
       const el = matches.find((n) => n.offsetParent) ?? matches[0];
       if (!el) return false;
-      const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
       el.scrollIntoView({ block: 'center', behavior: smooth ? 'smooth' : 'auto' });
       // Restart the animation even when the class is still on from the previous reveal
       // of the same row (auto flash, then Xem within 1.9 s) — remove, reflow, re-add
@@ -437,7 +437,12 @@ export function TripPage({ id }: { id: string }) {
               if (next !== t) addedId = next.bookings.find((b) => !before.has(b.id))?.id;
               return next;
             });
-            if (!addedId) return;
+            if (!addedId) {
+              // The cap filled up (sync pull) while the form was open — say so instead of
+              // closing silently, like the activity path (review UI-6 round 7).
+              showToast('Đã đủ số đặt chỗ tối đa — xóa bớt để thêm mới');
+              return;
+            }
             const id = addedId;
             showToast(
               `Đã thêm đặt chỗ “${input.title}”`,
@@ -466,7 +471,10 @@ export function TripPage({ id }: { id: string }) {
               if (next !== t) addedId = next.checklist[next.checklist.length - 1]?.id;
               return next;
             });
-            if (!addedId) return;
+            if (!addedId) {
+              showToast('Đã đủ số món tối đa — xóa bớt món cũ để thêm mới');
+              return;
+            }
             const id = addedId;
             showToast(
               `Đã thêm “${text}” vào hành lý`,

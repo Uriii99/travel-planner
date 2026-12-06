@@ -553,7 +553,7 @@ describe('speed dial — review round 5 (auto-reveal + duplicate guard)', () => 
     await addBooking('Vé máy bay SGN-DAD');
     await addBooking('Vé máy bay SGN-DAD');
     expect(useTrips.getState().trips[0]!.bookings).toHaveLength(1);
-    const confirm = await screen.findByRole('dialog', { name: 'Đã có món trùng tên' });
+    const confirm = await screen.findByRole('dialog', { name: 'Đã có đặt chỗ trùng tên' });
     fireEvent.click(within(confirm).getByRole('button', { name: 'Thêm nữa' }));
     expect(useTrips.getState().trips[0]!.bookings).toHaveLength(2);
   });
@@ -577,12 +577,12 @@ describe('speed dial — review round 5 (auto-reveal + duplicate guard)', () => 
     await addActivity('Ăn sáng', day1);
     // same day + same title → guard
     await addActivity('Ăn sáng', day1);
-    const confirm = await screen.findByRole('dialog', { name: 'Đã có món trùng tên' });
+    const confirm = await screen.findByRole('dialog', { name: 'Đã có hoạt động trùng tên' });
     fireEvent.click(within(confirm).getByRole('button', { name: 'Hủy' }));
     expect(useTrips.getState().trips[0]!.days[0]!.activities).toHaveLength(1);
     // another day + same title → NO guard, adds straight away (daily repeats are legit)
     await addActivity('Ăn sáng', day2);
-    expect(screen.queryByRole('dialog', { name: 'Đã có món trùng tên' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Đã có hoạt động trùng tên' })).toBeNull();
     expect(useTrips.getState().trips[0]!.days[1]!.activities).toHaveLength(1);
   });
 });
@@ -1245,7 +1245,7 @@ describe('speed dial — review UI-6 round 6', () => {
     await addBooking('Vé tàu');
     const form = await addBooking('Vé tàu');
     fireEvent.click(
-      within(await screen.findByRole('dialog', { name: 'Đã có món trùng tên' })).getByRole(
+      within(await screen.findByRole('dialog', { name: 'Đã có đặt chỗ trùng tên' })).getByRole(
         'button',
         { name: 'Hủy' },
       ),
@@ -1289,13 +1289,204 @@ describe('speed dial — review UI-6 round 6', () => {
     await add('Eo Gió');
     await add('Eo Gió');
     fireEvent.click(
-      within(await screen.findByRole('dialog', { name: 'Đã có món trùng tên' })).getByRole(
+      within(await screen.findByRole('dialog', { name: 'Đã có hoạt động trùng tên' })).getByRole(
         'button',
         { name: 'Hủy' },
       ),
     );
     await tick();
     expect(document.activeElement?.id).toBe('act-title');
+  });
+});
+
+describe('speed dial — review UI-6 round 7', () => {
+  const nav = () => screen.getByRole('navigation', { name: 'Chế độ xem kế hoạch' });
+  const openDial = () => {
+    fireEvent.click(document.querySelector<HTMLElement>('[data-fab]')!);
+    return screen.getByRole('menu');
+  };
+  const tick = () => act(async () => await new Promise((r) => setTimeout(r, 20)));
+  const stored = () => useTrips.getState().trips[0]!;
+  const dupConfirm = (name: string) => screen.findByRole('dialog', { name });
+
+  it('docked bar: after "Thêm nữa" the caret returns to the item field — deferred past the modal', async () => {
+    const trip = seed();
+    render(<TripPage id={trip.id} />);
+    fireEvent.click(within(nav()).getByRole('button', { name: 'Hành lý' }));
+    const bar = await screen.findByTestId('checklist-add-bar');
+    const field = within(bar).getByLabelText('Món cần mang') as HTMLInputElement;
+    const type = (name: string) => {
+      fireEvent.change(field, { target: { value: name } });
+      fireEvent.click(within(bar).getByRole('button', { name: 'Thêm món' }));
+    };
+    type('Áo khoác');
+    type('Áo khoác');
+    const confirm = await dupConfirm('Đã có món trùng tên');
+    const focus = vi.spyOn(field, 'focus');
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Thêm nữa' }));
+    // the page is inert behind the modal at this point in a real browser
+    expect(focus).not.toHaveBeenCalled();
+    await tick();
+    expect(document.activeElement).toBe(field);
+  });
+
+  it('Escape / X on the duplicate confirm hands focus back to the form field it came from', async () => {
+    const trip = seed();
+    useToast.setState({ toast: null });
+    render(<TripPage id={trip.id} />);
+    const add = async (title: string) => {
+      fireEvent.click(within(openDial()).getByRole('menuitem', { name: /Hoạt động/ }));
+      const dialog = await screen.findByRole('dialog');
+      const input = within(dialog).getByLabelText(/Tên hoạt động/) as HTMLInputElement;
+      fireEvent.change(input, { target: { value: title } });
+      input.focus(); // Enter in the title field
+      fireEvent.submit(input.closest('form')!);
+      return input;
+    };
+    await add('Eo Gió');
+    const input = await add('Eo Gió');
+    const confirm = await dupConfirm('Đã có hoạt động trùng tên');
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Đóng' }));
+    await tick();
+    expect(document.activeElement).toBe(input);
+    expect(input.value).toBe('Eo Gió'); // X keeps the text (round 5)
+  });
+
+  it('the same item in ANOTHER group is not a duplicate (group + text identity)', async () => {
+    const trip = seed();
+    render(<TripPage id={trip.id} />);
+    fireEvent.click(within(nav()).getByRole('button', { name: 'Hành lý' }));
+    const bar = await screen.findByTestId('checklist-add-bar');
+    const type = (name: string, group: string) => {
+      fireEvent.change(within(bar).getByLabelText('Nhóm'), { target: { value: group } });
+      fireEvent.change(within(bar).getByLabelText('Món cần mang'), { target: { value: name } });
+      fireEvent.click(within(bar).getByRole('button', { name: 'Thêm món' }));
+    };
+    type('Kem chống nắng', 'Bố');
+    type('Kem chống nắng', 'Con');
+    expect(screen.queryByRole('dialog', { name: 'Đã có món trùng tên' })).toBeNull();
+    expect(stored().checklist).toHaveLength(2);
+    type('kem  chống nắng', 'con'); // same group (case/space variants) still guards
+    expect(await dupConfirm('Đã có món trùng tên')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Hủy' }));
+
+    // the dial's dialog applies the same rule
+    fireEvent.click(within(openDial()).getByRole('menuitem', { name: /Hành lý/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Thêm món đồ' });
+    fireEvent.change(within(dialog).getByLabelText(/Món cần mang/), {
+      target: { value: 'Kem chống nắng' },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/Nhóm/), { target: { value: 'Mẹ' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Thêm món' }));
+    expect(screen.queryByRole('dialog', { name: 'Đã có món trùng tên' })).toBeNull();
+    expect(stored().checklist).toHaveLength(3);
+  });
+
+  it('a cap filled by a sync pull while the form was open says why nothing was added', async () => {
+    const trip = seed();
+    useToast.setState({ toast: null });
+    render(<TripPage id={trip.id} />);
+    const real = useTrips.getState().updateTrip;
+    const fillOnSave = (patch: (t: Trip) => Partial<Trip>) =>
+      act(() =>
+        useTrips.setState({
+          updateTrip: (id, fn) => {
+            useTrips.setState((st) => ({
+              trips: st.trips.map((t) => (t.id === id ? { ...t, ...patch(t) } : t)),
+            }));
+            return real(id, fn);
+          },
+        }),
+      );
+
+    fireEvent.click(within(openDial()).getByRole('menuitem', { name: /Đặt chỗ/ }));
+    const bk = await screen.findByRole('dialog', { name: 'Thêm đặt chỗ' });
+    fireEvent.change(within(bk).getByLabelText(/^Tên/), { target: { value: 'Vé tàu' } });
+    fillOnSave(() => ({
+      bookings: Array.from({ length: LIMITS.bookings }, (_, i) => ({
+        id: `p${i}`,
+        type: 'other' as const,
+        title: `Từ máy khác ${i}`,
+        start: '2000-01-01T08:00',
+      })),
+    }));
+    fireEvent.click(within(bk).getByRole('button', { name: 'Thêm' }));
+    expect(useToast.getState().toast?.message).toContain('Đã đủ số đặt chỗ tối đa');
+    act(() => useTrips.setState({ updateTrip: real }));
+
+    useToast.setState({ toast: null });
+    fireEvent.click(within(openDial()).getByRole('menuitem', { name: /Hành lý/ }));
+    const ck = await screen.findByRole('dialog', { name: 'Thêm món đồ' });
+    fireEvent.change(within(ck).getByLabelText(/Món cần mang/), { target: { value: 'Mũ' } });
+    fillOnSave(() => ({
+      checklist: Array.from({ length: LIMITS.checklist }, (_, i) => ({
+        id: `c${i}`,
+        text: `Món ${i}`,
+        checked: false,
+      })),
+    }));
+    fireEvent.click(within(ck).getByRole('button', { name: 'Thêm món' }));
+    expect(useToast.getState().toast?.message).toContain('Đã đủ số món tối đa');
+    act(() => useTrips.setState({ updateTrip: real }));
+  });
+
+  it('the duplicate confirm names what is being added (activity / booking, not "món")', async () => {
+    const trip = seed();
+    useToast.setState({ toast: null });
+    render(<TripPage id={trip.id} />);
+    const addBooking = async (title: string) => {
+      fireEvent.click(within(openDial()).getByRole('menuitem', { name: /Đặt chỗ/ }));
+      const dialog = await screen.findByRole('dialog', { name: 'Thêm đặt chỗ' });
+      fireEvent.change(within(dialog).getByLabelText(/^Tên/), { target: { value: title } });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Thêm' }));
+    };
+    await addBooking('Vé tàu');
+    await addBooking('Vé tàu');
+    const confirm = await dupConfirm('Đã có đặt chỗ trùng tên');
+    expect(confirm.textContent).toContain('đã có trong danh sách đặt chỗ');
+  });
+
+  it('the reveal flash fades back to the element’s own background (no transparent end stop)', () => {
+    const css = readFileSync('src/index.css', 'utf8');
+    const kf = css.slice(css.indexOf('@keyframes reveal-flash'), css.indexOf('.reveal-flash {'));
+    expect(kf).toContain('var(--color-brand-100)');
+    expect(kf).not.toContain('transparent');
+  });
+
+  it('Xem still scrolls and flashes where matchMedia is missing', async () => {
+    const trip = seed();
+    useToast.setState({ toast: null });
+    render(<TripPage id={trip.id} />);
+    fireEvent.click(within(nav()).getByRole('button', { name: 'Hành lý' }));
+    fireEvent.click(within(openDial()).getByRole('menuitem', { name: /Hành lý/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Thêm món đồ' });
+    fireEvent.change(within(dialog).getByLabelText(/Món cần mang/), { target: { value: 'Mũ' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Thêm món' }));
+    const mm = window.matchMedia;
+    Object.defineProperty(window, 'matchMedia', {
+      value: undefined,
+      configurable: true,
+      writable: true,
+    });
+    try {
+      act(() => {
+        useToast.getState().toast?.action?.onClick();
+      });
+      const item = stored().checklist[0]!;
+      await waitFor(() =>
+        expect(
+          document
+            .querySelector(`[data-reveal-id="${item.id}"]`)
+            ?.classList.contains('reveal-flash'),
+        ).toBe(true),
+      );
+    } finally {
+      Object.defineProperty(window, 'matchMedia', {
+        value: mm,
+        configurable: true,
+        writable: true,
+      });
+    }
   });
 });
 

@@ -52,7 +52,10 @@ export function BookingForm({
     null;
 
   const times = useTimeFields();
-  const { guard, dialog: dupDialog } = useDuplicateConfirm();
+  const { guard, dialog: dupDialog } = useDuplicateConfirm({
+    noun: 'đặt chỗ',
+    where: 'trong danh sách đặt chỗ',
+  });
   const save = () => {
     setTouched(true);
     if (times.blockSave()) return; // an unfinished time must not save the old one

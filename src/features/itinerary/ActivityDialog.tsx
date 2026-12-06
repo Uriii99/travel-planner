@@ -35,7 +35,10 @@ type Props = {
 /** Mount only while open so the form starts from fresh values each time. */
 export function ActivityDialog({ days, dayId, activity, onClose, onSave, onDelete, near }: Props) {
   const [values, setValues] = useState<ActivityFormValues>(() => toFormValues(activity, dayId));
-  const { guard, dialog: dupDialog } = useDuplicateConfirm();
+  const { guard, dialog: dupDialog } = useDuplicateConfirm({
+    noun: 'hoạt động',
+    where: 'trong ngày này',
+  });
   const [errors, setErrors] = useState<ActivityFormErrors>({});
   const [confirmDelete, setConfirmDelete] = useState(false);
 

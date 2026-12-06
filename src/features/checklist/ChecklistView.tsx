@@ -75,18 +75,24 @@ export function ChecklistView({ trip }: { trip: Trip }) {
     const t = text.trim();
     if (!t || full) return;
     guard(
-      trip.checklist.some((i) => normName(i.text) === normName(t)),
+      // Same item in ANOTHER group is not a twin ("Kem chống nắng" for Bố and for Con) —
+      // group + text is the identity, as in template merging (review UI-6 round 7).
+      trip.checklist.some(
+        (i) => normName(i.text) === normName(t) && normName(i.group ?? '') === normName(group),
+      ),
       t,
       () => {
         updateTrip(trip.id, (tr) => addChecklistItem(tr, t, group.trim() || undefined));
         setText('');
         // Keep typing: back to the item field (also after tapping +), group is kept.
-        textRef.current?.focus();
+        // Deferred: after a confirm, the page is still inert behind its modal <dialog>
+        // until it unmounts — a focus call now would be dropped (review UI-6 round 7).
+        setTimeout(() => textRef.current?.focus(), 0);
       },
       // Hủy = "I don't want this after all": drop the stale text, keep typing position.
       () => {
         setText('');
-        textRef.current?.focus();
+        setTimeout(() => textRef.current?.focus(), 0);
       },
     );
   };

@@ -105,8 +105,9 @@ export function SpeedDial({
                 onClick={() => {
                   // Park focus on + BEFORE this item unmounts: a form opened next (native
                   // <dialog>) returns focus there on close, not to <body> (review UI-6).
-                  // An action that focuses a field itself (+ Hành lý) still wins — it runs
-                  // later.
+                  // Every action opens a form dialog today, which then focuses its own
+                  // field ([data-autofocus]); an action focusing something itself would
+                  // still win, since it runs later.
                   fabRef.current?.focus({ preventScroll: true });
                   setOpen(false);
                   a.onSelect();

@@ -37,7 +37,10 @@ export function ChecklistItemDialog({
     if (!canSave) return;
     const name = text.trim();
     guard(
-      trip.checklist.some((i) => normName(i.text) === normName(name)),
+      // group + text is the identity (same as the docked bar / template merging).
+      trip.checklist.some(
+        (i) => normName(i.text) === normName(name) && normName(i.group ?? '') === normName(group),
+      ),
       name,
       () => {
         onSave(name, group.trim() || undefined);
