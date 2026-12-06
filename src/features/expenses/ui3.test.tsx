@@ -260,7 +260,8 @@ describe('Chi tiêu tab', () => {
     ).toBe('false');
   });
 
-  it('F12: chip groups wrap instead of scrolling sideways or clipping', () => {
+  // Class-presence guard only (jsdom has no layout): real wrapping is checked visually.
+  it('F12: chip groups carry flex-wrap and no sideways-scroll class', () => {
     render(<ExpensesView trip={seed({ expenses })} onAdd={() => {}} onEdit={() => {}} />);
     for (const group of screen.getAllByRole('group')) {
       expect(group.className).toContain('flex-wrap');
@@ -283,7 +284,7 @@ describe('Chi tiêu tab', () => {
 
   it('F17: day chart — direct value labels, striped+labelled overs, full text alternative', () => {
     const days = [
-      exp({ id: 'd1', amount: 100_000, date: '2026-08-08' }), // under a 400k planned day? no plan → plain
+      exp({ id: 'd1', amount: 100_000, date: '2026-08-08' }), // no plan that day → plain bar
       exp({ id: 'd2', amount: 900_000, date: '2026-08-09' }),
     ];
     const trip = seed({
@@ -321,6 +322,103 @@ describe('Chi tiêu tab', () => {
     expect(text.textContent).toContain('thực tế 900.000đ');
     expect(text.textContent).toContain('vượt dự kiến');
     expect(text.textContent).toContain('dự kiến 300.000đ');
+  });
+
+  describe('review UI-6', () => {
+    const twoDays = [
+      exp({ id: 'a', amount: 200_000, date: '2026-08-09' }),
+      exp({ id: 'b', amount: 300_000, date: '2026-08-08' }),
+    ];
+
+    it('FAB hidden (sync conflict): an inline "Ghi chi tiêu" stands in; none otherwise', () => {
+      const onAdd = vi.fn();
+      const trip = seed({ expenses: twoDays });
+      const { rerender } = render(
+        <ExpensesView trip={trip} onAdd={onAdd} onEdit={() => {}} fabHidden />,
+      );
+      fireEvent.click(screen.getByRole('button', { name: /Ghi chi tiêu/ }));
+      expect(onAdd).toHaveBeenCalled();
+      rerender(<ExpensesView trip={trip} onAdd={onAdd} onEdit={() => {}} />);
+      expect(screen.queryByRole('button', { name: /Ghi chi tiêu/ })).toBeNull();
+    });
+
+    it('filter chips and "Xóa lọc" are 44 px touch targets', () => {
+      render(
+        <ExpensesView trip={seed({ expenses: twoDays })} onAdd={() => {}} onEdit={() => {}} />,
+      );
+      const chip = screen.getByRole('button', { name: 'Ăn uống' });
+      expect(chip.className).toContain('min-h-11');
+      expect(chip.className).not.toContain('min-h-9');
+      fireEvent.click(chip);
+      expect(screen.getByRole('button', { name: 'Xóa lọc' }).className).toContain('min-h-11');
+    });
+
+    it('an active date filter stays visible after its day loses every expense', () => {
+      const trip = seed({ expenses: twoDays });
+      const { rerender } = render(<ExpensesView trip={trip} onAdd={() => {}} onEdit={() => {}} />);
+      fireEvent.click(screen.getByRole('button', { name: /09\/08/ }));
+      const fewer = { ...trip, expenses: [twoDays[1]!] }; // only 08/08 left
+      rerender(<ExpensesView trip={fewer} onAdd={() => {}} onEdit={() => {}} />);
+      const chip = screen.getByRole('button', { name: /09\/08/ });
+      expect(chip.getAttribute('aria-pressed')).toBe('true'); // the reason is on screen…
+      fireEvent.click(chip); // …and can be tapped off
+      expect(screen.queryByText(/Không có khoản chi nào khớp bộ lọc/)).toBeNull();
+    });
+
+    it('filter group ids are unique per instance (useId)', () => {
+      const trip = seed({ expenses: twoDays });
+      render(
+        <>
+          <ExpensesView trip={trip} onAdd={() => {}} onEdit={() => {}} />
+          <ExpensesView trip={trip} onAdd={() => {}} onEdit={() => {}} />
+        </>,
+      );
+      const groups = screen.getAllByRole('group', { name: 'Danh mục' });
+      expect(groups).toHaveLength(2);
+      const ids = groups.map((g) => g.getAttribute('aria-labelledby'));
+      expect(ids[0]).not.toBe(ids[1]);
+      for (const g of groups)
+        expect(g.contains(document.getElementById(g.getAttribute('aria-labelledby')!))).toBe(true);
+    });
+
+    it('day chart: 48 px columns, nowrap labels, visible planned value, named focusable scroller', () => {
+      const trip = seed({
+        budget: 5_000_000,
+        expenses: [exp({ id: 'd2', amount: 12_500_000, date: '2026-08-09' })],
+        days: [
+          { id: 'day1', date: '2026-08-08', activities: [] },
+          {
+            id: 'day2',
+            date: '2026-08-09',
+            activities: [
+              {
+                id: 'act1',
+                title: 'Vé',
+                category: 'sightseeing',
+                plannedCost: 300_000,
+                status: 'planned',
+              } as never,
+            ],
+          },
+          { id: 'day3', date: '2026-08-10', activities: [] },
+        ],
+      });
+      render(<BudgetReport trip={trip} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' }));
+      const scroller = screen.getByRole('group', { name: /Biểu đồ chi theo ngày/ });
+      expect(scroller.getAttribute('aria-hidden')).toBeNull();
+      expect(scroller.getAttribute('tabindex')).toBe('0');
+      const col = scroller.firstElementChild!;
+      expect(col.getAttribute('aria-hidden')).toBe('true');
+      expect(col.className).toContain('min-w-12');
+      expect(within(scroller as HTMLElement).getByText('12,5tr').className).toContain(
+        'whitespace-nowrap',
+      );
+      // The plan is visible text, not hover-only.
+      expect(scroller.querySelector('[data-planned]')!.textContent).toBe('/300k');
+      expect(scroller.textContent).toContain('09/08');
+      expect(screen.getByText(/xám: dự kiến · xanh: thực tế · đỏ sọc: vượt dự kiến/)).toBeDefined();
+    });
   });
 
   it('quick form: amount focused, icon categories, save → toast with Hoàn tác', () => {

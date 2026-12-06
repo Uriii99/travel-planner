@@ -181,6 +181,7 @@ export function TripPage({ id }: { id: string }) {
               trip={trip}
               onAdd={() => setExpenseForm({})}
               onEdit={(e: Expense) => setExpenseForm({ edit: e })}
+              fabHidden={hasConflicts}
             />
           </div>
         )}

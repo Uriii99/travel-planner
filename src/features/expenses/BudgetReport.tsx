@@ -348,27 +348,38 @@ function ReportDetails({
           <p className="mb-1.5 text-xs font-semibold text-slate-500">
             Theo ngày{' '}
             <span className="font-normal">
-              (xám: dự kiến · xanh/đỏ sọc: thực tế — đỏ sọc = vượt)
+              (xám: dự kiến · xanh: thực tế · đỏ sọc: vượt dự kiến)
             </span>
           </p>
           {/* F17: values are direct labels above the bars (never hover-only), over-planned
               days get diagonal stripes + a red bold label — not red alone — and the whole
               series is mirrored in a visually-hidden list so screen readers / keyboard
-              users get every number without a mouse. */}
-          <div className="flex h-28 items-end gap-1 overflow-x-auto" aria-hidden="true">
+              users get every number without a mouse. The planned value is a visible grey
+              "/300k" under each day too (review UI-6: it was bar height + hover only).
+              The scroller itself is a named, focusable group (Chrome focuses scrollable
+              boxes anyway — an aria-hidden one was an unnamed tab stop, axe
+              aria-hidden-focus); only its columns are hidden, the list below reads them. */}
+          <div
+            role="group"
+            aria-label="Biểu đồ chi theo ngày — số liệu đọc ở danh sách ngay sau"
+            tabIndex={0}
+            className="flex h-32 items-end gap-1 overflow-x-auto rounded outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
+          >
             {pvaDay.map((d) => {
               const over = d.actual > d.planned && d.planned > 0;
               return (
                 <div
                   key={d.date}
-                  // min-w-9 (36 px): the 12 px dd/mm label (~31 px, UI-1 text-caption) must fit
-                  // its own column — at min-w-6 they overlapped on long trips (review PR #47).
-                  // The row scrolls sideways (overflow-x-auto) instead.
-                  className="flex min-w-9 flex-1 flex-col items-center gap-0.5"
+                  aria-hidden="true"
+                  // min-w-12 (48 px): the value label above the bars ("12,5tr", bold when
+                  // over ≈ 40 px) must fit its own column — at 36 px neighbouring labels ran
+                  // into each other (review UI-6; earlier min-w-6 → 9 for the dd/mm label,
+                  // review PR #47). The row scrolls sideways (overflow-x-auto) instead.
+                  className="flex min-w-12 flex-1 flex-col items-center gap-0.5"
                   title={`${formatDayMonth(d.date)}: dự kiến ${formatVnd(d.planned)} · thực tế ${formatVnd(d.actual)}`}
                 >
                   <span
-                    className={`text-caption leading-none tabular-nums ${over ? 'font-bold text-red-600' : 'text-slate-600'}`}
+                    className={`text-caption leading-none whitespace-nowrap tabular-nums ${over ? 'font-bold text-red-600' : 'text-slate-600'}`}
                   >
                     {d.actual > 0 ? formatVndShort(d.actual) : ''}
                   </span>
@@ -382,8 +393,12 @@ function ReportDetails({
                       style={{ height: `${Math.round((d.actual / maxDay) * 64)}px` }}
                     />
                   </div>
-                  <span className="text-caption text-slate-500">
-                    {formatDayMonth(d.date).slice(0, 5)}
+                  <span className="text-caption text-slate-500">{formatDayMonth(d.date)}</span>
+                  <span
+                    className="text-caption leading-none whitespace-nowrap text-slate-500 tabular-nums"
+                    data-planned=""
+                  >
+                    {d.planned > 0 ? `/${formatVndShort(d.planned)}` : ''}
                   </span>
                 </div>
               );

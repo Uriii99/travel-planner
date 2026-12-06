@@ -8,8 +8,9 @@ import {
   PAYMENT_METHOD_LABEL,
   PAYMENT_METHODS,
 } from './categories';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Button } from '../../components/Button';
+import { btnPrimary } from '../../components/ui';
 import { Chip } from '../../components/Chip';
 import { ConfirmDialog } from '../../components/Dialog';
 import { formatDayMonth, weekdayVi } from '../../lib/dates';
@@ -25,11 +26,12 @@ import { filterExpenses } from '../../lib/expenseStats';
  * filter never reads as a form field. Active = the app's one solid-brand language
  * (bg-brand-400/text-brand-900, same as btnPrimary/picker active). Idle stays quiet on
  * brand-50; both states pass contrast (brand-800/brand-50 far above 4.5:1, brand-900 on
- * brand-400 ≈ 7.9:1) and share the standard focus ring. min-h-9 (36 px) matches the
- * app's small-control target size; chips are wide, so the thumb target is generous.
+ * brand-400 ≈ 7.9:1) and share the standard focus ring. min-h-11 (44 px): the spec's
+ * touch-target floor (docs/UI_UX_SPEC.md §1) — short date chips sit close together, so
+ * 36 px let a tap land on the neighbour (review UI-6).
  */
 const filterChipCls = (active: boolean) =>
-  `inline-flex min-h-9 items-center rounded-full px-3 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand-700 ${
+  `inline-flex min-h-11 items-center rounded-full px-3 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand-700 ${
     active
       ? 'bg-brand-400 text-brand-900'
       : 'bg-brand-50 text-brand-800 hover:bg-brand-100 active:bg-brand-100'
@@ -43,11 +45,15 @@ export function ExpensesView({
   trip,
   onAdd,
   onEdit,
+  fabHidden = false,
 }: {
   trip: Trip;
   onAdd: () => void;
   onEdit: (expense: Expense) => void;
+  /** The page hides its "+ Chi tiêu" FAB (sync conflict bar) — show an inline add instead. */
+  fabHidden?: boolean;
 }) {
+  const fltId = useId();
   const updateTrip = useTrips((s) => s.updateTrip);
   const [deleting, setDeleting] = useState<Expense | null>(null);
   const [catFilter, setCatFilter] = useState<ExpenseCategory | ''>('');
@@ -63,6 +69,13 @@ export function ExpensesView({
     a.date === b.date ? b.createdAt.localeCompare(a.createdAt) : b.date.localeCompare(a.date),
   );
   const expenseDates = [...new Set(trip.expenses.map((e) => e.date))].sort();
+  // An active date filter stays visible (and can be tapped off) even when its day no
+  // longer has expenses — otherwise the group could vanish and leave an unexplained
+  // "no match" list (review UI-6).
+  const dateChips =
+    dateFilter && !expenseDates.includes(dateFilter)
+      ? [...expenseDates, dateFilter].sort()
+      : expenseDates;
   const clearFilters = () => {
     setCatFilter('');
     setPayFilter('');
@@ -81,6 +94,14 @@ export function ExpensesView({
           button under the numbers was its duplicate); only the empty state keeps its own. */}
       <BudgetReport trip={trip} />
 
+      {/* Fallback while the FAB is hidden (sync conflict): without it a trip that already
+          has expenses had no way to add one on this tab (review UI-6). */}
+      {fabHidden && trip.expenses.length > 0 && (
+        <button type="button" onClick={onAdd} className={`${btnPrimary} min-h-12 w-full text-base`}>
+          <Plus size={18} /> Ghi chi tiêu
+        </button>
+      )}
+
       {/* Shown whenever there ARE expenses — keyed on the filtered list, a filter with no
           match used to hide the bar and its own "Xóa lọc" button (no way back). */}
       {trip.expenses.length > 0 && (
@@ -92,9 +113,9 @@ export function ExpensesView({
           <div
             className="flex flex-wrap items-center gap-1.5"
             role="group"
-            aria-labelledby="flt-cat"
+            aria-labelledby={`${fltId}-cat`}
           >
-            <span id="flt-cat" className="mr-0.5 text-caption font-medium text-slate-500">
+            <span id={`${fltId}-cat`} className="mr-0.5 text-caption font-medium text-slate-500">
               Danh mục
             </span>
             {EXPENSE_CATEGORIES.map((c) => (
@@ -112,9 +133,9 @@ export function ExpensesView({
           <div
             className="flex flex-wrap items-center gap-1.5"
             role="group"
-            aria-labelledby="flt-pay"
+            aria-labelledby={`${fltId}-pay`}
           >
-            <span id="flt-pay" className="mr-0.5 text-caption font-medium text-slate-500">
+            <span id={`${fltId}-pay`} className="mr-0.5 text-caption font-medium text-slate-500">
               Thanh toán
             </span>
             {PAYMENT_METHODS.map((m) => (
@@ -129,16 +150,16 @@ export function ExpensesView({
               </button>
             ))}
           </div>
-          {expenseDates.length > 1 && (
+          {(dateChips.length > 1 || dateFilter) && (
             <div
               className="flex flex-wrap items-center gap-1.5"
               role="group"
-              aria-labelledby="flt-date"
+              aria-labelledby={`${fltId}-date`}
             >
-              <span id="flt-date" className="mr-0.5 text-caption font-medium text-slate-500">
+              <span id={`${fltId}-date`} className="mr-0.5 text-caption font-medium text-slate-500">
                 Ngày
               </span>
-              {expenseDates.map((d) => (
+              {dateChips.map((d) => (
                 <button
                   key={d}
                   type="button"
@@ -147,7 +168,7 @@ export function ExpensesView({
                   onClick={() => setDateFilter(dateFilter === d ? '' : d)}
                   className={`${filterChipCls(dateFilter === d)} tabular-nums`}
                 >
-                  {formatDayMonth(d).slice(0, 5)}
+                  {formatDayMonth(d)}
                 </button>
               ))}
             </div>
@@ -156,7 +177,7 @@ export function ExpensesView({
             <button
               type="button"
               onClick={clearFilters}
-              className="min-h-9 rounded-btn px-2 text-sm font-medium text-brand-700 outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
+              className="min-h-11 rounded-btn px-2 text-sm font-medium text-brand-700 outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
             >
               Xóa lọc
             </button>
