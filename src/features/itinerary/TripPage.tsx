@@ -28,7 +28,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { SectionBoundary } from '../../components/SectionBoundary';
 import { Z } from '../../lib/z';
 import { LG_QUERY, useMediaQuery } from '../../lib/useMediaQuery';
@@ -99,7 +99,15 @@ export function TripPage({ id }: { id: string }) {
   // Hủy never navigates. After a successful save the user stays put and a toast confirms
   // with "Hoàn tác" — plus "Xem" to jump to the item's tab BY CHOICE when the add happened
   // away from it.
-  const [activityAdd, setActivityAdd] = useState(false);
+  // The day the "+ Hoạt động" dialog opens on (null = closed).
+  const [activityAdd, setActivityAdd] = useState<string | null>(null);
+  // The day Lịch trình is showing — the dial adds there when used on that tab, like the
+  // old plan FAB did ("ngày đang xem"; review UI-6 round 6). Read only in the dial's
+  // handler, so a ref (no re-render per day switch).
+  const planDayRef = useRef<string | null>(null);
+  const onPlanDayShown = useCallback((dayId: string) => {
+    planDayRef.current = dayId;
+  }, []);
   const [bookingAdd, setBookingAdd] = useState(false);
   const [itemAdd, setItemAdd] = useState(false);
   // The toast's "Xem" always means the same thing — show me the item I just added —
@@ -160,7 +168,11 @@ export function TripPage({ id }: { id: string }) {
     // Same-tab reveals (the common case) have their row mounted already — flash at once
     // instead of one poll-tick late. The interval covers cross-tab jumps whose target
     // view still has to mount (and the itinerary its extra day-switch render).
-    if (attempt()) return cleanup;
+    // Except a Xem into Lịch trình: Itinerary first switches the phone pane from the map
+    // back to the list (setTimeout 0). The card is already mounted but hidden, and
+    // scrolling to it now would be a silent no-op that still ends the poll — the first
+    // tick (50 ms) runs after the switch (review UI-6 round 6).
+    if (!(reveal.tab === 'plan' && !reveal.auto) && attempt()) return cleanup;
     const timer = setInterval(() => {
       tries += 1;
       if (attempt() || tries >= 12) clearInterval(timer);
@@ -243,7 +255,12 @@ export function TripPage({ id }: { id: string }) {
           // An imported trip may carry no days (the schema has no minimum) — Itinerary
           // needs a day to show, so say so instead of crashing the page.
           (trip.days.length > 0 ? (
-            <Itinerary trip={trip} onLogExpense={openLogExpense} reveal={reveal} />
+            <Itinerary
+              trip={trip}
+              onLogExpense={openLogExpense}
+              reveal={reveal}
+              onDayShown={onPlanDayShown}
+            />
           ) : (
             <div className="mx-auto max-w-3xl">
               <EmptyState
@@ -295,7 +312,11 @@ export function TripPage({ id }: { id: string }) {
                 showToast('Kế hoạch chưa có ngày nào để thêm hoạt động');
                 return;
               }
-              setActivityAdd(true);
+              const viewed =
+                screen === 'plan' ? trip.days.find((d) => d.id === planDayRef.current) : undefined;
+              setActivityAdd(
+                (viewed ?? trip.days.find((d) => d.date === todayInVietnam()) ?? trip.days[0]!).id,
+              );
             },
           },
           {
@@ -359,15 +380,15 @@ export function TripPage({ id }: { id: string }) {
       {activityAdd && trip.days.length > 0 && (
         <ActivityDialog
           days={trip.days}
-          dayId={(trip.days.find((d) => d.date === todayInVietnam()) ?? trip.days[0]!).id}
-          onClose={() => setActivityAdd(false)}
-          near={nearPlace(
-            trip,
-            (trip.days.find((d) => d.date === todayInVietnam()) ?? trip.days[0]!).id,
-          )}
+          dayId={activityAdd}
+          onClose={() => setActivityAdd(null)}
+          near={nearPlace(trip, activityAdd)}
           onSave={(input, toDayId) => {
             let addedId: string | undefined;
             updateTrip(trip.id, (t) => {
+              // Day gone (sync pull while the dialog was open): leave the trip untouched —
+              // addActivity would still bump updatedAt and queue a no-op push (round 6).
+              if (!t.days.some((d) => d.id === toDayId)) return t;
               const next = addActivity(t, toDayId, input);
               if (next !== t) {
                 const day = next.days.find((d) => d.id === toDayId);
@@ -592,10 +613,12 @@ function Itinerary({
   trip,
   onLogExpense,
   reveal,
+  onDayShown,
 }: {
   trip: Trip;
   onLogExpense: (activity: Activity) => void;
   reveal: { tab: string; id: string; auto?: boolean } | null;
+  onDayShown?: (dayId: string) => void;
 }) {
   const updateTrip = useTrips((s) => s.updateTrip);
   const [importing, setImporting] = useState(false);
@@ -675,6 +698,7 @@ function Itinerary({
   // What the map actually DRAWS (skipped included): decides map vs. empty hint + legend,
   // so an all-skipped day still shows its outlined markers and what they mean.
   const drawn = day.activities.some((a) => a.place);
+  useEffect(() => onDayShown?.(day.id), [day.id, onDayShown]);
   // Skipped stops drawn on the map — named on the phone summary so its numbers match it.
   const skippedOnMap = day.activities.filter((a) => a.status === 'skipped' && a.place).length;
   const openMap = () => {

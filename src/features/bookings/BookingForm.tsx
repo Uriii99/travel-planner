@@ -69,7 +69,13 @@ export function BookingForm({
         onClose();
       },
       // Clear only the title — dates/type/place the user picked are probably still right.
-      () => set({ title: '' }),
+      // Hủy is not a failed save: no red "missing title" right away, and the caret goes
+      // back to the emptied field once the confirm is gone (review UI-6 round 6).
+      () => {
+        set({ title: '' });
+        setTouched(false);
+        setTimeout(() => document.getElementById('bk-title')?.focus(), 0);
+      },
     );
   };
 

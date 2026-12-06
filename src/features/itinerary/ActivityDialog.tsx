@@ -65,7 +65,11 @@ export function ActivityDialog({ days, dayId, activity, onClose, onSave, onDelet
         onSave(result.input, values.dayId);
         onClose();
       },
-      () => set({ title: '' }),
+      () => {
+        set({ title: '' });
+        // Caret back to the emptied title once the confirm is gone (review UI-6 round 6).
+        setTimeout(() => document.getElementById('act-title')?.focus(), 0);
+      },
     );
   };
 

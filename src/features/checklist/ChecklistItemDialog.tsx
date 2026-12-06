@@ -43,7 +43,12 @@ export function ChecklistItemDialog({
         onSave(name, group.trim() || undefined);
         onClose();
       },
-      () => setText(''),
+      () => {
+        setText('');
+        // Back to the field once the confirm has gone (its close would hand focus to the
+        // now-disabled submit button, i.e. nowhere — review UI-6 round 6).
+        setTimeout(() => document.getElementById('cld-text')?.focus(), 0);
+      },
     );
   };
 
@@ -67,6 +72,10 @@ export function ChecklistItemDialog({
               value={text}
               maxLength={500}
               autoFocus
+              // Dialog focuses [data-autofocus] after showModal — React's autoFocus runs
+              // too early, so without it the X got focus and no keyboard came up (review
+              // UI-6 round 6; same as BookingForm / ActivityDialog).
+              data-autofocus
               onChange={(e) => setText(e.target.value)}
             />
           </div>
