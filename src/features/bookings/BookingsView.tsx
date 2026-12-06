@@ -14,13 +14,19 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { ConfirmDialog } from '../../components/Dialog';
 import { EmptyState } from '../../components/EmptyState';
 import { btnPrimary, CARD_CLS } from '../../components/ui';
 import { daysBetween, formatDayMonth, nowInVietnamLocal, weekdayVi } from '../../lib/dates';
 import { googleMapsUrl } from '../../lib/maps';
 import { formatVnd } from '../../lib/money';
-import { addBooking, deleteBooking, roomFor, updateBooking } from '../../store/tripOps';
+import {
+  addBooking,
+  deleteBooking,
+  restoreBooking,
+  roomFor,
+  updateBooking,
+} from '../../store/tripOps';
+import { showToast } from '../../store/toast';
 import { useTrips } from '../../store/trips';
 import type { Booking, BookingType, Trip } from '../../types/trip';
 import { BookingForm } from './BookingForm';
@@ -78,7 +84,6 @@ export function BookingsView({
 }) {
   const updateTrip = useTrips((s) => s.updateTrip);
   const [form, setForm] = useState<{ edit?: Booking } | null>(null);
-  const [deleting, setDeleting] = useState<Booking | null>(null);
   const { upcoming, past } = splitBookings(trip.bookings, nowInVietnamLocal());
   // Nothing ahead any more (after the trip): show the history open.
   const [pastOpen, setPastOpen] = useState(upcoming.length === 0);
@@ -105,8 +110,29 @@ export function BookingsView({
 
   const totalCost = trip.bookings.reduce((s, b) => s + (b.cost ?? 0), 0);
   const full = roomFor.bookings(trip) === 0;
+  /**
+   * Card "Xóa": delete now, undo from the toast (spec §1.2 rule 5 — undo beats asking,
+   * same pattern as expenses and activities). Focus moves to the neighbour card's
+   * delete button so it does not fall to <body> with the removed one.
+   */
+  const removeBooking = (b: Booking) => {
+    if (!trip.bookings.some((x) => x.id === b.id)) return;
+    const shown = [...upcoming, ...past].map((x) => x.id);
+    const neighbour: string | undefined =
+      shown[shown.indexOf(b.id) + 1] ?? shown[shown.indexOf(b.id) - 1];
+    updateTrip(trip.id, (t) => deleteBooking(t, b.id));
+    setTimeout(() => {
+      if (!neighbour) return;
+      document
+        .querySelector(`[data-reveal-id="${neighbour}"]`)
+        ?.querySelector<HTMLElement>('button[aria-label^="Xóa"]')
+        ?.focus();
+    });
+    showToast(`Đã xóa “${b.title}”`, () => updateTrip(trip.id, (t) => restoreBooking(t, b)));
+  };
+
   const card = (b: Booking) => (
-    <TicketCard key={b.id} b={b} onEdit={() => setForm({ edit: b })} onDelete={setDeleting} />
+    <TicketCard key={b.id} b={b} onEdit={() => setForm({ edit: b })} onDelete={removeBooking} />
   );
 
   return (
@@ -171,16 +197,6 @@ export function BookingsView({
               editId ? updateBooking(t, editId, input) : addBooking(t, input),
             );
           }}
-        />
-      )}
-      {deleting && (
-        <ConfirmDialog
-          open
-          title="Xóa đặt chỗ?"
-          message={deleting.title}
-          confirmLabel="Xóa"
-          onClose={() => setDeleting(null)}
-          onConfirm={() => updateTrip(trip.id, (t) => deleteBooking(t, deleting.id))}
         />
       )}
     </div>

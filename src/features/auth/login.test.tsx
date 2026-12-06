@@ -154,9 +154,6 @@ describe('Tạo tài khoản / Đặt lại mật khẩu (issue #17, T3)', () =>
   });
 });
 
-/** The background photo (not the brand-mark <img>). */
-const PHOTO = 'img:not([data-brand-mark])';
-
 describe('layout (issue #16, option A)', () => {
   it('phone: brand above the card, the three feature chips and "Bảo mật & Offline" below', () => {
     render(<LoginPage />);
@@ -168,23 +165,26 @@ describe('layout (issue #16, option A)', () => {
       'Hoạt Động Offline · Nhập Excel/Sheets',
     ]);
     expect(screen.getByText('Bảo mật & Offline')).toBeDefined();
-    // Photo is a fixed full-screen background, out of the document flow.
-    const img = document.querySelector(PHOTO)!;
-    expect(img.parentElement!.className).toContain('fixed inset-0');
-    // One photo element and one logo: the bare mark (brand-glyph.svg, derived from the
-    // PWA icon's source) on a frosted-glass badge.
-    expect(document.querySelectorAll(PHOTO)).toHaveLength(1);
+    // The desk scene is a fixed full-screen CSS background (no image file), out of the
+    // document flow, with its uniform dark veil on top.
+    const scene = document.querySelector('.login-scene')!;
+    expect(scene.getAttribute('aria-hidden')).toBe('true');
+    expect(document.querySelector('.login-veil')).toBeTruthy();
+    // No photo <img> anywhere — only the bare brand mark (brand-glyph.svg, derived from
+    // the PWA icon's source) on a frosted-glass badge.
+    expect(document.querySelector('img:not([data-brand-mark])')).toBeNull();
     const marks = document.querySelectorAll('img[data-brand-mark]');
     expect(marks).toHaveLength(1);
     expect(marks[0]!.getAttribute('src')).toBe('/icons/brand-glyph.svg');
     expect(marks[0]!.getAttribute('alt')).toBe('');
   });
 
-  it('desktop keeps the left photo panel', () => {
+  it('desktop: brand on the left over the same full-bleed scene', () => {
     stubMatchMedia(true);
     render(<LoginPage />);
     expect(screen.getAllByRole('heading', { name: 'Sổ Tay Kế Hoạch' })).toHaveLength(1);
-    expect(document.querySelector(PHOTO)!.closest('section')).not.toBeNull();
+    expect(document.querySelector('.login-scene')).toBeTruthy();
+    expect(document.querySelector('img:not([data-brand-mark])')).toBeNull();
     expect(screen.getAllByRole('listitem')).toHaveLength(3);
   });
 });

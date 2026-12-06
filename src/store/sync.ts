@@ -41,6 +41,9 @@ type SyncState = {
    */
   conflicts: Record<string, Trip | null>;
   started: boolean;
+  /** First-sync pull in flight — TripsPage shows skeleton cards instead of the empty
+   *  state while a new device fetches its trips for the first time (sau phase-8). */
+  pulling: boolean;
   indicator: SyncIndicator;
   /** Last time this tab finished a round with nothing left to push (ms epoch, not persisted). */
   lastSyncedAt?: number;
@@ -54,6 +57,7 @@ export const useSync = create<SyncState>()(() => ({
   invalidTrips: {},
   conflicts: {},
   started: false,
+  pulling: false,
   indicator: 'saved',
 }));
 
@@ -327,6 +331,7 @@ async function initialSync() {
   // in parallel — harmless to data (drainQueue has its own guard) but doubles traffic.
   if (pulling) return;
   pulling = true;
+  useSync.setState({ pulling: true });
   try {
     try {
       const { trips: serverList } = await api.listTrips();
@@ -361,6 +366,7 @@ async function initialSync() {
     await drainQueue();
   } finally {
     pulling = false;
+    useSync.setState({ pulling: false });
   }
 }
 
@@ -511,6 +517,7 @@ export function _resetSyncForTests() {
     lastError: false,
     conflicts: {},
     started: false,
+    pulling: false,
     indicator: 'saved',
   });
 }

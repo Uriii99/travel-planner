@@ -145,12 +145,14 @@ describe('login — Sổ Tay Kế Hoạch', () => {
   // Phone layout (issue #16): photo full-screen behind the card.
   beforeEach(() => stubMatchMedia(false));
 
-  it('brand, decorative photo (no credit line), tabs and the switch link', () => {
+  it('brand, pure-CSS scene (no image file), tabs and the switch link', () => {
     render(<LoginPage />);
     expect(screen.getByRole('heading', { name: 'Sổ Tay Kế Hoạch' })).toBeDefined();
-    const img = document.querySelector('img:not([data-brand-mark])')!;
-    expect(img.getAttribute('src')).toBe('/img/login-planner.webp');
-    expect(img.getAttribute('alt')).toBe('');
+    // The desk scene is 100% CSS — decorative, aria-hidden, and not a single <img>.
+    const scene = document.querySelector('.login-scene')!;
+    expect(scene.getAttribute('aria-hidden')).toBe('true');
+    expect(document.querySelector('.login-veil')).toBeTruthy();
+    expect(document.querySelector('img:not([data-brand-mark])')).toBeNull();
     expect(screen.queryByText(/Ảnh:|Pexels|Hà Giang/)).toBeNull();
     expect(screen.getByLabelText('Tên đăng nhập').getAttribute('autocomplete')).toBe('username');
     fireEvent.click(screen.getByRole('button', { name: 'Đăng ký ngay' }));

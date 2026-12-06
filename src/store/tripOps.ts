@@ -209,6 +209,19 @@ export function deleteExpense(trip: Trip, expenseId: string): Trip {
 }
 
 /**
+ * Undo of deleteExpense (the row's "Xóa" toast): put the expense back at its old index
+ * (clamped — the list may have changed meanwhile). No-op if the id is back already.
+ */
+export function restoreExpense(trip: Trip, index: number, expense: Expense): Trip {
+  if (trip.expenses.some((e) => e.id === expense.id)) return trip;
+  const at = Math.max(0, Math.min(index, trip.expenses.length));
+  return touch({
+    ...trip,
+    expenses: [...trip.expenses.slice(0, at), expense, ...trip.expenses.slice(at)],
+  });
+}
+
+/**
  * Move an activity to another day, inserted at a sensible position (time order for
  * timed activities — the "Dời sang ngày khác" action on the Today screen).
  */
@@ -263,6 +276,16 @@ export function updateBooking(trip: Trip, bookingId: string, input: Partial<Book
 
 export function deleteBooking(trip: Trip, bookingId: string): Trip {
   return touch({ ...trip, bookings: trip.bookings.filter((b) => b.id !== bookingId) });
+}
+
+/**
+ * Undo of deleteBooking (the card's "Xóa" toast): insert the booking back — the list
+ * stays sorted by start, so the old index is meaningless and the sort places it.
+ * No-op if the id is back already.
+ */
+export function restoreBooking(trip: Trip, booking: Booking): Trip {
+  if (trip.bookings.some((b) => b.id === booking.id)) return trip;
+  return touch({ ...trip, bookings: [...trip.bookings, booking].sort(byStart) });
 }
 
 // ---------- Checklist (GĐ4) ----------

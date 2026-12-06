@@ -501,8 +501,6 @@ const FEATURES = [
   { icon: WifiOff, label: 'Hoạt Động Offline · Nhập Excel/Sheets' },
 ] as const;
 
-const PHOTO = '/img/login-planner.webp';
-
 function Brand({ large }: { large: boolean }) {
   return (
     <div className="flex flex-col items-center gap-3 text-center lg:gap-4">
@@ -564,44 +562,96 @@ const SECURE_CHIP =
   'flex items-center gap-1.5 rounded-full border border-slate-200 bg-paper px-3 py-1.5 text-xs whitespace-nowrap text-slate-600 shadow-sm';
 
 /**
- * "Sổ Tay Kế Hoạch" entrance, following the owner's mockup (mockup/login_ui.html).
- * - Desktop (lg+): photo panel on the left, form card on warm paper (GĐ 6 UI-1).
- * - Phones (issue #16, option A): the photo is the BACKGROUND of the whole screen (fixed,
- *   darkened) and everything else floats on it — logo + name + tagline, the form card
- *   with "Bảo mật & Offline" half-sunk into its bottom edge (as on desktop), then the three
- *   feature chips as a footnote. The earlier 256 px photo strip with the
- *   card overlapping it left no room for the chips; out of the document flow the photo
- *   costs no height at all.
- * The photo (a planner on a desk) is self-hosted (public/img), decorative (alt=""), not
- * precached — when it cannot load, the teal gradient behind it is the fallback. It is light,
- * so a strong brand-tinted overlay keeps the white title, tagline and chips readable.
+ * The desk scene behind everything — 100% CSS (no image file at all), replacing the
+ * planner photo: flat aqua-splash shapes matching the design system. Purely decorative,
+ * fixed full-bleed at negative z so content always floats on top; `login-veil` is the
+ * uniform dark overlay keeping the white title, chips and card readable (mockup:
+ * mockup/login-css-art.html, approved by the owner). No motion, so nothing to reduce.
+ */
+function Scene() {
+  return (
+    <>
+      <div aria-hidden="true" className="login-scene">
+        <div className="obj cup">
+          <span className="handle" />
+        </div>
+        <div className="obj nb">
+          <span className="pgl" />
+          <span className="pgr" />
+          <span className="spine" />
+          <div className="wl">
+            <i />
+            <i />
+            <i />
+            <i />
+            <i />
+          </div>
+          <div className="td">
+            <b className="done">
+              <i />
+            </b>
+            <b className="done">
+              <i />
+            </b>
+            <b>
+              <i />
+            </b>
+            <b>
+              <i />
+            </b>
+          </div>
+          <span className="tape" />
+        </div>
+        <div className="obj pencil" />
+        <div className="obj map">
+          <span className="route" />
+          <span className="pin p1" />
+          <span className="pin p2" />
+        </div>
+        <div className="obj note1" />
+        <div className="obj note2" />
+        <div className="obj ticket" />
+        <div className="obj plant">
+          <span className="leaf l1" />
+          <span className="leaf l2" />
+          <span className="leaf l3" />
+          <span className="leaf l4" />
+          <span className="pot" />
+        </div>
+        <div className="obj clip" />
+      </div>
+      <div aria-hidden="true" className="login-veil" />
+    </>
+  );
+}
+
+/**
+ * "Sổ Tay Kế Hoạch" entrance, following the owner's mockup (mockup/login-css-art.html).
+ * - The CSS desk scene is the FULL-BLEED background of the whole screen on both layouts
+ *   (fixed, negative z) — it spans under the form column too, no longer a split with a
+ *   separate photo panel. One `login-veil` overlay darkens it uniformly.
+ * - Desktop (lg+): brand block left, form card right — both floating on the scene.
+ * - Phones: logo + name + tagline, the form card with "Bảo mật & Offline" half-sunk into
+ *   its bottom edge, then the three feature chips as a footnote.
+ * The card keeps its crisp white glass (`bg-white/94 backdrop-blur`) against the dimmed
+ * scene. Layout logic is unchanged: one layout in the DOM at a time (useMediaQuery), all
+ * form behaviour identical — only the background and the card's material changed.
  */
 function Shell({ children }: { children: React.ReactNode }) {
-  // One layout in the DOM at a time (not two copies hidden by CSS): a single heading /
-  // photo / chip list for screen readers, and the photo element is not duplicated.
   const desktop = useMediaQuery(LG_QUERY);
 
   if (desktop) {
     return (
-      <div className="grid min-h-dvh grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] bg-paper">
-        <section className="relative isolate flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-gradient-to-br from-brand-700 to-brand-900 px-12 text-white">
-          <img
-            src={PHOTO}
-            alt=""
-            decoding="async"
-            className="absolute inset-0 -z-10 h-full w-full object-cover object-[50%_30%]"
-          />
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 -z-10 bg-gradient-to-b from-brand-900/70 via-slate-900/60 to-slate-950/80"
-          />
+      <div className="grid min-h-dvh grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+        <Scene />
+        <section className="relative flex min-h-dvh flex-col items-center justify-center px-12 text-white">
           <Brand large />
           <Features compact={false} />
           {/* Version bottom-left — same spot as the in-app stamp, so the eye learns one place. */}
           <p className="absolute bottom-2 left-3 text-caption text-white/70">{APP_VERSION}</p>
         </section>
         <main className="flex items-center justify-center px-10">
-          <div className="relative w-full max-w-md rounded-card bg-white p-8 pb-12 shadow-xl shadow-slate-900/5">
+          <div className="relative w-full max-w-md rounded-card bg-white/94 p-8 pb-12 shadow-xl shadow-slate-900/15 backdrop-blur">
             {children}
             <span className={`${SECURE_CHIP} absolute -bottom-4 left-1/2 -translate-x-1/2`}>
               <ShieldCheck size={14} aria-hidden="true" />
@@ -615,26 +665,14 @@ function Shell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="relative isolate min-h-dvh">
-      {/* Full-screen photo behind everything (fixed: it never takes layout height). */}
-      <div
-        aria-hidden="true"
-        className="fixed inset-0 -z-10 bg-gradient-to-br from-brand-700 to-brand-900"
-      >
-        <img
-          src={PHOTO}
-          alt=""
-          decoding="async"
-          className="h-full w-full object-cover object-[50%_60%]"
-        />
-        <div className="absolute inset-0 bg-gradient-to-b from-brand-900/75 via-slate-900/60 to-slate-950/85" />
-      </div>
+      <Scene />
       <main className="relative flex min-h-dvh flex-col items-center px-4 pt-8 pb-8">
         <header className="mb-5 text-white">
           <Brand large={false} />
         </header>
         {/* "Bảo mật & Offline" sits half-sunk into the card's bottom edge, as on desktop —
             floating as a 4th (white) chip it looked foreign among the glass ones. */}
-        <div className="relative w-full max-w-md rounded-card bg-white/95 p-6 pb-9 shadow-xl shadow-slate-900/10 backdrop-blur sm:p-8 sm:pb-11">
+        <div className="relative w-full max-w-md rounded-card bg-white/94 p-6 pb-9 shadow-xl shadow-slate-900/20 backdrop-blur sm:p-8 sm:pb-11">
           {children}
           <span className={`${SECURE_CHIP} absolute -bottom-4 left-1/2 -translate-x-1/2`}>
             <ShieldCheck size={14} aria-hidden="true" />

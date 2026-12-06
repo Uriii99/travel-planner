@@ -11,11 +11,11 @@ import {
 import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '../../components/Button';
 import { Chip } from '../../components/Chip';
-import { ConfirmDialog } from '../../components/Dialog';
 import { formatDayMonth, weekdayVi } from '../../lib/dates';
 import { formatVnd } from '../../lib/money';
 import { sumExpenses } from '../../lib/todayLogic';
-import { deleteExpense } from '../../store/tripOps';
+import { deleteExpense, restoreExpense } from '../../store/tripOps';
+import { showToast } from '../../store/toast';
 import { useTrips } from '../../store/trips';
 import type { Expense, ExpenseCategory, PaymentMethod, Trip } from '../../types/trip';
 import { filterExpenses } from '../../lib/expenseStats';
@@ -54,7 +54,6 @@ export function ExpensesView({
 }) {
   const fltId = useId();
   const updateTrip = useTrips((s) => s.updateTrip);
-  const [deleting, setDeleting] = useState<Expense | null>(null);
   const [catFilter, setCatFilter] = useState<ExpenseCategory | ''>('');
   const [payFilter, setPayFilter] = useState<PaymentMethod | ''>('');
   const [dateFilter, setDateFilter] = useState('');
@@ -105,6 +104,30 @@ export function ExpensesView({
     }, 0);
     return () => clearTimeout(t);
   }, [reveal, revealHidden]);
+  /**
+   * Row "Xóa": delete now, undo from the toast (spec §1.2 rule 5 — undo beats asking).
+   * Focus would fall to <body> with the removed button: hand it to the neighbour row's
+   * delete button (same pattern as the itinerary's removeActivity, review PR #38).
+   */
+  const removeExpense = (e: Expense) => {
+    const index = trip.expenses.findIndex((x) => x.id === e.id);
+    if (index < 0) return;
+    const shown = sorted.map((x) => x.id);
+    const neighbour: string | undefined =
+      shown[shown.indexOf(e.id) + 1] ?? shown[shown.indexOf(e.id) - 1];
+    updateTrip(trip.id, (t) => deleteExpense(t, e.id));
+    setTimeout(() => {
+      const row = neighbour ? document.querySelector(`[data-reveal-id="${neighbour}"]`) : null;
+      const btn =
+        row?.querySelector<HTMLElement>('button[aria-label="Xóa khoản chi"]') ??
+        document.querySelector<HTMLElement>('[data-add-expense]');
+      btn?.focus();
+    });
+    showToast(`Đã xóa “${e.note || EXPENSE_CATEGORY_LABEL[e.category]}”`, () =>
+      updateTrip(trip.id, (t) => restoreExpense(t, index, e)),
+    );
+  };
+
   const byDate = new Map<string, Expense[]>();
   for (const e of sorted) {
     const list = byDate.get(e.date) ?? [];
@@ -279,7 +302,7 @@ export function ExpensesView({
                       <Pencil size={15} />
                     </button>
                     <button
-                      onClick={() => setDeleting(e)}
+                      onClick={() => removeExpense(e)}
                       aria-label="Xóa khoản chi"
                       className="flex h-9 w-9 shrink-0 items-center justify-center rounded-chip text-slate-500 hover:bg-red-50 hover:text-red-600"
                     >
@@ -307,17 +330,6 @@ export function ExpensesView({
           <Plus size={16} />
           Ghi chi tiêu
         </button>
-      )}
-
-      {deleting && (
-        <ConfirmDialog
-          open
-          title="Xóa khoản chi?"
-          message={`${formatVnd(deleting.amount)} — ${deleting.note || EXPENSE_CATEGORY_LABEL[deleting.category]} ngày ${formatDayMonth(deleting.date)}. Không khôi phục được.`}
-          confirmLabel="Xóa"
-          onConfirm={() => updateTrip(trip.id, (t) => deleteExpense(t, deleting.id))}
-          onClose={() => setDeleting(null)}
-        />
       )}
     </div>
   );

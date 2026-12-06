@@ -935,7 +935,38 @@ function Itinerary({
                 <div className="isolate h-[calc(100dvh-250px)] min-h-72 overflow-hidden rounded-card border border-slate-200 bg-slate-200 lg:h-[calc(100dvh-160px)]">
                   {loadMap && (
                     <SectionBoundary label="bản đồ">
-                      <Suspense fallback={null}>
+                      {/* The map chunk lazy-loads: a skeleton in the map's own shape (grey
+                          tile blocks + a pin) instead of a blank rectangle — the container
+                          already fixes the height, so h-full fills it exactly. */}
+                      <Suspense
+                        fallback={
+                          <div
+                            aria-busy="true"
+                            data-testid="map-skeleton"
+                            className="relative h-full w-full overflow-hidden bg-slate-200"
+                          >
+                            <p role="status" className="sr-only">
+                              Đang tải bản đồ…
+                            </p>
+                            <div
+                              aria-hidden="true"
+                              className="absolute inset-0 grid grid-cols-3 grid-rows-2"
+                            >
+                              {[0, 1, 2, 3, 4, 5].map((i) => (
+                                <div
+                                  key={i}
+                                  className="border border-slate-300/60 bg-slate-200 motion-safe:animate-pulse"
+                                />
+                              ))}
+                            </div>
+                            <MapIcon
+                              aria-hidden="true"
+                              size={28}
+                              className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-slate-400"
+                            />
+                          </div>
+                        }
+                      >
                         <TripMap
                           dayId={day.id}
                           dayIndex={dayIndex}
