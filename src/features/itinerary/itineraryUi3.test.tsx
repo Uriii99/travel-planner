@@ -1003,6 +1003,129 @@ describe('speed dial — review UI-6 round 4', () => {
   });
 });
 
+describe('speed dial — review UI-6 round 5', () => {
+  const openDial = () => {
+    fireEvent.click(document.querySelector<HTMLElement>('[data-fab]')!);
+    return screen.getByRole('menu');
+  };
+  const tick = () => act(async () => await new Promise((r) => setTimeout(r, 20)));
+  const addActivityViaDial = async (title: string, dayId: string) => {
+    fireEvent.click(within(openDial()).getByRole('menuitem', { name: /Hoạt động/ }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText(/Tên hoạt động|Hoạt động/), {
+      target: { value: title },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/Ngày/), { target: { value: dayId } });
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Thêm/ }));
+  };
+  const xem = () =>
+    act(() => {
+      useToast.getState().toast?.action?.onClick();
+    });
+  const activityId = (title: string) =>
+    useTrips
+      .getState()
+      .trips[0]!.days.flatMap((d) => d.activities)
+      .find((a) => a.title === title)!.id;
+
+  it('phone map pane: Xem switches back to the list so the card is shown and flashed', async () => {
+    const trip = seed();
+    useToast.setState({ toast: null });
+    render(<TripPage id={trip.id} />);
+    const panes = screen.getByRole('group', { name: 'Lịch trình hoặc bản đồ' });
+    fireEvent.click(within(panes).getByRole('button', { name: /Bản đồ/ }));
+    const list = () => document.getElementById(`card-${activityId('Kỳ Co')}`)!.closest('section')!;
+    await addActivityViaDial('Kỳ Co', trip.days[0]!.id);
+    expect(list().className).toContain('hidden'); // saving alone never moves the user
+    xem();
+    await tick();
+    expect(list().className).not.toContain('hidden');
+  });
+
+  it('Xem to another day clears a selection left on the old day', async () => {
+    const trip = seed();
+    useTrips.setState({
+      trips: [
+        addActivity(trip, trip.days[0]!.id, {
+          title: 'Eo Gió',
+          category: 'sight',
+          status: 'planned',
+        }),
+      ],
+    });
+    useToast.setState({ toast: null });
+    render(<TripPage id={trip.id} />);
+    const card = () => document.querySelector(`#card-${activityId('Eo Gió')} .cursor-pointer`)!;
+    fireEvent.click(card());
+    expect(card().className).toContain('border-brand-700'); // selected
+    await addActivityViaDial('Kỳ Co', trip.days[3]!.id);
+    xem();
+    await tick();
+    // back to day 1 through another Xem (which keeps a selection ON its target day) — the
+    // jump to day 4 must already have dropped the day-1 selection
+    await addActivityViaDial('Bãi Xép', trip.days[0]!.id);
+    xem();
+    await tick();
+    expect(card().className).not.toContain('border-brand-700');
+  });
+
+  it('an activity whose day vanished before the save says so instead of closing silently', async () => {
+    const trip = seed();
+    useToast.setState({ toast: null });
+    render(<TripPage id={trip.id} />);
+    const real = useTrips.getState().updateTrip;
+    act(() =>
+      useTrips.setState({
+        updateTrip: (id, fn) => {
+          // a sync pull removed day 3 right before the save's updater runs
+          useTrips.setState((st) => ({
+            trips: st.trips.map((t) =>
+              t.id === id ? { ...t, days: t.days.filter((d) => d.id !== trip.days[2]!.id) } : t,
+            ),
+          }));
+          return real(id, fn);
+        },
+      }),
+    );
+    await addActivityViaDial('Ghềnh Ráng', trip.days[2]!.id);
+    act(() => useTrips.setState({ updateTrip: real }));
+    expect(useToast.getState().toast?.message).toContain('Không thêm được');
+  });
+
+  it('leaving the trip page drops "Xem" from a toast that outlives it; "Hoàn tác" stays', async () => {
+    const trip = seed();
+    useToast.setState({ toast: null });
+    const { unmount } = render(<TripPage id={trip.id} />);
+    fireEvent.click(within(openDial()).getByRole('menuitem', { name: /Hành lý/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Thêm món đồ' });
+    fireEvent.change(within(dialog).getByLabelText(/Món cần mang/), { target: { value: 'Mũ' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Thêm món' }));
+    expect(useToast.getState().toast?.action?.label).toBe('Xem');
+    unmount();
+    expect(useToast.getState().toast?.action).toBeUndefined();
+    expect(useToast.getState().toast?.undo).toBeTruthy();
+  });
+
+  it('duplicate confirm: focus starts on Hủy; closing with X keeps the text (no onCancel)', async () => {
+    const onCancel = vi.fn();
+    function Probe() {
+      const { guard, dialog } = useDuplicateConfirm();
+      return (
+        <>
+          <button onClick={() => guard(true, 'Ô dù', () => {}, onCancel)}>go</button>
+          {dialog}
+        </>
+      );
+    }
+    render(<Probe />);
+    fireEvent.click(screen.getByRole('button', { name: 'go' }));
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Hủy'));
+    fireEvent.click(screen.getByRole('button', { name: 'Đóng' }));
+    expect(screen.queryByRole('button', { name: 'Thêm nữa' })).toBeNull();
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+});
+
 describe('F9 · menu does not start a drag; delete flows through the menu', () => {
   it('opening the ⋯ menu leaves the drag handle untouched and delete fires from the menu', () => {
     const onDelete = vi.fn();

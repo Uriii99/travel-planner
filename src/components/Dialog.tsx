@@ -91,6 +91,11 @@ type ConfirmProps = {
   /** danger (default) = irreversible/destructive; primary = a safe action that just
    *  needs a deliberate tap (UI-2, F20 — plain sign-out is not a red button). */
   tone?: 'danger' | 'primary';
+  /** Fires only for the explicit "Hủy" button (not Escape / X / backdrop), before onClose. */
+  onCancel?: () => void;
+  /** Focus "Hủy" instead of the confirm button — for guards whose whole point is to stop a
+   *  repeated Enter (duplicate-name confirm, review UI-6 round 5). */
+  focusCancel?: boolean;
 };
 
 export function ConfirmDialog({
@@ -101,18 +106,29 @@ export function ConfirmDialog({
   onConfirm,
   onClose,
   tone = 'danger',
+  onCancel,
+  focusCancel = false,
 }: ConfirmProps) {
   return (
     <Dialog open={open} onClose={onClose} title={title} size="sm:max-w-sm">
       <div className="text-sm text-slate-600">{message}</div>
       <div className="mt-5 flex justify-end gap-2">
-        <button type="button" onClick={onClose} className={btnSecondary}>
+        <button
+          type="button"
+          autoFocus={focusCancel}
+          data-autofocus={focusCancel || undefined}
+          onClick={() => {
+            onCancel?.();
+            onClose();
+          }}
+          className={btnSecondary}
+        >
           Hủy
         </button>
         <button
           type="button"
-          autoFocus
-          data-autofocus
+          autoFocus={!focusCancel}
+          data-autofocus={!focusCancel || undefined}
           onClick={() => {
             onConfirm();
             onClose();

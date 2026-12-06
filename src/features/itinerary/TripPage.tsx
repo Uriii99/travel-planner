@@ -52,7 +52,7 @@ import {
   updateActivity,
   type ActivityInput,
 } from '../../store/tripOps';
-import { showToast } from '../../store/toast';
+import { showToast, useToast } from '../../store/toast';
 import { useTrip, useTrips } from '../../store/trips';
 import type { Activity, Trip } from '../../types/trip';
 import { ActivityDialog } from './ActivityDialog';
@@ -111,6 +111,18 @@ export function TripPage({ id }: { id: string }) {
   // Sync conflicts demand a decision at the bottom of the screen — the FAB must not sit
   // on top of them or "Dùng bản server" becomes untappable on phones (review phase-3 1.2).
   const hasConflicts = useSync((st) => Object.keys(st.conflicts).length > 0);
+
+  // "Xem" drives THIS page's tab/reveal state; the toast lives in App and can outlast the
+  // page (back to the trips list within 5 s), where Xem would silently do nothing. Drop the
+  // action when the page goes away — "Hoàn tác" stays, it only touches the store (review
+  // UI-6 round 5). Every toast action in the app comes from this page.
+  useEffect(
+    () => () => {
+      const t = useToast.getState().toast;
+      if (t?.action) useToast.setState({ toast: { ...t, action: undefined } });
+    },
+    [id],
+  );
 
   // Reveal mechanics: the target tab may still be mounting (and the itinerary may need
   // one more render to switch days), so poll briefly for the row. Activity cards/rows
@@ -243,7 +255,7 @@ export function TripPage({ id }: { id: string }) {
           ))}
         {screen === 'bookings' && (
           <div className="mx-auto max-w-3xl">
-            <BookingsView trip={trip} />
+            <BookingsView trip={trip} reveal={reveal} />
           </div>
         )}
         {screen === 'checklist' && (
@@ -363,7 +375,12 @@ export function TripPage({ id }: { id: string }) {
               }
               return next;
             });
-            if (!addedId) return;
+            if (!addedId) {
+              // The chosen day vanished (a sync pull removed it) while the dialog was open —
+              // the dialog has already closed, so say why nothing was added.
+              showToast('Không thêm được — ngày đã chọn không còn trong kế hoạch');
+              return;
+            }
             const id = addedId;
             showToast(
               `Đã thêm “${input.title}”`,
@@ -587,6 +604,9 @@ function Itinerary({
   const [dayIndexRaw, setDayIndex] = useState(() => initialDay(trip));
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const handledReveal = useRef<typeof reveal>(null);
+  const [view, setView] = useState<ListView>('cards');
+  // Phones show list OR map; the reveal below switches back to the list.
+  const [pane, setPane] = useState<'list' | 'map'>('list');
   // Speed-dial "Xem" on an activity: the day it landed on may not be the one on screen
   // (the add dialog defaults to today but the user can pick any day). Jump there first —
   // TripPage's reveal effect then scrolls the card into view and flashes it.
@@ -604,6 +624,14 @@ function Itinerary({
     const t = setTimeout(() => {
       handledReveal.current = reveal;
       setDayIndex((cur) => (cur === idx ? cur : idx));
+      // Phone map pane: the list (and the card) is hidden behind it — show the list, or
+      // the scroll + flash happen out of sight (review UI-6 round 5).
+      setPane('list');
+      // A selection on another day would leave the map/popup on a stale activity — clear
+      // it like a manual day switch does (selectDay), keep one on the target day.
+      setSelectedId((cur) =>
+        cur && trip.days[idx]!.activities.some((a) => a.id === cur) ? cur : null,
+      );
     }, 0);
     return () => clearTimeout(t);
   }, [reveal, trip]);
@@ -613,8 +641,6 @@ function Itinerary({
     setSelectedId(id);
     setSelectTick((n) => n + 1);
   };
-  const [view, setView] = useState<ListView>('cards');
-  const [pane, setPane] = useState<'list' | 'map'>('list');
   // The map library is ~300 KB: on phones, fetch it only once the map tab is opened,
   // then keep it mounted so switching tabs back and forth is instant.
   const isDesktop = useMediaQuery(LG_QUERY);

@@ -724,3 +724,34 @@ describe('review UI-6 round 4: Xem on a filtered-out expense', () => {
     expect(row('e-move')).toBeNull();
   });
 });
+
+describe('review UI-6 round 5: Xem on a booking inside the collapsed "Đã qua"', () => {
+  const bookings: Booking[] = [
+    { id: 'b-next', type: 'hotel', title: 'Khách sạn', start: '2099-01-01T14:00' },
+    { id: 'b-old', type: 'bus', title: 'Xe khách', start: '2000-01-01T08:00' },
+  ];
+  const card = (id: string) => document.querySelector(`[data-reveal-id="${id}"]`);
+  const tick = () => act(async () => await new Promise((r) => setTimeout(r, 0)));
+
+  it('opens the past section once so the card renders; auto reveals leave it shut', async () => {
+    const trip = seed({ bookings });
+    const view = (reveal: { tab: string; id: string; auto?: boolean } | null) => (
+      <BookingsView trip={trip} reveal={reveal} />
+    );
+    const { rerender } = render(view(null));
+    expect(card('b-old')).toBeNull(); // collapsed: there are upcoming bookings
+
+    rerender(view({ tab: 'bookings', id: 'b-old', auto: true }));
+    await tick();
+    expect(card('b-old')).toBeNull();
+
+    rerender(view({ tab: 'bookings', id: 'b-old' }));
+    await tick();
+    expect(card('b-old')).not.toBeNull();
+
+    // collapsing it again afterwards sticks (the reveal is one-shot)
+    fireEvent.click(screen.getByRole('button', { name: /Đã qua/ }));
+    await tick();
+    expect(card('b-old')).toBeNull();
+  });
+});
