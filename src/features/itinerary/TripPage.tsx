@@ -36,8 +36,7 @@ import { useSync } from '../../store/sync';
 import { NotFound } from '../../components/NotFound';
 import { formatDateRange, todayInVietnam } from '../../lib/dates';
 import { linkClick } from '../../lib/router';
-import { formatVnd } from '../../lib/money';
-import { logBookingExpenseOnce } from '../bookings/bookingExpense';
+import { bookingExpenseAction } from '../bookings/bookingExpense';
 import {
   addActivity,
   addBooking,
@@ -467,16 +466,7 @@ export function TripPage({ id }: { id: string }) {
             // (hotels are often paid at check-out). The bookingId link is the duplicate
             // guard: once an entry carries it, the offer cannot recreate the money.
             const action = input.cost
-              ? {
-                  label: `Ghi chi ${formatVnd(input.cost)}`,
-                  onClick: () => {
-                    updateTrip(trip.id, (t) => {
-                      const booking = t.bookings.find((b) => b.id === id);
-                      return booking ? logBookingExpenseOnce(t, booking) : t;
-                    });
-                    showToast(`Đã ghi chi ${formatVnd(input.cost!)} cho “${input.title}”`);
-                  },
-                }
+              ? bookingExpenseAction((fn) => updateTrip(trip.id, fn), id, input.cost, input.title)
               : {
                   label: 'Xem',
                   onClick: () => {

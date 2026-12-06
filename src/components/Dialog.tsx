@@ -36,7 +36,12 @@ export function Dialog({ open, onClose, title, children, size = 'sm:max-w-md', t
       // fields that must get the keyboard first mark themselves data-autofocus (UI-3).
       el.querySelector<HTMLElement>('[data-autofocus]')?.focus();
     }
-    if (!open && el.open) el.close();
+    if (!open && el.open) {
+      el.close();
+      // close() has already handed focus back; a dialog that stays mounted while closed
+      // must not pull focus to this old opener later, when it unmounts (review PR #55).
+      opener.current = null;
+    }
   }, [open]);
 
   // Unmounted while still open (quick-add forms, the duplicate confirm): do what close()

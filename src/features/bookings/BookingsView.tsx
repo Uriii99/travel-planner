@@ -30,7 +30,7 @@ import { showToast, useToast } from '../../store/toast';
 import { useTrips } from '../../store/trips';
 import type { Booking, BookingType, Trip } from '../../types/trip';
 import { BookingForm } from './BookingForm';
-import { logBookingExpenseOnce } from './bookingExpense';
+import { bookingExpenseAction } from './bookingExpense';
 import { BOOKING_TYPE_LABEL, splitBookings, timeOf } from './bookingTypes';
 
 const TYPE_ICON: Record<BookingType, typeof Plane> = {
@@ -229,18 +229,23 @@ export function BookingsView({
             // One-tap expense logging (owner decision — see bookingExpense.ts): only on
             // ADD, only when a price was typed. Edit never re-offers: the money reality
             // of an existing booking is the user's own to track.
+            if (!editId && !addedId) {
+              // The cap filled up (sync pull) while the form was open — say so instead of
+              // closing silently, like the speed-dial path (review PR #55).
+              showToast('Đã đủ số đặt chỗ tối đa — xóa bớt để thêm mới');
+              return;
+            }
             if (!editId && addedId && input.cost) {
-              const id = addedId;
-              showToast(`Đã thêm đặt chỗ “${input.title}”`, undefined, {
-                label: `Ghi chi ${formatVnd(input.cost)}`,
-                onClick: () => {
-                  updateTrip(trip.id, (t) => {
-                    const booking = t.bookings.find((b) => b.id === id);
-                    return booking ? logBookingExpenseOnce(t, booking) : t;
-                  });
-                  showToast(`Đã ghi chi ${formatVnd(input.cost!)} cho “${input.title}”`);
-                },
-              });
+              showToast(
+                `Đã thêm đặt chỗ “${input.title}”`,
+                undefined,
+                bookingExpenseAction(
+                  (fn) => updateTrip(trip.id, fn),
+                  addedId,
+                  input.cost,
+                  input.title,
+                ),
+              );
             }
           }}
         />

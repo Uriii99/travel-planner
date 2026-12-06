@@ -40,3 +40,40 @@ export function spiderfy<P extends { lat: number; lng: number }>(
   }
   return { offsets, centres };
 }
+
+type Anchor =
+  | 'center'
+  | 'top'
+  | 'top-left'
+  | 'top-right'
+  | 'bottom'
+  | 'bottom-left'
+  | 'bottom-right'
+  | 'left'
+  | 'right';
+
+/**
+ * Popup offset for a (possibly fanned-out) marker: MapLibre's own per-anchor defaults for
+ * a radius `r` (what `offset: r` means — the popup clears the marker on whichever side it
+ * opens), each shifted by the marker's spiderfy displacement. A single fixed point would
+ * move the popup the same way for every anchor, so a popup opening BELOW a marker near the
+ * top edge would land on it (review PR #55).
+ */
+export function popupOffset(off: [number, number], r = 18): Record<Anchor, [number, number]> {
+  const c = Math.round(Math.abs(r) / Math.SQRT2);
+  const base: Record<Anchor, [number, number]> = {
+    center: [0, 0],
+    top: [0, r],
+    'top-left': [c, c],
+    'top-right': [-c, c],
+    bottom: [0, -r],
+    'bottom-left': [c, -c],
+    'bottom-right': [-c, -c],
+    left: [r, 0],
+    right: [-r, 0],
+  };
+  const out = {} as Record<Anchor, [number, number]>;
+  for (const k of Object.keys(base) as Anchor[])
+    out[k] = [base[k][0] + off[0], base[k][1] + off[1]];
+  return out;
+}

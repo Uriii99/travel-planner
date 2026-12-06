@@ -13,7 +13,7 @@ import {
   VN_VIEW,
   whenBasemapSettles,
 } from './maplibre';
-import { spiderfy } from './spiderfy';
+import { popupOffset, spiderfy } from './spiderfy';
 import { dayColorHex } from '../itinerary/dayColors';
 import { STATUS_LABEL } from '../itinerary/categories';
 
@@ -284,11 +284,11 @@ export default function TripMap({
       setMarkerSelected(marker.getElement(), id === selectedId);
     const entry = selectedId ? markers.current.get(selectedId) : undefined;
     if (!entry) return;
-    // The popup anchors at the true coordinates, so the spiderfy offset is applied on top:
-    // number-18 for anchor "top" is [0, -18] as a point offset; adding the marker's own
-    // displacement keeps the tip on the fanned-out marker instead of the centre dot.
+    // The popup anchors at the true coordinates, so the spiderfy offset is applied on top
+    // of MapLibre's per-anchor defaults for `offset: 18` (popupOffset): the tip stays on
+    // the fanned-out marker, and the popup still clears it on whichever side it opens.
     const popup = new Popup({
-      offset: [entry.off[0], entry.off[1] - 18],
+      offset: popupOffset(entry.off),
       maxWidth: '260px',
     })
       .setLngLat(entry.marker.getLngLat())

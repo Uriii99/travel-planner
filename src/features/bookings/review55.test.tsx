@@ -1,0 +1,228 @@
+// @vitest-environment jsdom
+/**
+ * Review PR #55 (branch phase-8-ui7, round after the bookings-in-timeline commit):
+ * popup offset per anchor, honest "Ghi chi" toasts + undo, the Bookings-tab cap toast,
+ * Escape in the checklist note editor, and a closed Dialog forgetting its opener.
+ * All data invented.
+ */
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Dialog } from '../../components/Dialog';
+import { dismissToast, useToast } from '../../store/toast';
+import { createTrip } from '../../store/tripOps';
+import { useTrips } from '../../store/trips';
+import { stubDialog, stubMatchMedia } from '../../test/jsdom';
+import { LIMITS } from '../../types/limits';
+import type { Booking, Expense, Trip } from '../../types/trip';
+import { ChecklistView } from '../checklist/ChecklistView';
+import { popupOffset } from '../map/spiderfy';
+import { bookingExpenseAction } from './bookingExpense';
+import { BookingsView } from './BookingsView';
+
+vi.mock('../../store/templates', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../store/templates')>()),
+  loadTemplates: async () => {},
+}));
+
+const NOW = new Date('2026-08-01T09:00:00+07:00'); // before an 08–10/08 trip
+
+const HOTEL: Booking = {
+  id: 'h1',
+  type: 'hotel',
+  title: 'Mường Thanh',
+  start: '2026-08-08T14:00',
+  cost: 1_200_000,
+};
+const exp = (i: number): Expense => ({
+  id: `e${i}`,
+  date: '2026-08-08',
+  amount: 1000,
+  category: 'food',
+  paymentMethod: 'cash',
+  createdAt: '2026-08-01T00:00:00.000Z',
+});
+
+function seed(patch: Partial<Trip> = {}): Trip {
+  const trip = {
+    ...createTrip({ name: 'Quy Nhơn', startDate: '2026-08-08', endDate: '2026-08-10' }),
+    ...patch,
+  };
+  useTrips.setState({ trips: [trip], hydrated: true });
+  return trip;
+}
+const stored = (): Trip => useTrips.getState().trips[0]!;
+const update = (fn: (t: Trip) => Trip) => {
+  void useTrips.getState().updateTrip(stored().id, fn);
+};
+const toast = () => useToast.getState().toast;
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+  stubMatchMedia(false);
+  stubDialog();
+  localStorage.clear();
+});
+afterEach(() => {
+  cleanup();
+  dismissToast();
+  vi.useRealTimers();
+});
+
+describe('map popup offset (finding 1)', () => {
+  it('a single marker gets MapLibre’s own per-anchor defaults for offset 18', () => {
+    const o = popupOffset([0, 0]);
+    expect(o.top).toEqual([0, 18]); // opens BELOW the marker: pushed down, clear of it
+    expect(o.bottom).toEqual([0, -18]); // opens above: pushed up
+    expect(o.left).toEqual([18, 0]);
+    expect(o['top-left']).toEqual([13, 13]);
+    expect(o.center).toEqual([0, 0]);
+  });
+
+  it('a fanned-out marker shifts every anchor by its own displacement', () => {
+    const o = popupOffset([0, -22]); // the top member of a spiderfied pair
+    expect(o.top).toEqual([0, -4]);
+    expect(o.bottom).toEqual([0, -40]);
+    expect(o.right).toEqual([-18, -22]);
+  });
+});
+
+describe('"Ghi chi" from a booking toast (findings 2 + 5)', () => {
+  it('success: logs once and the new toast can undo exactly that expense', () => {
+    seed({ bookings: [HOTEL] });
+    act(() => bookingExpenseAction(update, 'h1', 1_200_000, 'Mường Thanh').onClick());
+    expect(stored().expenses).toHaveLength(1);
+    expect(stored().expenses[0]!.bookingId).toBe('h1');
+    expect(toast()!.message).toMatch(/^Đã ghi chi 1\.200\.000/);
+    act(() => {
+      toast()!.undo!();
+    });
+    expect(stored().expenses).toHaveLength(0);
+  });
+
+  it('expense list full: no false "Đã ghi chi", says why', () => {
+    const full = Array.from({ length: LIMITS.expenses }, (_, i) => exp(i));
+    seed({ bookings: [HOTEL], expenses: full });
+    act(() => bookingExpenseAction(update, 'h1', 1_200_000, 'Mường Thanh').onClick());
+    expect(stored().expenses).toHaveLength(LIMITS.expenses);
+    expect(toast()!.message).toBe('Không ghi được — đã đủ số khoản chi tối đa');
+    expect(toast()!.undo).toBeUndefined();
+  });
+
+  it('booking deleted meanwhile, or already logged: matching message, nothing added', () => {
+    seed({ bookings: [] });
+    act(() => bookingExpenseAction(update, 'h1', 1_200_000, 'Mường Thanh').onClick());
+    expect(toast()!.message).toBe('Không ghi được — đặt chỗ này đã bị xóa');
+    seed({ bookings: [HOTEL], expenses: [{ ...exp(1), bookingId: 'h1' }] });
+    act(() => bookingExpenseAction(update, 'h1', 1_200_000, 'Mường Thanh').onClick());
+    expect(stored().expenses).toHaveLength(1);
+    expect(toast()!.message).toBe('Khoản chi của đặt chỗ này đã được ghi rồi');
+  });
+});
+
+function LiveBookings() {
+  const trip = useTrips((s) => s.trips[0]!);
+  return <BookingsView trip={trip} />;
+}
+
+describe('Bookings tab add when the cap fills meanwhile (finding 3)', () => {
+  it('says so instead of closing silently', () => {
+    const many = Array.from({ length: LIMITS.bookings - 1 }, (_, i): Booking => ({
+      ...HOTEL,
+      id: `b${i}`,
+      cost: undefined,
+    }));
+    seed({ bookings: many });
+    render(<LiveBookings />);
+    fireEvent.click(screen.getAllByRole('button', { name: /Thêm đặt chỗ/ })[0]!);
+    const dialog = screen.getByRole('dialog', { name: 'Thêm đặt chỗ' });
+    fireEvent.change(within(dialog).getByLabelText(/Tên/), { target: { value: 'Xe đón' } });
+    // another device fills the last slot while the form is open
+    act(() => {
+      void useTrips.setState({
+        trips: [{ ...stored(), bookings: [...stored().bookings, { ...HOTEL, id: 'late' }] }],
+      });
+    });
+    act(() => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Thêm' }));
+    });
+    expect(stored().bookings).toHaveLength(LIMITS.bookings);
+    expect(toast()!.message).toBe('Đã đủ số đặt chỗ tối đa — xóa bớt để thêm mới');
+  });
+});
+
+function LiveChecklist() {
+  const trip = useTrips((s) => s.trips[0]!);
+  return <ChecklistView trip={trip} />;
+}
+
+describe('checklist note editor (finding 4)', () => {
+  it('Escape cancels even when the input blurs before React drops its old handler', () => {
+    seed({ checklist: [{ id: 'c1', text: 'Ô dù', note: 'loại gấp gọn', checked: false }] });
+    render(<LiveChecklist />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sửa ghi chú Ô dù' }));
+    const input = screen.getByRole('textbox', { name: 'Nội dung ghi chú cho Ô dù' });
+    fireEvent.change(input, { target: { value: 'abc' } });
+    // One batch: Escape, then the blur a browser fires while removing the focused input —
+    // the blur still runs the render-time saveNote closure that holds 'abc'.
+    act(() => {
+      fireEvent.keyDown(input, { key: 'Escape' });
+      fireEvent.blur(input);
+    });
+    expect(stored().checklist[0]!.note).toBe('loại gấp gọn');
+    expect(screen.queryByRole('textbox', { name: 'Nội dung ghi chú cho Ô dù' })).toBeNull();
+    // the next edit saves normally again
+    fireEvent.click(screen.getByRole('button', { name: 'Sửa ghi chú Ô dù' }));
+    const again = screen.getByRole('textbox', { name: 'Nội dung ghi chú cho Ô dù' });
+    fireEvent.change(again, { target: { value: 'màu đen' } });
+    fireEvent.blur(again);
+    expect(stored().checklist[0]!.note).toBe('màu đen');
+  });
+});
+
+describe('Dialog closed normally (finding 6)', () => {
+  function Asker({ onDone }: { onDone?: () => void }) {
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        <button type="button" onClick={() => setOpen(true)}>
+          Mở
+        </button>
+        <Dialog
+          open={open}
+          onClose={() => {
+            setOpen(false);
+            onDone?.();
+          }}
+          title="Hỏi"
+        >
+          <button type="button" onClick={() => setOpen(false)}>
+            Xong
+          </button>
+        </Dialog>
+      </>
+    );
+  }
+
+  it('forgets its opener, so unmounting later never pulls focus back to it', () => {
+    // The opener lives OUTSIDE the dialog's component: it stays on the page when the
+    // view holding the (closed, still mounted) dialog goes away.
+    const outside = document.createElement('button');
+    outside.textContent = 'Mở ngoài';
+    document.body.append(outside);
+    const { rerender } = render(<Asker />);
+    outside.focus();
+    // open via the inner trigger while focus sits on the outside button
+    act(() => {
+      screen.getByRole('button', { name: 'Mở' }).click();
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Xong' }));
+    // later on: focus fell to <body> (e.g. after a delete), then the view goes away
+    (document.activeElement as HTMLElement | null)?.blur();
+    const spy = vi.spyOn(outside, 'focus');
+    rerender(<></>);
+    expect(spy).not.toHaveBeenCalled();
+    outside.remove();
+  });
+});
