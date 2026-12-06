@@ -1,5 +1,6 @@
 import { Plus } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useMenuKeyboard } from '../lib/useMenuKeyboard';
 import { Z } from '../lib/z';
 import type { LucideIcon } from 'lucide-react';
 
@@ -19,10 +20,11 @@ export type SpeedDialAction = {
  * purpose (ui-ux-pro-max): pale tint + deep same-hue icon — the app's chip recipe — while
  * the saturated accent stays on the main button alone; labels carry the meaning.
  *
- * a11y: the button is aria-expanded; items are menuitems in a menu; Escape / scrim close
- * it; focus moves to the first action on open and back to the button on close; the whole
- * row (label + circle) is the click target, not just the 46 px circle; the entrance
- * animation disappears under prefers-reduced-motion (transition-none below).
+ * a11y: the button is aria-expanded; items are menuitems in a menu with the app's shared
+ * menu keyboard (useMenuKeyboard: focus on the first action, ArrowUp/Down/Home/End,
+ * Escape back to +, Tab out of the dial closes it — never focus behind the scrim); the
+ * scrim closes it too; the whole row (label + circle) is the click target, not just the
+ * 46 px circle; the entrance animation disappears under prefers-reduced-motion.
  */
 export function SpeedDial({
   actions,
@@ -37,34 +39,29 @@ export function SpeedDial({
 }) {
   const [open, setOpen] = useState(false);
   const fabRef = useRef<HTMLButtonElement>(null);
-  const firstRef = useRef<HTMLButtonElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const close = useCallback(() => setOpen(false), []);
+  // Hidden while open (a sync conflict arrived): reset, or the dial would come back OPEN
+  // with its scrim once the conflict is resolved (review UI-6). Render-phase reset.
+  if (hidden && open) setOpen(false);
+  useMenuKeyboard({ open: open && !hidden, onClose: close, rootRef, triggerRef: fabRef });
 
-  useEffect(() => {
-    if (!open) return;
-    firstRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [open]);
-
-  // Focus returns to the + button after closing — but ONLY when the dial was dismissed
-  // (Escape / scrim / re-tap). A chosen action owns focus where it leads (the checklist
-  // add field, a dialog) — stealing it back here would fight exactly that (found in test).
+  // A dismissed dial (scrim tap) leaves focus nowhere — hand it back to +. Only when focus
+  // fell to <body>: Escape already refocuses + (the hook), Tab moved on on purpose, and a
+  // chosen action parked it on + itself before opening its form (below).
   const wasOpen = useRef(false);
-  const acted = useRef(false);
   useEffect(() => {
-    if (open) acted.current = false;
-    if (wasOpen.current && !open && !acted.current) fabRef.current?.focus();
+    const active = document.activeElement;
+    if (wasOpen.current && !open && (!active || active === document.body)) fabRef.current?.focus();
     wasOpen.current = open;
   }, [open]);
 
   if (hidden) return null;
 
   const bottom = lifted
-    ? // docked add bar (~4rem) sits above the nav — ride above both
-      'bottom-[calc(9.5rem+env(safe-area-inset-bottom))] max-lg:[@media(max-height:480px)]:bottom-[calc(8rem+env(safe-area-inset-bottom))]'
+    ? // docked add bar (~4rem) sits above the nav on phones — ride above both. From lg up
+      // the bar is sticky in the page flow, so the dial drops back to its usual corner.
+      'bottom-[calc(9.5rem+env(safe-area-inset-bottom))] max-lg:[@media(max-height:480px)]:bottom-[calc(8rem+env(safe-area-inset-bottom))] lg:bottom-6'
     : 'bottom-[calc(4.75rem+env(safe-area-inset-bottom))] max-lg:[@media(max-height:480px)]:bottom-[calc(3.75rem+env(safe-area-inset-bottom))] lg:bottom-6';
 
   return (
@@ -79,6 +76,7 @@ export function SpeedDial({
         />
       )}
       <div
+        ref={rootRef}
         className={`fixed right-3 flex flex-col items-end gap-3 ${bottom}`}
         style={{ zIndex: Z.fab }}
       >
@@ -87,18 +85,21 @@ export function SpeedDial({
             {actions.map((a, i) => (
               <button
                 key={a.key}
-                ref={i === 0 ? firstRef : undefined}
                 type="button"
                 role="menuitem"
                 onClick={() => {
-                  acted.current = true;
+                  // Park focus on + BEFORE this item unmounts: a form opened next (native
+                  // <dialog>) returns focus there on close, not to <body> (review UI-6).
+                  // An action that focuses a field itself (+ Hành lý) still wins — it runs
+                  // later.
+                  fabRef.current?.focus({ preventScroll: true });
                   setOpen(false);
                   a.onSelect();
                 }}
-                // Staggered rise-in, slowest for the farthest item; ease-out per motion
-                // guidance; killed entirely under reduced-motion.
-                style={{ transitionDelay: open ? `${(actions.length - 1 - i) * 20}ms` : '0ms' }}
-                className="motion-safe:animate-none group flex items-center gap-2.5 rounded-full outline-none motion-safe:transition-all motion-safe:duration-150 motion-safe:ease-out motion-safe:starting:translate-y-2 motion-safe:starting:opacity-0"
+                // Staggered rise-in (items only exist while open), slowest for the
+                // farthest item; ease-out; no motion under reduced-motion.
+                style={{ transitionDelay: `${(actions.length - 1 - i) * 20}ms` }}
+                className="group flex items-center gap-2.5 rounded-full outline-none motion-safe:transition-all motion-safe:duration-150 motion-safe:ease-out motion-safe:starting:translate-y-2 motion-safe:starting:opacity-0"
               >
                 <span className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-[13px] font-semibold whitespace-nowrap text-slate-900 shadow-md">
                   {a.label}

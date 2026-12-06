@@ -14,6 +14,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { showToast } from '../../store/toast';
 import { ConfirmDialog } from '../../components/Dialog';
 import { EmptyState } from '../../components/EmptyState';
 import { btnPrimary, CARD_CLS } from '../../components/ui';
@@ -93,6 +94,9 @@ export function BookingsView({
     // Deferred — see Itinerary's openAdd consumption for why (react-hooks/set-state-in-effect).
     const t = setTimeout(() => {
       if (!full) setForm({});
+      // The inline button explains itself with a title — invisible on touch; the dial
+      // path must say why nothing opened (review UI-6).
+      else showToast('Đã đủ số đặt chỗ tối đa — xóa bớt để thêm mới');
       onOpenAddDone?.();
     }, 0);
     return () => clearTimeout(t);

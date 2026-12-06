@@ -298,25 +298,27 @@ input[type='password']::-ms-clear {
 
 /* Speed-dial action tints (owner-approved mockup): the app's chip recipe scaled up —
    solid PALE fill + deep same-hue icon, so colour differentiates without a rainbow of
-   saturated fills (one solid accent per view stays on the main FAB). Hues come from the
-   existing cat/sage token families: ticket-aqua, transport-amber, food-coral, stay-mint. */
+   saturated fills (one solid accent per view stays on the main FAB). Hues are DERIVED
+   from the cat tokens (pale fill / border mixed with white), so a token change follows
+   here: ticket-aqua, transport-amber, shopping-slate, stay-mint. Booking is not the
+   coral of food — red is kept for errors/danger (spec) (review UI-6). */
 .dial-activity {
-  background: #d6f0f1;
-  border-color: #9fdadd;
-  color: #176b70;
+  background: color-mix(in srgb, var(--color-cat-ticket-fill) 22%, white);
+  border-color: color-mix(in srgb, var(--color-cat-ticket-fill) 50%, white);
+  color: var(--color-cat-ticket);
 }
 .dial-expense {
-  background: #faecd0;
-  border-color: #ecd29e;
-  color: #8a5f25;
+  background: color-mix(in srgb, var(--color-cat-transport-fill) 25%, white);
+  border-color: color-mix(in srgb, var(--color-cat-transport-fill) 50%, white);
+  color: var(--color-cat-transport);
 }
 .dial-booking {
-  background: #fbdfe4;
-  border-color: #f4b3be;
-  color: #c9402a;
+  background: color-mix(in srgb, var(--color-cat-shopping-fill) 25%, white);
+  border-color: color-mix(in srgb, var(--color-cat-shopping-fill) 55%, white);
+  color: var(--color-cat-shopping);
 }
 .dial-item {
-  background: #d6f3e5;
-  border-color: #a5e0c6;
-  color: #047857;
+  background: color-mix(in srgb, var(--color-cat-stay-fill) 22%, white);
+  border-color: color-mix(in srgb, var(--color-cat-stay-fill) 45%, white);
+  color: var(--color-cat-stay);
 }

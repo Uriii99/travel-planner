@@ -25,6 +25,11 @@ import { DAY_COLORS } from './dayColors';
 import { DayTabs } from './DayTabs';
 import { markerElement } from '../map/maplibre';
 import { TripPage } from './TripPage';
+import { SpeedDial } from '../../components/SpeedDial';
+import { BookingsView } from '../bookings/BookingsView';
+import { LIMITS } from '../../types/limits';
+import { useToast } from '../../store/toast';
+import { Wallet } from 'lucide-react';
 
 vi.mock('../../store/templates', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../store/templates')>()),
@@ -343,6 +348,147 @@ describe('speed dial — one + button on every tab (owner decision, supersedes c
     openDial();
     fireEvent.click(screen.getByTestId('dial-scrim'));
     expect(screen.queryByRole('menu')).toBeNull();
+  });
+});
+
+describe('speed dial — review UI-6', () => {
+  const nav = () => screen.getByRole('navigation', { name: 'Chế độ xem kế hoạch' });
+  const fab = () => document.querySelector<HTMLElement>('[data-fab]')!;
+  const acts = (n = 3) =>
+    Array.from({ length: n }, (_, i) => ({
+      key: `k${i}`,
+      label: `Mục ${i}`,
+      icon: Wallet,
+      tint: 'dial-expense',
+      onSelect: vi.fn(),
+    }));
+
+  it('an action that opens a form parks focus on + first (the dialog returns it there)', () => {
+    const trip = seed();
+    render(<TripPage id={trip.id} />);
+    fireEvent.click(within(nav()).getByRole('button', { name: 'Hôm nay' }));
+    fireEvent.click(fab());
+    const seen: (Element | null)[] = [];
+    const proto = HTMLDialogElement.prototype;
+    const show = proto.showModal;
+    proto.showModal = function (this: HTMLDialogElement) {
+      seen.push(document.activeElement); // what the native dialog will restore on close
+      show.call(this);
+    };
+    try {
+      fireEvent.click(screen.getByRole('menuitem', { name: /Chi tiêu/ }));
+    } finally {
+      proto.showModal = show;
+    }
+    expect(seen[0]).toBe(fab());
+  });
+
+  it('focus is already on + when an action runs (independent of effect order)', () => {
+    const seen: (Element | null)[] = [];
+    const list = acts();
+    list[1]!.onSelect.mockImplementation(() => void seen.push(document.activeElement));
+    render(<SpeedDial actions={list} />);
+    fireEvent.click(fab());
+    fireEvent.click(screen.getAllByRole('menuitem')[1]!);
+    expect(seen[0]).toBe(fab());
+  });
+
+  it('hidden while open (sync conflict) comes back CLOSED, without its scrim', () => {
+    const { rerender } = render(<SpeedDial actions={acts()} />);
+    fireEvent.click(fab());
+    expect(screen.getByTestId('dial-scrim')).toBeTruthy();
+    rerender(<SpeedDial actions={acts()} hidden />);
+    expect(document.querySelector('[data-fab]')).toBeNull();
+    rerender(<SpeedDial actions={acts()} />);
+    expect(screen.queryByTestId('dial-scrim')).toBeNull();
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(fab().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('lifted (Hành lý) rides above the docked bar on phones only — lg:bottom-6 on desktop', () => {
+    render(<SpeedDial actions={acts()} lifted />);
+    const cls = fab().parentElement!.className.split(/\s+/);
+    expect(cls).toContain('bottom-[calc(9.5rem+env(safe-area-inset-bottom))]');
+    expect(cls).toContain('lg:bottom-6');
+  });
+
+  it('menu keyboard: arrows / Home / End move between actions; Escape returns to +', () => {
+    render(<SpeedDial actions={acts()} />);
+    fireEvent.click(fab());
+    const items = screen.getAllByRole('menuitem');
+    expect(document.activeElement).toBe(items[0]);
+    fireEvent.keyDown(document, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(items[1]);
+    fireEvent.keyDown(document, { key: 'End' });
+    expect(document.activeElement).toBe(items[2]);
+    fireEvent.keyDown(document, { key: 'Home' });
+    expect(document.activeElement).toBe(items[0]);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(fab());
+  });
+
+  it('Tab out of the dial closes it and leaves focus where Tab went (no focus behind the scrim)', () => {
+    render(
+      <>
+        <SpeedDial actions={acts()} />
+        <button type="button">Sau</button>
+      </>,
+    );
+    fireEvent.click(fab());
+    const after = screen.getByRole('button', { name: 'Sau' });
+    const item = screen.getAllByRole('menuitem')[2]!;
+    act(() => {
+      after.focus();
+      fireEvent.focusOut(item, { relatedTarget: after });
+    });
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(screen.queryByTestId('dial-scrim')).toBeNull();
+    expect(document.activeElement).toBe(after);
+  });
+
+  it('a scrim tap still hands focus back to +', () => {
+    render(<SpeedDial actions={acts()} />);
+    fireEvent.click(fab());
+    act(() => {
+      (document.activeElement as HTMLElement).blur(); // a tap on the scrim focuses nothing
+    });
+    fireEvent.click(screen.getByTestId('dial-scrim'));
+    expect(document.activeElement).toBe(fab());
+  });
+
+  it('"+ Đặt chỗ" on a FULL booking list says why nothing opened', async () => {
+    const base = seed();
+    const full = {
+      ...base,
+      bookings: Array.from({ length: LIMITS.bookings }, (_, i) => ({
+        id: `b${i}`,
+        type: 'other' as const,
+        title: `B${i}`,
+        start: '2099-01-01',
+      })),
+    } as Trip;
+    useToast.setState({ toast: null });
+    render(<BookingsView trip={full} openAdd onOpenAddDone={() => {}} />);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 5));
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(useToast.getState().toast?.message).toBe(
+      'Đã đủ số đặt chỗ tối đa — xóa bớt để thêm mới',
+    );
+  });
+
+  it('dial tints derive from the cat tokens (no raw hex) and booking is not the red coral', () => {
+    const css = readFileSync('src/index.css', 'utf8');
+    const rules = css.match(/\.dial-(activity|expense|booking|item)\s*\{[^}]*\}/g)!;
+    expect(rules).toHaveLength(4);
+    for (const r of rules) {
+      expect(r).not.toMatch(/#[0-9a-fA-F]{3,6}/);
+      expect(r).toContain('var(--color-cat-');
+    }
+    const booking = rules.find((r) => r.startsWith('.dial-booking'))!;
+    expect(booking).not.toContain('cat-food');
   });
 });
 
