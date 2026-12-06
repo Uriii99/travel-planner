@@ -15,7 +15,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { BrandMark } from '../../components/BrandMark';
-import { Fragment, Suspense, useCallback, useId, useRef, useState } from 'react';
+import { Fragment, Suspense, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ConfirmDialog } from '../../components/Dialog';
 import { btnPrimary, btnSecondary, menuItemCls } from '../../components/ui';
 import { menuPlacement, useMenuKeyboard, type MenuPlacement } from '../../lib/useMenuKeyboard';
@@ -33,6 +33,7 @@ import { exportTripJson } from '../../lib/tripBackup';
 import { Z } from '../../lib/z';
 import { showToast } from '../../store/toast';
 import { duplicateTrip, shiftTripDates, updateTripInfo } from '../../store/tripOps';
+import { useSync } from '../../store/sync';
 import { useTrips } from '../../store/trips';
 import type { Activity, Trip } from '../../types/trip';
 import { TripFormDialog } from './TripFormDialog';
@@ -64,8 +65,20 @@ type Editing = { mode: 'new' } | { mode: 'edit'; trip: Trip } | null;
  * big card with a shortcut to "Hôm nay", upcoming with a countdown, past ones collapsed.
  * Secondary actions live in a ⋯ menu per card.
  */
+const SKELETON_MAX_MS = 10_000;
+
 export function TripsPage() {
   const { trips, addTrip, insertTrip, updateTrip, deleteTrip } = useTrips();
+  const pulling = useSync((s) => s.pulling);
+  // A first pull that never settles (captive-portal Wi-Fi: fetch neither resolves nor
+  // fails) must not hide the empty state and its create button forever — the skeleton
+  // gives up after SKELETON_MAX_MS (review PR #55).
+  const [skeletonExpired, setSkeletonExpired] = useState(false);
+  useEffect(() => {
+    if (!pulling) return;
+    const timer = setTimeout(() => setSkeletonExpired(true), SKELETON_MAX_MS);
+    return () => clearTimeout(timer);
+  }, [pulling]);
   const [importing, setImporting] = useState(false);
   const [editing, setEditing] = useState<Editing>(null);
   const [deleting, setDeleting] = useState<Trip | null>(null);
@@ -134,7 +147,27 @@ export function TripsPage() {
 
         <InstallHint />
 
-        {sorted.length === 0 ? (
+        {sorted.length === 0 && pulling && !skeletonExpired ? (
+          /* First sync on a new device: skeleton cards in the list's shape instead of a
+             "no trips" empty state that would lie for a beat (sau phase-8; same visual
+             language as StartSkeleton — grey blocks, pulse only without reduced motion). */
+          <div aria-busy="true" data-testid="trips-sync-skeleton" className="space-y-3">
+            <p role="status" className="sr-only">
+              Đang tải dữ liệu…
+            </p>
+            {[0, 1, 2].map((i) => (
+              <div
+                key={i}
+                aria-hidden="true"
+                className="space-y-2.5 rounded-card border border-slate-200 bg-white p-4"
+              >
+                <div className="h-4 w-3/5 rounded bg-slate-200 motion-safe:animate-pulse" />
+                <div className="h-3 w-2/5 rounded bg-slate-100 motion-safe:animate-pulse" />
+                <div className="h-3 w-1/4 rounded bg-slate-100 motion-safe:animate-pulse" />
+              </div>
+            ))}
+          </div>
+        ) : sorted.length === 0 ? (
           <EmptyState
             icon={NotebookPen}
             title="Chưa có kế hoạch nào"
@@ -550,7 +583,7 @@ function TripCard(props: CardProps & { status: 'upcoming' | 'past' }) {
               </span>
               {trip.checklist.length > 0 && (
                 <span className="text-slate-500">
-                  hành lý {packed}/{trip.checklist.length}
+                  chuẩn bị {packed}/{trip.checklist.length}
                 </span>
               )}
               {planned > 0 && (

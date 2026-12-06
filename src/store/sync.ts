@@ -41,6 +41,12 @@ type SyncState = {
    */
   conflicts: Record<string, Trip | null>;
   started: boolean;
+  /** First-sync pull in flight — TripsPage shows skeleton cards instead of the empty
+   *  state while a new device fetches its trips for the first time (sau phase-8). Only
+   *  this tab's FIRST pull (later 'online' / "Đồng bộ ngay" pulls never raise it), cleared
+   *  as soon as the pull is applied (not after the push), and mirrored to follower tabs
+   *  over a BroadcastChannel (review PR #55). */
+  pulling: boolean;
   indicator: SyncIndicator;
   /** Last time this tab finished a round with nothing left to push (ms epoch, not persisted). */
   lastSyncedAt?: number;
@@ -54,6 +60,7 @@ export const useSync = create<SyncState>()(() => ({
   invalidTrips: {},
   conflicts: {},
   started: false,
+  pulling: false,
   indicator: 'saved',
 }));
 
@@ -319,6 +326,29 @@ async function drainQueue() {
 
 // ---------- Pull ----------
 
+/** Set once this tab has applied a pull — later pulls show no first-sync skeleton. */
+let pulledOnce = false;
+type PullMsg = { type: 'pull'; on: boolean } | { type: 'ask' };
+let pullChannel: BroadcastChannel | null = null;
+/** The leader's first-pull flag, also told to follower tabs (they never pull themselves). */
+function setFirstPull(on: boolean) {
+  useSync.setState({ pulling: on });
+  pullChannel?.postMessage({ type: 'pull', on } satisfies PullMsg);
+}
+/** Follower tabs mirror the leader's first-pull flag; a tab opened mid-pull asks for it. */
+function listenForPull() {
+  if (typeof BroadcastChannel === 'undefined') return;
+  pullChannel = new BroadcastChannel(storageKey('travel-planner:sync-pull'));
+  pullChannel.onmessage = (e: MessageEvent<PullMsg>) => {
+    if (e.data.type === 'pull') {
+      if (!isLeader) useSync.setState({ pulling: e.data.on });
+    } else if (isLeader && useSync.getState().pulling) {
+      pullChannel?.postMessage({ type: 'pull', on: true } satisfies PullMsg);
+    }
+  };
+  pullChannel.postMessage({ type: 'ask' } satisfies PullMsg);
+}
+
 let pulling = false;
 async function initialSync() {
   if (!isLeader) return;
@@ -327,6 +357,8 @@ async function initialSync() {
   // in parallel — harmless to data (drainQueue has its own guard) but doubles traffic.
   if (pulling) return;
   pulling = true;
+  const first = !pulledOnce;
+  if (first) setFirstPull(true);
   try {
     try {
       const { trips: serverList } = await api.listTrips();
@@ -350,6 +382,9 @@ async function initialSync() {
         }
       }
       useSync.setState({ lastError: false });
+      pulledOnce = true;
+      // The list is in — drop the skeleton now; the push below can take a while.
+      if (first) setFirstPull(false);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401)
         void useAuth.getState().expireUnlessRotated(); // see drainQueue
@@ -361,6 +396,7 @@ async function initialSync() {
     await drainQueue();
   } finally {
     pulling = false;
+    if (first && useSync.getState().pulling) setFirstPull(false);
   }
 }
 
@@ -479,6 +515,7 @@ export function startSync() {
   if (useSync.getState().started) return;
   useSync.setState({ started: true });
 
+  listenForPull();
   electLeader();
   useTrips.subscribe(watchTrips);
 
@@ -496,7 +533,16 @@ export function startSync() {
   });
 
   useAuth.subscribe((state, prev) => {
-    if (state.status === 'authed' && prev.status !== 'authed') void initialSync();
+    if (state.status === 'authed' && prev.status !== 'authed') {
+      pulledOnce = false; // a (re)login's first pull may be another account's first sync
+      // The channel name carries the uid: a different account logged in without a reload
+      // must talk to ITS tabs, not the previous account's (review PR #55).
+      if (pullChannel && pullChannel.name !== storageKey('travel-planner:sync-pull')) {
+        pullChannel.close();
+        listenForPull();
+      }
+      void initialSync();
+    }
   });
 }
 
@@ -505,12 +551,16 @@ export function _resetSyncForTests() {
   clearTimeout(pushTimer);
   draining = false;
   isLeader = false;
+  pulledOnce = false;
+  pullChannel?.close();
+  pullChannel = null;
   useSync.setState({
     meta: {},
     saving: false,
     lastError: false,
     conflicts: {},
     started: false,
+    pulling: false,
     indicator: 'saved',
   });
 }

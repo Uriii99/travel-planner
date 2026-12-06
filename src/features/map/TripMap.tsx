@@ -1,15 +1,19 @@
 import { LngLatBounds, Marker, Popup, type GeoJSONSource, type Map } from 'maplibre-gl';
 import { useEffect, useRef, useState } from 'react';
+import { EVENT_ICON, eventIconKey, type EventIconKey } from '../bookings/bookingIcons';
+import { bookingEventLabel, bookingSelectId, type BookingEvent } from '../bookings/bookingTimeline';
 import { formatTimeRange } from '../../lib/dates';
 import { directionsUrl, googleMapsUrl } from '../../lib/maps';
-import type { Activity, Place } from '../../types/trip';
+import type { Activity, Booking, Place } from '../../types/trip';
 import {
+  bookingMarkerElement,
   createMap,
   markerElement,
   setMarkerSelected,
   VN_VIEW,
   whenBasemapSettles,
 } from './maplibre';
+import { popupOffset, spiderfy } from './spiderfy';
 import { dayColorHex } from '../itinerary/dayColors';
 import { STATUS_LABEL } from '../itinerary/categories';
 
@@ -18,13 +22,19 @@ type Props = {
   /** 0-based day index — markers and the route line take the day's colour (1b). */
   dayIndex: number;
   activities: Activity[];
+  /** The day's booking rows; those with a place get a square marker (decision 3). */
+  bookings?: BookingEvent[];
   selectedId: string | null;
   /** Changes on every selection, including re-selecting the same activity. */
   selectTick: number;
   onSelect: (id: string) => void;
+  /** "Sửa đặt chỗ" in a booking marker's popup. */
+  onOpenBooking?: (bookingId: string) => void;
 };
 
 type Placed = { a: Activity & { place: Place }; n: number };
+/** One marker per booking even when the day has both its rows (hotel in + out). */
+type PlacedBooking = { b: Booking & { place: Place }; events: BookingEvent[] };
 
 const ROUTE_SOURCE = 'day-route';
 
@@ -32,38 +42,71 @@ export default function TripMap({
   dayId,
   dayIndex,
   activities,
+  bookings = [],
   selectedId,
   selectTick,
   onSelect,
+  onOpenBooking,
 }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<Map | null>(null);
   const markers = useRef(
     new globalThis.Map<
       string,
-      { marker: Marker; keydown: (e: KeyboardEvent) => void; popup: () => HTMLElement }
+      {
+        marker: Marker;
+        keydown: (e: KeyboardEvent) => void;
+        popup: () => HTMLElement;
+        /** Spiderfy pixel offset of this marker — the popup follows it (see spiderfy). */
+        off: [number, number];
+      }
     >(),
   );
+  // Centre dots of spiderfied groups — non-interactive, tracked apart so the selection
+  // logic never mistakes them for activity markers.
+  const centreDots = useRef<Marker[]>([]);
   const onSelectRef = useRef(onSelect);
+  const onOpenBookingRef = useRef(onOpenBooking);
   useEffect(() => {
     onSelectRef.current = onSelect;
+    onOpenBookingRef.current = onOpenBooking;
   });
+  // Lucide icons rendered once by React (hidden) and cloned into the imperative booking
+  // markers — MapLibre markers are plain DOM, and lucide-react is the only icon source.
+  const icons = useRef<HTMLDivElement>(null);
 
   // Number = position in the day (same as the cards), even if some have no place.
   const points: Placed[] = activities
     .map((a, i) => ({ a, n: i + 1 }))
     .filter((p): p is Placed => Boolean(p.a.place));
+  const placedBookings: PlacedBooking[] = [];
+  for (const ev of bookings) {
+    if (!ev.booking.place) continue;
+    const known = placedBookings.find((p) => p.b.id === ev.booking.id);
+    if (known) known.events.push(ev);
+    else placedBookings.push({ b: ev.booking as Booking & { place: Place }, events: [ev] });
+  }
   // One JSON.stringify over the whole structure: concatenating a string with the array
   // would stringify `place` as "[object Object]" and moving a place would not redraw.
   const dataKey = JSON.stringify([
     dayIndex,
     points.map((p) => [p.a.id, p.n, p.a.status, p.a.title, p.a.startTime, p.a.endTime, p.a.place]),
+    placedBookings.map((p) => [
+      p.b.id,
+      p.b.type, // icon, label and popup follow the type (review PR #55)
+      p.b.title,
+      p.b.place,
+      p.events.map((e) => e.key + e.kind + e.time),
+    ]),
   ]);
-  const fitKey = `${dayId}|${points.map((p) => `${p.a.place.lat},${p.a.place.lng}`).join(';')}`;
+  const coords = [...points.map((p) => p.a.place), ...placedBookings.map((p) => p.b.place)];
+  const fitKey = `${dayId}|${coords.map((c) => `${c.lat},${c.lng}`).join(';')}`;
   const latest = useRef(points);
+  const latestBookings = useRef(placedBookings);
   const selectedIdRef = useRef(selectedId);
   useEffect(() => {
     latest.current = points;
+    latestBookings.current = placedBookings;
     selectedIdRef.current = selectedId;
   });
 
@@ -119,7 +162,22 @@ export default function TripMap({
       marker.remove();
     }
     markers.current.clear();
+    for (const dot of centreDots.current) dot.remove();
+    centreDots.current = [];
+    // Co-located stops fan out into a small ring (spiderfy) — created first so the centre
+    // dots sit UNDER the numbered markers in DOM order.
+    const bks = latestBookings.current;
+    const spider = spiderfy([
+      ...pts.map((p) => ({ id: p.a.id, place: p.a.place })),
+      ...bks.map((p) => ({ id: bookingSelectId(p.b.id), place: p.b.place })),
+    ]);
+    for (const c of spider.centres) {
+      const dot = document.createElement('div');
+      dot.className = `mk-center mk-day-${(dayIndex % 4) + 1}`;
+      centreDots.current.push(new Marker({ element: dot }).setLngLat([c.lng, c.lat]).addTo(map));
+    }
     for (const { a, n } of pts) {
+      const off: [number, number] = spider.offsets.get(a.id) ?? [0, 0];
       const el = markerElement(n, a.status, {
         dayIndex,
         title: a.title,
@@ -138,8 +196,41 @@ export default function TripMap({
         onSelectRef.current(a.id);
       };
       el.addEventListener('keydown', keydown);
-      const marker = new Marker({ element: el }).setLngLat([a.place.lng, a.place.lat]).addTo(map);
-      markers.current.set(a.id, { marker, keydown, popup: () => popupContent(a, n) });
+      const marker = new Marker({ element: el, offset: off })
+        .setLngLat([a.place.lng, a.place.lat])
+        .addTo(map);
+      markers.current.set(a.id, { marker, keydown, popup: () => popupContent(a, n), off });
+    }
+    // Booking markers: square + type icon (decision 3), outside the numbered sequence and
+    // off the route line — the dashed line joins only the activities, in their order.
+    for (const p of bks) {
+      const id = bookingSelectId(p.b.id);
+      const off: [number, number] = spider.offsets.get(id) ?? [0, 0];
+      const label = p.events.map(eventWhen).join(', ');
+      const iconKey = eventIconKey(p.events[0]!);
+      const icon = icons.current?.querySelector(`[data-icon="${iconKey}"] svg`)?.cloneNode(true) as
+        SVGElement | undefined;
+      const el = bookingMarkerElement(`Đặt chỗ — ${label}: ${p.b.title}`, icon);
+      el.title = `${label}: ${p.b.title}`;
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        onSelectRef.current(id);
+      });
+      const keydown = (e: KeyboardEvent) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        onSelectRef.current(id);
+      };
+      el.addEventListener('keydown', keydown);
+      const marker = new Marker({ element: el, offset: off })
+        .setLngLat([p.b.place.lng, p.b.place.lat])
+        .addTo(map);
+      markers.current.set(id, {
+        marker,
+        keydown,
+        popup: () => bookingPopupContent(p, (bid) => onOpenBookingRef.current?.(bid)),
+        off,
+      });
     }
     routeRef.current = pts
       .filter((p) => p.a.status !== 'skipped')
@@ -164,13 +255,15 @@ export default function TripMap({
       const el = map.getContainer();
       if (!el.offsetWidth || !el.offsetHeight) return false;
       map.resize();
-      const pts = latest.current;
+      const pts = [
+        ...latest.current.map((p) => p.a.place),
+        ...latestBookings.current.map((p) => p.b.place),
+      ];
       if (pts.length === 0) map.jumpTo(VN_VIEW);
-      else if (pts.length === 1)
-        map.jumpTo({ center: [pts[0]!.a.place.lng, pts[0]!.a.place.lat], zoom: 14 });
+      else if (pts.length === 1) map.jumpTo({ center: [pts[0]!.lng, pts[0]!.lat], zoom: 14 });
       else {
         const bounds = new LngLatBounds();
-        for (const p of pts) bounds.extend([p.a.place.lng, p.a.place.lat]);
+        for (const p of pts) bounds.extend([p.lng, p.lat]);
         // Extra room at the bottom so no marker hides under the attribution box.
         map.fitBounds(bounds, {
           padding: { top: 50, left: 50, right: 50, bottom: 80 },
@@ -197,7 +290,13 @@ export default function TripMap({
       setMarkerSelected(marker.getElement(), id === selectedId);
     const entry = selectedId ? markers.current.get(selectedId) : undefined;
     if (!entry) return;
-    const popup = new Popup({ offset: 18, maxWidth: '260px' })
+    // The popup anchors at the true coordinates, so the spiderfy offset is applied on top
+    // of MapLibre's per-anchor defaults for `offset: 18` (popupOffset): the tip stays on
+    // the fanned-out marker, and the popup still clears it on whichever side it opens.
+    const popup = new Popup({
+      offset: popupOffset(entry.off),
+      maxWidth: '260px',
+    })
       .setLngLat(entry.marker.getLngLat())
       .setDOMContent(entry.popup())
       .addTo(map);
@@ -224,15 +323,64 @@ export default function TripMap({
   const total = activities.filter((a) => a.status !== 'skipped').length;
   const skippedDrawn = points.length - onMap;
   return (
-    <div
-      ref={container}
-      role="region"
-      aria-label={`Bản đồ ngày ${dayIndex + 1}: ${onMap}/${total} điểm có tọa độ${
-        skippedDrawn > 0 ? `, ${skippedDrawn} điểm bỏ qua` : ''
-      }`}
-      className="h-full w-full"
-    />
+    <>
+      <div
+        ref={container}
+        role="region"
+        aria-label={`Bản đồ ngày ${dayIndex + 1}: ${onMap}/${total} điểm có tọa độ${
+          skippedDrawn > 0 ? `, ${skippedDrawn} điểm bỏ qua` : ''
+        }${placedBookings.length > 0 ? `, ${placedBookings.length} đặt chỗ` : ''}`}
+        className="h-full w-full"
+      />
+      <div ref={icons} hidden>
+        {ICON_KEYS.map((key) => {
+          const Icon = EVENT_ICON[key];
+          return (
+            <span key={key} data-icon={key}>
+              <Icon size={16} aria-hidden="true" />
+            </span>
+          );
+        })}
+      </div>
+    </>
   );
+}
+
+// One hidden icon per marker look: check-in / check-out arrows, or the vehicle.
+const ICON_KEYS = Object.keys(EVENT_ICON) as EventIconKey[];
+
+/** "Trả phòng 11:00" — what a booking does on this day, and when. */
+const eventWhen = (ev: BookingEvent) => `${bookingEventLabel(ev)} ${ev.time || 'trong ngày'}`;
+
+/** Booking popup, DOM-built like the activity one: user text only via textContent. */
+function bookingPopupContent(p: PlacedBooking, onEdit: (bookingId: string) => void): HTMLElement {
+  const root = document.createElement('div');
+  root.className = 'text-sm';
+  const kind = document.createElement('div');
+  kind.className = 'text-xs font-semibold text-accent-800 uppercase';
+  kind.textContent = `Đặt chỗ · ${p.events.map(eventWhen).join(' · ')}`;
+  const title = document.createElement('div');
+  title.className = 'font-semibold';
+  title.textContent = p.b.title;
+  const sub = document.createElement('div');
+  sub.className = 'text-slate-600';
+  sub.textContent = p.b.place.name;
+  const links = document.createElement('div');
+  links.className = 'mt-1 flex items-center gap-3';
+  const edit = document.createElement('button');
+  edit.type = 'button';
+  edit.className = 'min-h-8 font-medium text-brand-700 hover:underline';
+  edit.textContent = 'Sửa đặt chỗ';
+  edit.addEventListener('click', () => onEdit(p.b.id));
+  const maps = document.createElement('a');
+  maps.href = googleMapsUrl(p.b.place);
+  maps.target = '_blank';
+  maps.rel = 'noopener';
+  maps.className = 'text-brand-700 hover:underline';
+  maps.textContent = 'Google Maps';
+  links.append(edit, maps);
+  root.append(kind, title, sub, links);
+  return root;
 }
 
 function routeData(coordinates: number[][]) {

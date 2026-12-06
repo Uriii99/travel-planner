@@ -25,6 +25,9 @@ type Props = {
   fallbackName: string;
   /** A point to centre the pick-map on when nothing is chosen yet. */
   near: { lat: number; lng: number } | null;
+  /** Skip the built-in "Địa điểm" label — the surrounding form already renders its own
+      (F15: BookingForm showed "Địa điểm (tuỳ chọn)" right above a second "Địa điểm"). */
+  hideLabel?: boolean;
 };
 
 type Lookup =
@@ -33,7 +36,7 @@ type Lookup =
   | { status: 'results'; places: Place[]; note?: string }
   | { status: 'error'; message: string };
 
-export function PlaceField({ value, onChange, fallbackName, near }: Props) {
+export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: Props) {
   const [query, setQuery] = useState('');
   const [lookup, setLookup] = useState<Lookup>({ status: 'idle' });
   const [picking, setPicking] = useState(false);
@@ -154,7 +157,7 @@ export function PlaceField({ value, onChange, fallbackName, near }: Props) {
 
   return (
     <div>
-      <div className={labelCls}>Địa điểm</div>
+      {!hideLabel && <div className={labelCls}>Địa điểm</div>}
 
       {value && (
         <div className="mb-2 flex items-start gap-2 rounded-chip border border-brand-200 bg-brand-50/60 p-2.5">

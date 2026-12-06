@@ -19,11 +19,12 @@ export function ChecklistItemDialog({
   onClose,
 }: {
   trip: Trip;
-  onSave: (text: string, group?: string) => void;
+  onSave: (text: string, group?: string, note?: string) => void;
   onClose: () => void;
 }) {
   const [text, setText] = useState('');
   const [group, setGroup] = useState('');
+  const [note, setNote] = useState('');
   const groupNames = [
     ...new Set(trip.checklist.map((i) => i.group?.trim()).filter(Boolean)),
   ] as string[];
@@ -44,7 +45,7 @@ export function ChecklistItemDialog({
       ),
       name,
       () => {
-        onSave(name, group.trim() || undefined);
+        onSave(name, group.trim() || undefined, note.trim() || undefined);
         onClose();
       },
       () => {
@@ -101,6 +102,19 @@ export function ChecklistItemDialog({
                 <option key={g} value={g} />
               ))}
             </datalist>
+          </div>
+          <div>
+            <label htmlFor="cld-note" className="mb-1 block text-sm font-medium text-slate-700">
+              Ghi chú <span className="font-normal text-slate-400">(không bắt buộc)</span>
+            </label>
+            <input
+              id="cld-note"
+              className={INPUT_CLS}
+              placeholder="Ví dụ: loại gấp gọn, mua size 50+ cho bé"
+              value={note}
+              maxLength={500}
+              onChange={(e) => setNote(e.target.value)}
+            />
           </div>
           <div className="flex gap-2 pt-1">
             <button type="button" onClick={onClose} className={btnSecondary}>

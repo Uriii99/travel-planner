@@ -11,7 +11,12 @@ import TripMap from './TripMap';
 
 type Handler = () => void;
 const fake = vi.hoisted(() => ({
-  markers: [] as { lngLat: [number, number]; removed: boolean }[],
+  markers: [] as {
+    lngLat: [number, number];
+    removed: boolean;
+    offset?: [number, number];
+    cls?: string;
+  }[],
   handlers: {} as Record<string, Handler[]>,
   layers: [] as { paint: Record<string, unknown> }[],
   paint: [] as unknown[],
@@ -20,10 +25,17 @@ const fake = vi.hoisted(() => ({
 
 vi.mock('maplibre-gl', () => {
   class Marker {
-    rec = { lngLat: [0, 0] as [number, number], removed: false };
+    rec: {
+      lngLat: [number, number];
+      removed: boolean;
+      offset?: [number, number];
+      cls?: string;
+    } = { lngLat: [0, 0], removed: false };
     el: HTMLElement;
-    constructor({ element }: { element: HTMLElement }) {
+    constructor({ element, offset }: { element: HTMLElement; offset?: [number, number] }) {
       this.el = element;
+      this.rec.offset = offset;
+      this.rec.cls = element.className;
       fake.markers.push(this.rec);
     }
     setLngLat(ll: [number, number]) {
@@ -151,5 +163,40 @@ describe('TripMap (review UI-3)', () => {
     expect(getByRole('region').getAttribute('aria-label')).toBe(
       'Bản đồ ngày 1: 2/3 điểm có tọa độ, 1 điểm bỏ qua',
     );
+  });
+
+  it('co-located stops fan out: non-zero symmetric offsets, a centre dot at the exact spot', () => {
+    const acts: Activity[] = [
+      { ...stop(21, 105.8), id: 'a' },
+      { ...stop(21, 105.8), id: 'b' }, // same hotel as a — the overlap this fixes
+      { ...stop(22, 106.8), id: 'c' },
+    ];
+    render(<TripMap {...props} dayIndex={0} activities={acts} />);
+    const live = fake.markers.filter((m) => !m.removed && !m.cls?.includes('mk-center'));
+    const dots = fake.markers.filter((m) => !m.removed && m.cls?.includes('mk-center'));
+    expect(live).toHaveLength(3);
+    expect(dots).toHaveLength(1);
+    expect(dots[0]!.lngLat).toEqual([105.8, 21]);
+    const byLng = new Map(live.map((m) => [`${m.lngLat[0]},${m.lngLat[1]}`, m]));
+    // the pair at the shared spot: both displaced, opposite directions, ≥ 32 px apart
+    const pair = live.filter((m) => m.lngLat[0] === 105.8);
+    expect(pair).toHaveLength(2);
+    const [p1, p2] = pair as [(typeof pair)[0], (typeof pair)[0]];
+    expect(p1.offset![0] + p2.offset![0]).toBe(0);
+    expect(p1.offset![1] + p2.offset![1]).toBe(0);
+    const dist = Math.hypot(p1.offset![0] - p2.offset![0], p1.offset![1] - p2.offset![1]);
+    expect(dist).toBeGreaterThanOrEqual(31);
+    // the lone stop stays exactly on its coordinates
+    expect(byLng.get('106.8,22')!.offset).toEqual([0, 0]);
+  });
+
+  it('a day with no shared coordinates draws no centre dots at all', () => {
+    const acts: Activity[] = [
+      { ...stop(21, 105.8), id: 'a' },
+      { ...stop(22, 106.8), id: 'b' },
+    ];
+    render(<TripMap {...props} dayIndex={0} activities={acts} />);
+    expect(fake.markers.filter((m) => m.cls?.includes('mk-center'))).toHaveLength(0);
+    for (const m of fake.markers.filter((m) => !m.removed)) expect(m.offset).toEqual([0, 0]);
   });
 });

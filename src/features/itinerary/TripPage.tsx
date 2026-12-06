@@ -36,6 +36,7 @@ import { useSync } from '../../store/sync';
 import { NotFound } from '../../components/NotFound';
 import { formatDateRange, todayInVietnam } from '../../lib/dates';
 import { linkClick } from '../../lib/router';
+import { bookingExpenseAction } from '../bookings/bookingExpense';
 import {
   addActivity,
   addBooking,
@@ -50,6 +51,7 @@ import {
   setDayTitle,
   sortDayByTime,
   updateActivity,
+  updateBooking,
   type ActivityInput,
 } from '../../store/tripOps';
 import { showToast, useToast } from '../../store/toast';
@@ -68,9 +70,12 @@ import { AccountMenu } from '../../components/AccountMenu';
 import { OfflineBar, SyncStatus } from '../../components/SyncStatus';
 import { SpeedDial } from '../../components/SpeedDial';
 import { BookingForm } from '../bookings/BookingForm';
+import { bookingEventsOn, bookingSelectId, mergeTimeline } from '../bookings/bookingTimeline';
+import { BookingTimelineRow } from './BookingTimelineRow';
 import { ChecklistItemDialog } from '../checklist/ChecklistItemDialog';
 import { btnPrimary, btnSecondary } from '../../components/ui';
 import { EmptyState } from '../../components/EmptyState';
+import { StartSkeleton } from '../../components/StartSkeleton';
 import { safeHttpUrl } from '../../lib/url';
 import { getTripPhase } from '../../lib/tripPhase';
 import { TodayView } from '../today/TodayView';
@@ -109,6 +114,9 @@ export function TripPage({ id }: { id: string }) {
     planDayRef.current = dayId;
   }, []);
   const [bookingAdd, setBookingAdd] = useState(false);
+  // Booking rows on Lịch trình / Hôm nay / the map open the booking's edit form right
+  // where the user is (mockup booking-timeline.html) — no jump to the Đặt chỗ tab.
+  const [bookingEdit, setBookingEdit] = useState<string | null>(null);
   const [itemAdd, setItemAdd] = useState(false);
   // The toast's "Xem" always means the same thing — show me the item I just added —
   // whether or not its tab is already open (owner decision, review round 4): switch tab
@@ -119,6 +127,7 @@ export function TripPage({ id }: { id: string }) {
   // Sync conflicts demand a decision at the bottom of the screen — the FAB must not sit
   // on top of them or "Dùng bản server" becomes untappable on phones (review phase-3 1.2).
   const hasConflicts = useSync((st) => Object.keys(st.conflicts).length > 0);
+  const firstPull = useSync((st) => st.pulling);
 
   // "Xem" drives THIS page's tab/reveal state; the toast lives in App and can outlast the
   // page (back to the trips list within 5 s), where Xem would silently do nothing. Drop the
@@ -127,7 +136,8 @@ export function TripPage({ id }: { id: string }) {
   useEffect(
     () => () => {
       const t = useToast.getState().toast;
-      if (t?.action) useToast.setState({ toast: { ...t, action: undefined } });
+      // Store-only actions (keep: "Ghi chi …") still work anywhere — keep them (review PR #55).
+      if (t?.action && !t.action.keep) useToast.setState({ toast: { ...t, action: undefined } });
     },
     [id],
   );
@@ -183,7 +193,13 @@ export function TripPage({ id }: { id: string }) {
     };
   }, [reveal]);
 
-  if (!trip) return <NotFound message="Không tìm thấy kế hoạch này." />;
+  // A trip link opened on a new device during its first sync: the trip may simply not be
+  // here YET — show the loading shape, not a 404 that says it may have been deleted
+  // (review PR #55).
+  if (!trip)
+    return firstPull ? <StartSkeleton /> : <NotFound message="Không tìm thấy kế hoạch này." />;
+
+  const editedBooking = bookingEdit ? trip.bookings.find((b) => b.id === bookingEdit) : undefined;
 
   const openLogExpense = (activity?: Activity) =>
     setExpenseForm(
@@ -210,7 +226,7 @@ export function TripPage({ id }: { id: string }) {
                 ['today', 'Hôm nay', CalendarCheck],
                 ['bookings', 'Đặt chỗ', Ticket],
                 ['expenses', 'Chi tiêu', Wallet],
-                ['checklist', 'Hành lý', Backpack],
+                ['checklist', 'Chuẩn bị', Backpack],
               ] as const
             ).map(([key, label, Icon]) => (
               <button
@@ -248,6 +264,7 @@ export function TripPage({ id }: { id: string }) {
               trip={trip}
               onLogExpense={(a) => openLogExpense(a)}
               onOpenExpenses={() => setScreen('expenses')}
+              onOpenBooking={setBookingEdit}
             />
           </div>
         )}
@@ -260,6 +277,7 @@ export function TripPage({ id }: { id: string }) {
               onLogExpense={openLogExpense}
               reveal={reveal}
               onDayShown={onPlanDayShown}
+              onOpenBooking={setBookingEdit}
             />
           ) : (
             <div className="mx-auto max-w-3xl">
@@ -343,7 +361,7 @@ export function TripPage({ id }: { id: string }) {
           },
           {
             key: 'item',
-            label: '+ Hành lý',
+            label: '+ Chuẩn bị',
             icon: Backpack,
             tint: 'dial-item',
             onSelect: () => {
@@ -444,18 +462,48 @@ export function TripPage({ id }: { id: string }) {
               return;
             }
             const id = addedId;
+            // One-tap expense logging (owner decision): a booking with a price offers
+            // "Ghi chi …" in the toast. Never automatic — a booking is not a payment
+            // (hotels are often paid at check-out). The bookingId link is the duplicate
+            // guard: once an entry carries it, the offer cannot recreate the money.
+            const action = input.cost
+              ? bookingExpenseAction((fn) => updateTrip(trip.id, fn), id, input.cost, input.title)
+              : {
+                  label: 'Xem',
+                  onClick: () => {
+                    setScreen('bookings');
+                    setReveal({ tab: 'bookings', id });
+                  },
+                };
+            const id2 = id;
             showToast(
               `Đã thêm đặt chỗ “${input.title}”`,
-              () => updateTrip(trip.id, (t) => deleteBooking(t, id)),
-              {
-                label: 'Xem',
-                onClick: () => {
-                  setScreen('bookings');
-                  setReveal({ tab: 'bookings', id });
-                },
-              },
+              () => updateTrip(trip.id, (t) => deleteBooking(t, id2)),
+              action,
             );
             setReveal({ tab: 'bookings', id, auto: true });
+          }}
+        />
+      )}
+
+      {editedBooking && (
+        <BookingForm
+          trip={trip}
+          initial={editedBooking}
+          onClose={() => setBookingEdit(null)}
+          onSave={(input) => {
+            const editId = editedBooking.id;
+            let gone = false;
+            updateTrip(trip.id, (t) => {
+              // Deleted elsewhere (sync, another tab) while the form was open: do not
+              // bump the trip for nothing — say why the edit went nowhere.
+              if (!t.bookings.some((b) => b.id === editId)) {
+                gone = true;
+                return t;
+              }
+              return updateBooking(t, editId, input);
+            });
+            if (gone) showToast('Không lưu được — đặt chỗ này đã bị xóa');
           }}
         />
       )}
@@ -464,10 +512,10 @@ export function TripPage({ id }: { id: string }) {
         <ChecklistItemDialog
           trip={trip}
           onClose={() => setItemAdd(false)}
-          onSave={(text, group) => {
+          onSave={(text, group, note) => {
             let addedId: string | undefined;
             updateTrip(trip.id, (t) => {
-              const next = addChecklistItem(t, text, group);
+              const next = addChecklistItem(t, text, group, note);
               if (next !== t) addedId = next.checklist[next.checklist.length - 1]?.id;
               return next;
             });
@@ -477,7 +525,7 @@ export function TripPage({ id }: { id: string }) {
             }
             const id = addedId;
             showToast(
-              `Đã thêm “${text}” vào hành lý`,
+              `Đã thêm “${text}” vào danh sách chuẩn bị`,
               () => updateTrip(trip.id, (t) => removeChecklistItems(t, new Set([id]))),
               {
                 label: 'Xem',
@@ -578,7 +626,7 @@ const dndAccessibility = {
 };
 
 /** Legend for the day-coloured markers (1b): colour = the day, status = the glyph. */
-function MapLegend({ dayIndex }: { dayIndex: number }) {
+function MapLegend({ dayIndex, bookings }: { dayIndex: number; bookings: boolean }) {
   return (
     <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-500">
       <span className="inline-flex items-center gap-1">
@@ -601,6 +649,18 @@ function MapLegend({ dayIndex }: { dayIndex: number }) {
         />
         {STATUS_LABEL.skipped}
       </span>
+      {/* Bookings: a square, not a disc — the shape tells them apart, not the colour. */}
+      {bookings && (
+        <span className="inline-flex items-center gap-1">
+          <span
+            aria-hidden="true"
+            className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-[3px] border border-accent-600 bg-accent-100 text-accent-800"
+          >
+            <Ticket size={9} strokeWidth={2.5} />
+          </span>
+          Đặt chỗ
+        </span>
+      )}
     </div>
   );
 }
@@ -622,11 +682,13 @@ function Itinerary({
   onLogExpense,
   reveal,
   onDayShown,
+  onOpenBooking,
 }: {
   trip: Trip;
   onLogExpense: (activity: Activity) => void;
   reveal: { tab: string; id: string; auto?: boolean } | null;
   onDayShown?: (dayId: string) => void;
+  onOpenBooking: (bookingId: string) => void;
 }) {
   const updateTrip = useTrips((s) => s.updateTrip);
   const [importing, setImporting] = useState(false);
@@ -697,7 +759,13 @@ function Itinerary({
 
   const dayIndex = Math.min(dayIndexRaw, trip.days.length - 1);
   const day = trip.days[dayIndex]!;
-  const dayBookings = trip.bookings.filter((b) => b.start.slice(0, 10) === day.date);
+  // Bookings ride in the day's timeline as fixed, read-only rows (owner decision —
+  // mockup booking-timeline.html): read from trip.bookings, never copied into activities.
+  const events = bookingEventsOn(trip.bookings, day.date);
+  const timeline = mergeTimeline(day.activities, events);
+  // Bookings of this day that have a place get a (square) marker on the map.
+  const placedBookings = new Set(events.filter((e) => e.booking.place).map((e) => e.booking.id))
+    .size;
   // Skipped activities stay on the map (outlined marker) but are not stops still to
   // visit: the map button and the "chưa tọa độ" hint count only the remaining ones.
   const mappable = day.activities.filter((a) => a.status !== 'skipped');
@@ -705,7 +773,7 @@ function Itinerary({
   const noCoords = mappable.filter((a) => !a.place);
   // What the map actually DRAWS (skipped included): decides map vs. empty hint + legend,
   // so an all-skipped day still shows its outlined markers and what they mean.
-  const drawn = day.activities.some((a) => a.place);
+  const drawn = day.activities.some((a) => a.place) || placedBookings > 0;
   useEffect(() => onDayShown?.(day.id), [day.id, onDayShown]);
   // Skipped stops drawn on the map — named on the phone summary so its numbers match it.
   const skippedOnMap = day.activities.filter((a) => a.status === 'skipped' && a.place).length;
@@ -803,7 +871,7 @@ function Itinerary({
             />
             {/* Phones: a one-line map summary instead of an embedded mini-map (spec §5.2:
                 a map canvas over the list would swallow vertical scrolling). */}
-            {day.activities.length > 0 && (
+            {(day.activities.length > 0 || placedBookings > 0) && (
               <button
                 type="button"
                 onClick={openMap}
@@ -811,7 +879,9 @@ function Itinerary({
                 // accessible name.
                 aria-label={`Xem bản đồ: ${onMap}/${mappable.length} điểm trên bản đồ${
                   noCoords.length > 0 ? `, ${noCoords.length} chưa có tọa độ` : ''
-                }${skippedOnMap > 0 ? `, ${skippedOnMap} điểm bỏ qua` : ''}`}
+                }${skippedOnMap > 0 ? `, ${skippedOnMap} điểm bỏ qua` : ''}${
+                  placedBookings > 0 ? `, ${placedBookings} đặt chỗ` : ''
+                }`}
                 className="mb-2 flex min-h-11 w-full items-center gap-2 rounded-btn border border-slate-200 bg-white px-3 text-sm whitespace-nowrap text-slate-600 lg:hidden"
               >
                 <MapIcon size={16} className="shrink-0 text-brand-700" aria-hidden="true" />
@@ -821,46 +891,57 @@ function Itinerary({
                     <span className="text-amber-700"> · {noCoords.length} chưa tọa độ</span>
                   )}
                   {skippedOnMap > 0 && <> · {skippedOnMap} bỏ qua</>}
+                  {placedBookings > 0 && <> · {placedBookings} đặt chỗ</>}
                 </span>
                 <span className="shrink-0 font-medium text-brand-700">Xem bản đồ →</span>
               </button>
             )}
-            {dayBookings.length > 0 && (
-              <div className="mb-2 flex flex-wrap gap-1.5">
-                {dayBookings.map((b) => (
-                  <span
-                    key={b.id}
-                    title={b.code ? `Mã: ${b.code}` : undefined}
-                    className="flex items-center gap-1 rounded-chip bg-accent-50 px-2 py-1 text-xs font-medium text-accent-800 ring-1 ring-accent-200"
-                  >
-                    <Ticket size={12} />
-                    {b.start.length > 10 ? `${b.start.slice(11, 16)} ` : ''}
-                    {b.title}
-                  </span>
-                ))}
-              </div>
-            )}
             <SortableContext items={day.activities} strategy={verticalListSortingStrategy}>
               {/* Timeline (mockup A): each card draws its own rail segments around its
                   order dot (ActivityCard `first` / `last`), so the rail starts at the first
-                  dot and ENDS at the last one, whatever the last card's height. */}
+                  dot and ENDS at the last one, whatever the last card's height. Booking
+                  rows sit on the same rail by time; they are not sortable items, and the
+                  activities keep their own numbering. */}
               <div className={`relative ${view === 'table' ? 'lg:hidden' : ''}`}>
                 <div className="space-y-2.5">
-                  {day.activities.map((a, i) => (
-                    <SortableActivityCard
-                      key={a.id}
-                      activity={a}
-                      index={i}
-                      dayIndex={dayIndex}
-                      first={i === 0}
-                      last={i === day.activities.length - 1}
-                      selected={a.id === selectedId}
-                      onSelect={() => select(a.id)}
-                      onEdit={() => setEditing({ activity: a })}
-                      onDelete={() => removeActivity(a)}
-                      onLogExpense={() => onLogExpense(a)}
-                    />
-                  ))}
+                  {timeline.map((item, i) => {
+                    const first = i === 0;
+                    const last = i === timeline.length - 1;
+                    if (item.kind === 'booking') {
+                      const b = item.event.booking;
+                      const anchor =
+                        timeline.findIndex(
+                          (x) => x.kind === 'booking' && x.event.booking.id === b.id,
+                        ) === i;
+                      return (
+                        <BookingTimelineRow
+                          key={item.event.key}
+                          event={item.event}
+                          first={first}
+                          last={last}
+                          anchorId={anchor ? `card-${bookingSelectId(b.id)}` : undefined}
+                          selected={selectedId === bookingSelectId(b.id)}
+                          onOpen={() => onOpenBooking(b.id)}
+                        />
+                      );
+                    }
+                    const a = item.activity;
+                    return (
+                      <SortableActivityCard
+                        key={a.id}
+                        activity={a}
+                        index={item.index}
+                        dayIndex={dayIndex}
+                        first={first}
+                        last={last}
+                        selected={a.id === selectedId}
+                        onSelect={() => select(a.id)}
+                        onEdit={() => setEditing({ activity: a })}
+                        onDelete={() => removeActivity(a)}
+                        onLogExpense={() => onLogExpense(a)}
+                      />
+                    );
+                  })}
                 </div>
               </div>
             </SortableContext>
@@ -894,6 +975,8 @@ function Itinerary({
               <div className="hidden lg:block">
                 <ActivityTable
                   activities={day.activities}
+                  events={events}
+                  onOpenBooking={onOpenBooking}
                   dayIndex={dayIndex}
                   selectedId={selectedId}
                   onSelect={select}
@@ -935,21 +1018,54 @@ function Itinerary({
                 <div className="isolate h-[calc(100dvh-250px)] min-h-72 overflow-hidden rounded-card border border-slate-200 bg-slate-200 lg:h-[calc(100dvh-160px)]">
                   {loadMap && (
                     <SectionBoundary label="bản đồ">
-                      <Suspense fallback={null}>
+                      {/* The map chunk lazy-loads: a skeleton in the map's own shape (grey
+                          tile blocks + a pin) instead of a blank rectangle — the container
+                          already fixes the height, so h-full fills it exactly. */}
+                      <Suspense
+                        fallback={
+                          <div
+                            aria-busy="true"
+                            data-testid="map-skeleton"
+                            className="relative h-full w-full overflow-hidden bg-slate-200"
+                          >
+                            <p role="status" className="sr-only">
+                              Đang tải bản đồ…
+                            </p>
+                            <div
+                              aria-hidden="true"
+                              className="absolute inset-0 grid grid-cols-3 grid-rows-2"
+                            >
+                              {[0, 1, 2, 3, 4, 5].map((i) => (
+                                <div
+                                  key={i}
+                                  className="border border-slate-300/60 bg-slate-200 motion-safe:animate-pulse"
+                                />
+                              ))}
+                            </div>
+                            <MapIcon
+                              aria-hidden="true"
+                              size={28}
+                              className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-slate-400"
+                            />
+                          </div>
+                        }
+                      >
                         <TripMap
                           dayId={day.id}
                           dayIndex={dayIndex}
                           activities={day.activities}
+                          bookings={events}
                           selectedId={selectedId}
                           selectTick={selectTick}
                           onSelect={select}
+                          onOpenBooking={onOpenBooking}
                         />
                       </Suspense>
                     </SectionBoundary>
                   )}
                 </div>
               )}
-              {drawn && <MapLegend dayIndex={dayIndex} />}
+              {drawn && <MapLegend dayIndex={dayIndex} bookings={placedBookings > 0} />}
               {noCoords.length > 0 && (
                 <div className="mt-3 rounded-card border border-amber-200 bg-amber-50 p-3 text-sm">
                   <p className="font-medium text-amber-900">

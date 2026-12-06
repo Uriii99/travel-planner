@@ -46,18 +46,18 @@ const steps = () => within(screen.getByRole('list', { name: 'Các bước nhập
 describe('step bar', () => {
   it('table source: ① → ② Cột → ③, go back to ② and ①, never jump ahead', async () => {
     render(<ImportDialog onClose={() => {}} />);
-    expect(steps().getByText('① Nguồn').getAttribute('aria-current')).toBe('step');
+    expect(steps().getByText('Nguồn').parentElement?.getAttribute('aria-current')).toBe('step');
     // Later steps are plain text, not buttons.
     expect(steps().queryAllByRole('button')).toHaveLength(0);
 
     await paste(TSV);
     await screen.findByLabelText('Cột A'); // the column step is shown
-    expect(steps().getByText('② Cột').getAttribute('aria-current')).toBe('step');
+    expect(steps().getByText('Cột').parentElement?.getAttribute('aria-current')).toBe('step');
     fireEvent.click(screen.getByRole('button', { name: 'Xem trước' }));
-    expect(steps().getByText('③ Xem trước').getAttribute('aria-current')).toBe('step');
+    expect(steps().getByText('Xem trước').parentElement?.getAttribute('aria-current')).toBe('step');
 
     fireEvent.click(steps().getByRole('button', { name: 'Quay lại bước Cột' }));
-    expect(steps().getByText('② Cột').getAttribute('aria-current')).toBe('step');
+    expect(steps().getByText('Cột').parentElement?.getAttribute('aria-current')).toBe('step');
     expect(screen.getByLabelText('Cột A')).toBeDefined(); // the mapping table is back
     fireEvent.click(steps().getByRole('button', { name: 'Quay lại bước Nguồn' }));
     expect(screen.getByLabelText('Dán nội dung')).toBeDefined();
@@ -67,8 +67,8 @@ describe('step bar', () => {
     render(<ImportDialog onClose={() => {}} />);
     await paste(TEXT);
     await screen.findByTestId('import-summary');
-    expect(steps().queryByText('② Cột')).toBeNull();
-    expect(steps().getByText('③ Xem trước').getAttribute('aria-current')).toBe('step');
+    expect(steps().queryByText('Cột')).toBeNull();
+    expect(steps().getByText('Xem trước').parentElement?.getAttribute('aria-current')).toBe('step');
     fireEvent.click(screen.getByRole('button', { name: 'Quay lại' }));
     expect(screen.getByLabelText('Dán nội dung')).toBeDefined();
   });

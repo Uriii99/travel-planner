@@ -4,6 +4,7 @@ import { z } from 'zod';
 const item = z.object({
   text: z.string().min(1).max(500),
   group: z.string().max(200).optional(),
+  note: z.string().max(500).optional(),
 });
 
 export const templateSchema = z.object({

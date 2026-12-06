@@ -14,16 +14,23 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { ConfirmDialog } from '../../components/Dialog';
 import { EmptyState } from '../../components/EmptyState';
 import { btnPrimary, CARD_CLS } from '../../components/ui';
 import { daysBetween, formatDayMonth, nowInVietnamLocal, weekdayVi } from '../../lib/dates';
 import { googleMapsUrl } from '../../lib/maps';
 import { formatVnd } from '../../lib/money';
-import { addBooking, deleteBooking, roomFor, updateBooking } from '../../store/tripOps';
+import {
+  addBooking,
+  deleteBooking,
+  restoreBooking,
+  roomFor,
+  updateBooking,
+} from '../../store/tripOps';
+import { showToast, useToast } from '../../store/toast';
 import { useTrips } from '../../store/trips';
 import type { Booking, BookingType, Trip } from '../../types/trip';
 import { BookingForm } from './BookingForm';
+import { bookingExpenseAction } from './bookingExpense';
 import { BOOKING_TYPE_LABEL, splitBookings, timeOf } from './bookingTypes';
 
 const TYPE_ICON: Record<BookingType, typeof Plane> = {
@@ -78,7 +85,6 @@ export function BookingsView({
 }) {
   const updateTrip = useTrips((s) => s.updateTrip);
   const [form, setForm] = useState<{ edit?: Booking } | null>(null);
-  const [deleting, setDeleting] = useState<Booking | null>(null);
   const { upcoming, past } = splitBookings(trip.bookings, nowInVietnamLocal());
   // Nothing ahead any more (after the trip): show the history open.
   const [pastOpen, setPastOpen] = useState(upcoming.length === 0);
@@ -105,8 +111,50 @@ export function BookingsView({
 
   const totalCost = trip.bookings.reduce((s, b) => s + (b.cost ?? 0), 0);
   const full = roomFor.bookings(trip) === 0;
+  /**
+   * Card "Xóa": delete now, undo from the toast (spec §1.2 rule 5 — undo beats asking,
+   * same pattern as expenses and activities). Focus moves to the neighbour card's
+   * delete button so it does not fall to <body> with the removed one.
+   */
+  const undoBatch = useRef<{ undo: () => void; items: Booking[] } | null>(null);
+  const removeBooking = (b: Booking) => {
+    if (!trip.bookings.some((x) => x.id === b.id)) return;
+    // Only cards actually on screen: a collapsed "Đã qua" renders none (review PR #55).
+    const shown = [...upcoming, ...(pastOpen ? past : [])].map((x) => x.id);
+    const neighbour: string | undefined =
+      shown[shown.indexOf(b.id) + 1] ?? shown[shown.indexOf(b.id) - 1];
+    updateTrip(trip.id, (t) => deleteBooking(t, b.id));
+    setTimeout(() => {
+      const btn =
+        (neighbour
+          ? document
+              .querySelector(`[data-reveal-id="${neighbour}"]`)
+              ?.querySelector<HTMLElement>('button[aria-label^="Xóa"]')
+          : null) ?? document.querySelector<HTMLElement>('[data-add-booking]');
+      btn?.focus();
+    });
+    // One undo for deletes made while the previous delete's toast is up (see ExpensesView).
+    const prev = undoBatch.current;
+    const items = prev && useToast.getState().toast?.undo === prev.undo ? [...prev.items, b] : [b];
+    const undo = () => {
+      let lost = 0;
+      updateTrip(trip.id, (t) => {
+        let next = t;
+        for (const it of items) {
+          const r = restoreBooking(next, it);
+          if (r === next && !next.bookings.some((x) => x.id === it.id)) lost += 1;
+          next = r;
+        }
+        return next;
+      });
+      if (lost) showToast('Không hoàn tác được — đã đủ số đặt chỗ tối đa');
+    };
+    undoBatch.current = { undo, items };
+    showToast(items.length > 1 ? `Đã xóa ${items.length} đặt chỗ` : `Đã xóa “${b.title}”`, undo);
+  };
+
   const card = (b: Booking) => (
-    <TicketCard key={b.id} b={b} onEdit={() => setForm({ edit: b })} onDelete={setDeleting} />
+    <TicketCard key={b.id} b={b} onEdit={() => setForm({ edit: b })} onDelete={removeBooking} />
   );
 
   return (
@@ -118,6 +166,7 @@ export function BookingsView({
         </p>
         <button
           type="button"
+          data-add-booking=""
           onClick={() => setForm({})}
           disabled={full}
           title={full ? 'Đã đủ số đặt chỗ tối đa — xóa bớt để thêm mới' : undefined}
@@ -167,20 +216,43 @@ export function BookingsView({
           onClose={() => setForm(null)}
           onSave={(input) => {
             const editId = form.edit?.id;
-            updateTrip(trip.id, (t) =>
-              editId ? updateBooking(t, editId, input) : addBooking(t, input),
-            );
+            let addedId: string | undefined;
+            updateTrip(trip.id, (t) => {
+              if (editId) return updateBooking(t, editId, input);
+              // Diff against the store's current list, not the last render's (same race
+              // as the speed-dial path in TripPage).
+              const before = new Set(t.bookings.map((b) => b.id));
+              const next = addBooking(t, input);
+              if (next !== t) addedId = next.bookings.find((b) => !before.has(b.id))?.id;
+              return next;
+            });
+            // One-tap expense logging (owner decision — see bookingExpense.ts): only on
+            // ADD, only when a price was typed. Edit never re-offers: the money reality
+            // of an existing booking is the user's own to track.
+            if (!editId && !addedId) {
+              // The cap filled up (sync pull) while the form was open — say so instead of
+              // closing silently, like the speed-dial path (review PR #55).
+              showToast('Đã đủ số đặt chỗ tối đa — xóa bớt để thêm mới');
+              return;
+            }
+            if (!editId && addedId) {
+              // Every add confirms with "Hoàn tác", like the speed-dial path; "Ghi chi …"
+              // rides along only when a price was typed (review PR #55).
+              const id = addedId;
+              showToast(
+                `Đã thêm đặt chỗ “${input.title}”`,
+                () => updateTrip(trip.id, (t) => deleteBooking(t, id)),
+                input.cost
+                  ? bookingExpenseAction(
+                      (fn) => updateTrip(trip.id, fn),
+                      id,
+                      input.cost,
+                      input.title,
+                    )
+                  : undefined,
+              );
+            }
           }}
-        />
-      )}
-      {deleting && (
-        <ConfirmDialog
-          open
-          title="Xóa đặt chỗ?"
-          message={deleting.title}
-          confirmLabel="Xóa"
-          onClose={() => setDeleting(null)}
-          onConfirm={() => updateTrip(trip.id, (t) => deleteBooking(t, deleting.id))}
         />
       )}
     </div>

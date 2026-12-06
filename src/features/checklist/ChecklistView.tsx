@@ -1,4 +1,4 @@
-import { Check, Plus, Save, Trash2, X } from 'lucide-react';
+import { Check, NotebookPen, Plus, Save, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { INPUT_CLS } from '../../components/ui';
 import { normName, useDuplicateConfirm } from '../../components/useDuplicateConfirm';
@@ -44,6 +44,16 @@ export function ChecklistView({ trip }: { trip: Trip }) {
   const [tplName, setTplName] = useState('');
   const [tplMsg, setTplMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  // Inline note editor: the id of the item whose note input is open (one at a time),
+  // plus its draft — controlled here so opening another row's editor blurs (and saves)
+  // the previous one.
+  const [noteEditing, setNoteEditing] = useState<string | null>(null);
+  const [noteDraft, setNoteDraft] = useState('');
+  // Set once the open editor has been settled (saved, or cancelled with Escape). The
+  // input's blur can still fire while React removes it, running the OLD saveNote closure
+  // — with the discarded draft after Escape, or a second identical save after Enter. The
+  // ref tells that late blur to do nothing (review PR #55); state cannot reach the closure.
+  const noteClosed = useRef(false);
   const textRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -164,6 +174,21 @@ export function ChecklistView({ trip }: { trip: Trip }) {
       });
   };
 
+  /** Persist the open note editor, then close it. Empty input removes the note. */
+  const saveNote = (item: ChecklistItem) => {
+    if (noteClosed.current) {
+      noteClosed.current = false;
+      setNoteEditing(null);
+      return;
+    }
+    const note = noteDraft.trim();
+    if (note !== (item.note ?? '')) {
+      updateTrip(trip.id, (t) => updateChecklistItem(t, item.id, { note: note || undefined }));
+    }
+    noteClosed.current = true;
+    setNoteEditing(null);
+  };
+
   return (
     <div className="space-y-3 pb-24 lg:pb-0">
       {/* Progress stays in view while scrolling a long list (spec §5.5). Sits under the
@@ -198,7 +223,7 @@ export function ChecklistView({ trip }: { trip: Trip }) {
           <div
             className="h-2 overflow-hidden rounded-full bg-slate-200"
             role="progressbar"
-            aria-label="Tiến độ chuẩn bị hành lý"
+            aria-label="Tiến độ chuẩn bị"
             aria-valuemin={0}
             aria-valuemax={checklist.length}
             aria-valuenow={checked}
@@ -306,43 +331,108 @@ export function ChecklistView({ trip }: { trip: Trip }) {
                   data-checked={item.checked || undefined}
                   // Packed rows read as done via the tick + strike-through, not by fading the whole row:
                   // opacity-60 on slate-500 text was ~2.5:1 (GĐ 8 UI-1, F2).
-                  className={`flex items-center gap-2 rounded-btn border px-3 py-1.5 ${item.checked ? 'border-slate-200 bg-slate-50' : 'border-slate-200 bg-white'}`}
+                  className={`rounded-btn border ${item.checked ? 'border-slate-200 bg-slate-50' : 'border-slate-200 bg-white'}`}
                 >
-                  <button
-                    onClick={() =>
-                      updateTrip(trip.id, (t) =>
-                        updateChecklistItem(t, item.id, { checked: !item.checked }),
-                      )
-                    }
-                    type="button"
-                    aria-pressed={item.checked}
-                    aria-label={item.checked ? `Bỏ tick ${item.text}` : `Tick ${item.text}`}
-                    // 44 px touch target around a 28 px box (spec §1.2 rule 1).
-                    className="-my-1 -ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-chip outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
-                  >
-                    <span
-                      className={`flex h-7 w-7 items-center justify-center rounded-chip border ${
-                        item.checked
-                          ? 'border-sage-500 bg-sage-500 text-white'
-                          : 'border-field bg-white'
+                  <div className="flex items-center gap-2 px-3 py-1.5">
+                    <button
+                      onClick={() =>
+                        updateTrip(trip.id, (t) =>
+                          updateChecklistItem(t, item.id, { checked: !item.checked }),
+                        )
+                      }
+                      type="button"
+                      aria-pressed={item.checked}
+                      aria-label={item.checked ? `Bỏ tick ${item.text}` : `Tick ${item.text}`}
+                      // 44 px touch target around a 28 px box (spec §1.2 rule 1).
+                      className="-my-1 -ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-chip outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
+                    >
+                      <span
+                        className={`flex h-7 w-7 items-center justify-center rounded-chip border ${
+                          item.checked
+                            ? 'border-sage-500 bg-sage-500 text-white'
+                            : 'border-field bg-white'
+                        }`}
+                      >
+                        {item.checked && <Check size={15} />}
+                      </span>
+                    </button>
+                    <span className="min-w-0 flex-1">
+                      <span
+                        className={`block text-sm break-words ${item.checked ? 'text-slate-600 line-through decoration-slate-400' : ''}`}
+                      >
+                        {item.text}
+                      </span>
+                      {/* The note rides small under the item (owner decision). Not struck
+                        through when packed: it is metadata one still needs to read. */}
+                      {item.note && noteEditing !== item.id && (
+                        <span className="block text-xs break-words text-slate-500">
+                          {item.note}
+                        </span>
+                      )}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (noteEditing === item.id) {
+                          saveNote(item);
+                        } else {
+                          noteClosed.current = false;
+                          setNoteDraft(item.note ?? '');
+                          setNoteEditing(item.id);
+                        }
+                      }}
+                      // While editing, keep focus in the input on press: otherwise its blur
+                      // saves + closes first and this click reopens the editor — the button
+                      // could never close it with a mouse or a tap (review PR #55).
+                      onMouseDown={(e) => {
+                        if (noteEditing === item.id) e.preventDefault();
+                      }}
+                      aria-expanded={noteEditing === item.id}
+                      aria-label={
+                        item.note ? `Sửa ghi chú ${item.text}` : `Ghi chú cho ${item.text}`
+                      }
+                      className={`-my-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-chip hover:text-brand-700 ${
+                        item.note ? 'text-brand-600' : 'text-slate-400'
                       }`}
                     >
-                      {item.checked && <Check size={15} />}
-                    </span>
-                  </button>
-                  <span
-                    className={`flex-1 text-sm break-words ${item.checked ? 'text-slate-600 line-through decoration-slate-400' : ''}`}
-                  >
-                    {item.text}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => updateTrip(trip.id, (t) => deleteChecklistItem(t, item.id))}
-                    aria-label={`Xóa ${item.text}`}
-                    className="-my-1 -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-chip text-slate-500 hover:text-red-500"
-                  >
-                    <Trash2 size={15} />
-                  </button>
+                      <NotebookPen size={15} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => updateTrip(trip.id, (t) => deleteChecklistItem(t, item.id))}
+                      aria-label={`Xóa ${item.text}`}
+                      className="-my-1 -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-chip text-slate-500 hover:text-red-500"
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                  {noteEditing === item.id && (
+                    <div className="pr-3 pb-2 pl-12">
+                      <input
+                        className={`${INPUT_CLS} min-h-9 text-sm`}
+                        aria-label={`Nội dung ghi chú cho ${item.text}`}
+                        placeholder="Ghi chú — ví dụ: loại gấp gọn, mua size 50+…"
+                        value={noteDraft}
+                        maxLength={500}
+                        autoFocus
+                        enterKeyHint="done"
+                        onChange={(e) => setNoteDraft(e.target.value)}
+                        onBlur={() => saveNote(item)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            saveNote(item);
+                          } else if (e.key === 'Escape') {
+                            // Hủy chỉnh đang gõ — đóng không lưu (blur sau đó vẫn lưu,
+                            // nên phải trả draft về giá trị cũ trước khi đóng).
+                            noteClosed.current = true;
+                            setNoteDraft(item.note ?? '');
+                            setNoteEditing(null);
+                          }
+                        }}
+                      />
+                    </div>
+                  )}
                 </div>
               ))}
           </div>

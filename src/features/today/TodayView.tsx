@@ -47,6 +47,8 @@ import { useTrips } from '../../store/trips';
 import { safeHttpUrl } from '../../lib/url';
 import type { Activity, Booking, Trip } from '../../types/trip';
 import { CategoryChip } from '../itinerary/ActivityCard';
+import { BookingEventCard } from '../bookings/BookingEventCard';
+import { bookingEventsOn, mergeTimeline } from '../bookings/bookingTimeline';
 
 const BOOKING_ICON = { flight: Plane, train: Train, bus: Bus, hotel: Hotel, other: Bed } as const;
 
@@ -58,10 +60,13 @@ export function TodayView({
   trip,
   onLogExpense,
   onOpenExpenses,
+  onOpenBooking,
 }: {
   trip: Trip;
   onLogExpense: (activity: Activity) => void;
   onOpenExpenses: () => void;
+  /** Tap on a booking row: open its edit form (TripPage hosts it). */
+  onOpenBooking?: (bookingId: string) => void;
 }) {
   const now = useNow();
   const phase = getTripPhase(trip, now);
@@ -74,6 +79,7 @@ export function TodayView({
       date={phase.date}
       now={now}
       onLogExpense={onLogExpense}
+      onOpenBooking={onOpenBooking}
     />
   );
 }
@@ -109,7 +115,7 @@ function Before({ trip, daysUntil }: { trip: Trip; daysUntil: number }) {
       {total > 0 && (
         <section className="rounded-card border border-sage-200 bg-sage-50 p-4">
           <h2 className="flex items-center gap-2 font-medium">
-            <SectionIcon icon={ListChecks} cls="bg-sage-500 text-white" /> Hành lý
+            <SectionIcon icon={ListChecks} cls="bg-sage-500 text-white" /> Chuẩn bị
           </h2>
           <div className="mt-2 h-2 overflow-hidden rounded-full bg-sage-200">
             <div
@@ -204,12 +210,14 @@ function During({
   date,
   now,
   onLogExpense,
+  onOpenBooking,
 }: {
   trip: Trip;
   dayIndex: number;
   date: string;
   now: Date;
   onLogExpense: (activity: Activity) => void;
+  onOpenBooking?: (bookingId: string) => void;
 }) {
   const updateTrip = useTrips((s) => s.updateTrip);
   const update = (fn: (t: Trip) => Trip) => updateTrip(trip.id, fn);
@@ -220,7 +228,10 @@ function During({
   const day = trip.days.find((d) => d.date === date) ?? trip.days[dayIndex];
   const nowMin = vietnamMinutes(now);
   const todaySpend = sumExpenses(expensesOn(trip.expenses, date));
-  const todayBookings = trip.bookings.filter((b) => b.start.slice(0, 10) === date);
+  // Today's bookings join the remaining list by time (owner decision 2, mockup
+  // booking-timeline.html) but never count toward progress, never become "Tiếp theo"
+  // and never move to "Đã xong" — they have no tick.
+  const events = bookingEventsOn(trip.bookings, date);
 
   if (!day)
     return <p className="py-10 text-center text-slate-500">Không có dữ liệu ngày hôm nay.</p>;
@@ -232,6 +243,12 @@ function During({
   const order = todayOrder(acts);
   const rest = order.filter((i) => acts[i]!.status === 'planned' && i !== next?.index);
   const finished = order.filter((i) => acts[i]!.status !== 'planned');
+  // rest is already in time order (todayOrder), so merging places each booking right
+  // after the last remaining activity that starts at or before it.
+  const restItems = mergeTimeline(
+    rest.map((i) => acts[i]!),
+    events,
+  );
 
   // Status changes are instant + undoable (spec §1.2 rule 5) instead of silently flipping.
   // Out-of-order guard (review round 3 — the strip must read like the progress bar, one
@@ -349,6 +366,9 @@ function During({
             <Wallet size={14} /> {formatVnd(todaySpend)}
           </p>
         </div>
+        {events.length > 0 && (
+          <p className="mt-0.5 text-xs opacity-90">Đặt chỗ không tính vào tiến độ</p>
+        )}
       </section>
 
       {next && (
@@ -366,31 +386,35 @@ function During({
         <DayDone trip={trip} date={date} dayNumber={dayIndex + 1} spent={todaySpend} />
       )}
 
-      {todayBookings.length > 0 && (
-        <section className="rounded-card border bg-white p-3">
-          <ul className="space-y-2">
-            {todayBookings.map((b) => (
-              <BookingRow key={b.id} booking={b} />
-            ))}
-          </ul>
-        </section>
-      )}
-
       {acts.length === 0 && (
         <p className="rounded-card border-2 border-dashed py-8 text-center text-sm text-slate-500">
           Hôm nay chưa có hoạt động nào — ngày tự do!
         </p>
       )}
 
-      {rest.length > 0 && (
+      {restItems.length > 0 && (
         <section aria-labelledby="today-rest" className="space-y-2">
           <h2
             id="today-rest"
             className="text-xs font-semibold tracking-wide text-slate-500 uppercase"
           >
-            Còn lại hôm nay ({rest.length})
+            {rest.length > 0 ? `Còn lại hôm nay (${rest.length})` : 'Đặt chỗ hôm nay'}
           </h2>
-          {rest.map(card)}
+          {restItems.map((item) =>
+            item.kind === 'activity' ? (
+              card(rest[item.index]!)
+            ) : (
+              <BookingEventCard
+                key={item.event.key}
+                event={item.event}
+                withMark
+                showTime
+                // Behind us = a "Đã qua" tag; the row stays where it is (decision 2).
+                past={!!item.event.time && minutesOf(item.event.time) < nowMin}
+                onOpen={() => onOpenBooking?.(item.event.booking.id)}
+              />
+            ),
+          )}
         </section>
       )}
 

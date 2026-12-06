@@ -16,18 +16,8 @@ import {
   PAYMENT_METHOD_LABEL,
 } from './categories';
 import { useTrips } from '../../store/trips';
+import { rememberedMethod, rememberMethod } from './paymentMemory';
 import type { Expense, ExpenseCategory, PaymentMethod, Trip } from '../../types/trip';
-
-/** Payment method of the previous entry — one less tap when logging a string of cash spends. */
-const METHOD_KEY = 'travel-planner:last-payment-method';
-const rememberedMethod = (): PaymentMethod => {
-  try {
-    const v = localStorage.getItem(METHOD_KEY);
-    return v === 'transfer' || v === 'card' ? v : 'cash';
-  } catch {
-    return 'cash';
-  }
-};
 
 export type ExpensePrefill = {
   activityId?: string;
@@ -78,7 +68,7 @@ export function ExpenseForm({
   const save = () => {
     if (!canSave) return;
     try {
-      localStorage.setItem(METHOD_KEY, method);
+      rememberMethod(method);
     } catch {
       /* private mode: remembering is a nicety */
     }

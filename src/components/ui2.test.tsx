@@ -215,7 +215,7 @@ describe('F19 · landscape phone frame', () => {
     const trip = seed();
     render(<TripPage id={trip.id} />);
     const main = () => tokens(document.querySelector('main')!.className);
-    for (const tab of ['Hôm nay', 'Đặt chỗ', 'Hành lý', 'Chi tiêu', 'Lịch trình']) {
+    for (const tab of ['Hôm nay', 'Đặt chỗ', 'Chuẩn bị', 'Chi tiêu', 'Lịch trình']) {
       fireEvent.click(screen.getByRole('button', { name: tab }));
       expect(document.querySelector('[data-fab]'), tab).toBeTruthy();
       expect(main(), tab).toContain('pb-[calc(9rem+env(safe-area-inset-bottom))]');

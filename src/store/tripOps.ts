@@ -46,6 +46,16 @@ export function daysLostByRange(trip: Trip, startDate: string, endDate: string):
 }
 
 /** Change trip info; days keep their activities when their date stays in range. */
+/**
+ * Budget only — days, dates and everything else untouched. updateTripInfo rebuilds the
+ * days from the date range, which would drop days outside it (or invent days for a trip
+ * imported without any) on a budget-only edit (review PR #55).
+ */
+export function setTripBudget(trip: Trip, budget: number | undefined): Trip {
+  if (trip.budget === budget) return trip;
+  return touch({ ...trip, budget });
+}
+
 export function updateTripInfo(trip: Trip, { name, startDate, endDate, budget }: TripInput): Trip {
   const byDate = new Map(trip.days.map((d) => [d.date, d]));
   const days = datesInRange(startDate, endDate).map(
@@ -209,6 +219,22 @@ export function deleteExpense(trip: Trip, expenseId: string): Trip {
 }
 
 /**
+ * Undo of deleteExpense (the row's "Xóa" toast): put the expense back at its old index
+ * (clamped — the list may have changed meanwhile). No-op if the id is back already.
+ */
+export function restoreExpense(trip: Trip, index: number, expense: Expense): Trip {
+  if (trip.expenses.some((e) => e.id === expense.id)) return trip;
+  // The list may have filled up again since the delete — never past the schema cap
+  // (the Worker would 400 the whole trip; review PR #55). The caller says why.
+  if (roomFor.expenses(trip) === 0) return trip;
+  const at = Math.max(0, Math.min(index, trip.expenses.length));
+  return touch({
+    ...trip,
+    expenses: [...trip.expenses.slice(0, at), expense, ...trip.expenses.slice(at)],
+  });
+}
+
+/**
  * Move an activity to another day, inserted at a sensible position (time order for
  * timed activities — the "Dời sang ngày khác" action on the Today screen).
  */
@@ -265,13 +291,24 @@ export function deleteBooking(trip: Trip, bookingId: string): Trip {
   return touch({ ...trip, bookings: trip.bookings.filter((b) => b.id !== bookingId) });
 }
 
+/**
+ * Undo of deleteBooking (the card's "Xóa" toast): insert the booking back — the list
+ * stays sorted by start, so the old index is meaningless and the sort places it.
+ * No-op if the id is back already.
+ */
+export function restoreBooking(trip: Trip, booking: Booking): Trip {
+  if (trip.bookings.some((b) => b.id === booking.id)) return trip;
+  if (roomFor.bookings(trip) === 0) return trip; // cap — see restoreExpense
+  return touch({ ...trip, bookings: [...trip.bookings, booking].sort(byStart) });
+}
+
 // ---------- Checklist (GĐ4) ----------
 
-export function addChecklistItem(trip: Trip, text: string, group?: string): Trip {
+export function addChecklistItem(trip: Trip, text: string, group?: string, note?: string): Trip {
   if (roomFor.checklist(trip) === 0) return trip;
   return touch({
     ...trip,
-    checklist: [...trip.checklist, { id: newId(), text, group, checked: false }],
+    checklist: [...trip.checklist, { id: newId(), text, group, note, checked: false }],
   });
 }
 
@@ -305,7 +342,7 @@ const itemKey = (text: string, group?: string) =>
  */
 export function applyChecklistTemplate(
   trip: Trip,
-  items: { text: string; group?: string }[],
+  items: { text: string; group?: string; note?: string }[],
 ): Trip {
   const have = new Set(trip.checklist.map((c) => itemKey(c.text, c.group)));
   const added: ChecklistItem[] = [];
@@ -315,7 +352,7 @@ export function applyChecklistTemplate(
     const key = itemKey(i.text, i.group);
     if (have.has(key)) continue;
     have.add(key);
-    added.push({ id: newId(), text: i.text, group: i.group, checked: false });
+    added.push({ id: newId(), text: i.text, group: i.group, note: i.note, checked: false });
   }
   if (added.length === 0) return trip;
   return touch({ ...trip, checklist: [...trip.checklist, ...added] });
@@ -330,15 +367,21 @@ export function missingTemplateItems(
   return new Set(items.map((i) => itemKey(i.text, i.group)).filter((k) => !have.has(k))).size;
 }
 
-/** Template payload from the current checklist: text/group only, duplicates removed. */
-export function checklistToTemplateItems(trip: Trip): { text: string; group?: string }[] {
+/** Template payload from the current checklist: text/group/note, duplicates removed. */
+export function checklistToTemplateItems(
+  trip: Trip,
+): { text: string; group?: string; note?: string }[] {
   const seen = new Set<string>();
-  const out: { text: string; group?: string }[] = [];
+  const out: { text: string; group?: string; note?: string }[] = [];
   for (const c of trip.checklist) {
     const key = itemKey(c.text, c.group);
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push(c.group ? { text: c.text, group: c.group } : { text: c.text });
+    out.push({
+      text: c.text,
+      ...(c.group ? { group: c.group } : {}),
+      ...(c.note ? { note: c.note } : {}),
+    });
   }
   return out;
 }
@@ -348,12 +391,14 @@ export function checklistToTemplateItems(trip: Trip): { text: string; group?: st
 /**
  * Same trip content under brand-new ids (trip, days, activities, bookings, expenses,
  * checklist) and version 1 — so it syncs as a NEW trip and can never overwrite or
- * collide with the original. Expense → activity links are remapped to the new ids.
+ * collide with the original. Expense → activity and → booking links are remapped to the
+ * new ids.
  * Used by JSON import: a restored backup must come back complete (statuses, journals,
  * expenses included).
  */
 export function rekeyTrip(trip: Trip): Trip {
   const actIds = new Map<string, string>();
+  const bookingIds = new Map<string, string>();
   const days = trip.days.map((d) => ({
     ...d,
     id: newId(),
@@ -367,11 +412,17 @@ export function rekeyTrip(trip: Trip): Trip {
     ...trip,
     id: newId(),
     days,
-    bookings: trip.bookings.map((b) => ({ ...b, id: newId() })),
+    bookings: trip.bookings.map((b) => {
+      const id = newId();
+      bookingIds.set(b.id, id);
+      return { ...b, id };
+    }),
     expenses: trip.expenses.map((e) => ({
       ...e,
       id: newId(),
       activityId: e.activityId ? actIds.get(e.activityId) : undefined,
+      // The "Ghi chi" duplicate guard rides on this link — remap it too (review PR #55).
+      bookingId: e.bookingId ? bookingIds.get(e.bookingId) : undefined,
     })),
     checklist: trip.checklist.map((c) => ({ ...c, id: newId() })),
     version: 1,
