@@ -101,10 +101,46 @@ export function TripPage({ id }: { id: string }) {
   const [activityAdd, setActivityAdd] = useState(false);
   const [bookingAdd, setBookingAdd] = useState(false);
   const [itemAdd, setItemAdd] = useState(false);
+  // The toast's "Xem" always means the same thing — show me the item I just added —
+  // whether or not its tab is already open (owner decision, review round 4): switch tab
+  // if needed, then scroll the exact row/card into view and flash it once. Being on the
+  // right tab never guarantees the item is visible (multi-day itinerary, long lists).
+  const [reveal, setReveal] = useState<{ tab: string; id: string } | null>(null);
   const updateTrip = useTrips((s) => s.updateTrip);
   // Sync conflicts demand a decision at the bottom of the screen — the FAB must not sit
   // on top of them or "Dùng bản server" becomes untappable on phones (review phase-3 1.2).
   const hasConflicts = useSync((st) => Object.keys(st.conflicts).length > 0);
+
+  // Reveal mechanics: the target tab may still be mounting (and the itinerary may need
+  // one more render to switch days), so poll briefly for the row. Activity cards/rows
+  // predate this feature and use id attributes; everything else carries data-reveal-id.
+  useEffect(() => {
+    if (!reveal) return;
+    const selector = `[data-reveal-id="${CSS.escape(reveal.id)}"], #card-${CSS.escape(reveal.id)}, #row-${CSS.escape(reveal.id)}`;
+    let tries = 0;
+    const attempt = () => {
+      // Prefer the visible copy (desktop renders both a card and a table row); fall back
+      // to the first match — jsdom has no layout, so offsetParent is null everywhere and
+      // without the fallback this effect could never be tested.
+      const matches = [...document.querySelectorAll<HTMLElement>(selector)];
+      const el = matches.find((n) => n.offsetParent) ?? matches[0];
+      if (!el) return false;
+      const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      el.scrollIntoView({ block: 'center', behavior: smooth ? 'smooth' : 'auto' });
+      el.classList.add('reveal-flash');
+      setTimeout(() => el.classList.remove('reveal-flash'), 1900);
+      return true;
+    };
+    // Same-tab reveals (the common case) have their row mounted already — flash at once
+    // instead of one poll-tick late. The interval covers cross-tab jumps whose target
+    // view still has to mount (and the itinerary its extra day-switch render).
+    if (attempt()) return;
+    const timer = setInterval(() => {
+      tries += 1;
+      if (attempt() || tries >= 12) clearInterval(timer);
+    }, 50);
+    return () => clearInterval(timer);
+  }, [reveal]);
 
   if (!trip) return <NotFound message="Không tìm thấy kế hoạch này." />;
 
@@ -169,7 +205,9 @@ export function TripPage({ id }: { id: string }) {
             />
           </div>
         )}
-        {screen === 'plan' && <Itinerary trip={trip} onLogExpense={openLogExpense} />}
+        {screen === 'plan' && (
+          <Itinerary trip={trip} onLogExpense={openLogExpense} reveal={reveal} />
+        )}
         {screen === 'bookings' && (
           <div className="mx-auto max-w-3xl">
             <BookingsView trip={trip} />
@@ -251,11 +289,13 @@ export function TripPage({ id }: { id: string }) {
           trip={trip}
           prefill={expenseForm}
           onClose={() => setExpenseForm(null)}
-          addAction={
-            screen !== 'expenses'
-              ? { label: 'Xem', onClick: () => setScreen('expenses') }
-              : undefined
-          }
+          addAction={{
+            label: 'Xem',
+            onClick: (expenseId) => {
+              setScreen('expenses');
+              setReveal({ tab: 'expenses', id: expenseId });
+            },
+          }}
         />
       )}
 
@@ -287,7 +327,13 @@ export function TripPage({ id }: { id: string }) {
             showToast(
               `Đã thêm “${input.title}”`,
               () => updateTrip(trip.id, (t) => deleteActivity(t, id)),
-              screen !== 'plan' ? { label: 'Xem', onClick: () => setScreen('plan') } : undefined,
+              {
+                label: 'Xem',
+                onClick: () => {
+                  setScreen('plan');
+                  setReveal({ tab: 'plan', id });
+                },
+              },
             );
           }}
           onDelete={() => {}}
@@ -311,9 +357,13 @@ export function TripPage({ id }: { id: string }) {
             showToast(
               `Đã thêm đặt chỗ “${input.title}”`,
               () => updateTrip(trip.id, (t) => deleteBooking(t, id)),
-              screen !== 'bookings'
-                ? { label: 'Xem', onClick: () => setScreen('bookings') }
-                : undefined,
+              {
+                label: 'Xem',
+                onClick: () => {
+                  setScreen('bookings');
+                  setReveal({ tab: 'bookings', id });
+                },
+              },
             );
           }}
         />
@@ -335,9 +385,13 @@ export function TripPage({ id }: { id: string }) {
             showToast(
               `Đã thêm “${text}” vào hành lý`,
               () => updateTrip(trip.id, (t) => removeChecklistItems(t, new Set([id]))),
-              screen !== 'checklist'
-                ? { label: 'Xem', onClick: () => setScreen('checklist') }
-                : undefined,
+              {
+                label: 'Xem',
+                onClick: () => {
+                  setScreen('checklist');
+                  setReveal({ tab: 'checklist', id });
+                },
+              },
             );
           }}
         />
@@ -471,9 +525,11 @@ function initialDay(trip: Trip): number {
 function Itinerary({
   trip,
   onLogExpense,
+  reveal,
 }: {
   trip: Trip;
   onLogExpense: (activity: Activity) => void;
+  reveal: { tab: string; id: string } | null;
 }) {
   const updateTrip = useTrips((s) => s.updateTrip);
   const [importing, setImporting] = useState(false);
@@ -481,6 +537,19 @@ function Itinerary({
 
   const [dayIndexRaw, setDayIndex] = useState(() => initialDay(trip));
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Speed-dial "Xem" on an activity: the day it landed on may not be the one on screen
+  // (the add dialog defaults to today but the user can pick any day). Jump there first —
+  // TripPage's reveal effect then scrolls the card into view and flashes it.
+  useEffect(() => {
+    if (!reveal || reveal.tab !== 'plan') return;
+    const idx = trip.days.findIndex((d) => d.activities.some((a) => a.id === reveal.id));
+    if (idx < 0) return;
+    // Deferred to a macrotask: react-hooks/set-state-in-effect (rightly) bans synchronous
+    // setState here, and the reveal poll in TripPage keeps retrying for 600 ms anyway —
+    // one extra tick before the day switch costs nothing.
+    const t = setTimeout(() => setDayIndex((cur) => (cur === idx ? cur : idx)), 0);
+    return () => clearTimeout(t);
+  }, [reveal, trip]);
   // Bumped on every pick (even of the same activity) so the map re-opens its popup.
   const [selectTick, setSelectTick] = useState(0);
   const select = (id: string) => {

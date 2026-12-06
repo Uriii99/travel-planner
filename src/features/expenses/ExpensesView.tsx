@@ -218,7 +218,11 @@ export function ExpensesView({
               {items.map((e) => {
                 const Icon = EXPENSE_CATEGORY_ICON[e.category];
                 return (
-                  <li key={e.id} className="flex items-center gap-3 px-4 py-2.5">
+                  <li
+                    key={e.id}
+                    data-reveal-id={e.id}
+                    className="flex items-center gap-3 px-4 py-2.5"
+                  >
                     {/* Category icon cell (UI-6 mockup): one tinted square per row — scannable
                       at a glance, and it replaces both responsive text chips (the B19 squeeze
                       is gone with them). The category still appears as TEXT in the meta line

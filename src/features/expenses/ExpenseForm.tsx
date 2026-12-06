@@ -49,9 +49,9 @@ export function ExpenseForm({
   trip: Trip;
   prefill: ExpensePrefill;
   onClose: () => void;
-  /** Extra toast action after a quick-ADD away from the expenses tab (speed-dial flow B:
-   *  "Xem" jumps there by choice). Edits and on-tab adds never show it. */
-  addAction?: { label: string; onClick: () => void };
+  /** Toast action after a quick-ADD (speed-dial flow B): "Xem" shows the item — jumping
+   *  tabs only if needed — and receives the new expense's id to scroll + flash its row. */
+  addAction?: { label: string; onClick: (expenseId: string) => void };
 }) {
   const updateTrip = useTrips((s) => s.updateTrip);
   const editing = prefill.edit;
@@ -104,7 +104,7 @@ export function ExpenseForm({
           () => {
             updateTrip(trip.id, (t) => deleteExpense(t, id));
           },
-          addAction,
+          addAction && { label: addAction.label, onClick: () => addAction.onClick(id) },
         );
     }
     onClose();

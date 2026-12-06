@@ -181,7 +181,7 @@ function TicketCard({
   const endTime = b.end ? timeOf(b.end) : '';
 
   return (
-    <article aria-label={b.title} className={`overflow-hidden ${CARD_CLS}`}>
+    <article aria-label={b.title} data-reveal-id={b.id} className={`overflow-hidden ${CARD_CLS}`}>
       <div className="p-3">
         <div className="flex items-start justify-between gap-2">
           <div className="flex min-w-0 items-start gap-2.5">

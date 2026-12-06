@@ -154,12 +154,34 @@
   }
 }
 
+/* Speed-dial "Xem" reveal: after jumping/scrolling to the just-added item it pulses a
+   brand tint once so the eye lands on the right row, then fades back out. Feedback is
+   consistent with the toast promise — the same gesture always means "show me the item". */
+@keyframes reveal-flash {
+  0%,
+  55% {
+    background-color: var(--color-brand-100);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+.reveal-flash {
+  animation: reveal-flash 1.8s ease-out;
+}
+
 /*
  * Reduced motion (skill reduced-motion, WCAG 2.3.3): users who ask the OS for less motion
  * get state changes without transitions or animations. Nothing in the app depends on an
  * animation ending, so cutting them is safe.
  */
 @media (prefers-reduced-motion: reduce) {
+  /* The reveal flash keeps its meaning without motion: a static ring for the same
+     duration (the JS removes the class), no pulsing background. */
+  .reveal-flash {
+    animation: none !important;
+    box-shadow: 0 0 0 2px var(--color-brand-500);
+  }
   /* Spinners are exempt (review PR #47): they are the only sign that work is going on —
      stopped after 0.01 ms they made the app look frozen. A slow rotation in place is not
      the kind of motion this setting is about (no movement across the screen). */

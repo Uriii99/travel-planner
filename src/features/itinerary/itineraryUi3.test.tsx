@@ -10,6 +10,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
@@ -18,7 +19,7 @@ import { useAuth } from '../../store/auth';
 import { useSync } from '../../store/sync';
 import { addActivity, createTrip } from '../../store/tripOps';
 import { useTrips } from '../../store/trips';
-import { stubDialog, stubMatchMedia } from '../../test/jsdom';
+import { stubDialog, stubMatchMedia, stubScrollIntoView } from '../../test/jsdom';
 import type { Activity, Trip } from '../../types/trip';
 import { ActivityCard, NumberBadge } from './ActivityCard';
 import { DAY_COLORS } from './dayColors';
@@ -58,6 +59,7 @@ function seed(): Trip {
 beforeEach(() => {
   stubMatchMedia(false);
   stubDialog();
+  stubScrollIntoView();
   localStorage.clear();
   useSync.setState({ online: true });
   useAuth.setState({
@@ -383,9 +385,13 @@ describe('speed dial — one + button on every tab (owner decision, supersedes c
     expect(useTrips.getState().trips[0]!.checklist).toHaveLength(0);
   });
 
-  it('a quick-add saved while ALREADY on the target tab omits "Xem" (the item is in view)', async () => {
+  it('a quick-add saved while ALREADY on the target tab still offers "Xem" — it scrolls to the item and flashes it', async () => {
     const trip = seed();
     useToast.setState({ toast: null });
+    const scrolled: (string | undefined)[] = [];
+    Element.prototype.scrollIntoView = vi.fn(function (this: Element) {
+      scrolled.push((this as HTMLElement).dataset.revealId);
+    }) as never;
     render(<TripPage id={trip.id} />);
     fireEvent.click(within(nav()).getByRole('button', { name: 'Hành lý' }));
     const menu = openDial();
@@ -395,8 +401,53 @@ describe('speed dial — one + button on every tab (owner decision, supersedes c
       target: { value: 'Kem chống nắng' },
     });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Thêm món' }));
-    expect(useToast.getState().toast?.action).toBeUndefined();
-    expect(useToast.getState().toast?.undo).toBeTruthy();
+    // Xem is ALWAYS there: being on the right tab never guarantees the item is visible
+    // (long lists, multi-day itinerary) — consistency beats guessing the hidden rule.
+    const toast = useToast.getState().toast;
+    expect(toast?.action?.label).toBe('Xem');
+    expect(toast?.undo).toBeTruthy();
+    await act(async () => {
+      toast?.action?.onClick();
+      // the reveal poll (50 ms interval) must find the row, scroll it and flash it
+      await new Promise((r) => setTimeout(r, 150));
+    });
+    const item = useTrips.getState().trips[0]!.checklist.find((c) => c.text === 'Kem chống nắng')!;
+    const row = document.querySelector(`[data-reveal-id="${item.id}"]`)!;
+    expect(row.classList.contains('reveal-flash')).toBe(true);
+    expect(scrolled).toContain(item.id);
+  });
+
+  it('Xem on an activity jumps the itinerary to the activity’s own day before flashing', async () => {
+    const trip = seed(); // 6 days — the picker target (days[2]) differs from the day on screen
+    useToast.setState({ toast: null });
+    render(<TripPage id={trip.id} />);
+    const menu = openDial();
+    fireEvent.click(within(menu).getByRole('menuitem', { name: /Hoạt động/ }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText(/Tên hoạt động|Hoạt động/), {
+      target: { value: 'Hồ Xuân Hương' },
+    });
+    // pick the LAST day in the dialog's day picker — not the day on screen
+    const daySelect = within(dialog).getByLabelText(/Ngày/);
+    fireEvent.change(daySelect, { target: { value: trip.days[2]!.id } });
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Thêm/ }));
+    const toast = useToast.getState().toast;
+    expect(toast?.action?.label).toBe('Xem');
+    act(() => {
+      toast?.action?.onClick();
+    });
+    const added = useTrips
+      .getState()
+      .trips[0]!.days.flatMap((d) => d.activities)
+      .find((a) => a.title === 'Hồ Xuân Hương')!;
+    // The card mounts only after the itinerary's extra day-switch render, so the reveal
+    // poll (not the immediate attempt) is what flashes it — waitFor polls with real
+    // timers outside act, the idiomatic RTL answer to interval-driven behavior.
+    await waitFor(() =>
+      expect(document.getElementById(`card-${added.id}`)?.classList.contains('reveal-flash')).toBe(
+        true,
+      ),
+    );
   });
 
   it('Escape and scrim click both close the menu', () => {

@@ -270,6 +270,7 @@ export function ChecklistView({ trip }: { trip: Trip }) {
               .map((item) => (
                 <div
                   key={item.id}
+                  data-reveal-id={item.id}
                   data-checked={item.checked || undefined}
                   // Packed rows read as done via the tick + strike-through, not by fading the whole row:
                   // opacity-60 on slate-500 text was ~2.5:1 (GĐ 8 UI-1, F2).
