@@ -15,6 +15,7 @@ import { nowInVietnamLocal } from '../../lib/dates';
 import { budgetStats, byPaymentMethod } from '../../lib/expenseStats';
 import { formatVnd, readMoney } from '../../lib/money';
 import { Z } from '../../lib/z';
+import { LIMITS } from '../../types/limits';
 import { useTemplates } from '../../store/templates';
 import { dismissToast, useToast } from '../../store/toast';
 import { createTrip } from '../../store/tripOps';
@@ -753,5 +754,34 @@ describe('review UI-6 round 5: Xem on a booking inside the collapsed "Đã qua"'
     fireEvent.click(screen.getByRole('button', { name: /Đã qua/ }));
     await tick();
     expect(card('b-old')).toBeNull();
+  });
+});
+
+describe('review UI-6 round 8: docked bar when the list fills during the confirm', () => {
+  it('"Thêm nữa" with no room left keeps the typed text and says why', async () => {
+    seed({ checklist: [{ id: 'k1', text: 'Kính râm', checked: false }] });
+    useToast.setState({ toast: null });
+    render(<LiveChecklist />);
+    const bar = screen.getByTestId('checklist-add-bar');
+    const field = within(bar).getByLabelText('Món cần mang') as HTMLInputElement;
+    fireEvent.change(field, { target: { value: 'Kính râm' } });
+    fireEvent.click(within(bar).getByRole('button', { name: 'Thêm món' }));
+    const confirm = await screen.findByRole('dialog', { name: 'Đã có món trùng tên' });
+    // another device fills the list while the confirm is open
+    act(() =>
+      useTrips.setState((st) => ({
+        trips: st.trips.map((t) => ({
+          ...t,
+          checklist: Array.from({ length: LIMITS.checklist }, (_, k) => ({
+            id: `c${k}`,
+            text: `Món ${k}`,
+            checked: false,
+          })),
+        })),
+      })),
+    );
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Thêm nữa' }));
+    expect(field.value).toBe('Kính râm');
+    expect(useToast.getState().toast?.message).toContain('Đã đủ số món tối đa');
   });
 });

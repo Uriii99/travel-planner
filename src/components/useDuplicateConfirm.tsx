@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { ConfirmDialog } from './Dialog';
 
-/** Trim + collapse inner whitespace + case-fold: "Áo  khoác " and "áo khoác" are one name. */
-export const normName = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
+/** Trim + collapse inner whitespace + case-fold: "Áo  khoác " and "áo khoác" are one name.
+ *  NFC first: Vietnamese diacritics from imports / other keyboards may arrive decomposed
+ *  (NFD) and would otherwise never match what a phone keyboard types (review UI-6 round 8). */
+export const normName = (s: string) => s.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
 
 /**
  * Soft-duplicate guard shared by the quick-add forms (owner decision, review round 5):

@@ -38,8 +38,9 @@ export function ChecklistItemDialog({
     const name = text.trim();
     guard(
       // group + text is the identity (same as the docked bar / template merging).
+      // Group compared trimmed + case-sensitive, like the list groups (review UI-6 round 8).
       trip.checklist.some(
-        (i) => normName(i.text) === normName(name) && normName(i.group ?? '') === normName(group),
+        (i) => normName(i.text) === normName(name) && (i.group ?? '').trim() === group.trim(),
       ),
       name,
       () => {

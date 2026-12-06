@@ -30,7 +30,8 @@ import { SpeedDial } from '../../components/SpeedDial';
 import { LIMITS } from '../../types/limits';
 import { useToast } from '../../store/toast';
 import { Wallet } from 'lucide-react';
-import { useDuplicateConfirm } from '../../components/useDuplicateConfirm';
+import { normName, useDuplicateConfirm } from '../../components/useDuplicateConfirm';
+import { Toaster } from '../../components/Toaster';
 import { todayInVietnam } from '../../lib/dates';
 
 vi.mock('../../store/templates', async (importOriginal) => ({
@@ -1366,7 +1367,7 @@ describe('speed dial — review UI-6 round 7', () => {
     type('Kem chống nắng', 'Con');
     expect(screen.queryByRole('dialog', { name: 'Đã có món trùng tên' })).toBeNull();
     expect(stored().checklist).toHaveLength(2);
-    type('kem  chống nắng', 'con'); // same group (case/space variants) still guards
+    type('kem  chống nắng', 'Con'); // same group, name case/space variants: still guards
     expect(await dupConfirm('Đã có món trùng tên')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Hủy' }));
 
@@ -1487,6 +1488,107 @@ describe('speed dial — review UI-6 round 7', () => {
         writable: true,
       });
     }
+  });
+});
+
+describe('speed dial — review UI-6 round 8', () => {
+  const nav = () => screen.getByRole('navigation', { name: 'Chế độ xem kế hoạch' });
+  const fab = () => document.querySelector<HTMLElement>('[data-fab]')!;
+  const openDial = () => {
+    fireEvent.click(fab());
+    return screen.getByRole('menu');
+  };
+  const tick = () => act(async () => await new Promise((r) => setTimeout(r, 20)));
+  const stored = () => useTrips.getState().trips[0]!;
+
+  it('a quick-add form unmounted while open hands focus back to + (save, cancel alike)', async () => {
+    const trip = seed();
+    useToast.setState({ toast: null });
+    render(<TripPage id={trip.id} />);
+    // save
+    fireEvent.click(within(openDial()).getByRole('menuitem', { name: /Hành lý/ }));
+    let dialog = await screen.findByRole('dialog', { name: 'Thêm món đồ' });
+    fireEvent.change(within(dialog).getByLabelText(/Món cần mang/), { target: { value: 'Mũ' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Thêm món' }));
+    await tick();
+    expect(document.activeElement).toBe(fab());
+    // X
+    fireEvent.click(within(openDial()).getByRole('menuitem', { name: /Đặt chỗ/ }));
+    dialog = await screen.findByRole('dialog', { name: 'Thêm đặt chỗ' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Đóng' }));
+    await tick();
+    expect(document.activeElement).toBe(fab());
+  });
+
+  it('"Thêm nữa" on a form’s duplicate confirm: focus lands on +, not <body>', async () => {
+    const trip = seed();
+    useToast.setState({ toast: null });
+    render(<TripPage id={trip.id} />);
+    const add = async (name: string) => {
+      fireEvent.click(within(openDial()).getByRole('menuitem', { name: /Hành lý/ }));
+      const dialog = await screen.findByRole('dialog', { name: 'Thêm món đồ' });
+      fireEvent.change(within(dialog).getByLabelText(/Món cần mang/), { target: { value: name } });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Thêm món' }));
+    };
+    await add('Ô dù');
+    await add('Ô dù');
+    const confirm = await screen.findByRole('dialog', { name: 'Đã có món trùng tên' });
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Thêm nữa' }));
+    await tick();
+    expect(stored().checklist).toHaveLength(2);
+    expect(document.activeElement).toBe(fab());
+  });
+
+  it('Xem keeps the toast and its "Hoàn tác" — only the Xem button goes', async () => {
+    const trip = seed();
+    useToast.setState({ toast: null });
+    render(
+      <>
+        <TripPage id={trip.id} />
+        <Toaster />
+      </>,
+    );
+    fireEvent.click(within(nav()).getByRole('button', { name: 'Hôm nay' }));
+    fireEvent.click(within(openDial()).getByRole('menuitem', { name: /Hành lý/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Thêm món đồ' });
+    fireEvent.change(within(dialog).getByLabelText(/Món cần mang/), { target: { value: 'Mũ' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Thêm món' }));
+    const toast = await screen.findByRole('button', { name: 'Hoàn tác' });
+    fireEvent.click(screen.getByRole('button', { name: 'Xem' }));
+    expect(screen.queryByRole('button', { name: 'Xem' })).toBeNull();
+    expect(toast.isConnected).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Hoàn tác' }));
+    expect(stored().checklist).toHaveLength(0);
+  });
+
+  it('groups compare like the list groups them: "quần áo" is not "Quần áo"', async () => {
+    const trip = seed();
+    render(<TripPage id={trip.id} />);
+    fireEvent.click(within(nav()).getByRole('button', { name: 'Hành lý' }));
+    const bar = await screen.findByTestId('checklist-add-bar');
+    const type = (name: string, group: string) => {
+      fireEvent.change(within(bar).getByLabelText('Nhóm'), { target: { value: group } });
+      fireEvent.change(within(bar).getByLabelText('Món cần mang'), { target: { value: name } });
+      fireEvent.click(within(bar).getByRole('button', { name: 'Thêm món' }));
+    };
+    type('Áo khoác', 'Quần áo');
+    type('Áo khoác', 'quần áo');
+    expect(screen.queryByRole('dialog', { name: 'Đã có món trùng tên' })).toBeNull();
+    expect(stored().checklist).toHaveLength(2);
+    // the dial's dialog follows the same rule
+    fireEvent.click(within(openDial()).getByRole('menuitem', { name: /Hành lý/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Thêm món đồ' });
+    fireEvent.change(within(dialog).getByLabelText(/Món cần mang/), {
+      target: { value: 'Áo khoác' },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/Nhóm/), { target: { value: 'QUẦN ÁO' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Thêm món' }));
+    expect(screen.queryByRole('dialog', { name: 'Đã có món trùng tên' })).toBeNull();
+    expect(stored().checklist).toHaveLength(3);
+  });
+
+  it('a decomposed (NFD) stored name still matches what a phone keyboard types (NFC)', () => {
+    expect(normName('Áo khoác'.normalize('NFD'))).toBe(normName('áo khoác'.normalize('NFC')));
   });
 });
 

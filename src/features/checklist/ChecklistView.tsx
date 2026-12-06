@@ -76,13 +76,26 @@ export function ChecklistView({ trip }: { trip: Trip }) {
     if (!t || full) return;
     guard(
       // Same item in ANOTHER group is not a twin ("Kem chống nắng" for Bố and for Con) —
-      // group + text is the identity, as in template merging (review UI-6 round 7).
+      // group + text is the identity (review UI-6 round 7). The group compares the way the
+      // list GROUPS (trimmed, case-sensitive), so "quần áo" ≠ "Quần áo" here as on screen
+      // (round 8).
       trip.checklist.some(
-        (i) => normName(i.text) === normName(t) && normName(i.group ?? '') === normName(group),
+        (i) => normName(i.text) === normName(t) && (i.group ?? '').trim() === group.trim(),
       ),
       t,
       () => {
-        updateTrip(trip.id, (tr) => addChecklistItem(tr, t, group.trim() || undefined));
+        let added = false;
+        updateTrip(trip.id, (tr) => {
+          const next = addChecklistItem(tr, t, group.trim() || undefined);
+          added = next !== tr;
+          return next;
+        });
+        // The list filled up (sync pull) while the confirm was open: keep the text and say
+        // why, instead of emptying the field with nothing added (review UI-6 round 8).
+        if (!added) {
+          showToast('Đã đủ số món tối đa — xóa bớt món cũ để thêm mới');
+          return;
+        }
         setText('');
         // Keep typing: back to the item field (also after tapping +), group is kept.
         // Deferred: after a confirm, the page is still inert behind its modal <dialog>
