@@ -381,12 +381,14 @@ export function checklistToTemplateItems(
 /**
  * Same trip content under brand-new ids (trip, days, activities, bookings, expenses,
  * checklist) and version 1 — so it syncs as a NEW trip and can never overwrite or
- * collide with the original. Expense → activity links are remapped to the new ids.
+ * collide with the original. Expense → activity and → booking links are remapped to the
+ * new ids.
  * Used by JSON import: a restored backup must come back complete (statuses, journals,
  * expenses included).
  */
 export function rekeyTrip(trip: Trip): Trip {
   const actIds = new Map<string, string>();
+  const bookingIds = new Map<string, string>();
   const days = trip.days.map((d) => ({
     ...d,
     id: newId(),
@@ -400,11 +402,17 @@ export function rekeyTrip(trip: Trip): Trip {
     ...trip,
     id: newId(),
     days,
-    bookings: trip.bookings.map((b) => ({ ...b, id: newId() })),
+    bookings: trip.bookings.map((b) => {
+      const id = newId();
+      bookingIds.set(b.id, id);
+      return { ...b, id };
+    }),
     expenses: trip.expenses.map((e) => ({
       ...e,
       id: newId(),
       activityId: e.activityId ? actIds.get(e.activityId) : undefined,
+      // The "Ghi chi" duplicate guard rides on this link — remap it too (review PR #55).
+      bookingId: e.bookingId ? bookingIds.get(e.bookingId) : undefined,
     })),
     checklist: trip.checklist.map((c) => ({ ...c, id: newId() })),
     version: 1,

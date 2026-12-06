@@ -49,10 +49,11 @@ export function ChecklistView({ trip }: { trip: Trip }) {
   // the previous one.
   const [noteEditing, setNoteEditing] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
-  // Escape = cancel. The input's blur can still fire while React removes it, with the
-  // OLD saveNote closure holding the typed draft — a ref tells that late blur not to save
-  // (review PR #55); state reset alone cannot reach that closure.
-  const noteCancelled = useRef(false);
+  // Set once the open editor has been settled (saved, or cancelled with Escape). The
+  // input's blur can still fire while React removes it, running the OLD saveNote closure
+  // — with the discarded draft after Escape, or a second identical save after Enter. The
+  // ref tells that late blur to do nothing (review PR #55); state cannot reach the closure.
+  const noteClosed = useRef(false);
   const textRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -175,8 +176,8 @@ export function ChecklistView({ trip }: { trip: Trip }) {
 
   /** Persist the open note editor, then close it. Empty input removes the note. */
   const saveNote = (item: ChecklistItem) => {
-    if (noteCancelled.current) {
-      noteCancelled.current = false;
+    if (noteClosed.current) {
+      noteClosed.current = false;
       setNoteEditing(null);
       return;
     }
@@ -184,6 +185,7 @@ export function ChecklistView({ trip }: { trip: Trip }) {
     if (note !== (item.note ?? '')) {
       updateTrip(trip.id, (t) => updateChecklistItem(t, item.id, { note: note || undefined }));
     }
+    noteClosed.current = true;
     setNoteEditing(null);
   };
 
@@ -374,10 +376,16 @@ export function ChecklistView({ trip }: { trip: Trip }) {
                         if (noteEditing === item.id) {
                           saveNote(item);
                         } else {
-                          noteCancelled.current = false;
+                          noteClosed.current = false;
                           setNoteDraft(item.note ?? '');
                           setNoteEditing(item.id);
                         }
+                      }}
+                      // While editing, keep focus in the input on press: otherwise its blur
+                      // saves + closes first and this click reopens the editor — the button
+                      // could never close it with a mouse or a tap (review PR #55).
+                      onMouseDown={(e) => {
+                        if (noteEditing === item.id) e.preventDefault();
                       }}
                       aria-expanded={noteEditing === item.id}
                       aria-label={
@@ -417,7 +425,7 @@ export function ChecklistView({ trip }: { trip: Trip }) {
                           } else if (e.key === 'Escape') {
                             // Hủy chỉnh đang gõ — đóng không lưu (blur sau đó vẫn lưu,
                             // nên phải trả draft về giá trị cũ trước khi đóng).
-                            noteCancelled.current = true;
+                            noteClosed.current = true;
                             setNoteDraft(item.note ?? '');
                             setNoteEditing(null);
                           }

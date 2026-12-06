@@ -255,4 +255,17 @@ describe('booking markers on the day map', () => {
     expect(x[0] + y[0]).toBe(0);
     expect(x[1] + y[1]).toBe(0);
   });
+
+  it('changing a booking’s type redraws its marker (icon, label, popup)', () => {
+    const { rerender } = render(
+      <TripMap {...props} activities={acts} bookings={events} selectedId={null} />,
+    );
+    expect(bookingMarkers()[1]!.el.getAttribute('aria-label')).toContain('Máy bay');
+    const asTrain = bookingEventsOn(
+      bookings.map((b) => (b.id === 'f2' ? { ...b, type: 'train' as const } : b)),
+      '2026-12-08',
+    );
+    rerender(<TripMap {...props} activities={acts} bookings={asTrain} selectedId={null} />);
+    expect(bookingMarkers()[1]!.el.getAttribute('aria-label')).toContain('Tàu');
+  });
 });

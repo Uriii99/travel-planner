@@ -236,9 +236,11 @@ export function BookingsView({
               return;
             }
             if (!editId && addedId && input.cost) {
+              const id = addedId;
               showToast(
                 `Đã thêm đặt chỗ “${input.title}”`,
-                undefined,
+                // Same undo as the speed-dial add (review PR #55).
+                () => updateTrip(trip.id, (t) => deleteBooking(t, id)),
                 bookingExpenseAction(
                   (fn) => updateTrip(trip.id, fn),
                   addedId,

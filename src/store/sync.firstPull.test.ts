@@ -180,4 +180,26 @@ describe('first-sync skeleton flag (review PR #55)', () => {
     await flush();
     expect(s.sync.useSync.getState().pulling).toBe(false);
   });
+
+  it('another account logging in without a reload moves to ITS tabs’ channel', async () => {
+    vi.stubGlobal('navigator', {
+      ...navigator,
+      onLine: true,
+      locks: { request: () => new Promise(() => {}) }, // follower: never the leader
+    });
+    const s = await loadStores();
+    reset = s.sync._resetSyncForTests;
+    s.useTrips.setState({ trips: [], hydrated: true });
+    s.useAuth.setState({ status: 'authed', user: { id: 'u1', username: 'alice' } });
+    s.sync.startSync();
+    // log out, then B logs in on this same page
+    s.useAuth.setState({ status: 'guest', user: null });
+    localStorage.setItem('travel-planner:uid', 'u2');
+    s.useAuth.setState({ status: 'authed', user: { id: 'u2', username: 'bob' } });
+    const leaderB = new BroadcastChannel('travel-planner:sync-pull:u2');
+    others.push(leaderB);
+    leaderB.postMessage({ type: 'pull', on: true });
+    await flush();
+    expect(s.sync.useSync.getState().pulling).toBe(true);
+  });
 });

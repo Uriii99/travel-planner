@@ -11,6 +11,7 @@ import {
   bookingEventAria,
   bookingEventCost,
   bookingEventLabel,
+  bookingSelectId,
   mergeTimeline,
   type BookingEvent,
 } from '../bookings/bookingTimeline';
@@ -73,16 +74,26 @@ export function ActivityTable({
           </tr>
         </thead>
         <tbody>
-          {mergeTimeline(activities, events).map((item) => {
+          {mergeTimeline(activities, events).map((item, pos, all) => {
             if (item.kind === 'booking') {
               const ev = item.event;
+              const sel = bookingSelectId(ev.booking.id);
+              // Map marker → table: the booking's first row of the day carries the row id
+              // TripPage scrolls to, and shows the selection like an activity row does.
+              const anchor =
+                all.findIndex(
+                  (x) => x.kind === 'booking' && x.event.booking.id === ev.booking.id,
+                ) === pos;
               // Same fixed, read-only row as on the cards timeline: square marker instead
               // of a number, no edit/delete icons — the whole title opens the booking.
               return (
                 <tr
                   key={ev.key}
+                  id={anchor ? `row-${sel}` : undefined}
                   data-booking-row=""
-                  className="border-b border-slate-100 bg-accent-50 align-top last:border-0"
+                  className={`border-b border-slate-100 align-top last:border-0 ${
+                    selectedId === sel ? 'bg-brand-50' : 'bg-accent-50'
+                  }`}
                 >
                   <td className="px-2 py-2 xl:px-3">
                     <BookingMark event={ev} small />

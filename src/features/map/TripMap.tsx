@@ -91,7 +91,13 @@ export default function TripMap({
   const dataKey = JSON.stringify([
     dayIndex,
     points.map((p) => [p.a.id, p.n, p.a.status, p.a.title, p.a.startTime, p.a.endTime, p.a.place]),
-    placedBookings.map((p) => [p.b.id, p.b.title, p.b.place, p.events.map((e) => e.key + e.time)]),
+    placedBookings.map((p) => [
+      p.b.id,
+      p.b.type, // icon, label and popup follow the type (review PR #55)
+      p.b.title,
+      p.b.place,
+      p.events.map((e) => e.key + e.kind + e.time),
+    ]),
   ]);
   const coords = [...points.map((p) => p.a.place), ...placedBookings.map((p) => p.b.place)];
   const fitKey = `${dayId}|${coords.map((c) => `${c.lat},${c.lng}`).join(';')}`;

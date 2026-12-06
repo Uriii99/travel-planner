@@ -40,7 +40,19 @@ export function bookingEventsOn(bookings: Booking[], date: string): BookingEvent
       out.push({ key: `${b.id}:go`, booking: b, kind: 'depart', time: timeOf(b.start) });
     }
   }
-  return out.sort((x, y) => x.time.localeCompare(y.time) || RANK[x.kind] - RANK[y.kind]);
+  out.sort((x, y) => x.time.localeCompare(y.time) || RANK[x.kind] - RANK[y.kind]);
+  // RANK is for rows of DIFFERENT bookings. One stay with both rows in the same slot (a
+  // day-use hotel, both untimed) must still read check-in first: swap such a pair in
+  // place (review PR #55).
+  for (let i = 0; i < out.length; i++) {
+    const ev = out[i]!;
+    if (ev.kind !== 'checkout') continue;
+    const j = out.findIndex(
+      (x, k) => k > i && x.kind === 'checkin' && x.booking.id === ev.booking.id,
+    );
+    if (j > i && out[j]!.time === ev.time) [out[i], out[j]] = [out[j]!, ev];
+  }
+  return out;
 }
 
 /** Visible label of a row: "Nhận phòng" / "Trả phòng" / the transport type. */

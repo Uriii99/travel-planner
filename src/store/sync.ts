@@ -535,6 +535,12 @@ export function startSync() {
   useAuth.subscribe((state, prev) => {
     if (state.status === 'authed' && prev.status !== 'authed') {
       pulledOnce = false; // a (re)login's first pull may be another account's first sync
+      // The channel name carries the uid: a different account logged in without a reload
+      // must talk to ITS tabs, not the previous account's (review PR #55).
+      if (pullChannel && pullChannel.name !== storageKey('travel-planner:sync-pull')) {
+        pullChannel.close();
+        listenForPull();
+      }
       void initialSync();
     }
   });

@@ -10,14 +10,16 @@ import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Dialog } from '../../components/Dialog';
 import { dismissToast, useToast } from '../../store/toast';
-import { createTrip } from '../../store/tripOps';
+import { createTrip, rekeyTrip } from '../../store/tripOps';
 import { useTrips } from '../../store/trips';
 import { stubDialog, stubMatchMedia } from '../../test/jsdom';
 import { LIMITS } from '../../types/limits';
 import type { Booking, Expense, Trip } from '../../types/trip';
 import { ChecklistView } from '../checklist/ChecklistView';
+import { ActivityTable } from '../itinerary/ActivityTable';
 import { popupOffset } from '../map/spiderfy';
 import { bookingExpenseAction } from './bookingExpense';
+import { bookingEventsOn } from './bookingTimeline';
 import { BookingsView } from './BookingsView';
 
 vi.mock('../../store/templates', async (importOriginal) => ({
@@ -226,5 +228,106 @@ describe('Dialog closed normally (finding 6)', () => {
     rerender(<></>);
     expect(spy).not.toHaveBeenCalled();
     outside.remove();
+  });
+});
+
+describe('review PR #55, round 3', () => {
+  it('table view: the booking row carries the scroll target and shows the map selection', () => {
+    const hotel: Booking = { ...HOTEL, end: '2026-08-10T11:00' };
+    render(
+      <ActivityTable
+        activities={[]}
+        events={bookingEventsOn([hotel], '2026-08-08')}
+        dayIndex={0}
+        selectedId="bk-h1"
+        onSelect={() => {}}
+        onEdit={() => {}}
+      />,
+    );
+    const row = document.getElementById('row-bk-h1')!;
+    expect(row).not.toBeNull();
+    expect(row.hasAttribute('data-booking-row')).toBe(true);
+    expect(row.className).toContain('bg-brand-50');
+  });
+
+  it('the note button closes its open editor (mouse/tap) instead of reopening it', () => {
+    seed({ checklist: [{ id: 'c1', text: 'Ô dù', checked: false }] });
+    render(<LiveChecklist />);
+    const btn = screen.getByRole('button', { name: 'Ghi chú cho Ô dù' });
+    fireEvent.click(btn);
+    const input = screen.getByRole('textbox', { name: 'Nội dung ghi chú cho Ô dù' });
+    fireEvent.change(input, { target: { value: 'loại gấp' } });
+    // the press must not take focus away from the input (that blur would save + close
+    // first, and the click would then reopen the editor)
+    expect(fireEvent.mouseDown(btn)).toBe(false);
+    fireEvent.click(btn);
+    expect(screen.queryByRole('textbox', { name: 'Nội dung ghi chú cho Ô dù' })).toBeNull();
+    expect(btn.getAttribute('aria-expanded')).toBe('false');
+    expect(stored().checklist[0]!.note).toBe('loại gấp');
+  });
+
+  it('Enter saves once, even when the removed input blurs afterwards', () => {
+    seed({ checklist: [{ id: 'c1', text: 'Ô dù', checked: false }] });
+    const real = useTrips.getState().updateTrip;
+    const spy = vi.fn(real);
+    useTrips.setState({ updateTrip: spy });
+    render(<LiveChecklist />);
+    fireEvent.click(screen.getByRole('button', { name: 'Ghi chú cho Ô dù' }));
+    const input = screen.getByRole('textbox', { name: 'Nội dung ghi chú cho Ô dù' });
+    fireEvent.change(input, { target: { value: 'màu đen' } });
+    act(() => {
+      fireEvent.keyDown(input, { key: 'Enter' });
+      fireEvent.blur(input); // the late blur, still running the old closure
+    });
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(stored().checklist[0]!.note).toBe('màu đen');
+    useTrips.setState({ updateTrip: real });
+  });
+
+  it('rekeyTrip remaps an expense’s booking link to the booking’s new id', () => {
+    const trip = seed({
+      bookings: [HOTEL],
+      expenses: [{ ...exp(1), bookingId: 'h1' }, exp(2)],
+    });
+    const copy = rekeyTrip(trip);
+    const newHotelId = copy.bookings[0]!.id;
+    expect(newHotelId).not.toBe('h1');
+    expect(copy.expenses[0]!.bookingId).toBe(newHotelId);
+    expect(copy.expenses[1]!.bookingId).toBeUndefined();
+  });
+
+  it('Bookings tab: adding a priced booking can be undone from its toast', () => {
+    seed();
+    render(<LiveBookings />);
+    fireEvent.click(screen.getAllByRole('button', { name: /Thêm đặt chỗ/ })[0]!);
+    const dialog = screen.getByRole('dialog', { name: 'Thêm đặt chỗ' });
+    fireEvent.change(within(dialog).getByLabelText(/Tên/), { target: { value: 'Xe đón' } });
+    fireEvent.change(within(dialog).getByLabelText(/Giá/), { target: { value: '300k' } });
+    act(() => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Thêm' }));
+    });
+    expect(stored().bookings).toHaveLength(1);
+    expect(toast()!.action!.label).toMatch(/^Ghi chi/);
+    act(() => {
+      toast()!.undo!();
+    });
+    expect(stored().bookings).toHaveLength(0);
+  });
+
+  it('a same-day hotel with no times lists "Nhận phòng" before "Trả phòng"', () => {
+    const dayUse: Booking = { ...HOTEL, start: '2026-08-09', end: '2026-08-09' };
+    const other: Booking = { ...HOTEL, id: 'h2', start: '2026-08-07', end: '2026-08-09' };
+    const keys = bookingEventsOn([dayUse, other], '2026-08-09').map((e) => e.key);
+    expect(keys).toHaveLength(3);
+    expect(keys.indexOf('h1:in')).toBeLessThan(keys.indexOf('h1:out'));
+    // timed rows of different bookings keep the usual rule (check-out before check-in)
+    const timed = bookingEventsOn(
+      [
+        { ...HOTEL, start: '2026-08-09T11:00', end: '2026-08-10T11:00' },
+        { ...HOTEL, id: 'h2', start: '2026-08-07T14:00', end: '2026-08-09T11:00' },
+      ],
+      '2026-08-09',
+    ).map((e) => e.key);
+    expect(timed).toEqual(['h2:out', 'h1:in']);
   });
 });
