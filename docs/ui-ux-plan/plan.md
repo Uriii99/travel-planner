@@ -282,6 +282,7 @@ Mọi phase:
   - *Đã làm trước trong UI-4 revision (khỏi làm lại):* token `--color-cat-*`, thanh phân bổ nhiều đoạn + legend có số tiền, chip danh mục phân màu, nút thêm theo màu FAB. UI-6 còn trọng tâm F12 (chip lọc) và F17 (biểu đồ theo ngày có nhãn) + áp F13 sửa đổi vào code.
   - **Chip lọc xuống dòng** thay 3 `<select>`, **cùng state lọc**, chip có `aria-pressed` (F12).
   - **Để sau — cần chủ dự án chốt (review PR #51, finding "quick expense"):** từ khi FAB theo ngữ cảnh tab, Hôm nay/Đặt chỗ/Hành lý không còn nút ghi chi tiêu 1 chạm. "Ghi chi phí" trên thẻ Hôm nay luôn gắn vào một hoạt động, nên khoản chi không thuộc hoạt động nào (taxi, nước, ăn vặt) và ngày tự do/trước/sau chuyến phải chuyển sang tab Chi tiêu. Phương án khi làm: giữ thêm FAB `+ Chi tiêu` ở tab Hôm nay (main tab đó quay lại đệm đáy 9rem), hoặc một nút "Ghi chi tiêu" inline trên màn Hôm nay. Chưa sửa ở UI-5.
+  - **Cần kiểm trên iPhone thật (review PR #54, speed dial):** "+ Hoạt động" / "+ Đặt chỗ" từ dial mở form trong `setTimeout(…, 0)` (view tiêu thụ ý định sau khi chuyển tab — tránh `set-state-in-effect`), tức ngoài cử chỉ chạm. iOS Safari có thể không bật bàn phím cho ô được focus trong form mở như vậy (nút inline mở đồng bộ thì bật). Nếu thấy lỗi trên máy: khi tab đích đã mount, mở form đồng bộ ngay trong `onSelect` của dial. Chưa đổi luồng ở UI-6.
   - Ô icon danh mục.
   - Biểu đồ "Theo ngày": nhãn số trực tiếp + ký hiệu "vượt" ngoài màu đỏ, giá trị đọc được bằng bàn phím (F17).
 - **File:** `BudgetReport.tsx`, `ExpensesView.tsx`.

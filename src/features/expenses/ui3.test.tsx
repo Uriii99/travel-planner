@@ -443,6 +443,43 @@ describe('Chi tiêu tab', () => {
     }
   });
 
+  it('review UI-6 r3: the chart becomes a Tab stop when new days make it overflow', async () => {
+    let wide = 300;
+    const proto = Element.prototype;
+    const sw = Object.getOwnPropertyDescriptor(proto, 'scrollWidth')!;
+    const cw = Object.getOwnPropertyDescriptor(proto, 'clientWidth')!;
+    Object.defineProperty(proto, 'scrollWidth', { configurable: true, get: () => wide });
+    Object.defineProperty(proto, 'clientWidth', { configurable: true, get: () => 300 });
+    try {
+      const one = seed({
+        budget: 5_000_000,
+        expenses: [exp({ id: 'x', amount: 100_000, date: '2026-08-09' })],
+      });
+      const { rerender } = render(<BudgetReport trip={one} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' }));
+      const scroller = () => screen.getByRole('group', { name: /Biểu đồ chi theo ngày/ });
+      expect(scroller().getAttribute('tabindex')).toBeNull(); // fits
+      // More expense days while the report stays open: the row's box keeps its width.
+      wide = 900;
+      const more = {
+        ...one,
+        expenses: [
+          ...one.expenses,
+          exp({ id: 'y', amount: 200_000, date: '2026-08-08' }),
+          exp({ id: 'z', amount: 300_000, date: '2026-08-10' }),
+        ],
+      };
+      rerender(<BudgetReport trip={more} />);
+      await act(async () => {
+        await Promise.resolve(); // MutationObserver delivers in a microtask
+      });
+      expect(scroller().getAttribute('tabindex')).toBe('0');
+    } finally {
+      Object.defineProperty(proto, 'scrollWidth', sw);
+      Object.defineProperty(proto, 'clientWidth', cw);
+    }
+  });
+
   it('quick form: amount focused, icon categories, save → toast with Hoàn tác', () => {
     localStorage.setItem('travel-planner:last-payment-method', 'transfer');
     const trip = seed();

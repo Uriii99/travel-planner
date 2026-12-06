@@ -1,5 +1,5 @@
 import { Plus } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useMenuKeyboard } from '../lib/useMenuKeyboard';
 import { Z } from '../lib/z';
 import type { LucideIcon } from 'lucide-react';
@@ -40,6 +40,7 @@ export function SpeedDial({
   const [open, setOpen] = useState(false);
   const fabRef = useRef<HTMLButtonElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const menuId = useId();
   const close = useCallback(() => setOpen(false), []);
   // Hidden while open (a sync conflict arrived): reset, or the dial would come back OPEN
   // with its scrim once the conflict is resolved (review UI-6). Render-phase reset.
@@ -88,11 +89,13 @@ export function SpeedDial({
         {open && (
           // Low screens (landscape phone, esp. lifted on Hành lý): 4 rows + the + button
           // outgrow the viewport — cap the stack to the room above the button and scroll
-          // inside it (arrow keys reveal items via the shared hook) (review UI-6).
+          // inside it (arrow keys reveal items via the shared hook) (review UI-6). The cap
+          // also subtracts the bottom safe area — the dial's own offset includes it.
           <div
+            id={menuId}
             role="menu"
             aria-label="Thêm nhanh"
-            className="flex flex-col items-end gap-2.5 max-lg:[@media(max-height:480px)]:max-h-[calc(100dvh-12rem)] max-lg:[@media(max-height:480px)]:overflow-y-auto max-lg:[@media(max-height:480px)]:p-1"
+            className="flex flex-col items-end gap-2.5 max-lg:[@media(max-height:480px)]:max-h-[calc(100dvh-12rem-env(safe-area-inset-bottom))] max-lg:[@media(max-height:480px)]:overflow-y-auto max-lg:[@media(max-height:480px)]:p-1"
           >
             {actions.map((a, i) => (
               <button
@@ -109,9 +112,10 @@ export function SpeedDial({
                   a.onSelect();
                 }}
                 // Staggered rise-in (items only exist while open), slowest for the
-                // farthest item; ease-out; no motion under reduced-motion.
+                // farthest item; ease-out; no motion under reduced-motion. Keyboard focus is
+                // visible (arrow keys move it) — same ring as MENU_ITEM_CLS (review UI-6).
                 style={{ transitionDelay: `${(actions.length - 1 - i) * 20}ms` }}
-                className="group flex items-center gap-2.5 rounded-full outline-none motion-safe:transition-all motion-safe:duration-150 motion-safe:ease-out motion-safe:starting:translate-y-2 motion-safe:starting:opacity-0"
+                className="group flex items-center gap-2.5 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-brand-700 focus-visible:ring-offset-2 motion-safe:transition-all motion-safe:duration-150 motion-safe:ease-out motion-safe:starting:translate-y-2 motion-safe:starting:opacity-0"
               >
                 <span className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-[13px] font-semibold whitespace-nowrap text-slate-900 shadow-md">
                   {a.label}
@@ -131,6 +135,8 @@ export function SpeedDial({
           type="button"
           data-fab=""
           aria-expanded={open}
+          aria-haspopup="menu"
+          aria-controls={open ? menuId : undefined}
           aria-label="Thêm nhanh"
           onClick={() => setOpen((v) => !v)}
           className="flex h-14 w-14 items-center justify-center rounded-full bg-brand-400 text-brand-900 shadow-lg shadow-brand-900/25 outline-none transition-colors hover:bg-brand-500 focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 active:bg-brand-500 max-lg:[@media(max-height:480px)]:h-10 max-lg:[@media(max-height:480px)]:w-10"

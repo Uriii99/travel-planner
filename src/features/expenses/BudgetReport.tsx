@@ -299,16 +299,23 @@ function ReportDetails({
   const stats = { total };
   // The chart row is a Tab stop only while it actually overflows (keyboard scrolling);
   // a chart that fits is no stop at all — its numbers are read from the list after it
-  // (review UI-6). Measured on mount and on every resize of the row.
+  // (review UI-6). Measured on mount, on every resize of the row, and whenever its
+  // columns change (new expense days while the report is open: the row's own box keeps
+  // its width, so a ResizeObserver alone never fires).
   const [chartScrolls, setChartScrolls] = useState(false);
   const chartRef = useCallback((el: HTMLDivElement | null) => {
     if (!el) return;
     const measure = () => setChartScrolls(el.scrollWidth > el.clientWidth + 1);
     measure();
-    if (typeof ResizeObserver === 'undefined') return;
+    const mo = new MutationObserver(measure);
+    mo.observe(el, { childList: true });
+    if (typeof ResizeObserver === 'undefined') return () => mo.disconnect();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => {
+      mo.disconnect();
+      ro.disconnect();
+    };
   }, []);
   return (
     <>

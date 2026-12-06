@@ -536,7 +536,9 @@ describe('speed dial — review UI-6 round 2', () => {
     render(<SpeedDial actions={acts()} lifted />);
     fireEvent.click(fab());
     const cls = screen.getByRole('menu').className.split(/\s+/);
-    expect(cls).toContain('max-lg:[@media(max-height:480px)]:max-h-[calc(100dvh-12rem)]');
+    expect(cls).toContain(
+      'max-lg:[@media(max-height:480px)]:max-h-[calc(100dvh-12rem-env(safe-area-inset-bottom))]',
+    );
     expect(cls).toContain('max-lg:[@media(max-height:480px)]:overflow-y-auto');
   });
 
@@ -570,6 +572,45 @@ describe('speed dial — review UI-6 round 2', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: /Hành lý/ }));
     expect(document.activeElement).toBe(screen.getByPlaceholderText(/Thêm đồ cần mang/));
     expect(screen.getByRole('alert').textContent).toMatch(/Đã đủ .* món — xóa bớt món cũ/);
+  });
+});
+
+describe('speed dial — review UI-6 round 3', () => {
+  const fab = () => document.querySelector<HTMLElement>('[data-fab]')!;
+  const acts = () =>
+    [0, 1].map((i) => ({
+      key: `k${i}`,
+      label: `Mục ${i}`,
+      icon: Wallet,
+      tint: 'dial-expense',
+      onSelect: vi.fn(),
+    }));
+
+  it('every action shows a visible keyboard focus ring', () => {
+    render(<SpeedDial actions={acts()} />);
+    fireEvent.click(fab());
+    for (const item of screen.getAllByRole('menuitem')) {
+      expect(item.className).toContain('focus-visible:ring-2');
+      expect(item.className).toContain('focus-visible:ring-brand-700');
+    }
+  });
+
+  it('the + button announces a menu: aria-haspopup, aria-controls → the open menu', () => {
+    render(<SpeedDial actions={acts()} />);
+    expect(fab().getAttribute('aria-haspopup')).toBe('menu');
+    expect(fab().getAttribute('aria-controls')).toBeNull(); // nothing to point at yet
+    fireEvent.click(fab());
+    expect(document.getElementById(fab().getAttribute('aria-controls')!)).toBe(
+      screen.getByRole('menu'),
+    );
+  });
+
+  it('the low-screen cap also subtracts the bottom safe area', () => {
+    render(<SpeedDial actions={acts()} lifted />);
+    fireEvent.click(fab());
+    expect(screen.getByRole('menu').className.split(/\s+/)).toContain(
+      'max-lg:[@media(max-height:480px)]:max-h-[calc(100dvh-12rem-env(safe-area-inset-bottom))]',
+    );
   });
 });
 
