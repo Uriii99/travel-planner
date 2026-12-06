@@ -2,7 +2,7 @@
 /**
  * GĐ 6 UI-3: primitives (Button, Chip, MoneyInput), the Chi tiêu tab (three numbers,
  * folded report with GĐ4 numbers, quick form focus + undo, "từ file"), Đặt chỗ (Sắp tới /
- * Đã qua, ticket stub, copy) and Hành lý (sticky progress, packed last, docked add bar,
+ * Đã qua, ticket stub, copy) and Chuẩn bị (sticky progress, packed last, docked add bar,
  * template message). All data invented.
  */
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
@@ -603,7 +603,7 @@ describe('Đặt chỗ tab', () => {
   });
 });
 
-describe('Hành lý tab', () => {
+describe('Chuẩn bị tab', () => {
   const item = (id: string, text: string, checked: boolean, group?: string): ChecklistItem => ({
     id,
     text,

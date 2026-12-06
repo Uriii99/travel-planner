@@ -20,7 +20,7 @@ import { ActivityCard } from './ActivityCard';
 import { ActivityTable } from './ActivityTable';
 import { TripPage } from './TripPage';
 
-// Hành lý loads checklist templates from IndexedDB / the server — neither exists in jsdom.
+// Chuẩn bị loads checklist templates from IndexedDB / the server — neither exists in jsdom.
 vi.mock('../../store/templates', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../store/templates')>()),
   loadTemplates: async () => {},
@@ -347,8 +347,8 @@ describe('dialogs put the keyboard on their first field (B7)', () => {
   });
 });
 
-describe('toast does not cover Hành lý add bar on desktop (B8)', () => {
-  it('raised while the Hành lý tab is open, back to normal when leaving it', () => {
+describe('toast does not cover Chuẩn bị add bar on desktop (B8)', () => {
+  it('raised while the Chuẩn bị tab is open, back to normal when leaving it', () => {
     const trip = seed(5);
     render(
       <>
@@ -362,7 +362,7 @@ describe('toast does not cover Hành lý add bar on desktop (B8)', () => {
     expect(screen.getByText('Thêm 2 món, 1 món đã có').parentElement!.className).toContain(
       'lg:bottom-6',
     );
-    fireEvent.click(nav().getByRole('button', { name: 'Hành lý' }));
+    fireEvent.click(nav().getByRole('button', { name: 'Chuẩn bị' }));
     const toast = screen.getByText('Thêm 2 món, 1 món đã có').parentElement!;
     expect(toast.className).toContain('lg:bottom-24');
     expect(toast.className).not.toContain('lg:bottom-6');
@@ -378,7 +378,7 @@ describe('trip tabs (#10)', () => {
   it('Lịch trình comes first; an upcoming trip opens on it', () => {
     const trip = seed(5);
     render(<TripPage id={trip.id} />);
-    expect(tabs()).toEqual(['Lịch trình', 'Hôm nay', 'Đặt chỗ', 'Chi tiêu', 'Hành lý']);
+    expect(tabs()).toEqual(['Lịch trình', 'Hôm nay', 'Đặt chỗ', 'Chi tiêu', 'Chuẩn bị']);
     expect(nav().getByRole('button', { name: 'Lịch trình' }).getAttribute('aria-current')).toBe(
       'true',
     );

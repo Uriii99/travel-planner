@@ -57,7 +57,7 @@ export function DeleteAccountDialog({ onClose }: { onClose: () => void }) {
           <TriangleAlert size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
           <p>
             Xóa <b>vĩnh viễn</b> tài khoản <b>{username}</b> cùng toàn bộ kế hoạch, lịch trình, chi
-            tiêu, đặt chỗ và mẫu hành lý — trên máy chủ và trên máy này.{' '}
+            tiêu, đặt chỗ và mẫu chuẩn bị — trên máy chủ và trên máy này.{' '}
             <b>Không khôi phục được.</b>
           </p>
         </div>

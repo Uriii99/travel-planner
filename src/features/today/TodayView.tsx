@@ -109,7 +109,7 @@ function Before({ trip, daysUntil }: { trip: Trip; daysUntil: number }) {
       {total > 0 && (
         <section className="rounded-card border border-sage-200 bg-sage-50 p-4">
           <h2 className="flex items-center gap-2 font-medium">
-            <SectionIcon icon={ListChecks} cls="bg-sage-500 text-white" /> Hành lý
+            <SectionIcon icon={ListChecks} cls="bg-sage-500 text-white" /> Chuẩn bị
           </h2>
           <div className="mt-2 h-2 overflow-hidden rounded-full bg-sage-200">
             <div

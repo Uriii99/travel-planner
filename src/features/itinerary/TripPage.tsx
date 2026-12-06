@@ -210,7 +210,7 @@ export function TripPage({ id }: { id: string }) {
                 ['today', 'Hôm nay', CalendarCheck],
                 ['bookings', 'Đặt chỗ', Ticket],
                 ['expenses', 'Chi tiêu', Wallet],
-                ['checklist', 'Hành lý', Backpack],
+                ['checklist', 'Chuẩn bị', Backpack],
               ] as const
             ).map(([key, label, Icon]) => (
               <button
@@ -343,7 +343,7 @@ export function TripPage({ id }: { id: string }) {
           },
           {
             key: 'item',
-            label: '+ Hành lý',
+            label: '+ Chuẩn bị',
             icon: Backpack,
             tint: 'dial-item',
             onSelect: () => {
@@ -477,7 +477,7 @@ export function TripPage({ id }: { id: string }) {
             }
             const id = addedId;
             showToast(
-              `Đã thêm “${text}” vào hành lý`,
+              `Đã thêm “${text}” vào danh sách chuẩn bị`,
               () => updateTrip(trip.id, (t) => removeChecklistItems(t, new Set([id]))),
               {
                 label: 'Xem',

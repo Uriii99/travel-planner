@@ -198,7 +198,7 @@ export function ChecklistView({ trip }: { trip: Trip }) {
           <div
             className="h-2 overflow-hidden rounded-full bg-slate-200"
             role="progressbar"
-            aria-label="Tiến độ chuẩn bị hành lý"
+            aria-label="Tiến độ chuẩn bị"
             aria-valuemin={0}
             aria-valuemax={checklist.length}
             aria-valuenow={checked}

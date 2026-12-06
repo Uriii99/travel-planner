@@ -121,7 +121,7 @@ describe('useFreshStart (hook in App)', () => {
     expect(location.pathname).toBe('/trip/now');
   });
 
-  it('half-typed text outside a dialog (Hành lý add bar) → stays (review PR #29)', () => {
+  it('half-typed text outside a dialog (Chuẩn bị add bar) → stays (review PR #29)', () => {
     render(<Harness active />);
     const input = document.createElement('input');
     document.body.append(input);

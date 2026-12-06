@@ -294,6 +294,15 @@ Mọi phase:
 - **File:** `BookingForm.tsx`, `PlaceField.tsx`, `ChecklistView.tsx`, `ImportSteps.tsx`, `NotFound.tsx`.
 - **Kiểm:** như trên, E2E đầy đủ.
 
+### Kết quả UI-7 (đã làm)
+
+- **F15 — bỏ nhãn lặp:** `PlaceField` có prop `hideLabel`; BookingForm bật vì đã render nhãn riêng ('Địa chỉ khách sạn'/'Địa điểm' + '(tuỳ chọn)'). ActivityDialog giữ nguyên — nhãn built-in ở đó là nhãn DUY NHẤT (có test canh cả hai phía, kèm mutation test).
+- **Nút loại đặt chỗ đủ rộng:** `grid-cols-5` `text-xs min-h-10` → `grid-cols-3 sm:grid-cols-5` `text-sm min-h-11` — trên điện thoại 2 hàng thoáng (~102 px/nút thay ~64 px), desktop vẫn một hàng.
+- **Thanh bước nhập file:** viết lại thành stepper trực quan — vòng tròn 28 px nối bằng gạch, bước đã qua = fill brand-200 + ✓ (bấm quay lại được), đang ở = khối aqua sáng brand-400 + số đậm (đúng ngữ nghĩa 'đang chọn' toàn app), chưa tới = viền nhạt; trạng thái không chỉ nhờ màu (✓ vs số). Giữ nguyên contract aria (`aria-current="step"`, nút 'Quay lại bước X') và quyết định số thứ tự theo full-flow (dán text đi ①→③).
+- **F22 — trang 404:** header brand slim giống phần còn lại của app (persistent-nav), logo 80 px, message làm heading, nút 'Về danh sách kế hoạch' kiểu primary thay link text trần (empty-states: message + action rõ).
+- **Đổi tên tab 'Hành lý' → 'Chuẩn bị' (chủ dự án chốt, phạm vi toàn bộ chữ user-facing):** tab bar, speed dial '+ Chuẩn bị', toast 'vào danh sách chuẩn bị', mục ở Hôm nay, stat 'chuẩn bị x/y' ở danh sách chuyến, aria-label tiến độ, cảnh báo xóa tài khoản ('mẫu chuẩn bị'). Tên nội bộ (checklist, template) giữ nguyên; comment code không đụng.
+- **Test:** `src/features/bookings/ui7.test.tsx` mới (6 test); test cũ cập nhật theo tên mới + cấu trúc stepper (sửa — không xóa).
+
 ### Bảng gán phát hiện → đợt
 
 | Đợt | Phát hiện | Mục checklist chuyển ✅ |

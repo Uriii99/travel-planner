@@ -550,7 +550,7 @@ function TripCard(props: CardProps & { status: 'upcoming' | 'past' }) {
               </span>
               {trip.checklist.length > 0 && (
                 <span className="text-slate-500">
-                  hành lý {packed}/{trip.checklist.length}
+                  chuẩn bị {packed}/{trip.checklist.length}
                 </span>
               )}
               {planned > 0 && (
