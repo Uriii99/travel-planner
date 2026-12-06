@@ -27,7 +27,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { SectionBoundary } from '../../components/SectionBoundary';
 import { Z } from '../../lib/z';
 import { LG_QUERY, useMediaQuery } from '../../lib/useMediaQuery';
@@ -118,6 +118,8 @@ export function TripPage({ id }: { id: string }) {
     if (!reveal) return;
     const selector = `[data-reveal-id="${CSS.escape(reveal.id)}"], #card-${CSS.escape(reveal.id)}, #row-${CSS.escape(reveal.id)}`;
     let tries = 0;
+    let flashEl: HTMLElement | undefined;
+    let flashTimer: ReturnType<typeof setTimeout> | undefined;
     const attempt = () => {
       // Prefer the visible copy (desktop renders both a card and a table row); fall back
       // to the first match — jsdom has no layout, so offsetParent is null everywhere and
@@ -127,19 +129,33 @@ export function TripPage({ id }: { id: string }) {
       if (!el) return false;
       const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       el.scrollIntoView({ block: 'center', behavior: smooth ? 'smooth' : 'auto' });
+      // Restart the animation even when the class is still on from the previous reveal
+      // of the same row (auto flash, then Xem within 1.9 s) — remove, reflow, re-add
+      // (review UI-6 round 4).
+      el.classList.remove('reveal-flash');
+      void el.offsetWidth;
       el.classList.add('reveal-flash');
-      setTimeout(() => el.classList.remove('reveal-flash'), 1900);
+      flashEl = el;
+      flashTimer = setTimeout(() => el.classList.remove('reveal-flash'), 1900);
       return true;
+    };
+    // A newer reveal takes over: the old timer must not strip the class from its flash.
+    const cleanup = () => {
+      clearTimeout(flashTimer);
+      flashEl?.classList.remove('reveal-flash');
     };
     // Same-tab reveals (the common case) have their row mounted already — flash at once
     // instead of one poll-tick late. The interval covers cross-tab jumps whose target
     // view still has to mount (and the itinerary its extra day-switch render).
-    if (attempt()) return;
+    if (attempt()) return cleanup;
     const timer = setInterval(() => {
       tries += 1;
       if (attempt() || tries >= 12) clearInterval(timer);
     }, 50);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      cleanup();
+    };
   }, [reveal]);
 
   if (!trip) return <NotFound message="Không tìm thấy kế hoạch này." />;
@@ -174,7 +190,12 @@ export function TripPage({ id }: { id: string }) {
             ).map(([key, label, Icon]) => (
               <button
                 key={key}
-                onClick={() => setScreen(key)}
+                onClick={() => {
+                  setScreen(key);
+                  // A reveal is one-shot: a remounting Itinerary must not jump back to its
+                  // day after the user navigated away and back (review UI-6 round 4).
+                  setReveal(null);
+                }}
                 aria-current={screen === key}
                 // Desktop: underlined tabs like the login screen — the old solid teal block
                 // took a fifth of the bar and outweighed the page itself.
@@ -224,6 +245,7 @@ export function TripPage({ id }: { id: string }) {
               trip={trip}
               onAdd={() => setExpenseForm({})}
               onEdit={(e: Expense) => setExpenseForm({ edit: e })}
+              reveal={reveal}
             />
           </div>
         )}
@@ -243,7 +265,14 @@ export function TripPage({ id }: { id: string }) {
             label: '+ Hoạt động',
             icon: CalendarPlus,
             tint: 'dial-activity',
-            onSelect: () => setActivityAdd(true),
+            onSelect: () => {
+              // days may be empty (imported trip) — the dialog needs a day to land on.
+              if (trip.days.length === 0) {
+                showToast('Kế hoạch chưa có ngày nào để thêm hoạt động');
+                return;
+              }
+              setActivityAdd(true);
+            },
           },
           {
             key: 'expense',
@@ -303,7 +332,7 @@ export function TripPage({ id }: { id: string }) {
           synchronous-updater id capture of ExpenseForm, then confirms with the app's
           undo-toast idiom — plus a "Xem" action when the item landed on another tab, so
           navigating there is the user's choice, never a surprise. */}
-      {activityAdd && (
+      {activityAdd && trip.days.length > 0 && (
         <ActivityDialog
           days={trip.days}
           dayId={(trip.days.find((d) => d.date === todayInVietnam()) ?? trip.days[0]!).id}
@@ -349,9 +378,11 @@ export function TripPage({ id }: { id: string }) {
           trip={trip}
           onClose={() => setBookingAdd(false)}
           onSave={(input) => {
-            const before = new Set(trip.bookings.map((b) => b.id));
             let addedId: string | undefined;
             updateTrip(trip.id, (t) => {
+              // Diff against the store's current list, not the last render's — a sync pull
+              // between render and save must not be mistaken for the new booking.
+              const before = new Set(t.bookings.map((b) => b.id));
               const next = addBooking(t, input);
               if (next !== t) addedId = next.bookings.find((b) => !before.has(b.id))?.id;
               return next;
@@ -543,19 +574,25 @@ function Itinerary({
 
   const [dayIndexRaw, setDayIndex] = useState(() => initialDay(trip));
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const handledReveal = useRef<typeof reveal>(null);
   // Speed-dial "Xem" on an activity: the day it landed on may not be the one on screen
   // (the add dialog defaults to today but the user can pick any day). Jump there first —
   // TripPage's reveal effect then scrolls the card into view and flashes it.
   useEffect(() => {
     // auto reveals (fired right at save) never hijack the day on screen — they flash only
     // when the card is already in view. Xem (auto undefined) is the deliberate jump.
-    if (!reveal || reveal.tab !== 'plan' || reveal.auto) return;
+    // Each Xem jumps once: later trip edits re-run this effect but must not pull the
+    // user back off the day they moved to (review UI-6 round 4).
+    if (!reveal || reveal.tab !== 'plan' || reveal.auto || handledReveal.current === reveal) return;
     const idx = trip.days.findIndex((d) => d.activities.some((a) => a.id === reveal.id));
     if (idx < 0) return;
     // Deferred to a macrotask: react-hooks/set-state-in-effect (rightly) bans synchronous
     // setState here, and the reveal poll in TripPage keeps retrying for 600 ms anyway —
     // one extra tick before the day switch costs nothing.
-    const t = setTimeout(() => setDayIndex((cur) => (cur === idx ? cur : idx)), 0);
+    const t = setTimeout(() => {
+      handledReveal.current = reveal;
+      setDayIndex((cur) => (cur === idx ? cur : idx));
+    }, 0);
     return () => clearTimeout(t);
   }, [reveal, trip]);
   // Bumped on every pick (even of the same activity) so the map re-opens its popup.

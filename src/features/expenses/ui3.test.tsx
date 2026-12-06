@@ -687,3 +687,40 @@ describe('Hành lý tab', () => {
     expect(stored().checklist.map((c) => c.text)).toEqual(['Kem chống nắng']);
   });
 });
+
+describe('review UI-6 round 4: Xem on a filtered-out expense', () => {
+  const expenses = [
+    exp({ id: 'e-food', amount: 50_000, category: 'food', note: 'Bún chả' }),
+    exp({ id: 'e-move', amount: 80_000, category: 'transport', note: 'Taxi' }),
+  ];
+  const row = (id: string) => document.querySelector(`[data-reveal-id="${id}"]`);
+  const foodChip = () => screen.getByRole('button', { name: 'Ăn uống' });
+  const tick = () => act(async () => await new Promise((r) => setTimeout(r, 0)));
+
+  it('lifts the filters once so the row renders; a re-applied filter is left alone', async () => {
+    const trip = seed({ expenses });
+    const view = (reveal: { tab: string; id: string; auto?: boolean } | null) => (
+      <ExpensesView trip={trip} onAdd={() => {}} onEdit={() => {}} reveal={reveal} />
+    );
+    const { rerender } = render(view(null));
+    fireEvent.click(foodChip());
+    expect(row('e-move')).toBeNull();
+
+    // auto reveals never touch the user's filters
+    rerender(view({ tab: 'expenses', id: 'e-move', auto: true }));
+    await tick();
+    expect(foodChip().getAttribute('aria-pressed')).toBe('true');
+
+    const xem = { tab: 'expenses', id: 'e-move' };
+    rerender(view(xem));
+    await tick();
+    expect(row('e-move')).not.toBeNull();
+    expect(foodChip().getAttribute('aria-pressed')).toBe('false');
+
+    // the same reveal is one-shot: filtering again afterwards sticks
+    fireEvent.click(foodChip());
+    await tick();
+    expect(foodChip().getAttribute('aria-pressed')).toBe('true');
+    expect(row('e-move')).toBeNull();
+  });
+});

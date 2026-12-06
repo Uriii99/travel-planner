@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ConfirmDialog } from './Dialog';
 
 /** Trim + collapse inner whitespace + case-fold: "Áo  khoác " and "áo khoác" are one name. */
@@ -19,6 +19,9 @@ export function useDuplicateConfirm() {
     proceed: () => void;
     onCancel?: () => void;
   } | null>(null);
+  // ConfirmDialog's confirm button calls onConfirm() then onClose() — remember the
+  // confirm so that onClose does not also run onCancel (review UI-6 round 4).
+  const confirmed = useRef(false);
   /** Run `proceed` at once — or, when `duplicate`, only after the user confirms. `onCancel`
    *  fires on Hủy: the user said "I don't want this" — forms clear the would-be name so
    *  nobody has to delete the stale text by hand (owner feedback, review round 5). */
@@ -36,9 +39,13 @@ export function useDuplicateConfirm() {
       title="Đã có món trùng tên"
       message={<>“{pending.name}” đã có trong danh sách. Bạn vẫn muốn thêm nữa không?</>}
       confirmLabel="Thêm nữa"
-      onConfirm={pending.proceed}
+      onConfirm={() => {
+        confirmed.current = true;
+        pending.proceed();
+      }}
       onClose={() => {
-        const cancel = pending.onCancel;
+        const cancel = confirmed.current ? undefined : pending.onCancel;
+        confirmed.current = false;
         setPending(null);
         cancel?.();
       }}

@@ -8,7 +8,7 @@ import {
   PAYMENT_METHOD_LABEL,
   PAYMENT_METHODS,
 } from './categories';
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '../../components/Button';
 import { Chip } from '../../components/Chip';
 import { ConfirmDialog } from '../../components/Dialog';
@@ -44,11 +44,13 @@ export function ExpensesView({
   trip,
   onAdd,
   onEdit,
+  reveal = null,
 }: {
   trip: Trip;
   onAdd: () => void;
   onEdit: (expense: Expense) => void;
-  /** The page hides its speed dial (sync conflict bar) — show an inline add instead. */
+  /** TripPage's pending "Xem" target — used only to lift filters that would hide it. */
+  reveal?: { tab: string; id: string; auto?: boolean } | null;
 }) {
   const fltId = useId();
   const updateTrip = useTrips((s) => s.updateTrip);
@@ -78,6 +80,31 @@ export function ExpensesView({
     setPayFilter('');
     setDateFilter('');
   };
+  // "Xem" on an expense the active filters hide would scroll to nothing — lift the
+  // filters once for that reveal so the row renders and TripPage's poll finds it (review
+  // UI-6 round 4). Auto reveals never touch the user's filters (they flash only what is
+  // already on screen), and a filter re-applied afterwards is left alone.
+  const handledReveal = useRef<typeof reveal>(null);
+  const revealHidden = Boolean(
+    reveal &&
+    reveal.tab === 'expenses' &&
+    !reveal.auto &&
+    filtering &&
+    trip.expenses.some((e) => e.id === reveal.id) &&
+    !sorted.some((e) => e.id === reveal.id),
+  );
+  useEffect(() => {
+    if (!revealHidden || handledReveal.current === reveal) return;
+    // Deferred like Itinerary's day jump (react-hooks/set-state-in-effect); the reveal
+    // poll keeps retrying for 600 ms.
+    const t = setTimeout(() => {
+      handledReveal.current = reveal;
+      setCatFilter('');
+      setPayFilter('');
+      setDateFilter('');
+    }, 0);
+    return () => clearTimeout(t);
+  }, [reveal, revealHidden]);
   const byDate = new Map<string, Expense[]>();
   for (const e of sorted) {
     const list = byDate.get(e.date) ?? [];
