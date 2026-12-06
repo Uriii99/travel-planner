@@ -1,6 +1,7 @@
 import { Check, Plus, Save, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { INPUT_CLS } from '../../components/ui';
+import { normName, useDuplicateConfirm } from '../../components/useDuplicateConfirm';
 import { Z } from '../../lib/z';
 import { raiseToasts, showToast } from '../../store/toast';
 import {
@@ -69,13 +70,20 @@ export function ChecklistView({ trip }: { trip: Trip }) {
 
   const full = roomFor.checklist(trip) === 0;
 
+  const { guard, dialog: dupDialog } = useDuplicateConfirm();
   const add = () => {
     const t = text.trim();
     if (!t || full) return;
-    updateTrip(trip.id, (tr) => addChecklistItem(tr, t, group.trim() || undefined));
-    setText('');
-    // Keep typing: back to the item field (also after tapping +), group is kept.
-    textRef.current?.focus();
+    guard(
+      trip.checklist.some((i) => normName(i.text) === normName(t)),
+      t,
+      () => {
+        updateTrip(trip.id, (tr) => addChecklistItem(tr, t, group.trim() || undefined));
+        setText('');
+        // Keep typing: back to the item field (also after tapping +), group is kept.
+        textRef.current?.focus();
+      },
+    );
   };
 
   const onSaveTemplate = async () => {
@@ -380,6 +388,7 @@ export function ChecklistView({ trip }: { trip: Trip }) {
           </div>
         </div>
       </div>
+      {dupDialog}
     </div>
   );
 }

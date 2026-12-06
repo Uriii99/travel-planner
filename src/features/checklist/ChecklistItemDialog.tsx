@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Dialog } from '../../components/Dialog';
+import { normName, useDuplicateConfirm } from '../../components/useDuplicateConfirm';
 import { btnPrimary, btnSecondary, INPUT_CLS } from '../../components/ui';
 import { roomFor } from '../../store/tripOps';
 import { LIMITS } from '../../types/tripSchema';
@@ -30,63 +31,74 @@ export function ChecklistItemDialog({
   const full = roomFor.checklist(trip) === 0;
   const canSave = text.trim().length > 0 && !full;
 
+  const { guard, dialog: dupDialog } = useDuplicateConfirm();
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!canSave) return;
-    onSave(text.trim(), group.trim() || undefined);
-    onClose();
+    const name = text.trim();
+    guard(
+      trip.checklist.some((i) => normName(i.text) === normName(name)),
+      name,
+      () => {
+        onSave(name, group.trim() || undefined);
+        onClose();
+      },
+    );
   };
 
   return (
-    <Dialog open onClose={onClose} title="Thêm món đồ">
-      <form onSubmit={submit} className="space-y-3">
-        {full && (
-          <p role="alert" className="text-xs font-medium text-amber-700">
-            Đã đủ {LIMITS.checklist} món — xóa bớt món cũ để thêm mới.
-          </p>
-        )}
-        <div>
-          <label htmlFor="cld-text" className="mb-1 block text-sm font-medium text-slate-700">
-            Món cần mang
-          </label>
-          <input
-            id="cld-text"
-            className={INPUT_CLS}
-            placeholder="Ví dụ: Áo khoác lạnh"
-            value={text}
-            maxLength={500}
-            autoFocus
-            onChange={(e) => setText(e.target.value)}
-          />
-        </div>
-        <div>
-          <label htmlFor="cld-group" className="mb-1 block text-sm font-medium text-slate-700">
-            Nhóm <span className="font-normal text-slate-400">(không bắt buộc)</span>
-          </label>
-          <input
-            id="cld-group"
-            className={INPUT_CLS}
-            placeholder="Ví dụ: Quần áo"
-            value={group}
-            list="cld-groups"
-            maxLength={100}
-            onChange={(e) => setGroup(e.target.value)}
-          />
-          <datalist id="cld-groups">
-            {groupNames.map((g) => (
-              <option key={g} value={g} />
-            ))}
-          </datalist>
-        </div>
-        <div className="flex gap-2 pt-1">
-          <button type="button" onClick={onClose} className={btnSecondary}>
-            Hủy
-          </button>
-          <button type="submit" disabled={!canSave} className={`${btnPrimary} flex-1`}>
-            Thêm món
-          </button>
-        </div>
-      </form>
-    </Dialog>
+    <>
+      <Dialog open onClose={onClose} title="Thêm món đồ">
+        <form onSubmit={submit} className="space-y-3">
+          {full && (
+            <p role="alert" className="text-xs font-medium text-amber-700">
+              Đã đủ {LIMITS.checklist} món — xóa bớt món cũ để thêm mới.
+            </p>
+          )}
+          <div>
+            <label htmlFor="cld-text" className="mb-1 block text-sm font-medium text-slate-700">
+              Món cần mang
+            </label>
+            <input
+              id="cld-text"
+              className={INPUT_CLS}
+              placeholder="Ví dụ: Áo khoác lạnh"
+              value={text}
+              maxLength={500}
+              autoFocus
+              onChange={(e) => setText(e.target.value)}
+            />
+          </div>
+          <div>
+            <label htmlFor="cld-group" className="mb-1 block text-sm font-medium text-slate-700">
+              Nhóm <span className="font-normal text-slate-400">(không bắt buộc)</span>
+            </label>
+            <input
+              id="cld-group"
+              className={INPUT_CLS}
+              placeholder="Ví dụ: Quần áo"
+              value={group}
+              list="cld-groups"
+              maxLength={100}
+              onChange={(e) => setGroup(e.target.value)}
+            />
+            <datalist id="cld-groups">
+              {groupNames.map((g) => (
+                <option key={g} value={g} />
+              ))}
+            </datalist>
+          </div>
+          <div className="flex gap-2 pt-1">
+            <button type="button" onClick={onClose} className={btnSecondary}>
+              Hủy
+            </button>
+            <button type="submit" disabled={!canSave} className={`${btnPrimary} flex-1`}>
+              Thêm món
+            </button>
+          </div>
+        </form>
+      </Dialog>
+      {dupDialog}
+    </>
   );
 }

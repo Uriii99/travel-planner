@@ -10,7 +10,6 @@ import {
 } from './categories';
 import { useId, useState } from 'react';
 import { Button } from '../../components/Button';
-import { btnPrimary } from '../../components/ui';
 import { Chip } from '../../components/Chip';
 import { ConfirmDialog } from '../../components/Dialog';
 import { formatDayMonth, weekdayVi } from '../../lib/dates';
@@ -45,13 +44,11 @@ export function ExpensesView({
   trip,
   onAdd,
   onEdit,
-  fabHidden = false,
 }: {
   trip: Trip;
   onAdd: () => void;
   onEdit: (expense: Expense) => void;
   /** The page hides its speed dial (sync conflict bar) — show an inline add instead. */
-  fabHidden?: boolean;
 }) {
   const fltId = useId();
   const updateTrip = useTrips((s) => s.updateTrip);
@@ -93,14 +90,6 @@ export function ExpensesView({
       {/* The speed dial ("+ Chi tiêu") owns quick-add on this tab (UI-6 — the old inline
           button under the numbers was its duplicate); only the empty state keeps its own. */}
       <BudgetReport trip={trip} />
-
-      {/* Fallback while the dial is hidden (sync conflict): without it a trip that already
-          has expenses had no way to add one on this tab (review UI-6). */}
-      {fabHidden && trip.expenses.length > 0 && (
-        <button type="button" onClick={onAdd} className={`${btnPrimary} min-h-12 w-full text-base`}>
-          <Plus size={18} /> Ghi chi tiêu
-        </button>
-      )}
 
       {/* Shown whenever there ARE expenses — keyed on the filtered list, a filter with no
           match used to hide the bar and its own "Xóa lọc" button (no way back). */}
@@ -275,6 +264,22 @@ export function ExpensesView({
             </ul>
           </section>
         ))
+      )}
+
+      {/* Inline add at the end of the list (owner decision, review round 5 — same pattern
+          as the itinerary's bottom-of-day "+ Thêm hoạt động"): the speed dial is the
+          quick-anything path, this is the contextual one. It also covers the sync-conflict
+          case that used to need a fallback button (the dial hides then; this doesn't). */}
+      {trip.expenses.length > 0 && (
+        <button
+          type="button"
+          data-add-expense=""
+          onClick={onAdd}
+          className="inline-flex w-full items-center justify-center gap-1.5 rounded-btn border-2 border-dashed border-field py-3 text-sm font-medium text-slate-500 hover:border-brand-400 hover:text-brand-700"
+        >
+          <Plus size={16} />
+          Ghi chi tiêu
+        </button>
       )}
 
       {deleting && (

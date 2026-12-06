@@ -189,13 +189,14 @@ describe('Chi tiêu tab', () => {
     expect(screen.getByRole('progressbar').className).toContain('ring-red-500');
   });
 
-  it('list labels imported entries "từ file"; no inline add button next to the FAB', () => {
+  it('list labels imported entries "từ file"; the inline add lives at the END of the list', () => {
     const onAdd = vi.fn();
     render(<ExpensesView trip={seed({ expenses })} onAdd={onAdd} onEdit={() => {}} />);
     expect(screen.getAllByText('từ file')).toHaveLength(1);
-    // UI-6: the contextual FAB is the one add action on this tab — the old inline
-    // "Ghi chi tiêu" under the numbers was removed as its exact duplicate.
-    expect(screen.queryByRole('button', { name: /Ghi chi tiêu/ })).toBeNull();
+    // Review round 5 supersedes UI-6's no-inline rule: the add is back but at the bottom
+    // of the list (the itinerary's bottom-of-day pattern) — never next to the numbers.
+    const add = screen.getByRole('button', { name: /Ghi chi tiêu/ });
+    expect(add.dataset.addExpense).toBeDefined();
   });
 
   it('empty state keeps its own "Ghi chi tiêu" button', () => {
@@ -330,16 +331,15 @@ describe('Chi tiêu tab', () => {
       exp({ id: 'b', amount: 300_000, date: '2026-08-08' }),
     ];
 
-    it('FAB hidden (sync conflict): an inline "Ghi chi tiêu" stands in; none otherwise', () => {
+    it('a permanent inline "Ghi chi tiêu" sits at the end of the list; empty state keeps its own', () => {
       const onAdd = vi.fn();
       const trip = seed({ expenses: twoDays });
-      const { rerender } = render(
-        <ExpensesView trip={trip} onAdd={onAdd} onEdit={() => {}} fabHidden />,
-      );
-      fireEvent.click(screen.getByRole('button', { name: /Ghi chi tiêu/ }));
+      render(<ExpensesView trip={trip} onAdd={onAdd} onEdit={() => {}} />);
+      // exactly one inline add — it never duplicates the empty-state CTA nor the dial
+      const adds = screen.getAllByRole('button', { name: /Ghi chi tiêu/ });
+      expect(adds).toHaveLength(1);
+      fireEvent.click(adds[0]!);
       expect(onAdd).toHaveBeenCalled();
-      rerender(<ExpensesView trip={trip} onAdd={onAdd} onEdit={() => {}} />);
-      expect(screen.queryByRole('button', { name: /Ghi chi tiêu/ })).toBeNull();
     });
 
     it('filter chips and "Xóa lọc" are 44 px touch targets', () => {

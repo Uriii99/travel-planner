@@ -463,6 +463,119 @@ describe('speed dial — one + button on every tab (owner decision, supersedes c
   });
 });
 
+describe('speed dial — review round 5 (auto-reveal + duplicate guard)', () => {
+  const nav = () => screen.getByRole('navigation', { name: 'Chế độ xem kế hoạch' });
+  const openDial = () => {
+    fireEvent.click(document.querySelector<HTMLElement>('[data-fab]')!);
+    return screen.getByRole('menu');
+  };
+  const addChecklistViaDial = async (name: string) => {
+    fireEvent.click(within(openDial()).getByRole('menuitem', { name: /Hành lý/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Thêm món đồ' });
+    fireEvent.change(within(dialog).getByLabelText(/Món cần mang/), { target: { value: name } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Thêm món' }));
+  };
+
+  it('saving while ALREADY on the target tab auto-flashes the row — no Xem tap needed', async () => {
+    const trip = seed();
+    useToast.setState({ toast: null });
+    render(<TripPage id={trip.id} />);
+    fireEvent.click(within(nav()).getByRole('button', { name: 'Hành lý' }));
+    await addChecklistViaDial('Kem chống nắng');
+    const item = useTrips.getState().trips[0]!.checklist.find((c) => c.text === 'Kem chống nắng')!;
+    // immediate-attempt path: the row is already mounted, the flash lands without any tap
+    await waitFor(() =>
+      expect(
+        document.querySelector(`[data-reveal-id="${item.id}"]`)?.classList.contains('reveal-flash'),
+      ).toBe(true),
+    );
+  });
+
+  it('duplicate checklist name via the dial pauses on a confirm; "Thêm nữa" adds, Hủy does not', async () => {
+    const trip = seed();
+    useToast.setState({ toast: null });
+    render(<TripPage id={trip.id} />);
+    await addChecklistViaDial('Ô dù');
+    await addChecklistViaDial('ô  Dù'); // whitespace + case variants count as the same name
+    // still one item — the add is paused behind the confirm
+    expect(
+      useTrips.getState().trips[0]!.checklist.filter((c) => /ô dù/i.test(c.text)),
+    ).toHaveLength(1);
+    const confirm = await screen.findByRole('dialog', { name: 'Đã có món trùng tên' });
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Hủy' }));
+    expect(useTrips.getState().trips[0]!.checklist).toHaveLength(1);
+
+    await addChecklistViaDial('Ô dù');
+    const confirm2 = await screen.findByRole('dialog', { name: 'Đã có món trùng tên' });
+    fireEvent.click(within(confirm2).getByRole('button', { name: 'Thêm nữa' }));
+    expect(useTrips.getState().trips[0]!.checklist).toHaveLength(2);
+  });
+
+  it('duplicate guard also covers the docked checklist bar', async () => {
+    const trip = seed();
+    useToast.setState({ toast: null });
+    render(<TripPage id={trip.id} />);
+    fireEvent.click(within(nav()).getByRole('button', { name: 'Hành lý' }));
+    const bar = await screen.findByTestId('checklist-add-bar');
+    const type = (name: string) => {
+      fireEvent.change(within(bar).getByLabelText('Món cần mang'), { target: { value: name } });
+      fireEvent.click(within(bar).getByRole('button', { name: 'Thêm món' }));
+    };
+    type('Kính râm');
+    type('Kính râm');
+    expect(useTrips.getState().trips[0]!.checklist).toHaveLength(1);
+    const confirm = await screen.findByRole('dialog', { name: 'Đã có món trùng tên' });
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Thêm nữa' }));
+    expect(useTrips.getState().trips[0]!.checklist).toHaveLength(2);
+  });
+
+  it('duplicate booking title pauses on confirm; expenses never guard (legit repeats)', async () => {
+    const trip = seed();
+    useToast.setState({ toast: null });
+    render(<TripPage id={trip.id} />);
+    const addBooking = async (title: string) => {
+      fireEvent.click(within(openDial()).getByRole('menuitem', { name: /Đặt chỗ/ }));
+      const dialog = await screen.findByRole('dialog', { name: 'Thêm đặt chỗ' });
+      fireEvent.change(within(dialog).getByLabelText(/^Tên/), { target: { value: title } });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Thêm' }));
+    };
+    await addBooking('Vé máy bay SGN-DAD');
+    await addBooking('Vé máy bay SGN-DAD');
+    expect(useTrips.getState().trips[0]!.bookings).toHaveLength(1);
+    const confirm = await screen.findByRole('dialog', { name: 'Đã có món trùng tên' });
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Thêm nữa' }));
+    expect(useTrips.getState().trips[0]!.bookings).toHaveLength(2);
+  });
+
+  it('same-day duplicate activity title pauses; the SAME title on another day does not', async () => {
+    const trip = seed();
+    useToast.setState({ toast: null });
+    render(<TripPage id={trip.id} />);
+    const addActivity = async (title: string, dayId?: string) => {
+      fireEvent.click(within(openDial()).getByRole('menuitem', { name: /Hoạt động/ }));
+      const dialog = await screen.findByRole('dialog');
+      fireEvent.change(within(dialog).getByLabelText(/Tên hoạt động/), {
+        target: { value: title },
+      });
+      if (dayId)
+        fireEvent.change(within(dialog).getByLabelText(/Ngày/), { target: { value: dayId } });
+      fireEvent.click(within(dialog).getByRole('button', { name: /^Thêm/ }));
+    };
+    const day1 = trip.days[0]!.id;
+    const day2 = trip.days[1]!.id;
+    await addActivity('Ăn sáng', day1);
+    // same day + same title → guard
+    await addActivity('Ăn sáng', day1);
+    const confirm = await screen.findByRole('dialog', { name: 'Đã có món trùng tên' });
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Hủy' }));
+    expect(useTrips.getState().trips[0]!.days[0]!.activities).toHaveLength(1);
+    // another day + same title → NO guard, adds straight away (daily repeats are legit)
+    await addActivity('Ăn sáng', day2);
+    expect(screen.queryByRole('dialog', { name: 'Đã có món trùng tên' })).toBeNull();
+    expect(useTrips.getState().trips[0]!.days[1]!.activities).toHaveLength(1);
+  });
+});
+
 describe('speed dial — review UI-6', () => {
   const nav = () => screen.getByRole('navigation', { name: 'Chế độ xem kế hoạch' });
   const fab = () => document.querySelector<HTMLElement>('[data-fab]')!;

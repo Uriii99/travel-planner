@@ -105,7 +105,7 @@ export function TripPage({ id }: { id: string }) {
   // whether or not its tab is already open (owner decision, review round 4): switch tab
   // if needed, then scroll the exact row/card into view and flash it once. Being on the
   // right tab never guarantees the item is visible (multi-day itinerary, long lists).
-  const [reveal, setReveal] = useState<{ tab: string; id: string } | null>(null);
+  const [reveal, setReveal] = useState<{ tab: string; id: string; auto?: boolean } | null>(null);
   const updateTrip = useTrips((s) => s.updateTrip);
   // Sync conflicts demand a decision at the bottom of the screen — the FAB must not sit
   // on top of them or "Dùng bản server" becomes untappable on phones (review phase-3 1.2).
@@ -224,7 +224,6 @@ export function TripPage({ id }: { id: string }) {
               trip={trip}
               onAdd={() => setExpenseForm({})}
               onEdit={(e: Expense) => setExpenseForm({ edit: e })}
-              fabHidden={hasConflicts}
             />
           </div>
         )}
@@ -296,6 +295,7 @@ export function TripPage({ id }: { id: string }) {
               setReveal({ tab: 'expenses', id: expenseId });
             },
           }}
+          onAdded={(expenseId) => setReveal({ tab: 'expenses', id: expenseId, auto: true })}
         />
       )}
 
@@ -335,6 +335,10 @@ export function TripPage({ id }: { id: string }) {
                 },
               },
             );
+            // Auto-reveal: if the item is already on screen (same tab, same day) flash it
+            // right away — no Xem tap needed. auto never hijacks the viewed day (review
+            // round 5), so cross-day adds simply stay put and Xem remains the way over.
+            setReveal({ tab: 'plan', id, auto: true });
           }}
           onDelete={() => {}}
         />
@@ -365,6 +369,7 @@ export function TripPage({ id }: { id: string }) {
                 },
               },
             );
+            setReveal({ tab: 'bookings', id, auto: true });
           }}
         />
       )}
@@ -393,6 +398,7 @@ export function TripPage({ id }: { id: string }) {
                 },
               },
             );
+            setReveal({ tab: 'checklist', id, auto: true });
           }}
         />
       )}
@@ -529,7 +535,7 @@ function Itinerary({
 }: {
   trip: Trip;
   onLogExpense: (activity: Activity) => void;
-  reveal: { tab: string; id: string } | null;
+  reveal: { tab: string; id: string; auto?: boolean } | null;
 }) {
   const updateTrip = useTrips((s) => s.updateTrip);
   const [importing, setImporting] = useState(false);
@@ -541,7 +547,9 @@ function Itinerary({
   // (the add dialog defaults to today but the user can pick any day). Jump there first —
   // TripPage's reveal effect then scrolls the card into view and flashes it.
   useEffect(() => {
-    if (!reveal || reveal.tab !== 'plan') return;
+    // auto reveals (fired right at save) never hijack the day on screen — they flash only
+    // when the card is already in view. Xem (auto undefined) is the deliberate jump.
+    if (!reveal || reveal.tab !== 'plan' || reveal.auto) return;
     const idx = trip.days.findIndex((d) => d.activities.some((a) => a.id === reveal.id));
     if (idx < 0) return;
     // Deferred to a macrotask: react-hooks/set-state-in-effect (rightly) bans synchronous

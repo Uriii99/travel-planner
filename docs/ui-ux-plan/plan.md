@@ -440,5 +440,10 @@ _Tài liệu đi kèm:_
 - **Toast system mở rộng:** `showToast(message, undo?, action?)` — action tùy chọn render trước Hoàn tác, backward-compatible với mọi caller cũ.
 - **"Xem" luôn hiện — kể cả khi đã ở đúng tab (chủ dự án chốt, review round 4):** ở đúng tab không đồng nghĩa thấy được món (lịch trình nhiều ngày, danh sách dài), và toast lúc-có-lúc-không làm người dùng tưởng lỗi. Nghĩa của Xem nâng từ "nhảy sang tab" thành **"chỉ cho tôi thấy món vừa thêm"**: nhảy tab nếu cần (kèm nhảy đúng NGÀY cho hoạt động), rồi cuộn tới đúng dòng + highlight một nhịp (`reveal-flash` — tint brand-100 ~1.8s; reduced-motion nhận vòng ring tĩnh không animation, đúng skill). Cơ chế: `data-reveal-id` trên dòng chi tiêu/đặt chỗ/hành lý (hoạt động dùng sẵn `card-/row-` id), một effect tập trung ở TripPage thử ngay rồi poll 50ms cho tab chưa mount kịp.
 
+- **Auto-reveal ngay sau save (review round 5):** đang ở đúng tab thì món mới tự cuộn + flash luôn, không cần bấm Xem. Auto KHÔNG BAO GIỜ cướp điều hướng: thêm hoạt động cho ngày khác trong khi xem ngày này thì không nhảy ngày — Xem vẫn là đường đi chủ động. Thanh nhập hành lý docked cố tình KHÔNG auto-reveal: nhập liên tiếp nhiều món mà cuộn giật là phá flow.
+- **Nút inline "Ghi chi tiêu" cuối danh sách (owner chốt):** pattern giống nút `+ Thêm hoạt động` cuối ngày — Chi tiêu từng là tab duy nhất thiếu hành động thêm tại chỗ. Thay luôn vai trò fallback khi sync-conflict (nú FAB ẩn thì nút này vẫn ở).
+- **Chốt chặn trùng tên (owner, review round 5):** hook `useDuplicateConfirm` dùng chung — thêm đúng tên đã có (trim/case-insensitive) thì dừng lại hỏi "Đã có món trùng tên — vẫn thêm nữa?" (tone primary, không đỏ vì không phá hoại). Áp dụng: hành lý (dialog + thanh docked), đặt chỗ (thêm mới), hoạt động (cùng ngày — khác ngày như "Ăn sáng" mỗi sáng là hợp lệ). **Chi tiêu miễn trừ** — trùng số tiền/ghi chú là đời thường.
+
+
 
 
