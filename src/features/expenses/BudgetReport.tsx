@@ -1,6 +1,6 @@
-import { ChevronDown, Copy, Download, Plus } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { btnPrimary, btnSecondary, CARD_CLS } from '../../components/ui';
+import { ChevronDown, Copy, Download } from 'lucide-react';
+import { useCallback, useMemo, useState } from 'react';
+import { btnSecondary, CARD_CLS } from '../../components/ui';
 import { daysBetween, formatDayMonth, todayInVietnam } from '../../lib/dates';
 import { getTripPhase } from '../../lib/tripPhase';
 import { expensesOn, sumExpenses } from '../../lib/todayLogic';
@@ -46,7 +46,7 @@ const LEVEL_TEXT: Record<BudgetLevel, string> = {
  * trip is over, when the report is the point. Numbers come from the same expenseStats
  * functions as before. Charts are plain CSS bars (0 KB, renders offline).
  */
-export function BudgetReport({ trip, onAdd }: { trip: Trip; onAdd?: () => void }) {
+export function BudgetReport({ trip }: { trip: Trip }) {
   const [copied, setCopied] = useState<'ok' | 'fail' | null>(null);
   const [open, setOpen] = useState(() => getTripPhase(trip).phase === 'after');
   const stats = useMemo(() => {
@@ -95,7 +95,10 @@ export function BudgetReport({ trip, onAdd }: { trip: Trip; onAdd?: () => void }
           Đã chi / Ngân sách
         </p>
         <div className="mt-1 flex flex-wrap items-baseline gap-x-2">
-          <p className="text-3xl font-bold tabular-nums text-brand-900" data-testid="spent-total">
+          <p
+            className={`text-3xl font-bold tabular-nums ${level === 'over' ? 'text-red-600' : 'text-brand-900'}`}
+            data-testid="spent-total"
+          >
             {formatVnd(stats.total)}
           </p>
           {hasBudget && (
@@ -112,6 +115,19 @@ export function BudgetReport({ trip, onAdd }: { trip: Trip; onAdd?: () => void }
             </span>
           )}
         </div>
+        {/* F13 (owner's call): "Đã chi" stays the hero — it reconciles with the entries —
+            and "Còn lại" answers the real question in a medium line right under it instead
+            of hiding in the legend. Over budget: the hero turns red and this line reads
+            "Đã vượt Xđ" in dark red — plain words, no negative-number interpretation. */}
+        {hasBudget && (
+          <p
+            className={`mt-1 text-lg font-semibold tabular-nums ${remaining < 0 ? 'text-red-700' : 'text-brand-700'}`}
+            data-testid="budget-left"
+          >
+            {remaining < 0 ? 'Đã vượt ' : 'Còn lại '}
+            {formatVnd(Math.abs(remaining))}
+          </p>
+        )}
         <p className="mt-0.5 text-caption text-slate-500">
           Hôm nay{' '}
           <span className="font-semibold text-slate-700 tabular-nums" data-testid="spent-today">
@@ -160,27 +176,10 @@ export function BudgetReport({ trip, onAdd }: { trip: Trip; onAdd?: () => void }
                     {EXPENSE_CATEGORY_LABEL[c]} {formatVndShort(cats[c]!)}
                   </span>
                 ))}
-              <span className="ml-auto inline-flex items-baseline gap-1 text-caption">
-                <span
-                  className={`font-semibold ${remaining < 0 ? 'text-red-600' : 'text-brand-700'}`}
-                >
-                  {remaining < 0 ? 'Đã vượt' : 'còn'}
-                </span>
-                <span
-                  className={`font-semibold tabular-nums ${remaining < 0 ? 'text-red-600' : 'text-brand-700'}`}
-                  data-testid="budget-left"
-                >
-                  {formatVnd(Math.abs(remaining))}
-                </span>
-              </span>
             </div>
-            {level === 'over' ? (
-              <p className="mt-1.5 text-xs font-semibold text-red-600">
-                Đã vượt ngân sách {formatVnd(-remaining)}!
-              </p>
-            ) : level === 'warn' ? (
+            {level === 'warn' && (
               <p className="mt-1.5 text-xs font-semibold text-amber-700">Sắp chạm ngân sách.</p>
-            ) : null}
+            )}
           </div>
         )}
         {!hasBudget && (
@@ -192,12 +191,6 @@ export function BudgetReport({ trip, onAdd }: { trip: Trip; onAdd?: () => void }
           </div>
         )}
       </section>
-
-      {onAdd && (
-        <button type="button" onClick={onAdd} className={`${btnPrimary} min-h-12 w-full text-base`}>
-          <Plus size={18} /> Ghi chi tiêu
-        </button>
-      )}
 
       {hasReport && (
         <button
@@ -304,6 +297,26 @@ function ReportDetails({
   maxDay: number;
 }) {
   const stats = { total };
+  // The chart row is a Tab stop only while it actually overflows (keyboard scrolling);
+  // a chart that fits is no stop at all — its numbers are read from the list after it
+  // (review UI-6). Measured on mount, on every resize of the row, and whenever its
+  // columns change (new expense days while the report is open: the row's own box keeps
+  // its width, so a ResizeObserver alone never fires).
+  const [chartScrolls, setChartScrolls] = useState(false);
+  const chartRef = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    const measure = () => setChartScrolls(el.scrollWidth > el.clientWidth + 1);
+    measure();
+    const mo = new MutationObserver(measure);
+    mo.observe(el, { childList: true });
+    if (typeof ResizeObserver === 'undefined') return () => mo.disconnect();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => {
+      mo.disconnect();
+      ro.disconnect();
+    };
+  }, []);
   return (
     <>
       {trip.expenses.length > 0 && (
@@ -353,34 +366,74 @@ function ReportDetails({
       {pvaDay.length > 0 && (
         <div className={`${CARD_CLS} p-3`}>
           <p className="mb-1.5 text-xs font-semibold text-slate-500">
-            Theo ngày <span className="font-normal">(xám: dự kiến · xanh/đỏ: thực tế)</span>
+            Theo ngày{' '}
+            <span className="font-normal">
+              (xám: dự kiến · xanh: thực tế · đỏ sọc: vượt dự kiến)
+            </span>
           </p>
-          <div className="flex h-24 items-end gap-1 overflow-x-auto">
-            {pvaDay.map((d) => (
-              <div
-                key={d.date}
-                // min-w-9 (36 px): the 12 px dd/mm label (~31 px, UI-1 text-caption) must fit
-                // its own column — at min-w-6 they overlapped on long trips (review PR #47).
-                // The row scrolls sideways (overflow-x-auto) instead.
-                className="flex min-w-9 flex-1 flex-col items-center gap-0.5"
-                title={`${formatDayMonth(d.date)}: dự kiến ${formatVnd(d.planned)} · thực tế ${formatVnd(d.actual)}`}
-              >
-                <div className="flex h-16 w-full items-end justify-center gap-px">
-                  <div
-                    className="w-1/2 rounded-t bg-slate-300"
-                    style={{ height: `${Math.round((d.planned / maxDay) * 64)}px` }}
-                  />
-                  <div
-                    className={`w-1/2 rounded-t ${d.actual > d.planned && d.planned > 0 ? 'bg-red-400' : 'bg-brand-500'}`}
-                    style={{ height: `${Math.round((d.actual / maxDay) * 64)}px` }}
-                  />
+          {/* F17: values are direct labels above the bars (never hover-only), over-planned
+              days get diagonal stripes + a red bold label — not red alone — and the whole
+              series is mirrored in a visually-hidden list so screen readers / keyboard
+              users get every number without a mouse. The planned value is a visible grey
+              "/300k" under each day too (review UI-6: it was bar height + hover only).
+              The scroller itself is a named, focusable group (Chrome focuses scrollable
+              boxes anyway — an aria-hidden one was an unnamed tab stop, axe
+              aria-hidden-focus); only its columns are hidden, the list below reads them. */}
+          <div
+            role="group"
+            aria-label="Biểu đồ chi theo ngày — số liệu đọc ở danh sách ngay sau"
+            ref={chartRef}
+            tabIndex={chartScrolls ? 0 : undefined}
+            className="flex h-32 items-end gap-1 overflow-x-auto rounded outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
+          >
+            {pvaDay.map((d) => {
+              const over = d.actual > d.planned && d.planned > 0;
+              return (
+                <div
+                  key={d.date}
+                  aria-hidden="true"
+                  // min-w-12 (48 px): the value label above the bars ("12,5tr", bold when
+                  // over ≈ 40 px) must fit its own column — at 36 px neighbouring labels ran
+                  // into each other (review UI-6; earlier min-w-6 → 9 for the dd/mm label,
+                  // review PR #47). The row scrolls sideways (overflow-x-auto) instead.
+                  className="flex min-w-12 flex-1 flex-col items-center gap-0.5"
+                  title={`${formatDayMonth(d.date)}: dự kiến ${formatVnd(d.planned)} · thực tế ${formatVnd(d.actual)}`}
+                >
+                  <span
+                    className={`text-caption leading-none whitespace-nowrap tabular-nums ${over ? 'font-bold text-red-600' : 'text-slate-600'}`}
+                  >
+                    {d.actual > 0 ? formatVndShort(d.actual) : ''}
+                  </span>
+                  <div className="flex h-16 w-full items-end justify-center gap-px">
+                    <div
+                      className="w-1/2 rounded-t bg-slate-300"
+                      style={{ height: `${Math.round((d.planned / maxDay) * 64)}px` }}
+                    />
+                    <div
+                      className={`w-1/2 rounded-t ${over ? 'bar-stripes bg-red-400' : 'bg-brand-500'}`}
+                      style={{ height: `${Math.round((d.actual / maxDay) * 64)}px` }}
+                    />
+                  </div>
+                  <span className="text-caption text-slate-500">{formatDayMonth(d.date)}</span>
+                  <span
+                    className="text-caption leading-none whitespace-nowrap text-slate-500 tabular-nums"
+                    data-planned=""
+                  >
+                    {d.planned > 0 ? `/${formatVndShort(d.planned)}` : ''}
+                  </span>
                 </div>
-                <span className="text-caption text-slate-500">
-                  {formatDayMonth(d.date).slice(0, 5)}
-                </span>
-              </div>
-            ))}
+              );
+            })}
           </div>
+          <ul className="sr-only" data-testid="day-chart-text">
+            {pvaDay.map((d) => (
+              <li key={d.date}>
+                {`${formatDayMonth(d.date)}: dự kiến ${formatVnd(d.planned)}, thực tế ${formatVnd(d.actual)}${
+                  d.actual > d.planned && d.planned > 0 ? ' — vượt dự kiến' : ''
+                }`}
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 

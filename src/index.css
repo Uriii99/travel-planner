@@ -154,12 +154,33 @@
   }
 }
 
+/* Speed-dial "Xem" reveal: after jumping/scrolling to the just-added item it pulses a
+   brand tint once so the eye lands on the right row, then fades back out. Feedback is
+   consistent with the toast promise — the same gesture always means "show me the item". */
+@keyframes reveal-flash {
+  0%,
+  55% {
+    background-color: var(--color-brand-100);
+  }
+  /* No 100% stop: the fade ends on the element's own background (bg-white cards) instead
+     of fading to see-through and then snapping to white (review UI-6 round 7). */
+}
+.reveal-flash {
+  animation: reveal-flash 1.8s ease-out;
+}
+
 /*
  * Reduced motion (skill reduced-motion, WCAG 2.3.3): users who ask the OS for less motion
  * get state changes without transitions or animations. Nothing in the app depends on an
  * animation ending, so cutting them is safe.
  */
 @media (prefers-reduced-motion: reduce) {
+  /* The reveal flash keeps its meaning without motion: a static ring for the same
+     duration (the JS removes the class), no pulsing background. */
+  .reveal-flash {
+    animation: none !important;
+    box-shadow: 0 0 0 2px var(--color-brand-500);
+  }
   /* Spinners are exempt (review PR #47): they are the only sign that work is going on —
      stopped after 0.01 ms they made the app look frozen. A slow rotation in place is not
      the kind of motion this setting is about (no movement across the screen). */
@@ -284,4 +305,41 @@ body {
 input[type='password']::-ms-reveal,
 input[type='password']::-ms-clear {
   display: none;
+}
+
+/* F17: over-planned bars in the per-day expense chart wear diagonal stripes, so "over"
+   is readable without perceiving the red hue (color is never the only channel). */
+.bar-stripes {
+  background-image: repeating-linear-gradient(
+    45deg,
+    rgba(255, 255, 255, 0.55) 0 2px,
+    transparent 2px 5px
+  );
+}
+
+/* Speed-dial action tints (owner-approved mockup): the app's chip recipe scaled up —
+   solid PALE fill + deep same-hue icon, so colour differentiates without a rainbow of
+   saturated fills (one solid accent per view stays on the main FAB). Hues are DERIVED
+   from the cat tokens (pale fill / border mixed with white), so a token change follows
+   here: ticket-aqua, transport-amber, shopping-slate, stay-mint. Booking is not the
+   coral of food — red is kept for errors/danger (spec) (review UI-6). */
+.dial-activity {
+  background: color-mix(in srgb, var(--color-cat-ticket-fill) 22%, white);
+  border-color: color-mix(in srgb, var(--color-cat-ticket-fill) 50%, white);
+  color: var(--color-cat-ticket);
+}
+.dial-expense {
+  background: color-mix(in srgb, var(--color-cat-transport-fill) 25%, white);
+  border-color: color-mix(in srgb, var(--color-cat-transport-fill) 50%, white);
+  color: var(--color-cat-transport);
+}
+.dial-booking {
+  background: color-mix(in srgb, var(--color-cat-shopping-fill) 25%, white);
+  border-color: color-mix(in srgb, var(--color-cat-shopping-fill) 55%, white);
+  color: var(--color-cat-shopping);
+}
+.dial-item {
+  background: color-mix(in srgb, var(--color-cat-stay-fill) 22%, white);
+  border-color: color-mix(in srgb, var(--color-cat-stay-fill) 45%, white);
+  color: var(--color-cat-stay);
 }

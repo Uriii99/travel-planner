@@ -3,6 +3,7 @@ import {
   Backpack,
   CalendarPlus,
   CalendarCheck,
+  CalendarX,
   Check,
   FileUp,
   List,
@@ -27,7 +28,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { SectionBoundary } from '../../components/SectionBoundary';
 import { Z } from '../../lib/z';
 import { LG_QUERY, useMediaQuery } from '../../lib/useMediaQuery';
@@ -37,7 +38,12 @@ import { formatDateRange, todayInVietnam } from '../../lib/dates';
 import { linkClick } from '../../lib/router';
 import {
   addActivity,
+  addBooking,
+  addChecklistItem,
   deleteActivity,
+  deleteBooking,
+  removeChecklistItems,
+  roomFor,
   findActivity,
   moveActivity,
   restoreActivity,
@@ -46,7 +52,7 @@ import {
   updateActivity,
   type ActivityInput,
 } from '../../store/tripOps';
-import { showToast } from '../../store/toast';
+import { showToast, useToast } from '../../store/toast';
 import { useTrip, useTrips } from '../../store/trips';
 import type { Activity, Trip } from '../../types/trip';
 import { ActivityDialog } from './ActivityDialog';
@@ -60,7 +66,9 @@ import { isDayDropId, resolveDrop } from './dnd';
 import { SortableActivityCard } from './SortableActivityCard';
 import { AccountMenu } from '../../components/AccountMenu';
 import { OfflineBar, SyncStatus } from '../../components/SyncStatus';
-import { FAB_CLS } from '../../components/ui';
+import { SpeedDial } from '../../components/SpeedDial';
+import { BookingForm } from '../bookings/BookingForm';
+import { ChecklistItemDialog } from '../checklist/ChecklistItemDialog';
 import { btnPrimary, btnSecondary } from '../../components/ui';
 import { EmptyState } from '../../components/EmptyState';
 import { safeHttpUrl } from '../../lib/url';
@@ -86,9 +94,94 @@ export function TripPage({ id }: { id: string }) {
       : 'plan',
   );
   const [expenseForm, setExpenseForm] = useState<ExpensePrefill | null>(null);
+  // Speed-dial quick-adds open their form IN PLACE over whichever tab is showing (owner
+  // decision — flow B of mockup/speeddial-inplace.html): the tab never jumps first, and
+  // Hủy never navigates. After a successful save the user stays put and a toast confirms
+  // with "Hoàn tác" — plus "Xem" to jump to the item's tab BY CHOICE when the add happened
+  // away from it.
+  // The day the "+ Hoạt động" dialog opens on (null = closed).
+  const [activityAdd, setActivityAdd] = useState<string | null>(null);
+  // The day Lịch trình is showing — the dial adds there when used on that tab, like the
+  // old plan FAB did ("ngày đang xem"; review UI-6 round 6). Read only in the dial's
+  // handler, so a ref (no re-render per day switch).
+  const planDayRef = useRef<string | null>(null);
+  const onPlanDayShown = useCallback((dayId: string) => {
+    planDayRef.current = dayId;
+  }, []);
+  const [bookingAdd, setBookingAdd] = useState(false);
+  const [itemAdd, setItemAdd] = useState(false);
+  // The toast's "Xem" always means the same thing — show me the item I just added —
+  // whether or not its tab is already open (owner decision, review round 4): switch tab
+  // if needed, then scroll the exact row/card into view and flash it once. Being on the
+  // right tab never guarantees the item is visible (multi-day itinerary, long lists).
+  const [reveal, setReveal] = useState<{ tab: string; id: string; auto?: boolean } | null>(null);
+  const updateTrip = useTrips((s) => s.updateTrip);
   // Sync conflicts demand a decision at the bottom of the screen — the FAB must not sit
   // on top of them or "Dùng bản server" becomes untappable on phones (review phase-3 1.2).
   const hasConflicts = useSync((st) => Object.keys(st.conflicts).length > 0);
+
+  // "Xem" drives THIS page's tab/reveal state; the toast lives in App and can outlast the
+  // page (back to the trips list within 5 s), where Xem would silently do nothing. Drop the
+  // action when the page goes away — "Hoàn tác" stays, it only touches the store (review
+  // UI-6 round 5). Every toast action in the app comes from this page.
+  useEffect(
+    () => () => {
+      const t = useToast.getState().toast;
+      if (t?.action) useToast.setState({ toast: { ...t, action: undefined } });
+    },
+    [id],
+  );
+
+  // Reveal mechanics: the target tab may still be mounting (and the itinerary may need
+  // one more render to switch days), so poll briefly for the row. Activity cards/rows
+  // predate this feature and use id attributes; everything else carries data-reveal-id.
+  useEffect(() => {
+    if (!reveal) return;
+    const selector = `[data-reveal-id="${CSS.escape(reveal.id)}"], #card-${CSS.escape(reveal.id)}, #row-${CSS.escape(reveal.id)}`;
+    let tries = 0;
+    let flashEl: HTMLElement | undefined;
+    let flashTimer: ReturnType<typeof setTimeout> | undefined;
+    const attempt = () => {
+      // Prefer the visible copy (desktop renders both a card and a table row); fall back
+      // to the first match — jsdom has no layout, so offsetParent is null everywhere and
+      // without the fallback this effect could never be tested.
+      const matches = [...document.querySelectorAll<HTMLElement>(selector)];
+      const el = matches.find((n) => n.offsetParent) ?? matches[0];
+      if (!el) return false;
+      const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+      el.scrollIntoView({ block: 'center', behavior: smooth ? 'smooth' : 'auto' });
+      // Restart the animation even when the class is still on from the previous reveal
+      // of the same row (auto flash, then Xem within 1.9 s) — remove, reflow, re-add
+      // (review UI-6 round 4).
+      el.classList.remove('reveal-flash');
+      void el.offsetWidth;
+      el.classList.add('reveal-flash');
+      flashEl = el;
+      flashTimer = setTimeout(() => el.classList.remove('reveal-flash'), 1900);
+      return true;
+    };
+    // A newer reveal takes over: the old timer must not strip the class from its flash.
+    const cleanup = () => {
+      clearTimeout(flashTimer);
+      flashEl?.classList.remove('reveal-flash');
+    };
+    // Same-tab reveals (the common case) have their row mounted already — flash at once
+    // instead of one poll-tick late. The interval covers cross-tab jumps whose target
+    // view still has to mount (and the itinerary its extra day-switch render).
+    // Except a Xem into Lịch trình: Itinerary first switches the phone pane from the map
+    // back to the list (setTimeout 0). The card is already mounted but hidden, and
+    // scrolling to it now would be a silent no-op that still ends the poll — the first
+    // tick (50 ms) runs after the switch (review UI-6 round 6).
+    if (!(reveal.tab === 'plan' && !reveal.auto) && attempt()) return cleanup;
+    const timer = setInterval(() => {
+      tries += 1;
+      if (attempt() || tries >= 12) clearInterval(timer);
+    }, 50);
+    return () => {
+      clearInterval(timer);
+      cleanup();
+    };
+  }, [reveal]);
 
   if (!trip) return <NotFound message="Không tìm thấy kế hoạch này." />;
 
@@ -122,7 +215,12 @@ export function TripPage({ id }: { id: string }) {
             ).map(([key, label, Icon]) => (
               <button
                 key={key}
-                onClick={() => setScreen(key)}
+                onClick={() => {
+                  setScreen(key);
+                  // A reveal is one-shot: a remounting Itinerary must not jump back to its
+                  // day after the user navigated away and back (review UI-6 round 4).
+                  setReveal(null);
+                }}
                 aria-current={screen === key}
                 // Desktop: underlined tabs like the login screen — the old solid teal block
                 // took a fifth of the bar and outweighed the page itself.
@@ -139,22 +237,11 @@ export function TripPage({ id }: { id: string }) {
           }
         </div>
       </nav>
-      {/* Bottom padding, per tab (review UI-5: the FAB is tab-specific now).
-          Tabs WITH a FAB (Lịch trình, Chi tiêu) clear it — formula: pb = FAB bottom + FAB
-          height + 12 px gap. Portrait: 4.75rem + 56px + 12px = 9rem. Landscape phone:
-          3.75rem + 40px + 12px = 7rem (review UI-2: was 5.5rem — the day-end content slid
-          under the FAB). Desktop: bottom-6 + 56px + 12px = 5.75rem. Change FAB_CLS /
-          FAB_LOOK in ui.ts? Change these numbers with them.
-          Tabs WITHOUT a FAB only clear the bottom tab bar (3.8125rem portrait / 2.8125rem
-          landscape) + ≥ 12 px = the FAB's own bottom offsets 4.75rem / 3.75rem; desktop has
-          no bottom bar → 2rem. Hành lý adds its own pb-24 for the docked add bar. */}
-      <main
-        className={`mx-auto max-w-7xl px-3 py-4 ${
-          screen === 'plan' || screen === 'expenses'
-            ? 'pb-[calc(9rem+env(safe-area-inset-bottom))] max-lg:[@media(max-height:480px)]:pb-[calc(7rem+env(safe-area-inset-bottom))] lg:pb-[calc(5.75rem+env(safe-area-inset-bottom))]'
-            : 'pb-[calc(4.75rem+env(safe-area-inset-bottom))] max-lg:[@media(max-height:480px)]:pb-[calc(3.75rem+env(safe-area-inset-bottom))] lg:pb-[calc(2rem+env(safe-area-inset-bottom))]'
-        }`}
-      >
+      {/* Bottom padding clears the one speed dial present on every tab: pb = FAB bottom +
+          56px height + 12px gap — portrait 4.75rem + 56px + 12px = 9rem, landscape phone
+          3.75rem + 40px + 12px = 7rem, desktop bottom-6 + 56px + 12px = 5.75rem. Hành lý
+          adds its own pb-24 for the docked add bar (the dial rides above that bar there). */}
+      <main className="mx-auto max-w-7xl px-3 py-4 pb-[calc(9rem+env(safe-area-inset-bottom))] max-lg:[@media(max-height:480px)]:pb-[calc(7rem+env(safe-area-inset-bottom))] lg:pb-[calc(5.75rem+env(safe-area-inset-bottom))]">
         {screen === 'today' && (
           <div className="mx-auto max-w-3xl">
             <TodayView
@@ -164,10 +251,28 @@ export function TripPage({ id }: { id: string }) {
             />
           </div>
         )}
-        {screen === 'plan' && <Itinerary trip={trip} onLogExpense={openLogExpense} />}
+        {screen === 'plan' &&
+          // An imported trip may carry no days (the schema has no minimum) — Itinerary
+          // needs a day to show, so say so instead of crashing the page.
+          (trip.days.length > 0 ? (
+            <Itinerary
+              trip={trip}
+              onLogExpense={openLogExpense}
+              reveal={reveal}
+              onDayShown={onPlanDayShown}
+            />
+          ) : (
+            <div className="mx-auto max-w-3xl">
+              <EmptyState
+                icon={CalendarX}
+                title="Kế hoạch này chưa có ngày nào"
+                hint="Lịch trình cần ít nhất một ngày để xếp hoạt động. Các tab khác vẫn dùng bình thường."
+              />
+            </div>
+          ))}
         {screen === 'bookings' && (
           <div className="mx-auto max-w-3xl">
-            <BookingsView trip={trip} />
+            <BookingsView trip={trip} reveal={reveal} />
           </div>
         )}
         {screen === 'checklist' && (
@@ -181,32 +286,210 @@ export function TripPage({ id }: { id: string }) {
               trip={trip}
               onAdd={() => setExpenseForm({})}
               onEdit={(e: Expense) => setExpenseForm({ edit: e })}
+              reveal={reveal}
             />
           </div>
         )}
       </main>
 
-      {/* Contextual FAB (owner decision, replaces "FAB on every tab" of review 1.7): the
-          floating add button follows the tab's OWN primary add action — Chi tiêu gets
-          "+ Chi tiêu", Lịch trình gets "+ Hoạt động" (rendered inside Itinerary), the
-          other tabs have their add actions inline already (Hôm nay: per-card "Ghi chi
-          phí"; Đặt chỗ/Hành lý: their own add bars) so nothing floats there. Still hidden
-          during a sync conflict — it would sit on the resolution buttons. */}
-      {screen === 'expenses' && (
-        <button
-          data-fab=""
-          onClick={() => setExpenseForm({})}
-          aria-label="Ghi chi tiêu"
-          style={{ zIndex: Z.fab, display: hasConflicts ? 'none' : undefined }}
-          className={FAB_CLS}
-        >
-          <Plus size={20} />
-          Chi tiêu
-        </button>
-      )}
+      {/* One speed dial for the whole trip (owner decision, supersedes the per-tab
+          contextual FABs of UI-5): every quick-add lives behind the same + button in the
+          same corner on every tab — and it also closes the "quick expense" gap the
+          contextual design left on Hôm nay/Đặt chỗ/Hành lý. Hidden during a sync conflict —
+          it would sit on the resolution buttons. */}
+      <SpeedDial
+        hidden={hasConflicts}
+        lifted={screen === 'checklist'}
+        actions={[
+          {
+            key: 'activity',
+            label: '+ Hoạt động',
+            icon: CalendarPlus,
+            tint: 'dial-activity',
+            onSelect: () => {
+              // days may be empty (imported trip) — the dialog needs a day to land on.
+              if (trip.days.length === 0) {
+                showToast('Kế hoạch chưa có ngày nào để thêm hoạt động');
+                return;
+              }
+              const viewed =
+                screen === 'plan' ? trip.days.find((d) => d.id === planDayRef.current) : undefined;
+              setActivityAdd(
+                (viewed ?? trip.days.find((d) => d.date === todayInVietnam()) ?? trip.days[0]!).id,
+              );
+            },
+          },
+          {
+            key: 'expense',
+            label: '+ Chi tiêu',
+            icon: Wallet,
+            tint: 'dial-expense',
+            onSelect: () => setExpenseForm({}),
+          },
+          {
+            key: 'booking',
+            label: '+ Đặt chỗ',
+            icon: Ticket,
+            tint: 'dial-booking',
+            onSelect: () => {
+              // Same cap as the bookings tab's own disabled button — say why instead of
+              // opening a form whose save would no-op (review UI-6 round 2).
+              if (roomFor.bookings(trip) === 0) {
+                showToast('Đã đủ số đặt chỗ tối đa — xóa bớt để thêm mới');
+                return;
+              }
+              setBookingAdd(true);
+            },
+          },
+          {
+            key: 'item',
+            label: '+ Hành lý',
+            icon: Backpack,
+            tint: 'dial-item',
+            onSelect: () => {
+              if (roomFor.checklist(trip) === 0) {
+                showToast('Đã đủ số món tối đa — xóa bớt món cũ để thêm mới');
+                return;
+              }
+              setItemAdd(true);
+            },
+          },
+        ]}
+      />
 
       {expenseForm && (
-        <ExpenseForm trip={trip} prefill={expenseForm} onClose={() => setExpenseForm(null)} />
+        <ExpenseForm
+          trip={trip}
+          prefill={expenseForm}
+          onClose={() => setExpenseForm(null)}
+          addAction={{
+            label: 'Xem',
+            onClick: (expenseId) => {
+              setScreen('expenses');
+              setReveal({ tab: 'expenses', id: expenseId });
+            },
+          }}
+          onAdded={(expenseId) => setReveal({ tab: 'expenses', id: expenseId, auto: true })}
+        />
+      )}
+
+      {/* In-place quick-add dialogs (speed-dial flow B). Every save wrapper uses the
+          synchronous-updater id capture of ExpenseForm, then confirms with the app's
+          undo-toast idiom — plus a "Xem" action when the item landed on another tab, so
+          navigating there is the user's choice, never a surprise. */}
+      {activityAdd && trip.days.length > 0 && (
+        <ActivityDialog
+          days={trip.days}
+          dayId={activityAdd}
+          onClose={() => setActivityAdd(null)}
+          near={nearPlace(trip, activityAdd)}
+          onSave={(input, toDayId) => {
+            let addedId: string | undefined;
+            updateTrip(trip.id, (t) => {
+              // Day gone (sync pull while the dialog was open): leave the trip untouched —
+              // addActivity would still bump updatedAt and queue a no-op push (round 6).
+              if (!t.days.some((d) => d.id === toDayId)) return t;
+              const next = addActivity(t, toDayId, input);
+              if (next !== t) {
+                const day = next.days.find((d) => d.id === toDayId);
+                addedId = day?.activities[day.activities.length - 1]?.id;
+              }
+              return next;
+            });
+            if (!addedId) {
+              // The chosen day vanished (a sync pull removed it) while the dialog was open —
+              // the dialog has already closed, so say why nothing was added.
+              showToast('Không thêm được — ngày đã chọn không còn trong kế hoạch');
+              return;
+            }
+            const id = addedId;
+            showToast(
+              `Đã thêm “${input.title}”`,
+              () => updateTrip(trip.id, (t) => deleteActivity(t, id)),
+              {
+                label: 'Xem',
+                onClick: () => {
+                  setScreen('plan');
+                  setReveal({ tab: 'plan', id });
+                },
+              },
+            );
+            // Auto-reveal: if the item is already on screen (same tab, same day) flash it
+            // right away — no Xem tap needed. auto never hijacks the viewed day (review
+            // round 5), so cross-day adds simply stay put and Xem remains the way over.
+            setReveal({ tab: 'plan', id, auto: true });
+          }}
+          onDelete={() => {}}
+        />
+      )}
+
+      {bookingAdd && (
+        <BookingForm
+          trip={trip}
+          onClose={() => setBookingAdd(false)}
+          onSave={(input) => {
+            let addedId: string | undefined;
+            updateTrip(trip.id, (t) => {
+              // Diff against the store's current list, not the last render's — a sync pull
+              // between render and save must not be mistaken for the new booking.
+              const before = new Set(t.bookings.map((b) => b.id));
+              const next = addBooking(t, input);
+              if (next !== t) addedId = next.bookings.find((b) => !before.has(b.id))?.id;
+              return next;
+            });
+            if (!addedId) {
+              // The cap filled up (sync pull) while the form was open — say so instead of
+              // closing silently, like the activity path (review UI-6 round 7).
+              showToast('Đã đủ số đặt chỗ tối đa — xóa bớt để thêm mới');
+              return;
+            }
+            const id = addedId;
+            showToast(
+              `Đã thêm đặt chỗ “${input.title}”`,
+              () => updateTrip(trip.id, (t) => deleteBooking(t, id)),
+              {
+                label: 'Xem',
+                onClick: () => {
+                  setScreen('bookings');
+                  setReveal({ tab: 'bookings', id });
+                },
+              },
+            );
+            setReveal({ tab: 'bookings', id, auto: true });
+          }}
+        />
+      )}
+
+      {itemAdd && (
+        <ChecklistItemDialog
+          trip={trip}
+          onClose={() => setItemAdd(false)}
+          onSave={(text, group) => {
+            let addedId: string | undefined;
+            updateTrip(trip.id, (t) => {
+              const next = addChecklistItem(t, text, group);
+              if (next !== t) addedId = next.checklist[next.checklist.length - 1]?.id;
+              return next;
+            });
+            if (!addedId) {
+              showToast('Đã đủ số món tối đa — xóa bớt món cũ để thêm mới');
+              return;
+            }
+            const id = addedId;
+            showToast(
+              `Đã thêm “${text}” vào hành lý`,
+              () => updateTrip(trip.id, (t) => removeChecklistItems(t, new Set([id]))),
+              {
+                label: 'Xem',
+                onClick: () => {
+                  setScreen('checklist');
+                  setReveal({ tab: 'checklist', id });
+                },
+              },
+            );
+            setReveal({ tab: 'checklist', id, auto: true });
+          }}
+        />
       )}
     </>
   );
@@ -337,25 +620,58 @@ function initialDay(trip: Trip): number {
 function Itinerary({
   trip,
   onLogExpense,
+  reveal,
+  onDayShown,
 }: {
   trip: Trip;
   onLogExpense: (activity: Activity) => void;
+  reveal: { tab: string; id: string; auto?: boolean } | null;
+  onDayShown?: (dayId: string) => void;
 }) {
   const updateTrip = useTrips((s) => s.updateTrip);
-  const hasConflicts = useSync((st) => Object.keys(st.conflicts).length > 0);
   const [importing, setImporting] = useState(false);
   const update = (fn: (t: Trip) => Trip) => updateTrip(trip.id, fn);
 
   const [dayIndexRaw, setDayIndex] = useState(() => initialDay(trip));
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const handledReveal = useRef<typeof reveal>(null);
+  const [view, setView] = useState<ListView>('cards');
+  // Phones show list OR map; the reveal below switches back to the list.
+  const [pane, setPane] = useState<'list' | 'map'>('list');
+  // Speed-dial "Xem" on an activity: the day it landed on may not be the one on screen
+  // (the add dialog defaults to today but the user can pick any day). Jump there first —
+  // TripPage's reveal effect then scrolls the card into view and flashes it.
+  useEffect(() => {
+    // auto reveals (fired right at save) never hijack the day on screen — they flash only
+    // when the card is already in view. Xem (auto undefined) is the deliberate jump.
+    // Each Xem jumps once: later trip edits re-run this effect but must not pull the
+    // user back off the day they moved to (review UI-6 round 4).
+    if (!reveal || reveal.tab !== 'plan' || reveal.auto || handledReveal.current === reveal) return;
+    const idx = trip.days.findIndex((d) => d.activities.some((a) => a.id === reveal.id));
+    if (idx < 0) return;
+    // Deferred to a macrotask: react-hooks/set-state-in-effect (rightly) bans synchronous
+    // setState here, and the reveal poll in TripPage keeps retrying for 600 ms anyway —
+    // one extra tick before the day switch costs nothing.
+    const t = setTimeout(() => {
+      handledReveal.current = reveal;
+      setDayIndex((cur) => (cur === idx ? cur : idx));
+      // Phone map pane: the list (and the card) is hidden behind it — show the list, or
+      // the scroll + flash happen out of sight (review UI-6 round 5).
+      setPane('list');
+      // A selection on another day would leave the map/popup on a stale activity — clear
+      // it like a manual day switch does (selectDay), keep one on the target day.
+      setSelectedId((cur) =>
+        cur && trip.days[idx]!.activities.some((a) => a.id === cur) ? cur : null,
+      );
+    }, 0);
+    return () => clearTimeout(t);
+  }, [reveal, trip]);
   // Bumped on every pick (even of the same activity) so the map re-opens its popup.
   const [selectTick, setSelectTick] = useState(0);
   const select = (id: string) => {
     setSelectedId(id);
     setSelectTick((n) => n + 1);
   };
-  const [view, setView] = useState<ListView>('cards');
-  const [pane, setPane] = useState<'list' | 'map'>('list');
   // The map library is ~300 KB: on phones, fetch it only once the map tab is opened,
   // then keep it mounted so switching tabs back and forth is instant.
   const isDesktop = useMediaQuery(LG_QUERY);
@@ -390,6 +706,7 @@ function Itinerary({
   // What the map actually DRAWS (skipped included): decides map vs. empty hint + legend,
   // so an all-skipped day still shows its outlined markers and what they mean.
   const drawn = day.activities.some((a) => a.place);
+  useEffect(() => onDayShown?.(day.id), [day.id, onDayShown]);
   // Skipped stops drawn on the map — named on the phone summary so its numbers match it.
   const skippedOnMap = day.activities.filter((a) => a.status === 'skipped' && a.place).length;
   const openMap = () => {
@@ -677,22 +994,6 @@ function Itinerary({
           <ImportDialog trip={trip} defaultDate={day.date} onClose={() => setImporting(false)} />
         </Suspense>
       )}
-
-      {/* The plan tab's contextual FAB: one tap to the very same ActivityDialog the inline
-          "Thêm hoạt động" buttons open (same flow, same defaults for the viewed day) —
-          reachable even at the bottom of a long day list. Hidden during a sync conflict,
-          same as the expense one. */}
-      <button
-        data-fab=""
-        type="button"
-        onClick={() => setEditing({})}
-        aria-label="Thêm hoạt động"
-        style={{ zIndex: Z.fab, display: hasConflicts ? 'none' : undefined }}
-        className={FAB_CLS}
-      >
-        <Plus size={20} />
-        Hoạt động
-      </button>
 
       {editing && (
         <ActivityDialog

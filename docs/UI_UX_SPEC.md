@@ -48,7 +48,7 @@ Giữ bảng màu đã duyệt từ mockup (đang dùng trong code), chỉ **đ�
 | `skipped` | `#94a3b8` | Bỏ qua (mờ, không đỏ — bỏ qua không phải lỗi) | `STATUS_BG` |
 | `warn` | amber-50/700 | Offline, cảnh báo nhập, ngân sách ≥ 80% | SyncStatus, OfflineBar, Import |
 | `danger` | red-50/600/700 | Xung đột, lỗi, vượt ngân sách, xóa | SyncStatus, banner trong SyncBadge |
-| `accent` (thay `spend` rose-600) | **vàng cát / nắng** `400` = `#e6b25a`, chữ `accent-950` = 8.26:1 | **Màu "lúc này"** (phase-8 revision, thay tomato đỏ): nút "Xem lịch hôm nay", thanh ngày hôm nay, chấm "tiếp theo", khối đầu Hôm nay, chip "còn N ngày"; nhãn đặt chỗ; "Ngày đầu"; dải băng dính trang trí. Đỏ chỉ còn cho lỗi/nguy hiểm | `@theme`, `FAB_*`/`TAPE_CLS` trong `components/ui.ts` |
+| `accent` (thay `spend` rose-600) | **vàng cát / nắng** `400` = `#e6b25a`, chữ `accent-950` = 8.26:1 | **Màu "lúc này"** (phase-8 revision, thay tomato đỏ): nút "Xem lịch hôm nay", thanh ngày hôm nay, chấm "tiếp theo", khối đầu Hôm nay, chip "còn N ngày"; nhãn đặt chỗ; "Ngày đầu"; dải băng dính trang trí. Đỏ chỉ còn cho lỗi/nguy hiểm | `@theme`, `TAPE_CLS` trong `components/ui.ts` |
 | `pick` | `#dc2626` | Điểm đang chọn trên bản đồ | `.mk-pick` |
 
 Màu loại hoạt động (giữ nguyên, nền 10% + chữ đậm): Tham quan `#0ea5e9` · Ăn uống `#f97316` · Di chuyển `#8b5cf6` · Lưu trú `#10b981` · Mua sắm `#ec4899` · Khác `#64748b` (`src/features/itinerary/categories.ts`).
@@ -143,7 +143,7 @@ Lớp 3  Chuyến đi      Hôm nay · Lịch trình (Thẻ/Bảng/Bản đồ) 
 
 ### 2.2. Điều hướng trong chuyến — ✅ **đã làm ở UI-1**
 
-**Hiện tại (sau UI-1):** mobile (< `lg`): 5 tab là **thanh dính đáy** (`fixed bottom-0`, `Z.bottomNav`, `pb-[env(safe-area-inset-bottom)]`, `viewport-fit=cover` trong `index.html`), icon 20 px + nhãn 11 px, tab đang chọn chữ `brand-700` nền `brand-50`; FAB "+ Chi tiêu" (`FAB_CLS` trong `src/components/ui.ts`) ngay trên thanh, **ẩn ở tab Chi tiêu** và khi có xung đột; `main` chừa `pb-[calc(9rem+safe-area)]`. Desktop (`lg+`): thanh tab dính dưới header như cũ, tab đang chọn nền `brand-600`. Trang danh sách dùng `FAB_FREE_CLS` (không có thanh tab).
+**Hiện tại (sau UI-1):** mobile (< `lg`): 5 tab là **thanh dính đáy** (`fixed bottom-0`, `Z.bottomNav`, `pb-[env(safe-area-inset-bottom)]`, `viewport-fit=cover` trong `index.html`), icon 20 px + nhãn 11 px, tab đang chọn chữ `brand-700` nền `brand-50`; **speed dial** (`src/components/SpeedDial.tsx`, UI-6 — thay FAB `+ Chi tiêu` và các FAB theo tab trước đó): một nút tròn `+` ngay trên thanh ở **mọi tab**, mở ra các mục + Hoạt động / + Chi tiêu / + Đặt chỗ / + Hành lý; ẩn khi có xung đột; ở tab Hành lý nâng lên trên ô thêm món (`lifted`, chỉ dưới `lg`); `main` chừa `pb-[calc(9rem+safe-area)]`. Desktop (`lg+`): thanh tab dính dưới header như cũ, dial ở `bottom-6`. Trang danh sách **không có nút nổi** (FAB `+ Chi tiêu` ở đó đã bỏ ở UI-6).
 
 *Trước UI-1:* 5 tab là thanh dính **dưới header, trên đầu màn**; FAB ở `bottom-16 right-3`.
 
@@ -158,7 +158,7 @@ Lớp 3  Chuyến đi      Hôm nay · Lịch trình (Thẻ/Bảng/Bản đồ) 
 │                               │
 │          nội dung tab         │
 │                               │
-│                     ( + Chi ) │  FAB spend — ngay trên thanh tab
+│                         ( + ) │  speed dial — ngay trên thanh tab
 ├───────────────────────────────┤
 │ Lịch  Hôm nay  Đặt chỗ Chi Hành│  bottom nav 56px + safe-area
 │   ●       ▢      ▢      ▢   ▢ │  icon 22px + nhãn 11px
@@ -167,8 +167,8 @@ Lớp 3  Chuyến đi      Hôm nay · Lịch trình (Thẻ/Bảng/Bản đồ) 
 
 - ✅ #10: thứ tự tab **Lịch trình · Hôm nay · Đặt chỗ · Chi tiêu · Hành lý** (lập kế hoạch là nền của chuyến, đọc trái→phải trước; chuyến đang đi vẫn MỞ vào Hôm nay — chỉ đổi thứ tự hiển thị).
 - Thanh tab chuyển xuống đáy (`Z.bottomNav`), icon + nhãn, tab đang chọn tô `brand`. Desktop (`lg+`) giữ thanh tab trên như hiện tại (chuột, màn rộng).
-- FAB "+ Chi tiêu" giữ (đúng nguyên tắc ghi tiền < 10 giây), đặt ngay trên thanh tab, ẩn ở tab Chi tiêu (tab đó có nút thêm riêng) — tránh 2 nút cùng việc. (Dialog mở thì nằm trên FAB theo `Z.modal`, không cần ẩn riêng.)
-- Nội dung có `pb` đủ cho thanh tab + FAB — đã kiểm ảnh chụp 390 px: thẻ cuối không bị che.
+- Ghi tiền < 10 giây giữ qua **speed dial** (UI-6): `+` → "+ Chi tiêu", có ở mọi tab trong chuyến (kể cả Hôm nay). (Dialog mở thì nằm trên dial theo `Z.modal`, không cần ẩn riêng.)
+- Nội dung có `pb` đủ cho thanh tab + dial — đã kiểm ảnh chụp 390 px: thẻ cuối không bị che.
 - Banner xung đột / dữ liệu lỗi và toast cũng nằm trên thanh tab (`bottom-[calc(…+safe-area)]`), desktop `bottom-6`.
 
 ### 2.3. Mẫu dùng chung (primitives) — để mọi màn nhất quán
@@ -186,7 +186,7 @@ Chỉ là component React + class Tailwind, không thư viện:
 | `TimeInput` | mọi ô giờ | ✅ polish v0.7 (issue #5): `src/components/TimeInput.tsx` — luôn 24 giờ, không SA/CH; gõ thẳng có mặt nạ `HH:MM` ("1830" → 18:30, "9" → 09, giờ > 23 / phút > 59 bị chặn ngay), sai → viền đỏ + "Giờ 00–23, phút 00–59 (vd 18:30)"; nút đồng hồ mở **trống quay kiểu iOS** (2 cột Giờ 24 / Phút 60, `scroll-snap`, vuốt/lăn/bấm, phím mũi tên/PageUp/Home/End, `listbox`/`option`) — `Sheet` trên mobile, hộp nhỏ trên desktop; "Xóa giờ" + "Xong". Logic thuần ở `lib/time.ts`. Thay mọi `<input type="time">` (hoạt động, đặt chỗ, xem trước nhập) |
 | `MoneyInput` | mọi ô tiền | ✅ UI-3: `src/components/MoneyInput.tsx` — gõ `50k`, `1tr5`, `2m`, `1.500.000` → "= 1.500.000đ" ngay dưới ô (`readMoney` trong `lib/money.ts` = `parseVnd` + trần 10¹²; `positive` coi 0đ là sai); `inputMode="decimal"`, `aria-invalid` + `aria-describedby`. Dùng ở ghi chi, ngân sách chuyến, giá đặt chỗ |
 
-**Trạng thái:** ✅ `Toast` (`src/store/toast.ts` — `showToast(message, undo?)`, một toast một lúc, tự ẩn 5 s; `src/components/Toaster.tsx` gắn trong `App`), ✅ `EmptyState`, ✅ `DateInput`, ✅ class FAB dùng chung (`src/components/ui.ts`), ✅ UI-3: `Button`, `Chip` (`src/components/Chip.tsx`, tông brand/slate/amber/emerald/red, luôn có chữ), `MoneyInput`; ✅ UI-4: `Sheet` (chỉ trang nhập dùng, nên nằm trong chunk lazy `import-*`). Các form cũ (hoạt động, ngày, nhập) vẫn dùng chuỗi `btnPrimary`… — đổi dần khi đụng tới, không đổi hàng loạt.
+**Trạng thái:** ✅ `Toast` (`src/store/toast.ts` — `showToast(message, undo?)`, một toast một lúc, tự ẩn 5 s; `src/components/Toaster.tsx` gắn trong `App`), ✅ `EmptyState`, ✅ `DateInput`, ✅ speed dial dùng chung (`src/components/SpeedDial.tsx`, UI-6 — thay các class `FAB_*` cũ), ✅ UI-3: `Button`, `Chip` (`src/components/Chip.tsx`, tông brand/slate/amber/emerald/red, luôn có chữ), `MoneyInput`; ✅ UI-4: `Sheet` (chỉ trang nhập dùng, nên nằm trong chunk lazy `import-*`). Các form cũ (hoạt động, ngày, nhập) vẫn dùng chuỗi `btnPrimary`… — đổi dần khi đụng tới, không đổi hàng loạt.
 
 ---
 
@@ -223,7 +223,7 @@ Chỉ là component React + class Tailwind, không thư viện:
 
 ## 4. Lớp 2 — Danh sách chuyến & khởi tạo
 
-**Hiện tại (sau UI-1, `src/features/trips/TripsPage.tsx`) — ✅ đề xuất dưới đã làm:** header dính "Sổ Tay Kế Hoạch" + `SyncStatus` + avatar; nhóm **Đang đi** (thẻ viền `brand`: Ngày N/M, "Tiếp theo HH:MM · tên" — hoạt động `planned` đầu tiên chưa qua giờ, "Đã chi", nút "Xem lịch hôm nay →" (#12)), **Sắp tới** (dải màu mảnh, "còn N ngày", số hoạt động, hành lý x/y, dự kiến), **Đã qua** (thu gọn, bấm mở; "Đã chi"); menu ⋯ mỗi thẻ (Đổi tên/đổi ngày · Nhân bản — có Hoàn tác · Xuất JSON · Xóa); rỗng dùng `EmptyState` với 2 nút Tạo / Nhập từ Google Sheet / Excel; FAB "+ Chi tiêu" khi có chuyến đang đi. Hộp xóa ghi rõ "bị xóa trên mọi thiết bị".
+**Hiện tại (sau UI-1, `src/features/trips/TripsPage.tsx`) — ✅ đề xuất dưới đã làm:** header dính "Sổ Tay Kế Hoạch" + `SyncStatus` + avatar; nhóm **Đang đi** (thẻ viền `brand`: Ngày N/M, "Tiếp theo HH:MM · tên" — hoạt động `planned` đầu tiên chưa qua giờ, "Đã chi", nút "Xem lịch hôm nay →" (#12)), **Sắp tới** (dải màu mảnh, "còn N ngày", số hoạt động, hành lý x/y, dự kiến), **Đã qua** (thu gọn, bấm mở; "Đã chi"); menu ⋯ mỗi thẻ (Đổi tên/đổi ngày · Nhân bản — có Hoàn tác · Xuất JSON · Xóa); rỗng dùng `EmptyState` với 2 nút Tạo / Nhập từ Google Sheet / Excel. (FAB "+ Chi tiêu" khi có chuyến đang đi đã bỏ ở UI-6 — ghi chi tiêu qua speed dial trong chuyến.) Hộp xóa ghi rõ "bị xóa trên mọi thiết bị".
 
 *Trước UI-1:* lưới thẻ có ảnh gradient, chip Sắp tới / Đang đi, 4 icon trên mỗi thẻ, banner "Đang trong chuyến".
 
@@ -306,10 +306,10 @@ Còn lại hôm nay (3)  — danh sách gọn, bấm để làm "tiếp theo"
 ### 5.4. Chi tiêu & Báo cáo
 
 **Hiện tại (sau UI-3) — ✅ đề xuất dưới đã làm:**
-- Đầu tab (`BudgetReport.tsx`) — **thẻ trắng viền mảnh** (phase-8 revision, thay khối brand đậm): nhãn caps "ĐÃ CHI / NGÂN SÁCH", **Đã chi** hero `text-3xl tabular-nums` + `/ ngân sách`, **Còn lại Xđ cỡ vừa ngay dưới hero** (brand-700; vượt → hero đỏ + "Đã vượt Xđ" đỏ đậm — F13 sửa đổi đã chốt, xem plan UI-6) · **Hôm nay** caption mờ (ghi "Ngoài ngày chuyến đi" khi không thuộc chuyến) + **thanh phân bổ nhiều đoạn theo danh mục** trên track aqua nhạt + legend chấm màu + tên + số tiền; dưới đó nút **Ghi chi tiêu** (tab này ẩn FAB).
+- Đầu tab (`BudgetReport.tsx`) — **thẻ trắng viền mảnh** (phase-8 revision, thay khối brand đậm): nhãn caps "ĐÃ CHI / NGÂN SÁCH", **Đã chi** hero `text-3xl tabular-nums` + `/ ngân sách`, **Còn lại Xđ cỡ vừa ngay dưới hero** (brand-700; vượt → hero đỏ + "Đã vượt Xđ" đỏ đậm — F13 sửa đổi đã chốt, xem plan UI-6) · **Hôm nay** caption mờ (ghi "Ngoài ngày chuyến đi" khi không thuộc chuyến) + **thanh phân bổ nhiều đoạn theo danh mục** trên track aqua nhạt + legend chấm màu + tên + số tiền. Thêm khoản = **speed dial → "+ Chi tiêu"** (UI-6; nút inline dưới thẻ đã bỏ vì trùng) **và nút viền nét đứt "Ghi chi tiêu" ở cuối danh sách** (quyết định chủ dự án, review vòng 5 — cùng kiểu "+ Thêm hoạt động" cuối ngày; hiện khi đã có khoản chi, kể cả lúc dial bị ẩn do xung đột đồng bộ); hàng khoản chi mở đầu bằng **ô icon danh mục** nền tint (thay chip chữ), meta một dòng "Danh mục · Thanh toán"; lọc bằng **3 nhóm chip xuống dòng** (Danh mục / Thanh toán / Ngày, `aria-pressed`, bấm lại chip đang chọn để gỡ) thay 3 `<select>`; biểu đồ "Theo ngày" có **nhãn số trực tiếp**, ngày vượt dự kiến **sọc chéo + nhãn đỏ đậm** (không chỉ màu đỏ) kèm danh sách chữ sr-only.
 - "Xem báo cáo" / "Thu gọn báo cáo" (`aria-expanded`) mở toàn bộ báo cáo GĐ 4 không đổi phép tính: TB/ngày, lớn nhất, sao chép tóm tắt, CSV, theo hình thức / danh mục / ngày, dự kiến vs thực tế, top 5. Mở sẵn khi chuyến đã qua; hiện cả khi mới có chi phí dự kiến.
 - Form ghi chi (`ExpenseForm.tsx`): `MoneyInput` là ô đầu, có focus ngay khi mở (`data-autofocus`, `Dialog` focus sau `showModal` — `autoFocus` của React chạy lúc dialog còn đóng), Enter = lưu; danh mục là lưới nút icon + chữ cao 56 px; nhớ hình thức trả lần trước; nút "Ghi lại" dính đáy sheet; lưu khoản mới → toast "Đã ghi 50.000đ · Hoàn tác" (hoàn tác = xóa khoản vừa ghi). Đo trên Chrome headless: FAB → gõ "50k" → chọn loại → Ghi lại.
-- ✅ v0.7 (B19) Dòng khoản chi dưới `sm`: chip loại xuống dòng phụ cạnh hình thức trả, tên tối đa 3 dòng (2 từ `sm`) — 360 px không còn cắt tên còn vài chữ.
+- ~~v0.7 (B19) chip loại xuống dòng phụ~~ — UI-6 thay bằng ô icon danh mục cố định, không còn chip chữ nên không còn bài toán co giãn đó.
 - Danh sách: khoản tạo từ nhập lịch trình ("đã thanh toán", GĐ 5) có chip **"từ file"** — trường tùy chọn `Expense.source = 'import'` (thêm vào type + `tripSchema`, không migration; dữ liệu cũ không có trường vẫn hợp lệ — có test worker).
 
 *Trước UI-3:* báo cáo đầy đủ luôn mở ở đầu tab (thẻ gradient brand → indigo), danh mục là nút chữ.
@@ -321,7 +321,7 @@ Còn lại hôm nay (3)  — danh sách gọn, bấm để làm "tiếp theo"
 
 ### 5.5. Hành lý
 
-**Hiện tại (sau UI-3, `ChecklistView.tsx`) — ✅ đề xuất dưới đã làm:** khối "**x/y** đã chuẩn bị" + thanh tiến độ + nút Mẫu **dính đầu** khi cuộn (`top-14`; desktop dưới thanh tab, `Z.stickyBar`); trong mỗi nhóm món đã tick xuống cuối, mờ 60% + gạch ngang; ô tick / xóa vùng chạm 44 px; **ô thêm món dính đáy** — mobile cố định ngay trên thanh tab đáy (`Z.dockedBar`, FAB "+ Chi tiêu" nâng lên trên ô — `FAB_HIGH_CLS`, nội dung chừa thêm `pb-24`), desktop sticky cuối danh sách; Enter hoặc "+" thêm rồi giữ focus ở ô tên (giữ nhóm vừa nhập); áp mẫu → "Thêm N món, M món đã có (mẫu “…”)" tại chỗ + toast có **Hoàn tác** (xóa đúng các món vừa thêm, `removeChecklistItems`). Mẫu theo tài khoản, áp = gộp, cache offline như GĐ 4.
+**Hiện tại (sau UI-3, `ChecklistView.tsx`) — ✅ đề xuất dưới đã làm:** khối "**x/y** đã chuẩn bị" + thanh tiến độ + nút Mẫu **dính đầu** khi cuộn (`top-14`; desktop dưới thanh tab, `Z.stickyBar`); trong mỗi nhóm món đã tick xuống cuối, mờ 60% + gạch ngang; ô tick / xóa vùng chạm 44 px; **ô thêm món dính đáy** — mobile cố định ngay trên thanh tab đáy (`Z.dockedBar`, speed dial nâng lên trên ô — `SpeedDial lifted`, chỉ dưới `lg`; nội dung chừa thêm `pb-24`), desktop sticky cuối danh sách; Enter hoặc "+" thêm rồi giữ focus ở ô tên (giữ nhóm vừa nhập); áp mẫu → "Thêm N món, M món đã có (mẫu “…”)" tại chỗ + toast có **Hoàn tác** (xóa đúng các món vừa thêm, `removeChecklistItems`). Mẫu theo tài khoản, áp = gộp, cache offline như GĐ 4.
 
 *Trước UI-3:* tiến độ và ô thêm nằm đầu danh sách, cuộn đi mất; áp mẫu báo "Đã thêm N món".
 

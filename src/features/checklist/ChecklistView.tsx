@@ -1,6 +1,7 @@
 import { Check, Plus, Save, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { INPUT_CLS } from '../../components/ui';
+import { normName, useDuplicateConfirm } from '../../components/useDuplicateConfirm';
 import { Z } from '../../lib/z';
 import { raiseToasts, showToast } from '../../store/toast';
 import {
@@ -69,13 +70,44 @@ export function ChecklistView({ trip }: { trip: Trip }) {
 
   const full = roomFor.checklist(trip) === 0;
 
+  const { guard, dialog: dupDialog } = useDuplicateConfirm();
   const add = () => {
     const t = text.trim();
     if (!t || full) return;
-    updateTrip(trip.id, (tr) => addChecklistItem(tr, t, group.trim() || undefined));
-    setText('');
-    // Keep typing: back to the item field (also after tapping +), group is kept.
-    textRef.current?.focus();
+    guard(
+      // Same item in ANOTHER group is not a twin ("Kem chống nắng" for Bố and for Con) —
+      // group + text is the identity (review UI-6 round 7). The group compares the way the
+      // list GROUPS (trimmed, case-sensitive), so "quần áo" ≠ "Quần áo" here as on screen
+      // (round 8).
+      trip.checklist.some(
+        (i) => normName(i.text) === normName(t) && (i.group ?? '').trim() === group.trim(),
+      ),
+      t,
+      () => {
+        let added = false;
+        updateTrip(trip.id, (tr) => {
+          const next = addChecklistItem(tr, t, group.trim() || undefined);
+          added = next !== tr;
+          return next;
+        });
+        // The list filled up (sync pull) while the confirm was open: keep the text and say
+        // why, instead of emptying the field with nothing added (review UI-6 round 8).
+        if (!added) {
+          showToast('Đã đủ số món tối đa — xóa bớt món cũ để thêm mới');
+          return;
+        }
+        setText('');
+        // Keep typing: back to the item field (also after tapping +), group is kept.
+        // Deferred: after a confirm, the page is still inert behind its modal <dialog>
+        // until it unmounts — a focus call now would be dropped (review UI-6 round 7).
+        setTimeout(() => textRef.current?.focus(), 0);
+      },
+      // Hủy = "I don't want this after all": drop the stale text, keep typing position.
+      () => {
+        setText('');
+        setTimeout(() => textRef.current?.focus(), 0);
+      },
+    );
   };
 
   const onSaveTemplate = async () => {
@@ -270,6 +302,7 @@ export function ChecklistView({ trip }: { trip: Trip }) {
               .map((item) => (
                 <div
                   key={item.id}
+                  data-reveal-id={item.id}
                   data-checked={item.checked || undefined}
                   // Packed rows read as done via the tick + strike-through, not by fading the whole row:
                   // opacity-60 on slate-500 text was ~2.5:1 (GĐ 8 UI-1, F2).
@@ -379,6 +412,7 @@ export function ChecklistView({ trip }: { trip: Trip }) {
           </div>
         </div>
       </div>
+      {dupDialog}
     </div>
   );
 }

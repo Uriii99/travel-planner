@@ -84,8 +84,8 @@ export function NumberBadge({
 
 /**
  * Fixed chrome over the trip page that a menu must not slide under: sticky header (+ the
- * tab bar on desktop) on top; bottom nav + the "Chi tiêu" FAB on phones (the FAB sits on
- * the right, where the menu opens). Kept with the layout numbers in TripPage / FAB_CLS.
+ * tab bar on desktop) on top; bottom nav + the speed-dial + button on phones (it sits on
+ * the right, where the menu opens). Kept with the layout numbers in TripPage / SpeedDial.
  */
 function chromeInsets() {
   if (window.matchMedia?.(LG_QUERY).matches) return { top: 112, bottom: 16 };

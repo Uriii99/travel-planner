@@ -40,3 +40,9 @@ export function stubDialog(): void {
     this.removeAttribute('open');
   };
 }
+
+/** jsdom never implements scrollIntoView — production reveal/scroll logic would throw.
+ *  A no-op keeps tests focused on behavior; tests that care install their own spy. */
+export function stubScrollIntoView(): void {
+  Element.prototype.scrollIntoView ??= () => {};
+}

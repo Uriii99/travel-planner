@@ -25,6 +25,22 @@ export function Toaster() {
       }`}
     >
       <span className="min-w-0 flex-1">{toast.message}</span>
+      {toast.action && (
+        <button
+          type="button"
+          onClick={() => {
+            toast.action?.onClick();
+            // Keep the toast — only Xem goes: "Hoàn tác" must survive the jump to the item
+            // (that is exactly when the user may spot a wrong add). It still auto-hides on
+            // its usual timer (review UI-6 round 8).
+            if (useToast.getState().toast?.id === toast.id)
+              useToast.setState({ toast: { ...toast, action: undefined } });
+          }}
+          className="shrink-0 rounded-chip px-2 py-1 font-semibold text-brand-200 hover:bg-white/10"
+        >
+          {toast.action.label}
+        </button>
+      )}
       {toast.undo && (
         <button
           type="button"

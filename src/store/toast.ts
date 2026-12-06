@@ -1,6 +1,13 @@
 import { create } from 'zustand';
 
-export type Toast = { id: number; message: string; undo?: () => void };
+export type Toast = {
+  id: number;
+  message: string;
+  undo?: () => void;
+  /** A second, non-destructive action next to "Hoàn tác" — e.g. "Xem" jumping to where a
+   *  quick-added item landed (speed-dial flow B: confirm in place, navigate by choice). */
+  action?: { label: string; onClick: () => void };
+};
 
 type ToastState = {
   toast: Toast | null;
@@ -26,8 +33,12 @@ export const TOAST_MS = 5000;
  * Show a short confirmation, optionally with "Hoàn tác" (spec §1.2 rule 5: undo beats
  * asking first). Auto-hides after 5 s.
  */
-export function showToast(message: string, undo?: () => void): void {
-  const toast = { id: ++seq, message, undo };
+export function showToast(
+  message: string,
+  undo?: () => void,
+  action?: { label: string; onClick: () => void },
+): void {
+  const toast = { id: ++seq, message, undo, action };
   useToast.setState({ toast });
   clearTimeout(timer);
   timer = setTimeout(() => dismissToast(toast.id), TOAST_MS);

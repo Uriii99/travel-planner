@@ -13,7 +13,7 @@ import {
   TrainFront,
   Trash2,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ConfirmDialog } from '../../components/Dialog';
 import { EmptyState } from '../../components/EmptyState';
 import { btnPrimary, CARD_CLS } from '../../components/ui';
@@ -68,13 +68,40 @@ async function copyText(text: string): Promise<boolean> {
  * stub — big departure → arrival times, the booking code large and one tap to copy (to
  * show staff at the counter). CRUD stays plain trip edits.
  */
-export function BookingsView({ trip }: { trip: Trip }) {
+export function BookingsView({
+  trip,
+  reveal = null,
+}: {
+  trip: Trip;
+  /** TripPage's pending "Xem" target — used only to open "Đã qua" when it hides it. */
+  reveal?: { tab: string; id: string; auto?: boolean } | null;
+}) {
   const updateTrip = useTrips((s) => s.updateTrip);
   const [form, setForm] = useState<{ edit?: Booking } | null>(null);
   const [deleting, setDeleting] = useState<Booking | null>(null);
   const { upcoming, past } = splitBookings(trip.bookings, nowInVietnamLocal());
   // Nothing ahead any more (after the trip): show the history open.
   const [pastOpen, setPastOpen] = useState(upcoming.length === 0);
+  // "Xem" on a booking that landed in the collapsed "Đã qua" section would scroll to
+  // nothing — open it once for that reveal (like the expense filters give way, review
+  // UI-6 round 5). Auto reveals leave it alone; collapsing it again afterwards sticks.
+  const handledReveal = useRef<typeof reveal>(null);
+  const revealInPast = Boolean(
+    reveal &&
+    reveal.tab === 'bookings' &&
+    !reveal.auto &&
+    !pastOpen &&
+    past.some((b) => b.id === reveal.id),
+  );
+  useEffect(() => {
+    if (!revealInPast || handledReveal.current === reveal) return;
+    // Deferred (react-hooks/set-state-in-effect); TripPage's reveal poll keeps retrying.
+    const t = setTimeout(() => {
+      handledReveal.current = reveal;
+      setPastOpen(true);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [reveal, revealInPast]);
 
   const totalCost = trip.bookings.reduce((s, b) => s + (b.cost ?? 0), 0);
   const full = roomFor.bookings(trip) === 0;
@@ -181,7 +208,7 @@ function TicketCard({
   const endTime = b.end ? timeOf(b.end) : '';
 
   return (
-    <article aria-label={b.title} className={`overflow-hidden ${CARD_CLS}`}>
+    <article aria-label={b.title} data-reveal-id={b.id} className={`overflow-hidden ${CARD_CLS}`}>
       <div className="p-3">
         <div className="flex items-start justify-between gap-2">
           <div className="flex min-w-0 items-start gap-2.5">

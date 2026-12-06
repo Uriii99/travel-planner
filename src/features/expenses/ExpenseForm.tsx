@@ -44,10 +44,18 @@ export function ExpenseForm({
   trip,
   prefill,
   onClose,
+  addAction,
+  onAdded,
 }: {
   trip: Trip;
   prefill: ExpensePrefill;
   onClose: () => void;
+  /** Toast action after a quick-ADD (speed-dial flow B): "Xem" shows the item — jumping
+   *  tabs only if needed — and receives the new expense's id to scroll + flash its row. */
+  addAction?: { label: string; onClick: (expenseId: string) => void };
+  /** Fired with the new id right after a successful quick-ADD — TripPage auto-reveals the
+   *  row when it is already on screen (review round 5). Edits never fire it. */
+  onAdded?: (expenseId: string) => void;
 }) {
   const updateTrip = useTrips((s) => s.updateTrip);
   const editing = prefill.edit;
@@ -95,9 +103,14 @@ export function ExpenseForm({
       const id = addedId;
       // Spec §1.2 rule 5: undo beats asking first.
       if (id)
-        showToast(`Đã ghi ${formatVnd(amount)}`, () => {
-          updateTrip(trip.id, (t) => deleteExpense(t, id));
-        });
+        showToast(
+          `Đã ghi ${formatVnd(amount)}`,
+          () => {
+            updateTrip(trip.id, (t) => deleteExpense(t, id));
+          },
+          addAction && { label: addAction.label, onClick: () => addAction.onClick(id) },
+        );
+      if (id) onAdded?.(id);
     }
     onClose();
   };
