@@ -14,12 +14,13 @@ import { Chip } from '../../components/Chip';
 import { formatDayMonth, weekdayVi } from '../../lib/dates';
 import { formatVnd } from '../../lib/money';
 import { isOutsideTrip } from '../../lib/tripRange';
+import { formatVndShort } from '../../lib/money';
 import { sumExpenses } from '../../lib/todayLogic';
 import { deleteExpense, restoreExpense } from '../../store/tripOps';
 import { showToast, useToast } from '../../store/toast';
 import { useTrips } from '../../store/trips';
 import type { Expense, ExpenseCategory, PaymentMethod, Trip } from '../../types/trip';
-import { filterExpenses } from '../../lib/expenseStats';
+import { categoryTotals, filterExpenses } from '../../lib/expenseStats';
 
 /**
  * Filter-chip look (F12): pill shape — distinct from form pickers (rounded-btn) so a
@@ -291,6 +292,18 @@ export function ExpensesView({
                 {formatVnd(sumExpenses(items))}
               </p>
             </header>
+            {/* Which categories this day went to, with their totals — the day's own spending,
+                so no separate chart is needed (spending is entered per day). */}
+            <div className="flex flex-wrap gap-1.5 px-4 pt-2.5">
+              {categoryTotals(items).map(({ category, amount }) => (
+                <span
+                  key={category}
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap tabular-nums ${CATEGORY_CHIP[category]}`}
+                >
+                  {EXPENSE_CATEGORY_LABEL[category]} {formatVndShort(amount)}
+                </span>
+              ))}
+            </div>
             <ul className="divide-y">
               {items.map((e) => {
                 const Icon = EXPENSE_CATEGORY_ICON[e.category];

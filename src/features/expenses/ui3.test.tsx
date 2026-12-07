@@ -154,7 +154,9 @@ describe('Chi tiêu tab', () => {
     expect(screen.getByRole('button', { name: 'Thu gọn báo cáo' })).toBeDefined();
     // Same numbers as the GĐ4 functions.
     const s = budgetStats(trip.expenses, trip.budget, 3, 2);
-    expect(screen.getByText(/^TB/).textContent).toContain(`${Math.round(s.avgPerDay / 1000)}k`);
+    const card = screen.getByRole('region', { name: 'Trung bình mỗi ngày' });
+    expect(card.textContent).toContain(`${Math.round(s.avgPerDay / 1000)}k/ngày`);
+    expect(card.textContent).toContain('Đã qua 2/3 ngày'); // day 2 of the trip
     const pay = byPaymentMethod(trip.expenses);
     const block = screen.getByText('Theo hình thức thanh toán').parentElement!;
     expect(within(block).getByText('Chuyển khoản').nextSibling!.textContent).toBe(
@@ -177,19 +179,21 @@ describe('Chi tiêu tab', () => {
     expect(screen.getByTestId('budget-left').textContent).toBe('Còn lại 3.500.000đ');
   });
 
-  it('average per day: "TB" during the trip, "Trung bình … (total ÷ days)" after it, nothing before it', () => {
+  it('average per day: a visible total ÷ days card after the trip, days so far during it, none before it', () => {
     const trip = seed({ budget: 5_000_000, expenses });
     vi.setSystemTime(new Date('2026-08-11T09:00:00+07:00')); // the trip (08–10/08) is over
     const { unmount } = render(<BudgetReport trip={trip} />);
-    expect(screen.getByText(/^Trung bình/).textContent).toContain('500k/ngày');
-    expect(screen.getByText(/^Trung bình/).textContent).toContain('(1,5tr ÷ 3 ngày)');
+    const card = screen.getByRole('region', { name: 'Trung bình mỗi ngày' });
+    expect(card.textContent).toContain('500k/ngày');
+    expect(card.textContent).toContain('1,5tr'); // total
+    expect(card.textContent).toContain('3 ngày'); // divisor
+    expect(card.textContent).toContain('Chuyến đã kết thúc: chia cho cả 3 ngày.');
     unmount();
     vi.setSystemTime(new Date('2026-08-01T09:00:00+07:00')); // before the trip
     render(<BudgetReport trip={trip} />);
     fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' })); // folded before the trip
     expect(screen.getByRole('button', { name: 'Thu gọn báo cáo' })).toBeDefined();
-    expect(screen.queryByText(/^TB/)).toBeNull();
-    expect(screen.queryByText(/^Trung bình/)).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Trung bình mỗi ngày' })).toBeNull();
   });
 
   it('over budget shows "Đã vượt"; no budget shows a dash', () => {

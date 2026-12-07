@@ -3,6 +3,7 @@ import type { Expense, Trip } from '../types/trip';
 import {
   budgetStats,
   byCategory,
+  categoryTotals,
   byDate,
   byPaymentMethod,
   plannedTotal,
@@ -165,5 +166,26 @@ describe('average per day (TB / Trung bình)', () => {
     const s = budgetStats([pay(3_000_000)], undefined, 4, -5);
     expect(s.started).toBe(false);
     expect(s.ended).toBe(false);
+  });
+});
+
+describe('categoryTotals (the day categories)', () => {
+  const e = (id: string, category: Expense['category'], amount: number): Expense =>
+    ({ id, amount, date: '2026-01-15', category, paymentMethod: 'cash' }) as Expense;
+
+  it('sums per category, biggest first, empty categories left out', () => {
+    const out = categoryTotals([
+      e('a', 'transport', 130_000),
+      e('b', 'stay', 1_800_000),
+      e('c', 'transport', 640_000),
+    ]);
+    expect(out).toEqual([
+      { category: 'stay', amount: 1_800_000 },
+      { category: 'transport', amount: 770_000 },
+    ]);
+  });
+
+  it('no expenses → no categories', () => {
+    expect(categoryTotals([])).toEqual([]);
   });
 });

@@ -17,6 +17,7 @@ import {
   budgetLevel,
   topExpenses,
   type BudgetLevel,
+  type BudgetStats,
 } from '../../lib/expenseStats';
 import { formatVnd, formatVndShort, parseVnd } from '../../lib/money';
 import type { Expense, ExpenseCategory, PaymentMethod, Trip } from '../../types/trip';
@@ -236,29 +237,20 @@ export function BudgetReport({ trip }: { trip: Trip }) {
         <div id="budget-report" className="space-y-3">
           {hasExpenses && (
             <>
-              <div
-                className={`${CARD_CLS} flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2 text-xs text-slate-600`}
-              >
-                {/* Before the trip there is no "per day" yet: the average is not shown. After
-                    it, the division is written out so the number can be checked (PR review). */}
-                {stats.started && (
-                  <span className="whitespace-nowrap">
-                    {stats.ended ? 'Trung bình ' : 'TB '}
-                    <b className="tabular-nums">{formatVndShort(stats.avgPerDay)}</b>/ngày
-                    {stats.ended && (
-                      <span className="text-slate-500">
-                        {' '}
-                        ({formatVndShort(stats.total)} ÷ {stats.tripDays} ngày)
-                      </span>
-                    )}
-                  </span>
-                )}
-                {stats.largest && (
-                  <span>
-                    Lớn nhất <b className="tabular-nums">{formatVndShort(stats.largest.amount)}</b>
-                  </span>
-                )}
-              </div>
+              {/* Before the trip there is no "per day" yet: the average card waits for the
+                  trip to start. The largest expense stays visible either way. */}
+              {stats.started ? (
+                <AverageCard stats={stats} />
+              ) : (
+                stats.largest && (
+                  <div className={`${CARD_CLS} flex justify-end px-3 py-2 text-xs text-slate-600`}>
+                    <span>
+                      Lớn nhất{' '}
+                      <b className="tabular-nums">{formatVndShort(stats.largest.amount)}</b>
+                    </span>
+                  </div>
+                )
+              )}
               <div className="flex gap-2">
                 <button
                   type="button"
@@ -344,6 +336,71 @@ export function BudgetReport({ trip }: { trip: Trip }) {
           </form>
         </Dialog>
       )}
+    </div>
+  );
+}
+
+/** The average per day as a visible sum — total ÷ days = per day — so it can be checked. */
+function AverageCard({ stats }: { stats: BudgetStats }) {
+  return (
+    <section
+      aria-labelledby="avg-title"
+      className="rounded-card border border-brand-200 bg-gradient-to-b from-brand-50 to-white p-4"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 id="avg-title" className="text-sm font-semibold text-slate-800">
+          Trung bình mỗi ngày
+        </h3>
+        <span className="rounded-full border border-brand-200 bg-white px-2.5 py-0.5 text-caption font-semibold whitespace-nowrap text-brand-700">
+          {stats.ended
+            ? `Đã kết thúc · ${stats.tripDays} ngày`
+            : `Đã qua ${stats.avgDays}/${stats.tripDays} ngày`}
+        </span>
+      </div>
+      <p className="mt-2 flex items-baseline gap-1.5 tabular-nums">
+        <span className="text-3xl font-bold text-brand-900">{formatVndShort(stats.avgPerDay)}</span>
+        <span className="text-sm font-medium text-slate-600">/ngày</span>
+      </p>
+      <div className="mt-3 grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center gap-1.5">
+        <AverageTile label="Tổng đã chi" value={formatVndShort(stats.total)} />
+        <span aria-hidden="true" className="text-base font-bold text-slate-500">
+          ÷
+        </span>
+        <AverageTile label="Số ngày" value={`${stats.avgDays} ngày`} />
+        <span aria-hidden="true" className="text-base font-bold text-slate-500">
+          =
+        </span>
+        <AverageTile label="Mỗi ngày" value={formatVndShort(stats.avgPerDay)} highlight />
+      </div>
+      {stats.largest && (
+        <p className="mt-3 text-xs text-slate-600">
+          Chi lớn nhất <b className="tabular-nums">{formatVndShort(stats.largest.amount)}</b>
+        </p>
+      )}
+      <p className="mt-3 border-t border-dashed border-brand-200 pt-2 text-xs text-slate-600">
+        {stats.ended
+          ? `Chuyến đã kết thúc: chia cho cả ${stats.tripDays} ngày.`
+          : `Đang đi: chia cho ${stats.avgDays} ngày đã qua.`}
+      </p>
+    </section>
+  );
+}
+
+function AverageTile({
+  label,
+  value,
+  highlight,
+}: {
+  label: string;
+  value: string;
+  highlight?: boolean;
+}) {
+  return (
+    <div
+      className={`rounded-chip border px-1.5 py-2 text-center ${highlight ? 'border-brand-200 bg-brand-50' : 'border-slate-200 bg-white'}`}
+    >
+      <p className="text-caption text-slate-500">{label}</p>
+      <p className="text-sm font-semibold tabular-nums text-slate-900">{value}</p>
     </div>
   );
 }

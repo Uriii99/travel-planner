@@ -32,6 +32,17 @@ export function byPaymentMethod(expenses: Expense[]): Record<PaymentMethod, numb
   return out;
 }
 
+/** Total per category for the given expenses, biggest first; empty categories left out. */
+export function categoryTotals(
+  expenses: Expense[],
+): { category: ExpenseCategory; amount: number }[] {
+  const sums = new Map<ExpenseCategory, number>();
+  for (const e of expenses) sums.set(e.category, (sums.get(e.category) ?? 0) + e.amount);
+  return [...sums.entries()]
+    .map(([category, amount]) => ({ category, amount }))
+    .sort((a, b) => b.amount - a.amount);
+}
+
 export type BudgetStats = {
   total: number;
   remaining: number | null; // null when no budget set
