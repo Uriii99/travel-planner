@@ -4,7 +4,7 @@ import { btnPrimary, btnSecondary, CARD_CLS, INPUT_CLS } from '../../components/
 import { Dialog } from '../../components/Dialog';
 import { setTripBudget } from '../../store/tripOps';
 import { useTrips } from '../../store/trips';
-import { daysBetween, formatDayMonth, todayInVietnam } from '../../lib/dates';
+import { daysBetween, formatDayMonth, todayInVietnam, weekdayVi } from '../../lib/dates';
 import { getTripPhase } from '../../lib/tripPhase';
 import { expensesOn, sumExpenses } from '../../lib/todayLogic';
 import { downloadText, safeFilename } from '../../lib/download';
@@ -12,12 +12,15 @@ import { expensesCsv, summaryText } from '../../lib/expenseReport';
 import {
   budgetStats,
   byCategory,
+  categoryTotals,
+  categoryTotalsByDay,
   byPaymentMethod,
   plannedTotal,
   budgetLevel,
   topExpenses,
   type BudgetLevel,
   type BudgetStats,
+  type DayCategories,
 } from '../../lib/expenseStats';
 import { formatVnd, formatVndShort, parseVnd } from '../../lib/money';
 import type { Expense, ExpenseCategory, PaymentMethod, Trip } from '../../types/trip';
@@ -77,7 +80,8 @@ export function BudgetReport({ trip }: { trip: Trip }) {
   const pay = useMemo(() => byPaymentMethod(trip.expenses), [trip.expenses]);
   const planned = useMemo(() => plannedTotal(trip), [trip]);
   const top = useMemo(() => topExpenses(trip.expenses, 5), [trip.expenses]);
-  const maxCat = Math.max(1, ...Object.values(cats));
+  const catList = useMemo(() => categoryTotals(trip.expenses), [trip.expenses]);
+  const days = useMemo(() => categoryTotalsByDay(trip.expenses), [trip.expenses]);
   const hasExpenses = trip.expenses.length > 0;
   // Planned costs alone (before the trip) already make a report worth opening.
   const hasReport = hasExpenses || planned.total > 0;
@@ -237,20 +241,6 @@ export function BudgetReport({ trip }: { trip: Trip }) {
         <div id="budget-report" className="space-y-3">
           {hasExpenses && (
             <>
-              {/* Before the trip there is no "per day" yet: the average card waits for the
-                  trip to start. The largest expense stays visible either way. */}
-              {stats.started ? (
-                <AverageCard stats={stats} />
-              ) : (
-                stats.largest && (
-                  <div className={`${CARD_CLS} flex justify-end px-3 py-2 text-xs text-slate-600`}>
-                    <span>
-                      Lớn nhất{' '}
-                      <b className="tabular-nums">{formatVndShort(stats.largest.amount)}</b>
-                    </span>
-                  </div>
-                )
-              )}
               <div className="flex gap-2">
                 <button
                   type="button"
@@ -279,16 +269,15 @@ export function BudgetReport({ trip }: { trip: Trip }) {
                   Xuất CSV
                 </button>
               </div>
+              <SpendingCard
+                stats={stats}
+                categories={catList}
+                days={days}
+                openDay={inTrip ? today : null}
+              />
             </>
           )}
-          <ReportDetails
-            trip={trip}
-            total={stats.total}
-            cats={cats}
-            pay={pay}
-            top={top}
-            maxCat={maxCat}
-          />
+          <ReportDetails trip={trip} pay={pay} top={top} />
         </div>
       )}
 
@@ -340,88 +329,231 @@ export function BudgetReport({ trip }: { trip: Trip }) {
   );
 }
 
-/** The average per day as a visible sum — total ÷ days = per day — so it can be checked. */
-function AverageCard({ stats }: { stats: BudgetStats }) {
+/** Days shown in "Theo danh mục · mỗi ngày" before "Xem thêm" — keeps a long trip's card short. */
+const DAY_LIMIT = 5;
+
+/**
+ * The report's summary card: average per day + largest expense on top, then category totals
+ * for the whole trip, then the same per day (newest first, one compact row each, tap to open).
+ * The average waits for the trip to start; after the trip it divides by every trip day.
+ */
+function SpendingCard({
+  stats,
+  categories,
+  days,
+  openDay,
+}: {
+  stats: BudgetStats;
+  categories: { category: ExpenseCategory; amount: number }[];
+  days: DayCategories[];
+  openDay: string | null;
+}) {
+  const avgNote = !stats.started
+    ? 'Chưa tới ngày đi'
+    : stats.ended
+      ? `tổng chuyến ÷ ${stats.tripDays} ngày`
+      : `đã chi ÷ ${stats.avgDays} ngày đã qua`;
   return (
-    <section
-      aria-labelledby="avg-title"
-      className="rounded-card border border-brand-200 bg-gradient-to-b from-brand-50 to-white p-4"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id="avg-title" className="text-sm font-semibold text-slate-800">
-          Trung bình mỗi ngày
-        </h3>
-        <span className="rounded-full border border-brand-200 bg-white px-2.5 py-0.5 text-caption font-semibold whitespace-nowrap text-brand-700">
-          {stats.ended
-            ? `Đã kết thúc · ${stats.tripDays} ngày`
-            : `Đã qua ${stats.avgDays}/${stats.tripDays} ngày`}
-        </span>
+    <section aria-labelledby="avg-title" className={`${CARD_CLS} p-4`}>
+      <h3 id="avg-title" className="text-xs font-semibold text-slate-500">
+        Trung bình mỗi ngày
+      </h3>
+      <div className="mt-2.5 grid grid-cols-1 gap-2 min-[360px]:grid-cols-2">
+        <StatPill
+          label="Trung bình 1 ngày"
+          value={stats.started ? `TB ${formatVndShort(stats.avgPerDay)}/ngày` : '—'}
+          note={avgNote}
+          accent
+        />
+        {stats.largest && (
+          <StatPill
+            label="Khoản chi cao nhất"
+            value={`Lớn nhất ${formatVndShort(stats.largest.amount)}`}
+            note={stats.largest.note || EXPENSE_CATEGORY_LABEL[stats.largest.category]}
+          />
+        )}
       </div>
-      <p className="mt-2 flex items-baseline gap-1.5 tabular-nums">
-        <span className="text-3xl font-bold text-brand-900">{formatVndShort(stats.avgPerDay)}</span>
-        <span className="text-sm font-medium text-slate-600">/ngày</span>
-      </p>
-      <div className="mt-3 grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center gap-1.5">
-        <AverageTile label="Tổng đã chi" value={formatVndShort(stats.total)} />
-        <span aria-hidden="true" className="text-base font-bold text-slate-500">
-          ÷
-        </span>
-        <AverageTile label="Số ngày" value={`${stats.avgDays} ngày`} />
-        <span aria-hidden="true" className="text-base font-bold text-slate-500">
-          =
-        </span>
-        <AverageTile label="Mỗi ngày" value={formatVndShort(stats.avgPerDay)} highlight />
-      </div>
-      {stats.largest && (
-        <p className="mt-3 text-xs text-slate-600">
-          Chi lớn nhất <b className="tabular-nums">{formatVndShort(stats.largest.amount)}</b>
-        </p>
+      {categories.length > 0 && (
+        <div className="mt-3 border-t border-dashed border-slate-200 pt-3">
+          <h4 className="mb-2 text-xs font-semibold text-slate-500">Theo danh mục · cả chuyến</h4>
+          <CategoryRows items={categories} total={stats.total} />
+        </div>
       )}
-      <p className="mt-3 border-t border-dashed border-brand-200 pt-2 text-xs text-slate-600">
-        {stats.ended
-          ? `Chuyến đã kết thúc: chia cho cả ${stats.tripDays} ngày.`
-          : `Đang đi: chia cho ${stats.avgDays} ngày đã qua.`}
-      </p>
+      {days.length > 0 && (
+        <div className="mt-3 border-t border-dashed border-slate-200 pt-3">
+          <h4 className="mb-1 text-xs font-semibold text-slate-500">Theo danh mục · mỗi ngày</h4>
+          <DayBreakdown days={days} openDay={openDay} />
+        </div>
+      )}
     </section>
   );
 }
 
-function AverageTile({
+function StatPill({
   label,
   value,
-  highlight,
+  note,
+  accent,
 }: {
   label: string;
   value: string;
-  highlight?: boolean;
+  note: string;
+  accent?: boolean;
 }) {
   return (
-    <div
-      className={`rounded-chip border px-1.5 py-2 text-center ${highlight ? 'border-brand-200 bg-brand-50' : 'border-slate-200 bg-white'}`}
-    >
+    <div className="min-w-0 rounded-chip border border-slate-200 bg-slate-50 px-3 py-2.5">
       <p className="text-caption text-slate-500">{label}</p>
-      <p className="text-sm font-semibold tabular-nums text-slate-900">{value}</p>
+      <p
+        className={`mt-0.5 text-base font-bold tabular-nums ${accent ? 'text-brand-700' : 'text-slate-900'}`}
+      >
+        {value}
+      </p>
+      <p className="mt-0.5 truncate text-caption text-slate-500" title={note}>
+        {note}
+      </p>
     </div>
   );
 }
 
-/** The GĐ4 report blocks, unchanged — only moved under "Xem báo cáo". */
+/** One row per category: name, a bar as wide as its share, amount · share. */
+function CategoryRows({
+  items,
+  total,
+}: {
+  items: { category: ExpenseCategory; amount: number }[];
+  total: number;
+}) {
+  return (
+    <ul className="space-y-2">
+      {items.map(({ category, amount }) => {
+        const pct = Math.round((amount / Math.max(1, total)) * 100);
+        return (
+          <li
+            key={category}
+            className="grid grid-cols-[6.5rem_1fr_auto] items-center gap-2.5 text-xs"
+          >
+            <span className="flex items-center gap-1.5 whitespace-nowrap text-slate-700">
+              <i
+                aria-hidden="true"
+                className={`inline-block h-2 w-2 shrink-0 rounded-full ${CATEGORY_FILL[category]}`}
+              />
+              {EXPENSE_CATEGORY_LABEL[category]}
+            </span>
+            <span aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-slate-100">
+              <span
+                className={`block h-full rounded-full ${CATEGORY_FILL[category]}`}
+                style={{ width: `${pct}%` }}
+              />
+            </span>
+            <span className="text-right whitespace-nowrap text-slate-500 tabular-nums">
+              <b className="font-semibold text-slate-900">{formatVndShort(amount)}</b> · {pct}%
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/**
+ * Per-day category totals. Each day is one compact row (date, total, a thin mix bar) that
+ * opens to the category rows — a long trip stays scannable. Only the newest DAY_LIMIT days
+ * show until "Xem thêm". During the trip, today starts open.
+ */
+function DayBreakdown({ days, openDay }: { days: DayCategories[]; openDay: string | null }) {
+  const [opened, setOpened] = useState<ReadonlySet<string>>(
+    () => new Set(openDay ? [openDay] : []),
+  );
+  const [showAll, setShowAll] = useState(false);
+  const shown = showAll ? days : days.slice(0, DAY_LIMIT);
+  const toggle = (date: string) =>
+    setOpened((prev) => {
+      const next = new Set(prev);
+      if (next.has(date)) next.delete(date);
+      else next.add(date);
+      return next;
+    });
+  return (
+    <>
+      <ul className="divide-y divide-slate-100">
+        {shown.map((d) => {
+          const isOpen = opened.has(d.date);
+          const panelId = `day-cats-${d.date}`;
+          return (
+            <li key={d.date}>
+              <button
+                type="button"
+                onClick={() => toggle(d.date)}
+                aria-expanded={isOpen}
+                aria-controls={panelId}
+                className="grid min-h-11 w-full gap-1.5 rounded-chip py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
+              >
+                <span className="flex items-baseline gap-2 text-sm">
+                  <span className="flex-1 font-semibold text-slate-800">
+                    {weekdayVi(d.date)}, {formatDayMonth(d.date)}
+                  </span>
+                  <span className="font-bold text-slate-900 tabular-nums">
+                    {formatVnd(d.total)}
+                  </span>
+                  <ChevronDown
+                    size={16}
+                    aria-hidden="true"
+                    className={`shrink-0 self-center text-slate-500 transition-transform motion-reduce:transition-none ${isOpen ? 'rotate-180' : ''}`}
+                  />
+                </span>
+                {!isOpen && (
+                  <span
+                    aria-hidden="true"
+                    className="flex h-1.5 overflow-hidden rounded-full bg-slate-100"
+                  >
+                    {d.categories.map(({ category, amount }) => (
+                      <span
+                        key={category}
+                        className={`h-full ${CATEGORY_FILL[category]}`}
+                        style={{ width: `${(amount / Math.max(1, d.total)) * 100}%` }}
+                      />
+                    ))}
+                  </span>
+                )}
+              </button>
+              {isOpen && (
+                <div id={panelId} className="pt-0.5 pb-3">
+                  <CategoryRows items={d.categories} total={d.total} />
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {days.length > DAY_LIMIT && (
+        <button
+          type="button"
+          onClick={() => setShowAll((v) => !v)}
+          aria-expanded={showAll}
+          className="mt-1 flex min-h-11 w-full items-center justify-center gap-1 rounded-btn border border-slate-200 bg-white text-sm font-semibold text-brand-700 outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
+        >
+          {showAll ? 'Thu gọn' : `Xem thêm ${days.length - DAY_LIMIT} ngày`}
+          <ChevronDown
+            size={16}
+            aria-hidden="true"
+            className={`transition-transform motion-reduce:transition-none ${showAll ? 'rotate-180' : ''}`}
+          />
+        </button>
+      )}
+    </>
+  );
+}
+
+/** The GĐ4 report blocks under "Xem báo cáo" (category totals now live in SpendingCard). */
 function ReportDetails({
   trip,
-  total,
-  cats,
   pay,
   top,
-  maxCat,
 }: {
   trip: Trip;
-  total: number;
-  cats: Partial<Record<ExpenseCategory, number>>;
   pay: Record<PaymentMethod, number>;
   top: Expense[];
-  maxCat: number;
 }) {
-  const stats = { total };
   return (
     <>
       {trip.expenses.length > 0 && (
@@ -434,36 +566,6 @@ function ReportDetails({
                 <p className="text-sm font-semibold">{formatVndShort(pay[m])}</p>
               </div>
             ))}
-          </div>
-        </div>
-      )}
-
-      {Object.keys(cats).length > 0 && (
-        <div className={`${CARD_CLS} p-3`}>
-          <p className="mb-1.5 text-xs font-semibold text-slate-500">Theo danh mục</p>
-          <div className="space-y-1.5">
-            {(Object.keys(EXPENSE_CATEGORY_LABEL) as ExpenseCategory[])
-              .filter((c) => cats[c])
-              .sort((a, b) => (cats[b] ?? 0) - (cats[a] ?? 0))
-              .map((c) => (
-                <div key={c}>
-                  <div className="flex justify-between text-xs">
-                    <span>{EXPENSE_CATEGORY_LABEL[c]}</span>
-                    <span className="font-medium">
-                      {formatVndShort(cats[c]!)}{' '}
-                      <span className="font-normal text-slate-500">
-                        {Math.round(((cats[c] ?? 0) / Math.max(1, stats.total)) * 100)}%
-                      </span>
-                    </span>
-                  </div>
-                  <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-slate-100">
-                    <div
-                      className={`h-full rounded-full ${CATEGORY_FILL[c]}`}
-                      style={{ width: `${Math.round(((cats[c] ?? 0) / maxCat) * 100)}%` }}
-                    />
-                  </div>
-                </div>
-              ))}
           </div>
         </div>
       )}

@@ -4,6 +4,7 @@ import {
   budgetStats,
   byCategory,
   categoryTotals,
+  categoryTotalsByDay,
   byDate,
   byPaymentMethod,
   plannedTotal,
@@ -187,5 +188,34 @@ describe('categoryTotals (the day categories)', () => {
 
   it('no expenses → no categories', () => {
     expect(categoryTotals([])).toEqual([]);
+  });
+});
+
+describe('categoryTotalsByDay', () => {
+  const e = (id: string, date: string, category: Expense['category'], amount: number): Expense =>
+    ({ id, amount, date, category, paymentMethod: 'cash' }) as Expense;
+
+  it('groups by day, newest first, each day with its own category totals', () => {
+    const out = categoryTotalsByDay([
+      e('a', '2026-01-15', 'stay', 1_800_000),
+      e('b', '2026-01-16', 'food', 200_000),
+      e('c', '2026-01-15', 'transport', 770_000),
+      e('d', '2026-01-16', 'food', 100_000),
+    ]);
+    expect(out).toEqual([
+      { date: '2026-01-16', total: 300_000, categories: [{ category: 'food', amount: 300_000 }] },
+      {
+        date: '2026-01-15',
+        total: 2_570_000,
+        categories: [
+          { category: 'stay', amount: 1_800_000 },
+          { category: 'transport', amount: 770_000 },
+        ],
+      },
+    ]);
+  });
+
+  it('no expenses → no days', () => {
+    expect(categoryTotalsByDay([])).toEqual([]);
   });
 });

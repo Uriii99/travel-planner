@@ -155,8 +155,8 @@ describe('Chi tiêu tab', () => {
     // Same numbers as the GĐ4 functions.
     const s = budgetStats(trip.expenses, trip.budget, 3, 2);
     const card = screen.getByRole('region', { name: 'Trung bình mỗi ngày' });
-    expect(card.textContent).toContain(`${Math.round(s.avgPerDay / 1000)}k/ngày`);
-    expect(card.textContent).toContain('Đã qua 2/3 ngày'); // day 2 of the trip
+    expect(card.textContent).toContain(`TB ${Math.round(s.avgPerDay / 1000)}k/ngày`);
+    expect(card.textContent).toContain('đã chi ÷ 2 ngày đã qua'); // day 2 of the trip
     const pay = byPaymentMethod(trip.expenses);
     const block = screen.getByText('Theo hình thức thanh toán').parentElement!;
     expect(within(block).getByText('Chuyển khoản').nextSibling!.textContent).toBe(
@@ -179,21 +179,69 @@ describe('Chi tiêu tab', () => {
     expect(screen.getByTestId('budget-left').textContent).toBe('Còn lại 3.500.000đ');
   });
 
-  it('average per day: a visible total ÷ days card after the trip, days so far during it, none before it', () => {
+  it('average per day: whole trip ÷ trip days after it, days so far during it, a dash before it', () => {
     const trip = seed({ budget: 5_000_000, expenses });
     vi.setSystemTime(new Date('2026-08-11T09:00:00+07:00')); // the trip (08–10/08) is over
     const { unmount } = render(<BudgetReport trip={trip} />);
-    const card = screen.getByRole('region', { name: 'Trung bình mỗi ngày' });
-    expect(card.textContent).toContain('500k/ngày');
-    expect(card.textContent).toContain('1,5tr'); // total
-    expect(card.textContent).toContain('3 ngày'); // divisor
-    expect(card.textContent).toContain('Chuyến đã kết thúc: chia cho cả 3 ngày.');
+    let card = screen.getByRole('region', { name: 'Trung bình mỗi ngày' });
+    expect(card.textContent).toContain('TB 500k/ngày');
+    expect(card.textContent).toContain('tổng chuyến ÷ 3 ngày');
+    expect(card.textContent).toContain('Lớn nhất 1tr');
+    // No equation tiles any more (owner: "tại sao lại có hiện thị phép chia").
+    expect(card.textContent).not.toContain('Tổng đã chi');
     unmount();
     vi.setSystemTime(new Date('2026-08-01T09:00:00+07:00')); // before the trip
     render(<BudgetReport trip={trip} />);
     fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' })); // folded before the trip
-    expect(screen.getByRole('button', { name: 'Thu gọn báo cáo' })).toBeDefined();
-    expect(screen.queryByRole('region', { name: 'Trung bình mỗi ngày' })).toBeNull();
+    card = screen.getByRole('region', { name: 'Trung bình mỗi ngày' });
+    expect(card.textContent).not.toContain('/ngày');
+    expect(card.textContent).toContain('Chưa tới ngày đi');
+  });
+
+  it('categories: whole-trip totals, then per day (newest first, today open, tap to open others)', () => {
+    render(<BudgetReport trip={seed({ budget: 5_000_000, expenses })} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' }));
+    const card = screen.getByRole('region', { name: 'Trung bình mỗi ngày' });
+    const whole = within(card).getByRole('heading', {
+      name: 'Theo danh mục · cả chuyến',
+    }).parentElement!;
+    expect(whole.textContent).toContain('Lưu trú1tr · 67%');
+    expect(whole.textContent).toContain('Ăn uống500k · 33%');
+
+    const days = within(card).getAllByRole('button', { name: /\/08/ });
+    expect(days.map((b) => b.textContent)).toEqual([
+      expect.stringContaining('09/08'),
+      expect.stringContaining('08/08'),
+    ]);
+    // NOW is 09/08 (in the trip): today starts open, the other day is one closed row.
+    expect(days[0].getAttribute('aria-expanded')).toBe('true');
+    expect(document.getElementById(days[0].getAttribute('aria-controls')!)!.textContent).toBe(
+      'Ăn uống200k · 100%',
+    );
+    expect(days[1].getAttribute('aria-expanded')).toBe('false');
+    expect(document.getElementById(days[1].getAttribute('aria-controls')!)).toBeNull();
+    fireEvent.click(days[1]);
+    expect(days[1].getAttribute('aria-expanded')).toBe('true');
+    const panel = document.getElementById(days[1].getAttribute('aria-controls')!)!;
+    expect(panel.textContent).toContain('Lưu trú1tr · 77%');
+    expect(panel.textContent).toContain('Ăn uống300k · 23%');
+  });
+
+  it('a long trip shows the newest 5 days, the rest behind "Xem thêm N ngày"', () => {
+    const many = Array.from({ length: 7 }, (_, i) =>
+      exp({ id: `d${i}`, amount: 100_000, date: `2026-08-0${i + 1}` }),
+    );
+    render(<BudgetReport trip={seed({ budget: 5_000_000, expenses: many })} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' }));
+    const dayRows = () => screen.queryAllByRole('button', { name: /\/08.*100\.000đ/ });
+    expect(dayRows()).toHaveLength(5);
+    expect(dayRows()[0].textContent).toContain('07/08');
+    const more = screen.getByRole('button', { name: /Xem thêm 2 ngày/ });
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(more);
+    expect(dayRows()).toHaveLength(7);
+    expect(more.textContent).toContain('Thu gọn');
+    expect(more.getAttribute('aria-expanded')).toBe('true');
   });
 
   it('over budget shows "Đã vượt"; no budget shows a dash', () => {

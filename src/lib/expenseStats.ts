@@ -43,6 +43,29 @@ export function categoryTotals(
     .sort((a, b) => b.amount - a.amount);
 }
 
+export type DayCategories = {
+  date: string;
+  total: number;
+  categories: { category: ExpenseCategory; amount: number }[];
+};
+
+/** Per-day category totals for the report — newest day first, like the expense list. */
+export function categoryTotalsByDay(expenses: Expense[]): DayCategories[] {
+  const days = new Map<string, Expense[]>();
+  for (const e of expenses) {
+    const list = days.get(e.date);
+    if (list) list.push(e);
+    else days.set(e.date, [e]);
+  }
+  return [...days.entries()]
+    .sort(([a], [b]) => b.localeCompare(a))
+    .map(([date, items]) => ({
+      date,
+      total: items.reduce((s, e) => s + e.amount, 0),
+      categories: categoryTotals(items),
+    }));
+}
+
 export type BudgetStats = {
   total: number;
   remaining: number | null; // null when no budget set
