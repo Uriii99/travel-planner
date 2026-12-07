@@ -222,6 +222,41 @@ describe('<PlaceField> a link whose address cannot be located (issue #59)', () =
     expect(screen.queryByRole('searchbox', { name: 'Tìm địa điểm' })).toBeNull(); // change UI closed
   });
 
+  it('a link pinned via the general map button leaves no stale search behind (PR #60 review)', async () => {
+    const street: Place = { name: 'Khe Sanh', lat: 11.9365, lng: 108.4586, mapsUrl: MEEK_SHORT };
+    resolveReturns({ url: MEEK, query: 'Meek Home', address: ADDRESS, candidates: [street] });
+    render(<Field />);
+    await paste(MEEK_SHORT);
+    fireEvent.click(screen.getByRole('button', { name: 'Chọn trên bản đồ' })); // the general one
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'điểm trên bản đồ' }));
+    expect(mapsHref()).toBe(MEEK_SHORT);
+    fireEvent.click(screen.getByRole('button', { name: 'Đổi địa điểm' }));
+    expect(screen.getByRole<HTMLInputElement>('searchbox', { name: 'Tìm địa điểm' }).value).toBe(
+      '',
+    );
+    expect(screen.queryByRole('button', { name: /ghim trên bản đồ/ })).toBeNull();
+  });
+
+  it('"Tìm theo tên" results still offer pinning the link on the map (PR #60 review)', async () => {
+    resolveReturns({ url: MEEK, query: 'Meek Home', address: ADDRESS, candidates: [] });
+    render(<Field />);
+    await paste(MEEK_SHORT);
+    fireEvent.click(screen.getByRole('button', { name: 'Tìm theo tên “Meek Home”' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(400);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Không có ở trên — ghim trên bản đồ' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'điểm trên bản đồ' }));
+    expect(screen.getByLabelText<HTMLInputElement>('Tên địa điểm').value).toBe('Meek Home');
+    expect(mapsHref()).toBe(MEEK_SHORT);
+  });
+
   it('"Đổi địa điểm" then a map click is a NEW place — not the old link again (PR #60 review)', async () => {
     resolveReturns({ url: MEEK, query: 'Meek Home', address: ADDRESS, candidates: [] });
     render(<Field />);

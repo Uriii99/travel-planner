@@ -160,6 +160,8 @@ export function confidentMatch(q: MapsQuery, candidates: readonly Place[]): Plac
  * street, in one of the link's towns — or null. The street alone is never enough here:
  * Photon answers "44 Khe Sanh, Đà Lạt" with the whole street when OSM has no number 44
  * (real data 07/12/2026, issue #59), and that is "somewhere on Khe Sanh", not the place.
+ * Checked against the ADDRESS only: a POI named "Homestay 44" on Khe Sanh would otherwise
+ * read "homestay 44 khe sanh" and pass as number 44 (PR #60 review).
  */
 export function addressMatch(q: MapsQuery, candidates: readonly Place[]): Place | null {
   if (!q.streetAddress) return null;
@@ -167,7 +169,7 @@ export function addressMatch(q: MapsQuery, candidates: readonly Place[]): Place 
   if (towns.length === 0) return null;
   const at = fold(glueHouseNumber(q.streetAddress));
   const matches = candidates.filter((c) => {
-    const where = fold(glueHouseNumber(`${c.name} ${c.address ?? ''}`));
+    const where = fold(glueHouseNumber(c.address ?? ''));
     return hasWords(where, at) && towns.some((t) => hasWords(where, t));
   });
   const distinct = new Set(matches.map((c) => `${c.lat.toFixed(4)},${c.lng.toFixed(4)}`));
@@ -187,15 +189,34 @@ function glueHouseNumber(s: string): string {
  * Which search results are worth offering when nothing is sure (issue #59): a place with
  * the link's name (a chain's other branches included — the user decides), or one on the
  * link's street inside the link's town (the street itself: "near here, pin it exactly").
+ * In the link's town, a name sharing a distinctive word also counts — OSM and Google spell
+ * names differently ("Tùng Cafe" for "Cà Phê Tùng", PR #60 review).
  * Anything else — "Meek Home" answered with other Đà Lạt homestays — is not this place,
  * and offering it invites a wrong pick.
  */
 export function isRelevant(q: MapsQuery, c: Place): boolean {
   if (sameName(q, c)) return true;
-  if (!q.street) return false;
   const where = fold(`${c.name} ${c.address ?? ''}`);
-  const towns = linkTowns(q);
   // No town to check against (e.g. only "Phường 1"): a street name like Trần Hưng Đạo is
   // in every city — not evidence of anything (PR #60 review).
-  return hasWords(where, fold(q.street)) && towns.some((t) => hasWords(where, t));
+  if (!linkTowns(q).some((t) => hasWords(where, t))) return false;
+  if (q.street && hasWords(where, fold(q.street))) return true;
+  // The town's own words ("lat" of "Đà Lạt") are in half the names there: not distinctive.
+  const townWords = new Set(linkTowns(q).flatMap((t) => t.split(' ')));
+  const own = new Set(nameWords(c.name));
+  return nameWords(q.name).some((w) => own.has(w) && !townWords.has(w));
+}
+
+/** Words that tell nothing about WHICH place it is: the kind of place, not its name. */
+const GENERIC_WORDS = new Set(
+  'cafe coffee phe quan nha hang homestay home house hotel khach san resort villa motel hostel tiem shop store restaurant bar the and'.split(
+    ' ',
+  ),
+);
+
+/** Distinctive words of a name ("Cà Phê Tùng" → ["tung"]), 3+ letters, kinds dropped. */
+function nameWords(name: string): string[] {
+  return fold(name)
+    .split(' ')
+    .filter((w) => w.length >= 3 && !GENERIC_WORDS.has(w));
 }

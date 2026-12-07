@@ -107,8 +107,12 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
           setLookup({
             status: 'results',
             places: await searchPlaces(q, controller.signal),
+            // Still about the link: keep "ghim trên bản đồ" on offer (PR #60 review).
             ...(pendingLink.current
-              ? { note: 'Tìm theo tên trong link — chọn đúng địa điểm (vẫn giữ link):' }
+              ? {
+                  note: 'Tìm theo tên trong link — chọn đúng địa điểm (vẫn giữ link):',
+                  fromLink: true,
+                }
               : {}),
           });
         }
@@ -181,6 +185,9 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
         mapsUrl: link.url,
       });
       link.pinned = true;
+      // Like choose(): no stale search text or results when "Đổi địa điểm" reopens it.
+      setQuery('');
+      setLookup({ status: 'idle' });
       setChanging(false);
       return;
     }

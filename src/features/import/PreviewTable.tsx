@@ -513,7 +513,8 @@ export function LinkCell({
           ) : (
             <p className="text-amber-700">
               Không tìm được vị trí của “{choices.what}” từ link — tìm theo tên ở ô Địa điểm (nút
-              🔍), hoặc sau khi nhập: Sửa hoạt động → Chọn trên bản đồ.
+              🔍), hoặc sau khi nhập: Sửa hoạt động → dán lại link vào ô Địa điểm → Ghim trên bản đồ
+              (giữ tên, địa chỉ và link).
             </p>
           )}
         </div>

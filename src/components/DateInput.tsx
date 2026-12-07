@@ -137,7 +137,18 @@ export function DateInput({
               // not allowed here: the text field still takes the date
             }
           }}
-          onChange={(e) => e.target.value && onChange(e.target.value)}
+          onChange={(e) => {
+            const picked = e.target.value;
+            if (!picked) return;
+            // iOS's wheel ignores `min`: the same rule as typing (PR #60 review) — shown in
+            // red, never saved.
+            if (min && picked < min) {
+              setDraft(formatDateVi(picked));
+              setBad(true);
+              return;
+            }
+            onChange(picked);
+          }}
           className="absolute inset-y-0 right-0 w-11 cursor-pointer text-base opacity-0"
         />
       </span>

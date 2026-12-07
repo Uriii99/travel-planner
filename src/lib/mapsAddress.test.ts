@@ -65,6 +65,11 @@ describe('addressMatch — sure only for that number on that street, in that tow
     expect(addressMatch(twelve, [inAlley, house])).toBe(house);
   });
 
+  it('a number in the NAME is not the house number: "Homestay 44" on Khe Sanh (PR #60 review)', () => {
+    const poi = at('Homestay 44', 'Khe Sanh, Xuân Hương, Lâm Đồng');
+    expect(addressMatch(MEEK, [poi])).toBeNull();
+  });
+
   it('two different points with that address: unsure', () => {
     const a = at('Khe Sanh', '44 Khe Sanh, Đà Lạt', 11.93, 108.45);
     const b = at('Khe Sanh', '44 Khe Sanh, Đà Lạt', 11.95, 108.47);
@@ -92,6 +97,16 @@ describe('isRelevant — no unrelated suggestions', () => {
     const q = splitMapsQuery('Cafe X, 10 Trần Hưng Đạo, Phường 1');
     expect(isRelevant(q, at('Trần Hưng Đạo', 'Hoàn Kiếm, Hà Nội'))).toBe(false);
     expect(isRelevant(q, at('Cafe X', 'Huế'))).toBe(true); // its own name still counts
+  });
+
+  it('in the link’s town, a shared distinctive word counts: "Tùng Cafe" for "Cà Phê Tùng" (PR #60 review)', () => {
+    const q = splitMapsQuery('Cà Phê Tùng, Khu Hòa Bình, Đà Lạt, Lâm Đồng');
+    expect(isRelevant(q, at('Tùng Cafe', 'Phường 1, Đà Lạt'))).toBe(true);
+    expect(isRelevant(q, at('Tùng Cafe', 'Hoàn Kiếm, Hà Nội'))).toBe(false); // other town
+    expect(isRelevant(q, at('Cafe Mây', 'Phường 1, Đà Lạt'))).toBe(false); // only "cafe" shared
+    // the town's own words are not distinctive: "Chợ Đà Lạt" ≠ "Hotel Đà Lạt"
+    const market = splitMapsQuery('Chợ Đà Lạt, Nguyễn Thị Minh Khai, Phường 1 - Đà Lạt, Lâm Đồng');
+    expect(isRelevant(market, at('Hotel Đà Lạt', 'Phường 2, Đà Lạt'))).toBe(false);
   });
 
   it('a link without a street: only its own name is relevant', () => {

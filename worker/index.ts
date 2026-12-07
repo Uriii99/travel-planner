@@ -678,9 +678,10 @@ async function followShortLink(start: string, deadline: Deadline): Promise<strin
  * the client's wait — the import preview gives up after 10 s, so a slow Photon must not
  * turn an answer that is nearly there into "không lấy được" (second review of PR #31).
  */
-// 9 s: the address query (issue #59) made it 4 Photon calls of ≤ 2 s each = 8 s, plus
-// the redirect, still under the import preview's 10 s (PR #60 review).
-const RESOLVE_BUDGET_MS = 9000;
+// 8 s: ~2 s of the client's 10 s stay for the network round trip and the cache lookup.
+// The 4 Photon calls (≤ 2 s each) share it; when it runs out, the last query is skipped
+// and the answer is cached briefly at most (PR #60 review).
+const RESOLVE_BUDGET_MS = 8000;
 /** Each Photon call gets at most this much of the budget. */
 const PHOTON_TIMEOUT_MS = 2000;
 
@@ -800,11 +801,13 @@ app.get('/geo/resolve', async (c) => {
   if (!url) return c.json<GeoResolveResponse>({ error: 'Could not resolve link' }, 422);
   const { found, complete } = await locateByText(url, budget);
   const body: GeoResolveResponse = { url, ...found };
-  // Only answers worth keeping: a Photon outage or a spent budget (some query never
-  // answered) is retried next time; a real "nothing relevant" is kept, but briefly.
+  // Only answers worth keeping. A full answer: 30 days, or one day for a real "nothing
+  // relevant" (OSM may add it). Some query unanswered (outage, spent budget): suggestions
+  // already found are kept one day — a slow Photon must not cost every paste 8 s again —
+  // but an empty one is an outage, retried next time (PR #60 review).
   const miss = (found.candidates?.length ?? 1) === 0;
-  if (cache && complete) {
-    const ttl = miss ? RESOLVE_MISS_TTL_S : RESOLVE_CACHE_TTL_S;
+  if (cache && (complete || !miss)) {
+    const ttl = complete && !miss ? RESOLVE_CACHE_TTL_S : RESOLVE_MISS_TTL_S;
     const put = cache.put(
       key,
       new Response(JSON.stringify(body), {

@@ -366,7 +366,10 @@ describe('GET /api/geo/resolve — partial answers are not cached (PR #60 review
         okEnv(),
       );
       expect(((await res.json()) as { candidates: unknown[] }).candidates).toHaveLength(1);
-      expect(store.size).toBe(0); // retried next time: the name query may still find it
+      // kept ONE day only (not 30): a slow Photon must not cost every paste 8 s again, but
+      // the name query may still find it later (PR #60 review)
+      expect(store.size).toBe(1);
+      expect([...store.values()][0]!.headers.get('cache-control')).toBe('public, max-age=86400');
     } finally {
       vi.unstubAllGlobals();
     }

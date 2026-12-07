@@ -93,7 +93,9 @@ describe('LinkCell — links without coordinates (issue #2)', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Lấy tọa độ' }));
     });
     expect(
-      screen.getByText(/Không tìm được vị trí của “Win Villa Coffee” từ link .*Chọn trên bản đồ/),
+      screen.getByText(
+        /Không tìm được vị trí của “Win Villa Coffee” từ link .*dán lại link vào ô Địa điểm → Ghim trên bản/,
+      ),
     ).toBeDefined();
     expect(screen.queryByText(/không lấy được/)).toBeNull();
     expect(place()).toBeNull();

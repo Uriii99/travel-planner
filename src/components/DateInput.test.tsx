@@ -229,6 +229,26 @@ describe('<DateInput> calendar on iOS (issue #57)', () => {
     expect(fireEvent.keyDown(picker(), { key: 'Escape' })).toBe(true);
   });
 
+  it('the wheel honours min like typing does — iOS ignores it (PR #60 review)', () => {
+    function WithMin() {
+      const [v, setV] = useState('2026-12-10');
+      return (
+        <>
+          <DateInput aria-label="Ngày" value={v} onChange={setV} min="2026-12-10" />
+          <output data-testid="iso">{v}</output>
+        </>
+      );
+    }
+    render(<WithMin />);
+    fireEvent.change(picker(), { target: { value: '2026-12-05' } });
+    expect(screen.getByTestId('iso').textContent).toBe('2026-12-10'); // not saved
+    const text = screen.getByLabelText<HTMLInputElement>('Ngày');
+    expect(text.value).toBe('05/12/2026'); // shown, in red
+    expect(text.getAttribute('aria-invalid')).toBe('true');
+    fireEvent.change(picker(), { target: { value: '2026-12-12' } });
+    expect(screen.getByTestId('iso').textContent).toBe('2026-12-12');
+  });
+
   it('a date picked on the wheel is saved and shown dd/mm/yyyy', () => {
     render(<Harness />);
     fireEvent.change(picker(), { target: { value: '2027-01-15' } });
