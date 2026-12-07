@@ -2,7 +2,8 @@
 /**
  * Issue #2 in the activity form: pasting a Google Maps link that only NAMES the place
  * (maps.app.goo.gl → `?q=<name, address>`, no coordinates) never ends in "Link này không
- * có tọa độ": located → filled in; unsure → suggestions; nothing → search by the name.
+ * có tọa độ": located → filled in; unsure → suggestions; nothing → an honest "not
+ * found" with "Chọn trên bản đồ" or a search by the name (issue #59).
  * Whatever is chosen keeps the pasted link (Google Maps / Chỉ đường open that place).
  */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
@@ -22,6 +23,15 @@ const BY_NAME: Place = {
 vi.mock('../../lib/geo', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/geo')>()),
   searchPlaces: vi.fn(async () => [BY_NAME]),
+  reversePlace: vi.fn(async () => ({ name: 'x', lat: 0, lng: 0, address: 'Reverse lookup' })),
+}));
+// The pick-map: one button standing in for a click on the map.
+vi.mock('../map/PickMap', () => ({
+  default: ({ onPick }: { onPick: (lat: number, lng: number) => void }) => (
+    <button type="button" onClick={() => onPick(11.93712, 108.45921)}>
+      điểm trên bản đồ
+    </button>
+  ),
 }));
 
 function Field() {
@@ -64,11 +74,23 @@ describe('<PlaceField> pasting a link without coordinates (issue #2)', () => {
       lng: 108.42901,
       mapsUrl: SHORT,
     };
-    resolveReturns({ url: RESOLVED, query: 'Win Villa Coffee', candidates: [roy] });
+    resolveReturns({
+      url: RESOLVED,
+      query: 'Win Villa Coffee',
+      address: '5 Khe Sanh, Đà Lạt',
+      candidates: [roy],
+    });
     render(<Field />);
     await paste(SHORT);
+    // issue #59: never "the link only has a name" when it has a full address
     expect(
-      screen.getByText('Link chỉ có tên “Win Villa Coffee” — chọn đúng địa điểm:'),
+      screen.getByText(
+        'Chưa chắc vị trí của “Win Villa Coffee, 5 Khe Sanh, Đà Lạt” — chọn đúng địa điểm, hoặc ghim trên bản đồ:',
+      ),
+    ).toBeDefined();
+    expect(screen.queryByText(/chỉ có tên/)).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Không có ở trên — ghim trên bản đồ' }),
     ).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: /ROY Villa/ }));
     expect(screen.getByLabelText<HTMLInputElement>('Tên địa điểm').value).toBe(
@@ -77,10 +99,11 @@ describe('<PlaceField> pasting a link without coordinates (issue #2)', () => {
     expect(mapsHref()).toBe(SHORT);
   });
 
-  it('nothing found → the box switches to the name and searches; the pick still keeps the link', async () => {
+  it('nothing found → "Tìm theo tên" searches the name; the pick still keeps the link', async () => {
     resolveReturns({ url: RESOLVED, query: 'Win Villa Coffee', candidates: [] });
     render(<Field />);
     await paste(SHORT);
+    fireEvent.click(screen.getByRole('button', { name: 'Tìm theo tên “Win Villa Coffee”' }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(400); // the name search
     });
@@ -103,5 +126,62 @@ describe('<PlaceField> pasting a link without coordinates (issue #2)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Win Villa Coffee/ })); // the mocked result
     // Chosen by a search that is no longer about the link: no wrong Google Maps target.
     expect(mapsHref()).not.toBe(SHORT);
+  });
+});
+
+describe('<PlaceField> a link whose address cannot be located (issue #59)', () => {
+  const MEEK_SHORT = 'https://maps.app.goo.gl/oj9cisHu3PSobzmt5';
+  const MEEK = 'https://maps.google.com?q=Meek+Home,+44+Khe+Sanh&ftid=0x1:0x2';
+  const ADDRESS = '44 Khe Sanh, Xuân Hương - Đà Lạt, Lâm Đồng';
+
+  it('says so honestly — no unrelated suggestions, no automatic name search', async () => {
+    resolveReturns({ url: MEEK, query: 'Meek Home', address: ADDRESS, candidates: [] });
+    const { searchPlaces } = await import('../../lib/geo');
+    vi.mocked(searchPlaces).mockClear();
+    render(<Field />);
+    await paste(MEEK_SHORT);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(400);
+    });
+    expect(
+      screen.getByText(`Không tìm được vị trí của “Meek Home, ${ADDRESS}” từ link.`, {
+        exact: false,
+      }),
+    ).toBeDefined();
+    expect(searchPlaces).not.toHaveBeenCalled(); // nothing unrelated is fetched or shown
+    expect(screen.queryByRole('button', { name: /Win Villa Coffee/ })).toBeNull();
+  });
+
+  it('"Ghim trên bản đồ" → the pin keeps the link’s name, address and URL', async () => {
+    resolveReturns({ url: MEEK, query: 'Meek Home', address: ADDRESS, candidates: [] });
+    render(<Field />);
+    await paste(MEEK_SHORT);
+    fireEvent.click(screen.getByRole('button', { name: 'Ghim “Meek Home” trên bản đồ' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10); // the lazy map
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'điểm trên bản đồ' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10); // a reverse lookup must not overwrite it
+    });
+    expect(screen.getByLabelText<HTMLInputElement>('Tên địa điểm').value).toBe('Meek Home');
+    expect(
+      screen.getByText(`${ADDRESS} · 11.93712, 108.45921 · từ link Google Maps`),
+    ).toBeDefined();
+    expect(mapsHref()).toBe(MEEK_SHORT);
+  });
+
+  it('from the suggestions too: "Không có ở trên — ghim trên bản đồ"', async () => {
+    const street: Place = { name: 'Khe Sanh', lat: 11.9365, lng: 108.4586, mapsUrl: MEEK_SHORT };
+    resolveReturns({ url: MEEK, query: 'Meek Home', address: ADDRESS, candidates: [street] });
+    render(<Field />);
+    await paste(MEEK_SHORT);
+    fireEvent.click(screen.getByRole('button', { name: 'Không có ở trên — ghim trên bản đồ' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'điểm trên bản đồ' }));
+    expect(screen.getByLabelText<HTMLInputElement>('Tên địa điểm').value).toBe('Meek Home');
+    expect(mapsHref()).toBe(MEEK_SHORT);
   });
 });

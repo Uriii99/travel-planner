@@ -123,10 +123,12 @@ export async function reversePlace(
 /**
  * What a pasted Google Maps link gives: the place, or — for a link that only NAMES the
  * place (issue #2: `?q=<name, address>`, no coordinates) and no sure match — places to
- * choose from (maybe none) plus the name to search for. Every Place carries the link the
- * user pasted as `mapsUrl`, so "Google Maps" / "Chỉ đường" open exactly that place.
+ * choose from (maybe none) plus the name to search for and the link's address (may be
+ * "", issue #59). Every Place carries the link the user pasted as `mapsUrl`, so
+ * "Google Maps" / "Chỉ đường" open exactly that place.
  */
-export type MapsLinkResult = { place: Place } | { candidates: Place[]; query: string };
+export type MapsLinkResult =
+  { place: Place } | { candidates: Place[]; query: string; address: string };
 
 /** Turn a pasted Google Maps link (long or maps.app.goo.gl) into a Place or suggestions.
  *  Throws a Vietnamese GeoError only when the link itself cannot be used. */
@@ -160,5 +162,6 @@ export async function placeFromMapsLink(
   return {
     candidates: data.candidates.map((p) => ({ ...p, mapsUrl: url })),
     query: data.query,
+    address: data.address ?? '',
   };
 }

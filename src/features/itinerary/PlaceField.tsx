@@ -33,7 +33,9 @@ type Props = {
 type Lookup =
   | { status: 'idle' }
   | { status: 'loading' }
-  | { status: 'results'; places: Place[]; note?: string }
+  | { status: 'results'; places: Place[]; note?: string; fromLink?: boolean }
+  // Issue #59: the link names a place (and address) that could not be located.
+  | { status: 'unlocated'; what: string; name: string }
   | { status: 'error'; message: string };
 
 export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: Props) {
@@ -52,7 +54,8 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
   // the pasted link (mapsUrl), so "Google Maps" opens exactly what was shared.
   // `name` = the place name read from the link: typing on keeps the link only while the
   // text still holds that name ("… Đà Lạt" yes, another place no — review PR #31).
-  const pendingLink = useRef<{ url: string; name: string } | null>(null);
+  // `address` = the rest of the link's text (issue #59), kept if the user pins it on the map.
+  const pendingLink = useRef<{ url: string; name: string; address: string } | null>(null);
   // Read at the moment a link resolves (after the debounce), so always the newest values.
   const live = useRef({ onChange, fallbackName });
   useEffect(() => {
@@ -77,16 +80,20 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
             setLookup({ status: 'idle' });
             setChanging(false); // a pasted link is a choice too (#4)
           } else {
-            pendingLink.current = { url: q, name: found.query };
+            pendingLink.current = { url: q, name: found.query, address: found.address };
+            // Issue #59: say what the link holds (name AND address) and that it was not
+            // located for sure — never "only a name" when there is a full address.
+            const what = found.address ? `${found.query}, ${found.address}` : found.query;
             if (found.candidates.length > 0) {
               setLookup({
                 status: 'results',
                 places: found.candidates,
-                note: `Link chỉ có tên “${found.query}” — chọn đúng địa điểm:`,
+                note: `Chưa chắc vị trí của “${what}” — chọn đúng địa điểm, hoặc ghim trên bản đồ:`,
+                fromLink: true,
               });
             } else {
-              // Nothing found from the link's text: search by its name, editable.
-              setQuery(found.query);
+              // Nothing relevant: no unrelated suggestions — pin it on the map, or search.
+              setLookup({ status: 'unlocated', what, name: found.query });
             }
           }
         } else {
@@ -136,7 +143,34 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
     if (changing) searchRef.current?.focus();
   }, [changing]);
 
+  // From a link that could not be located (issue #59): open the pick-map; the pin keeps
+  // the link's name, address and URL (pickOnMap).
+  const pinLinkOnMap = () => {
+    setPicking(true);
+    setQuery('');
+    setLookup({ status: 'idle' });
+  };
+
+  const searchLinkName = (name: string) => {
+    setQuery(name);
+    setLookup({ status: 'loading' });
+  };
+
   const pickOnMap = (lat: number, lng: number) => {
+    const link = pendingLink.current;
+    if (link) {
+      // Google's own name and address are better than a reverse lookup of the click; the
+      // link stays pending so a second click can still nudge the pin.
+      onChange({
+        name: link.name,
+        lat,
+        lng,
+        ...(link.address ? { address: link.address } : {}),
+        mapsUrl: link.url,
+      });
+      setChanging(false);
+      return;
+    }
     const name = value && !value.mapsUrl ? value.name : fallbackName;
     onChange({ name, lat, lng });
     // Best effort: fill in the address of the clicked point.
@@ -258,6 +292,32 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
                   Không thấy kết quả. Thử tên khác, dán link Google Maps hoặc chọn trên bản đồ.
                 </p>
               )}
+              {lookup.status === 'unlocated' && (
+                <div className="bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                  <p>
+                    Không tìm được vị trí của “{lookup.what}” từ link. Ghim trên bản đồ để giữ tên,
+                    địa chỉ và link.
+                  </p>
+                  <div className="mt-1 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={pinLinkOnMap}
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-chip px-2 font-medium text-brand-700 hover:bg-white"
+                    >
+                      <LocateFixed size={14} aria-hidden="true" />
+                      Ghim “{lookup.name}” trên bản đồ
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => searchLinkName(lookup.name)}
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-chip px-2 text-slate-700 hover:bg-white"
+                    >
+                      <Search size={14} aria-hidden="true" />
+                      Tìm theo tên “{lookup.name}”
+                    </button>
+                  </div>
+                </div>
+              )}
               {lookup.status === 'results' &&
                 lookup.places.map((p) => (
                   <button
@@ -272,6 +332,16 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
                     )}
                   </button>
                 ))}
+              {lookup.status === 'results' && lookup.fromLink && (
+                <button
+                  type="button"
+                  onClick={pinLinkOnMap}
+                  className="flex min-h-11 w-full items-center gap-1.5 px-3 text-left text-sm font-medium text-brand-700 hover:bg-brand-50"
+                >
+                  <LocateFixed size={14} aria-hidden="true" />
+                  Không có ở trên — ghim trên bản đồ
+                </button>
+              )}
             </div>
           )}
         </div>

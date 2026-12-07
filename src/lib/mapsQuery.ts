@@ -27,6 +27,8 @@ export type MapsQuery = {
   address: string;
   /** Street part without the house number ("Khe Sanh"), when the address starts with one. */
   street?: string;
+  /** House number + street as Google wrote it ("5 Khe Sanh"), when there is a number. */
+  streetAddress?: string;
   /** Place-name words of the address ("Xuân Hương", "Đà Lạt", "Lâm Đồng"). */
   localities: string[];
 };
@@ -45,23 +47,34 @@ export function splitMapsQuery(q: string): MapsQuery {
     .flatMap((p) => p.split(/\s+-\s+/))
     .map((p) => p.trim())
     .filter((p) => p && !/^\d+$/.test(p) && !/^(việt nam|vietnam)$/i.test(p));
-  return { name, address: rest.join(', '), street, localities };
+  return {
+    name,
+    address: rest.join(', '),
+    street,
+    ...(streetPart ? { streetAddress: streetPart } : {}),
+    localities,
+  };
 }
+
+export type QueryKind = 'address' | 'name' | 'street';
 
 /**
  * Photon queries to try, most specific first. The whole Google string returns nothing
- * (Photon does not take a full Vietnamese address); name + town and name alone usually
- * find the place; the street address is the last resort. Duplicates dropped.
+ * (Photon does not take a full Vietnamese address), so the address goes first as
+ * "house number street, town" — the most specific thing the link holds (issue #59: a
+ * name like "Meek Home" alone only finds other homestays). Then name + town and name
+ * alone; the bare street is the last resort. Duplicates dropped.
  */
-export function queryVariants(q: MapsQuery): { text: string; kind: 'name' | 'street' }[] {
+export function queryVariants(q: MapsQuery): { text: string; kind: QueryKind }[] {
   const town = q.localities.at(-2) ?? q.localities.at(-1); // "Đà Lạt" before the province
-  const list: { text: string | undefined; kind: 'name' | 'street' }[] = [
+  const list: { text: string | undefined; kind: QueryKind }[] = [
+    { text: q.streetAddress && town ? `${q.streetAddress}, ${town}` : undefined, kind: 'address' },
     { text: town ? `${q.name} ${town}` : undefined, kind: 'name' },
     { text: q.name, kind: 'name' },
     { text: q.street && town ? `${q.street}, ${town}` : undefined, kind: 'street' },
   ];
   const seen = new Set<string>();
-  return list.filter((v): v is { text: string; kind: 'name' | 'street' } => {
+  return list.filter((v): v is { text: string; kind: QueryKind } => {
     if (!v.text || v.text.length < 2 || seen.has(v.text)) return false;
     seen.add(v.text);
     return true;
@@ -99,6 +112,17 @@ export function hasWords(haystack: string, needle: string): boolean {
 }
 
 /**
+ * Photon's name holds the link's whole name; or the reverse, only for a 2+ word name (a
+ * lone "cafe" inside "Cafe Tùng" proves nothing).
+ */
+export function sameName(q: MapsQuery, c: Place): boolean {
+  const name = fold(q.name);
+  const cName = fold(c.name);
+  if (name.length >= 3 && cName.includes(name)) return true;
+  return cName.includes(' ') && name.includes(cName);
+}
+
+/**
  * The candidate that is clearly the linked place, or null when unsure (→ suggestions).
  * Sure = it lies in one of the link's towns (linkTowns), on the link's street when the link
  * names one, AND either
@@ -114,7 +138,6 @@ export function hasWords(haystack: string, needle: string): boolean {
  * would pass the street rule while being no more than "somewhere on Khe Sanh".
  */
 export function confidentMatch(q: MapsQuery, candidates: readonly Place[]): Place | null {
-  const name = fold(q.name);
   const street = q.street ? fold(q.street) : undefined;
   const towns = linkTowns(q);
   if (towns.length === 0) return null;
@@ -123,15 +146,47 @@ export function confidentMatch(q: MapsQuery, candidates: readonly Place[]): Plac
     if (!towns.some((t) => hasWords(where, t))) return false; // same name elsewhere ≠ this place
     // The link names a street: another street is another branch of the same chain.
     if (street && !hasWords(where, street)) return false;
-    const cName = fold(c.name);
-    // Photon's name holding the link's whole name; or the reverse only for a 2+ word name
-    // (a lone "cafe" inside "Cafe Tùng" proves nothing).
-    if (name.length >= 3 && cName.includes(name)) return true;
-    if (cName.includes(' ') && name.includes(cName)) return true;
+    if (sameName(q, c)) return true;
     return !!street; // on the link's street (checked above), name or not
   });
   // Two different places fit (two branches in the same town, no street to tell them
   // apart): not sure — the user picks (second review of PR #31).
   const distinct = new Set(matches.map((c) => `${c.lat.toFixed(4)},${c.lng.toFixed(4)}`));
   return distinct.size === 1 ? matches[0]! : null;
+}
+
+/**
+ * The point of an ADDRESS query that is exactly the link's address — house number AND
+ * street, in one of the link's towns — or null. The street alone is never enough here:
+ * Photon answers "44 Khe Sanh, Đà Lạt" with the whole street when OSM has no number 44
+ * (real data 07/12/2026, issue #59), and that is "somewhere on Khe Sanh", not the place.
+ */
+export function addressMatch(q: MapsQuery, candidates: readonly Place[]): Place | null {
+  if (!q.streetAddress) return null;
+  const towns = linkTowns(q);
+  if (towns.length === 0) return null;
+  const at = fold(q.streetAddress);
+  const matches = candidates.filter((c) => {
+    const where = fold(`${c.name} ${c.address ?? ''}`);
+    return hasWords(where, at) && towns.some((t) => hasWords(where, t));
+  });
+  const distinct = new Set(matches.map((c) => `${c.lat.toFixed(4)},${c.lng.toFixed(4)}`));
+  return distinct.size === 1 ? matches[0]! : null;
+}
+
+/**
+ * Which search results are worth offering when nothing is sure (issue #59): a place with
+ * the link's name (a chain's other branches included — the user decides), or one on the
+ * link's street inside the link's town (the street itself: "near here, pin it exactly").
+ * Anything else — "Meek Home" answered with other Đà Lạt homestays — is not this place,
+ * and offering it invites a wrong pick.
+ */
+export function isRelevant(q: MapsQuery, c: Place): boolean {
+  if (sameName(q, c)) return true;
+  if (!q.street) return false;
+  const where = fold(`${c.name} ${c.address ?? ''}`);
+  const towns = linkTowns(q);
+  return (
+    hasWords(where, fold(q.street)) && (towns.length === 0 || towns.some((t) => hasWords(where, t)))
+  );
 }

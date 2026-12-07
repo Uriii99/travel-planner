@@ -154,25 +154,78 @@ describe('GET /api/geo/resolve — link that only names the place (issue #2)', (
         address: '5 Khe Sanh, Xuân Hương - Đà Lạt, Lâm Đồng',
       },
     });
-    expect(photonQueries(m)).toEqual(['Win Villa Coffee Đà Lạt']); // stops at the sure hit
+    // the address first (issue #59; the bare street there is not sure), then stops at the sure hit
+    expect(photonQueries(m)).toEqual(['5 Khe Sanh, Đà Lạt', 'Win Villa Coffee Đà Lạt']);
   });
 
-  it('unsure (only other places) → candidates to choose, no place', async () => {
-    network((q) => (q.startsWith('Win Villa Coffee') ? [ROY_VILLA] : []));
+  it('unsure → only RELEVANT candidates: another café in town is not offered (issue #59)', async () => {
+    const sameName = feature({ name: 'Win Villa Coffee', city: 'Hà Nội' }, 21.03, 105.85);
+    network((q) => (q.startsWith('Win Villa Coffee') ? [ROY_VILLA, sameName] : []));
     const body = (await (await resolve(SHORT)).json()) as Record<string, unknown>;
     expect(body.place).toBeUndefined();
     expect(body.query).toBe('Win Villa Coffee');
+    expect(body.address).toBe('5 Khe Sanh, Xuân Hương - Đà Lạt, Lâm Đồng');
+    // ROY Villa (other name, other street) dropped; the same name elsewhere is the user's call
     expect(body.candidates).toEqual([
-      expect.objectContaining({ name: 'ROY Villa - Coffee', lat: 11.94568, lng: 108.42901 }),
+      expect.objectContaining({ name: 'Win Villa Coffee', lat: 21.03, lng: 105.85 }),
     ]);
   });
 
-  it('Photon finds nothing → 200 with empty candidates (no dead error), all 3 queries tried', async () => {
+  it('issue #59: "Meek Home, 44 Khe Sanh…" — no homestays by another name, the street is offered', async () => {
+    const MEEK =
+      'https://maps.google.com?q=Meek+Home,+44+Khe+Sanh,+Xu%C3%A2n+H%C6%B0%C6%A1ng+-+%C4%90%C3%A0+L%E1%BA%A1t,+L%C3%A2m+%C4%90%E1%BB%93ng&ftid=0x317113b3a3b5c9f7:0x1';
+    // Real Photon answers (07/12/2026): the street for the address, other homestays by name.
+    const street = feature(
+      { name: 'Khe Sanh', district: 'Xuân Hương', city: 'Đà Lạt' },
+      11.93654,
+      108.45856,
+    );
+    const other = feature({ name: 'Dalat Lacasa Homestay', city: 'Đà Lạt' }, 11.95, 108.44);
+    const elsewhere = feature(
+      { name: 'Hồ Khe Sanh', district: 'Trúc Lâm', state: 'Thanh Hóa' },
+      19.39,
+      105.73,
+    );
+    const m = network((q) =>
+      q.includes('Khe Sanh') ? [street, elsewhere] : q.startsWith('Meek Home') ? [other] : [],
+    );
+    const body = (await (await resolve(MEEK)).json()) as Record<string, unknown>;
+    expect(photonQueries(m)[0]).toBe('44 Khe Sanh, Đà Lạt'); // the address first
+    expect(body.place).toBeUndefined(); // the street is not the house: never "sure"
+    expect(body.query).toBe('Meek Home');
+    expect(body.address).toBe('44 Khe Sanh, Xuân Hương - Đà Lạt, Lâm Đồng');
+    expect(body.candidates).toEqual([expect.objectContaining({ name: 'Khe Sanh', lat: 11.93654 })]);
+  });
+
+  it('issue #59: Photon knows the house number → filled in from the address alone', async () => {
+    const house = feature(
+      { housenumber: '5', street: 'Khe Sanh', district: 'Xuân Hương', city: 'Đà Lạt' },
+      11.938,
+      108.4597,
+    );
+    const m = network((q) => (q === '5 Khe Sanh, Đà Lạt' ? [house] : []));
+    const body = (await (await resolve(SHORT)).json()) as Record<string, unknown>;
+    expect(body.place).toEqual({
+      name: 'Win Villa Coffee',
+      lat: 11.938,
+      lng: 108.4597,
+      address: '5 Khe Sanh, Xuân Hương - Đà Lạt, Lâm Đồng',
+    });
+    expect(photonQueries(m)).toEqual(['5 Khe Sanh, Đà Lạt']);
+  });
+
+  it('Photon finds nothing → 200 with empty candidates (no dead error), all 4 queries tried', async () => {
     const m = network(() => []);
     const res = await resolve(SHORT);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ url: RESOLVED, query: 'Win Villa Coffee', candidates: [] });
+    expect(await res.json()).toEqual({
+      url: RESOLVED,
+      query: 'Win Villa Coffee',
+      address: '5 Khe Sanh, Xuân Hương - Đà Lạt, Lâm Đồng',
+      candidates: [],
+    });
     expect(photonQueries(m)).toEqual([
+      '5 Khe Sanh, Đà Lạt',
       'Win Villa Coffee Đà Lạt',
       'Win Villa Coffee',
       'Khe Sanh, Đà Lạt',

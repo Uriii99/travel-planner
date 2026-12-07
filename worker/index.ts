@@ -3,7 +3,14 @@ import { secureHeaders } from 'hono/secure-headers';
 import { z } from 'zod';
 import { placesFromPhoton, photonSearchUrl } from '../src/lib/geo';
 import { isGoogleMapsUrl, isShortMapsUrl, parseGoogleMapsUrl } from '../src/lib/maps';
-import { confidentMatch, mapsTextQuery, queryVariants, splitMapsQuery } from '../src/lib/mapsQuery';
+import {
+  addressMatch,
+  confidentMatch,
+  isRelevant,
+  mapsTextQuery,
+  queryVariants,
+  splitMapsQuery,
+} from '../src/lib/mapsQuery';
 import type { GeoResolveResponse, HealthResponse } from '../src/types/api';
 import type { Place } from '../src/types/trip';
 import { tripSchema } from '../src/types/tripSchema';
@@ -702,10 +709,12 @@ async function photonPlaces(query: string, budget: Deadline): Promise<Place[]> {
 
 /**
  * Issue #2: a Google Maps URL with a name/address but no coordinates. Photon is asked
- * name + town, then name, then street + town, stopping at the first confident hit
- * (mapsQuery.ts). Confident → `place` (Google's name and address, Photon's point);
- * otherwise every result as `candidates` for the user to choose. Coordinates in the URL
- * → nothing to do here (the client parses them).
+ * the address (number street, town), then name + town, then name, then street + town,
+ * stopping at the first confident hit (mapsQuery.ts). Confident → `place` (Google's name
+ * and address, Photon's point); otherwise the RELEVANT results as `candidates` (issue
+ * #59: never other places that merely share a town), plus the link's `address` so the
+ * app can say what it could not find. Coordinates in the URL → nothing to do here (the
+ * client parses them).
  */
 async function locateByText(
   url: string,
@@ -720,7 +729,12 @@ async function locateByText(
   for (const v of queryVariants(q)) {
     const found = await photonPlaces(v.text, budget);
     (v.kind === 'name' ? byName : byStreet).push(...found);
-    const sure = v.kind === 'name' ? confidentMatch(q, found) : null;
+    const sure =
+      v.kind === 'name'
+        ? confidentMatch(q, found)
+        : v.kind === 'address'
+          ? addressMatch(q, found)
+          : null;
     if (sure) {
       return {
         query: q.name,
@@ -730,12 +744,13 @@ async function locateByText(
   }
   const seen = new Set<string>();
   const candidates = [...byName, ...byStreet].filter((p) => {
+    if (!isRelevant(q, p)) return false;
     const key = `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
   });
-  return { query: q.name, candidates: candidates.slice(0, 5) };
+  return { query: q.name, address: q.address, candidates: candidates.slice(0, 5) };
 }
 
 /** A link's answer never changes (a short link points at one place): cached for 30 days. */
@@ -745,7 +760,7 @@ const RESOLVE_CACHE_TTL_S = 30 * 24 * 60 * 60;
  * kept 30 days, and an old — possibly wrong — "sure" place would otherwise keep coming
  * back after the fix is deployed (second review of PR #31).
  */
-const RESOLVE_CACHE_VERSION = 'v2';
+const RESOLVE_CACHE_VERSION = 'v3';
 const resolveCacheKey = (url: string) =>
   new Request(`https://geo-resolve.invalid/${RESOLVE_CACHE_VERSION}?u=${encodeURIComponent(url)}`);
 

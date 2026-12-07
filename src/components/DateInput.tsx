@@ -1,6 +1,6 @@
 import { CalendarDays } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { formatDateVi, isValidDate, parseDateVi, weekdayVi } from '../lib/dates';
+import { autoSlash, formatDateVi, isValidDate, parseDateVi, weekdayVi } from '../lib/dates';
 
 type Props = {
   /** ISO "YYYY-MM-DD" or "" (no date). */
@@ -16,11 +16,18 @@ type Props = {
   allowEmpty?: boolean;
 };
 
+/** A mouse/trackpad: the only case where the script opens the picker (issue #57). */
+const finePointer = () =>
+  typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: fine)').matches;
+
 /**
  * Date field that always reads dd/mm/yyyy. A native `<input type="date">` shows the
  * BROWSER's locale (mm/dd/yyyy on an English Chrome), so the same day looked different
- * from screen to screen. Here the text is ours; the native picker is still available
- * from the calendar button (showPicker), so mobile users keep their date wheel.
+ * from screen to screen. Here the text is ours; the native picker is still there for
+ * the date wheel: an invisible `<input type="date">` laid OVER the calendar icon, so a
+ * tap lands on the real input — iOS Safari opens its wheel only for a direct tap, never
+ * for showPicker() on a hidden element (issue #57). With a mouse, showPicker() opens it
+ * from anywhere on the icon (Chrome would otherwise only focus the hidden text).
  */
 export function DateInput({
   value,
@@ -62,12 +69,11 @@ export function DateInput({
   };
 
   const openPicker = () => {
-    const el = picker.current;
-    if (!el) return;
+    if (!finePointer()) return; // touch: the tap itself opens the native picker
     try {
-      el.showPicker();
+      picker.current?.showPicker();
     } catch {
-      el.focus();
+      // not supported / not allowed: the click already focused the native input
     }
   };
 
@@ -85,7 +91,10 @@ export function DateInput({
           aria-label={rest['aria-label']}
           aria-invalid={bad || undefined}
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => {
+            const el = e.target;
+            setDraft(autoSlash(draft, el.value, el.selectionStart === el.value.length));
+          }}
           onBlur={commit}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
@@ -95,26 +104,23 @@ export function DateInput({
           }}
           className={`min-w-0 flex-1 bg-transparent outline-none ${bad ? 'text-red-600' : ''}`}
         />
-        <button
-          type="button"
-          tabIndex={-1}
-          aria-label="Chọn ngày trên lịch"
-          onClick={openPicker}
-          className="shrink-0 pl-1 text-slate-500 hover:text-slate-600"
-        >
-          <CalendarDays size={15} />
-        </button>
-        {/* Native picker only — never shown, so its locale format never appears. */}
-        <input
-          ref={picker}
-          type="date"
-          tabIndex={-1}
-          aria-hidden="true"
-          value={value}
-          min={min}
-          onChange={(e) => e.target.value && onChange(e.target.value)}
-          className="pointer-events-none absolute right-0 bottom-0 h-0 w-0 opacity-0"
-        />
+        {/* 44×44 tap area; the negative margins keep the field its usual height. */}
+        <span className="relative -my-3 -mr-1.5 flex h-11 w-11 shrink-0 items-center justify-end pr-1.5 text-slate-500 hover:text-slate-600">
+          <CalendarDays size={15} aria-hidden="true" />
+          {/* The native picker, invisible ON TOP of the icon: its locale text never shows.
+              text-base: iOS zooms the page into any focused field under 16px. */}
+          <input
+            ref={picker}
+            type="date"
+            tabIndex={-1}
+            aria-label="Chọn ngày trên lịch"
+            value={value}
+            min={min}
+            onClick={openPicker}
+            onChange={(e) => e.target.value && onChange(e.target.value)}
+            className="absolute inset-0 h-full w-full cursor-pointer text-base opacity-0"
+          />
+        </span>
       </span>
       {showWeekday && value && isValidDate(value) && (
         <span className="shrink-0 text-xs text-slate-500">{weekdayVi(value)}</span>

@@ -82,14 +82,17 @@ export function formatDateVi(iso: string): string {
 
 /**
  * Typed text → ISO date, or null when it is not a real calendar date. Accepts
- * dd/mm/yyyy (also "-" or "." and a 2-digit year) and ISO. Day first, always: this app
+ * dd/mm/yyyy (also "-" or "." and a 2-digit year), ISO, and digits only — ddmmyyyy or
+ * ddmmyy (issue #58: a phone's numeric keypad has no "/"). Day first, always: this app
  * is Vietnamese, so "08/09/2026" is 8 September.
  */
 export function parseDateVi(text: string): string | null {
   const t = text.trim();
   let y: number, mo: number, d: number;
   const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t);
-  const vi = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/.exec(t);
+  const vi =
+    /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/.exec(t) ??
+    /^(\d{2})(\d{2})(\d{4}|\d{2})$/.exec(t);
   if (iso) [y, mo, d] = [Number(iso[1]), Number(iso[2]), Number(iso[3])];
   else if (vi) {
     [d, mo, y] = [Number(vi[1]), Number(vi[2]), Number(vi[3])];
@@ -98,4 +101,16 @@ export function parseDateVi(text: string): string | null {
   if (mo < 1 || mo > 12 || d < 1 || d > 31 || y < 1000) return null;
   const out = `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
   return isValidDate(out) ? out : null;
+}
+
+/**
+ * While typing forward, add the "/" a phone's numeric keypad does not have (issue #58):
+ * "15" → "15/", "15/01" → "15/01/". A separator typed right after one we added is
+ * dropped, so "15//" never happens. Deleting, editing in the middle (caret not at the
+ * end) and pasting are left alone; parseDateVi reads "15012027" too.
+ */
+export function autoSlash(prev: string, next: string, caretAtEnd: boolean): string {
+  if (!caretAtEnd || next.length !== prev.length + 1 || !next.startsWith(prev)) return next;
+  if (/[/.-]$/.test(next) && prev.endsWith('/')) return prev;
+  return /^(\d{2}|\d{1,2}\/\d{2})$/.test(next) ? `${next}/` : next;
 }

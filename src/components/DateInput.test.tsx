@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
-import { formatDateVi, parseDateVi } from '../lib/dates';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { autoSlash, formatDateVi, parseDateVi } from '../lib/dates';
 import { DateInput } from './DateInput';
 
 afterEach(cleanup);
@@ -21,6 +21,29 @@ describe('dd/mm/yyyy helpers', () => {
     expect(parseDateVi('31/02/2026')).toBeNull();
     expect(parseDateVi('08/13/2026')).toBeNull(); // month 13: not US order
     expect(parseDateVi('abc')).toBeNull();
+  });
+
+  it('issue #58: digits only — ddmmyyyy and ddmmyy (a phone keypad has no "/")', () => {
+    expect(parseDateVi('15012027')).toBe('2027-01-15');
+    expect(parseDateVi('150127')).toBe('2027-01-15');
+    expect(parseDateVi(' 09082026 ')).toBe('2026-08-09');
+    expect(parseDateVi('31022026')).toBeNull(); // no 31 February either way
+    expect(parseDateVi('08132026')).toBeNull(); // still day first
+    expect(parseDateVi('1501202')).toBeNull(); // 7 digits: ambiguous, rejected
+    expect(parseDateVi('15012')).toBeNull();
+  });
+
+  it('issue #58: autoSlash adds "/" while typing forward, never twice', () => {
+    expect(autoSlash('1', '15', true)).toBe('15/');
+    expect(autoSlash('15/0', '15/01', true)).toBe('15/01/');
+    expect(autoSlash('9/0', '9/08', true)).toBe('9/08/');
+    expect(autoSlash('15/', '15//', true)).toBe('15/'); // habit "/" after ours: dropped
+    expect(autoSlash('15/', '15/.', true)).toBe('15/');
+    expect(autoSlash('15/01/202', '15/01/2027', true)).toBe('15/01/2027');
+    expect(autoSlash('15/', '15', true)).toBe('15'); // deleting: left alone
+    expect(autoSlash('1', '15', false)).toBe('15'); // editing in the middle
+    expect(autoSlash('', '15012027', true)).toBe('15012027'); // a paste
+    expect(autoSlash('9', '9/', true)).toBe('9/'); // own separator after one digit kept
   });
 });
 
@@ -72,6 +95,27 @@ describe('<DateInput>', () => {
     expect(input().value).toBe('10/08/2026');
   });
 
+  it('issue #58: typing 15012027 on a numeric keypad reads 15/01/2027 and saves', () => {
+    render(<Harness />);
+    fireEvent.change(input(), { target: { value: '' } }); // field cleared first
+    for (const ch of '15012027') {
+      // one key at a time, appended to whatever the field shows (our "/" included)
+      fireEvent.change(input(), { target: { value: input().value + ch } });
+    }
+    expect(input().value).toBe('15/01/2027');
+    fireEvent.blur(input());
+    expect(input().getAttribute('aria-invalid')).toBeNull();
+    expect(screen.getByTestId('iso').textContent).toBe('2027-01-15');
+  });
+
+  it('issue #58: digits pasted in one go are accepted on blur', () => {
+    render(<Harness />);
+    fireEvent.change(input(), { target: { value: '15012027' } });
+    fireEvent.blur(input());
+    expect(input().value).toBe('15/01/2027');
+    expect(screen.getByTestId('iso').textContent).toBe('2027-01-15');
+  });
+
   it('can be cleared only when allowed', () => {
     render(<Harness allowEmpty />);
     fireEvent.change(input(), { target: { value: '' } });
@@ -82,5 +126,54 @@ describe('<DateInput>', () => {
     fireEvent.change(input(), { target: { value: '' } });
     fireEvent.blur(input());
     expect(input().value).toBe('08/08/2026');
+  });
+});
+
+describe('<DateInput> calendar on iOS (issue #57)', () => {
+  const picker = () => screen.getByLabelText<HTMLInputElement>('Chọn ngày trên lịch');
+  const pointer = (fine: boolean) =>
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: fine && q === '(pointer: fine)' }));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('the tap lands on the real date input: laid over the icon, 44×44, not 0×0', () => {
+    render(<Harness />);
+    const el = picker();
+    expect(el.type).toBe('date');
+    expect(el.value).toBe('2026-08-08');
+    expect(el.className).toContain('inset-0');
+    expect(el.className).toContain('opacity-0');
+    expect(el.className).not.toMatch(/pointer-events-none|\bh-0\b|\bw-0\b/);
+    expect(el.parentElement!.className).toMatch(/\bh-11\b.*\bw-11\b/);
+    expect(el.parentElement!.querySelector('svg')).not.toBeNull(); // the icon under it
+    expect(el.tabIndex).toBe(-1); // keyboard users type the date
+  });
+
+  it('touch: no showPicker() — the direct tap opens the wheel itself', () => {
+    pointer(false);
+    render(<Harness />);
+    const show = vi.fn();
+    picker().showPicker = show;
+    fireEvent.click(picker());
+    expect(show).not.toHaveBeenCalled();
+  });
+
+  it('mouse: showPicker() opens it; a browser that refuses does not throw', () => {
+    pointer(true);
+    render(<Harness />);
+    const show = vi.fn();
+    picker().showPicker = show;
+    fireEvent.click(picker());
+    expect(show).toHaveBeenCalledTimes(1);
+    picker().showPicker = () => {
+      throw new DOMException('not allowed', 'NotAllowedError');
+    };
+    expect(() => fireEvent.click(picker())).not.toThrow();
+  });
+
+  it('a date picked on the wheel is saved and shown dd/mm/yyyy', () => {
+    render(<Harness />);
+    fireEvent.change(picker(), { target: { value: '2027-01-15' } });
+    expect(screen.getByTestId('iso').textContent).toBe('2027-01-15');
+    expect(screen.getByLabelText<HTMLInputElement>('Ngày').value).toBe('15/01/2027');
   });
 });
