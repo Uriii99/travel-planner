@@ -341,7 +341,7 @@ describe('GET /api/geo/resolve — link that only names the place (issue #2)', (
 });
 
 describe('GET /api/geo/resolve — partial answers are not cached (PR #60 review)', () => {
-  it('suggestions found but one query unanswered (slow/down Photon) → not kept 30 days', async () => {
+  it('suggestions found but one query unanswered (slow/down Photon) → kept 10 minutes only', async () => {
     const RESOLVED =
       'https://maps.google.com/?q=Win+Villa+Coffee,+5+Khe+Sanh,+Xu%C3%A2n+H%C6%B0%C6%A1ng+-+%C4%90%C3%A0+L%E1%BA%A1t,+L%C3%A2m+%C4%90%E1%BB%93ng';
     const store = new Map<string, Response>();
@@ -369,10 +369,10 @@ describe('GET /api/geo/resolve — partial answers are not cached (PR #60 review
         okEnv(),
       );
       expect(((await res.json()) as { candidates: unknown[] }).candidates).toHaveLength(1);
-      // kept ONE day only (not 30): a slow Photon must not cost every paste 8 s again, but
-      // the name query may still find it later (PR #60 review)
+      // kept 10 minutes only: repeated pastes during the outage stay fast, and soon after
+      // it the skipped query (maybe the exact place) runs again (PR #60 review)
       expect(store.size).toBe(1);
-      expect([...store.values()][0]!.headers.get('cache-control')).toBe('public, max-age=86400');
+      expect([...store.values()][0]!.headers.get('cache-control')).toBe('public, max-age=600');
     } finally {
       vi.unstubAllGlobals();
     }

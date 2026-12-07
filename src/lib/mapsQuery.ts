@@ -200,11 +200,15 @@ export function isRelevant(q: MapsQuery, c: Place): boolean {
   const cName = fold(c.name);
   // The link's whole name, as whole words ("hoa" is not in "khoa homestay"), anywhere —
   // a chain's other branches are the user's call (PR #60 review).
-  if (name.length >= 3 && hasWords(cName, name)) return true;
+  // …but a name of kind words only ("Home", "Coffee House") is in every city: then only in
+  // the link's town, below.
+  const named = name.length >= 3 && hasWords(cName, name);
+  if (named && nameWords(q.name).length > 0) return true;
   const where = fold(`${c.name} ${c.address ?? ''}`);
   // No town to check against (e.g. only "Phường 1"): a street name like Trần Hưng Đạo is
   // in every city — not evidence of anything (PR #60 review).
   if (!linkTowns(q).some((t) => hasWords(where, t))) return false;
+  if (named) return true;
   if (q.street && hasWords(where, fold(q.street))) return true;
   // The town's own words ("lat" of "Đà Lạt") are in half the names there: not distinctive.
   const townWords = new Set(linkTowns(q).flatMap((t) => t.split(' ')));

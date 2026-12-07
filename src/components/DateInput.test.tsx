@@ -23,6 +23,13 @@ describe('dd/mm/yyyy helpers', () => {
     expect(parseDateVi('abc')).toBeNull();
   });
 
+  it('keypad ISO (yyyymmdd) only when day-first is no date at all (PR #60 review)', () => {
+    expect(parseDateVi('20260115')).toBe('2026-01-15');
+    expect(parseDateVi('20/260115')).toBe('2026-01-15'); // what autoSlash leaves
+    expect(parseDateVi('20012027')).toBe('2027-01-20'); // day first wins when it is a date
+    expect(parseDateVi('20261315')).toBeNull(); // month 13 either way
+  });
+
   it('issue #58: digits only — ddmmyyyy and ddmmyy (a phone keypad has no "/")', () => {
     expect(parseDateVi('15012027')).toBe('2027-01-15');
     expect(parseDateVi('150127')).toBe('2027-01-15');
@@ -42,10 +49,11 @@ describe('dd/mm/yyyy helpers', () => {
     expect(autoSlash('15/', '15/-', true)).toBe('15-');
     expect(autoSlash('15/', '15/.', true)).toBe('15.');
     expect(autoSlash('15-0', '15-01', true)).toBe('15-01'); // no "/" into a dashed date
-    // ISO typed by hand: "-" after "20/26/" means a year (PR #60 review)
-    expect(autoSlash('20/26/', '20/26/-', true)).toBe('2026-');
+    // ISO typed by hand: "-" after "20/26" (no month 26, so no "/") makes a year
+    expect(autoSlash('20/26', '20/26-', true)).toBe('2026-');
     // …but only when it cannot be a day/month: 20/12 is 20 December + a habit "-"
     expect(autoSlash('20/12/', '20/12/-', true)).toBe('20/12-');
+    expect(autoSlash('20/26/', '20/26/-', true)).toBe('20/26-'); // a "/" the user typed
     expect(autoSlash('15/30/', '15/30/-', true)).toBe('15/30-'); // not 19xx/20xx
     expect(autoSlash('2026-1', '2026-12', true)).toBe('2026-12');
     expect(autoSlash('15/01/202', '15/01/2027', true)).toBe('15/01/2027');
@@ -57,7 +65,9 @@ describe('dd/mm/yyyy helpers', () => {
     expect(autoSlash('5', '51', true)).toBe('51');
     expect(autoSlash('00', '00', true)).toBe('00');
     expect(autoSlash('15/1', '15/13', true)).toBe('15/13');
-    expect(autoSlash('20/2', '20/26', true)).toBe('2026'); // no month 26: an ISO year
+    // a mistyped month is never silently rewritten into a year (PR #60 review)
+    expect(autoSlash('20/1', '20/13', true)).toBe('20/13');
+    expect(autoSlash('20/26', '20/260', true)).toBe('20/260'); // keypad ISO: parsed later
   });
 });
 
@@ -144,6 +154,9 @@ describe('<DateInput>', () => {
     expect(screen.getByTestId('iso').textContent).toBe('2027-01-15');
     type('20-12-2026'); // 20 December, not the year 2012 (PR #60 review)
     expect(screen.getByTestId('iso').textContent).toBe('2026-12-20');
+    type('20260115'); // ISO on a numeric keypad (no "-")
+    expect(screen.getByTestId('iso').textContent).toBe('2026-01-15');
+    expect(input().value).toBe('15/01/2026');
   });
 
   it('can be cleared only when allowed', () => {
@@ -190,11 +203,20 @@ describe('<DateInput> calendar on iOS (issue #57)', () => {
     expect(show).not.toHaveBeenCalled();
   });
 
-  const chromium = (on: boolean) => {
-    if (on) Object.defineProperty(navigator, 'userAgentData', { value: {}, configurable: true });
-    else Reflect.deleteProperty(navigator, 'userAgentData');
+  const UA = {
+    chrome:
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    firefox: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0',
+    ipadSafari:
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15',
+    ipadChrome:
+      'Mozilla/5.0 (iPad; CPU OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.0.0 Mobile/15E148 Safari/604.1',
   };
-  afterEach(() => chromium(false));
+  // by the user agent: `userAgentData` is missing over plain http (LAN) — PR #60 review
+  const browser = (ua: string) =>
+    Object.defineProperty(navigator, 'userAgent', { value: ua, configurable: true });
+  const chromium = (on: boolean) => browser(on ? UA.chrome : UA.firefox);
+  afterEach(() => Reflect.deleteProperty(navigator, 'userAgent'));
 
   it('Chromium + mouse: showPicker() opens it; the click itself is never cancelled', () => {
     pointer(true);
@@ -212,12 +234,34 @@ describe('<DateInput> calendar on iOS (issue #57)', () => {
 
   it('Firefox / Safari / iPad + trackpad: their own click opens it — no showPicker() (PR #60 review)', () => {
     pointer(true); // a mouse…
-    chromium(false); // …but not Chromium
+    for (const ua of [UA.firefox, UA.ipadSafari, UA.ipadChrome]) {
+      browser(ua); // …but not Chromium (Chrome on iPad is WebKit)
+      render(<Harness />);
+      const show = vi.fn();
+      picker().showPicker = show;
+      expect(fireEvent.click(picker())).toBe(true);
+      expect(show).not.toHaveBeenCalled(); // no second open toggling it shut
+      cleanup();
+    }
+  });
+
+  it('Chrome’s own indicator is hidden: showPicker() is the only opener (PR #60 review)', () => {
     render(<Harness />);
-    const show = vi.fn();
-    picker().showPicker = show;
-    expect(fireEvent.click(picker())).toBe(true);
-    expect(show).not.toHaveBeenCalled(); // no second open toggling it shut
+    expect(picker().className).toContain('[&::-webkit-calendar-picker-indicator]:hidden');
+  });
+
+  it('a rejected wheel date (below min) is dropped when the picker closes (PR #60 review)', () => {
+    function WithMin() {
+      const [v, setV] = useState('2027-01-12');
+      return <DateInput aria-label="Ngày" value={v} onChange={setV} min="2027-01-10" />;
+    }
+    render(<WithMin />);
+    const text = screen.getByLabelText<HTMLInputElement>('Ngày');
+    fireEvent.change(picker(), { target: { value: '2027-01-05' } });
+    expect(text.value).toBe('05/01/2027'); // red while the wheel is open
+    fireEvent.blur(picker()); // wheel closed: "Lưu" would not save 05/01 — so not shown
+    expect(text.value).toBe('12/01/2027');
+    expect(text.getAttribute('aria-invalid')).toBeNull();
   });
 
   it('a rejected wheel date (below min) is dropped when the picker opens again (PR #60 review)', () => {

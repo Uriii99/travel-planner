@@ -21,13 +21,15 @@ type Props = {
  * click on the date text only focuses it (the picker opens from its own small indicator).
  * Everywhere else the browser opens it from the click itself — touch (issue #57), Firefox,
  * Safari incl. an iPad with a trackpad — and a second open from showPicker() would toggle
- * it shut or do nothing, so the click is left alone (PR #60 review). `userAgentData`
- * exists in Chromium only.
+ * it shut or do nothing, so the click is left alone (PR #60 review). Chromium is told by
+ * its user agent: `userAgentData` exists only on HTTPS, and the app is also opened over
+ * plain http on the LAN. Chrome/Edge on iOS are WebKit and say "CriOS/" / "EdgiOS/", so
+ * they do not match.
  */
 const chromiumMouse = () =>
   typeof window !== 'undefined' &&
   !!window.matchMedia?.('(pointer: fine)').matches &&
-  'userAgentData' in navigator;
+  /\b(Chrome|Chromium|Edg)\//.test(navigator.userAgent);
 
 /**
  * Date field that always reads dd/mm/yyyy. A native `<input type="date">` shows the
@@ -88,11 +90,12 @@ export function DateInput({
     }
   };
 
-  // A wheel date below `min` is shown in red, but the picker itself snaps back to
-  // `value` — picking that same day again fires no change. Opening the picker again
-  // drops the rejected date, so the field never stays red over the saved one.
+  // A wheel date below `min` is shown in red while the picker is open, but never saved.
+  // When the picker closes (blur) the field goes back to the saved date — never a red
+  // date on screen that a "Lưu" would silently not save (PR #60 review). Opening it again
+  // does the same: the picker snaps back to `value`, so re-picking that day fires nothing.
   const rejectedPick = useRef(false);
-  const onPickerFocus = () => {
+  const dropRejectedPick = () => {
     if (!rejectedPick.current) return;
     rejectedPick.current = false;
     setDraft(formatDateVi(value));
@@ -142,7 +145,8 @@ export function DateInput({
           value={value}
           min={min}
           onClick={openPicker}
-          onFocus={onPickerFocus}
+          onFocus={dropRejectedPick}
+          onBlur={dropRejectedPick}
           // Keys never edit its hidden segments (focused after a click, then Esc + typing
           // would save a date nobody saw): the text field is where dates are typed. Enter /
           // Space open the picker — a screen reader user reaching it can still use it.
@@ -170,7 +174,10 @@ export function DateInput({
             rejectedPick.current = false;
             onChange(picked);
           }}
-          className="absolute inset-y-0 right-0 w-11 cursor-pointer text-base opacity-0"
+          // No native indicator: Chrome would open the picker from it AND openPicker would
+          // call showPicker() in the same click (PR #60 review) — the script is the only
+          // opener there.
+          className="absolute inset-y-0 right-0 w-11 cursor-pointer text-base opacity-0 [&::-webkit-calendar-picker-indicator]:hidden"
         />
       </span>
       {showWeekday && value && isValidDate(value) && (

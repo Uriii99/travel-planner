@@ -2,7 +2,7 @@ import { Link2, LoaderCircle, MapPin, Search, TriangleAlert, X } from 'lucide-re
 import { useEffect, useRef, useState } from 'react';
 import { DateInput } from '../../components/DateInput';
 import { TimeInput } from '../../components/TimeInput';
-import { placeFromMapsLink, searchPlaces } from '../../lib/geo';
+import { GeoError, placeFromMapsLink, searchPlaces } from '../../lib/geo';
 import { cleanUrl, isMapsLink, isShortMapsLink, placeFromLink } from '../../lib/import/links';
 import { rowDate } from '../../lib/import/apply';
 import { readCost } from '../../lib/import/rows';
@@ -366,6 +366,8 @@ export function LinkCell({
   const [draft, setDraft] = useState<string | null>(null);
   const [bad, setBad] = useState(false);
   const [resolving, setResolving] = useState<'idle' | 'loading' | 'error'>('idle');
+  // Our own message when there is one ("dịch vụ bản đồ đang chậm, thử lại…"), like PlaceField.
+  const [resolveError, setResolveError] = useState('');
   // Issue #2: a link without coordinates and no sure match → choose here. `what` = the
   // link's name AND address (issue #59: never "only a name" when there is an address).
   const [choices, setChoices] = useState<{ places: Place[]; what: string } | null>(null);
@@ -414,7 +416,8 @@ export function LinkCell({
           what: found.address ? `${found.query}, ${found.address}` : found.query,
         });
       }
-    } catch {
+    } catch (e) {
+      setResolveError(e instanceof GeoError ? e.message : '');
       setResolving('error');
     }
   };
@@ -467,7 +470,9 @@ export function LinkCell({
           >
             {resolving === 'loading' ? 'Đang lấy…' : 'Lấy tọa độ'}
           </button>
-          {resolving === 'error' && <span className="text-red-600">· không lấy được</span>}
+          {resolving === 'error' && (
+            <span className="text-red-600">· {resolveError || 'không lấy được'}</span>
+          )}
         </p>
       )}
       {!bad && maps && !r.place && !isShortMapsLink(link) && (
@@ -482,7 +487,9 @@ export function LinkCell({
           >
             {resolving === 'loading' ? 'Đang tìm…' : 'Tìm vị trí'}
           </button>
-          {resolving === 'error' && <span className="text-red-600">· không lấy được</span>}
+          {resolving === 'error' && (
+            <span className="text-red-600">· {resolveError || 'không lấy được'}</span>
+          )}
         </p>
       )}
       {!bad && maps && !r.place && choices && (

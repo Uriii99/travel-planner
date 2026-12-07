@@ -93,9 +93,9 @@ describe('isRelevant — no unrelated suggestions', () => {
   });
 
   it('a link with a street but no usable town: the street alone proves nothing (PR #60 review)', () => {
-    const q = splitMapsQuery('Cafe X, 10 Trần Hưng Đạo, Phường 1');
+    const q = splitMapsQuery('Cafe Mây, 10 Trần Hưng Đạo, Phường 1');
     expect(isRelevant(q, at('Trần Hưng Đạo', 'Hoàn Kiếm, Hà Nội'))).toBe(false);
-    expect(isRelevant(q, at('Cafe X', 'Huế'))).toBe(true); // its own name still counts
+    expect(isRelevant(q, at('Cafe Mây', 'Huế'))).toBe(true); // its own name still counts
   });
 
   it('in the link’s town, a shared distinctive word counts: "Tùng Cafe" for "Cà Phê Tùng" (PR #60 review)', () => {
@@ -115,6 +115,13 @@ describe('isRelevant — no unrelated suggestions', () => {
     const hs = splitMapsQuery('Homestay Khe Sanh, 9 Lê Lai, Phường 1 - Đà Lạt, Lâm Đồng');
     expect(isRelevant(hs, at('Khe Sanh', 'Hướng Hóa, Quảng Trị'))).toBe(false);
     expect(isRelevant(hs, at('Khe Sanh', 'Xuân Hương, Đà Lạt'))).toBe(true);
+  });
+
+  it('a name of kind words only ("Home") counts only in the link’s town (PR #60 review)', () => {
+    const home = splitMapsQuery('Home, 12 Phan Đình Phùng, Phường 1 - Đà Lạt, Lâm Đồng');
+    expect(isRelevant(home, at('Home', 'Hoàn Kiếm, Hà Nội'))).toBe(false);
+    expect(isRelevant(home, at('Coffee Home', 'Phú Hội, Huế'))).toBe(false);
+    expect(isRelevant(home, at('Coffee Home', 'Phường 1, Đà Lạt'))).toBe(true);
   });
 
   it('a link without a street: only its own name is relevant', () => {

@@ -674,13 +674,13 @@ async function followShortLink(start: string, deadline: Deadline): Promise<strin
 }
 
 /**
- * One time budget for a whole /geo/resolve (redirect + up to 4 Photon calls), kept under
+ * One time budget for a whole /geo/resolve (redirect + up to 3 Photon calls), kept under
  * the client's wait — the import preview gives up after 10 s, so a slow Photon must not
  * turn an answer that is nearly there into "không lấy được" (second review of PR #31).
  */
 // 8 s: ~2 s of the client's 10 s stay for the network round trip and the cache lookup.
-// The 4 Photon calls (≤ 2 s each) share it; when it runs out, the last query is skipped
-// and the answer is cached briefly at most (PR #60 review).
+// The 3 Photon calls (≤ 2 s each, so ≤ 6 s) share it with the redirect; when it runs out,
+// the last query is skipped and the answer is cached briefly at most (PR #60 review).
 const RESOLVE_BUDGET_MS = 8000;
 /** Each Photon call gets at most this much of the budget. */
 const PHOTON_TIMEOUT_MS = 2000;
@@ -717,8 +717,7 @@ async function photonPlaces(query: string, budget: Deadline): Promise<Place[] | 
 
 /**
  * Issue #2: a Google Maps URL with a name/address but no coordinates. Photon is asked
- * the address (number street, town), then name + town, then name, then street + town,
- * stopping at the first confident hit (mapsQuery.ts). Confident → `place` (Google's name
+ * the address (number street, town), then name + town, then name, stopping at the first confident hit (mapsQuery.ts). Confident → `place` (Google's name
  * and address, Photon's point); otherwise the RELEVANT results as `candidates` (issue
  * #59: never other places that merely share a town), plus the link's `address` so the
  * app can say what it could not find. Coordinates in the URL → nothing to do here (the
@@ -778,6 +777,8 @@ async function locateByText(
 const RESOLVE_CACHE_TTL_S = 30 * 24 * 60 * 60;
 /** "Not found" (Photon answered, nothing relevant) is kept one day only: OSM may add it. */
 const RESOLVE_MISS_TTL_S = 24 * 60 * 60;
+/** Suggestions from a run where some query went unanswered: only until Photon recovers. */
+const RESOLVE_PARTIAL_TTL_S = 10 * 60;
 /**
  * BUMP THIS whenever the matching rules change (mapsQuery.ts, locateByText): answers are
  * kept 30 days, and an old — possibly wrong — "sure" place would otherwise keep coming
@@ -805,11 +806,12 @@ app.get('/geo/resolve', async (c) => {
   const body: GeoResolveResponse = { url, ...found, ...(complete ? {} : { partial: true }) };
   // Only answers worth keeping. A full answer: 30 days, or one day for a real "nothing
   // relevant" (OSM may add it). Some query unanswered (outage, spent budget): suggestions
-  // already found are kept one day — a slow Photon must not cost every paste 8 s again —
-  // but an empty one is an outage, retried next time (PR #60 review).
+  // already found are kept 10 minutes — repeated pastes during the outage stay fast, and
+  // soon after it the query that was skipped (maybe the exact place) runs again — but an
+  // empty one is an outage, retried next time (PR #60 review).
   const miss = (found.candidates?.length ?? 1) === 0;
   if (cache && (complete || !miss)) {
-    const ttl = complete && !miss ? RESOLVE_CACHE_TTL_S : RESOLVE_MISS_TTL_S;
+    const ttl = !complete ? RESOLVE_PARTIAL_TTL_S : miss ? RESOLVE_MISS_TTL_S : RESOLVE_CACHE_TTL_S;
     const put = cache.put(
       key,
       new Response(JSON.stringify(body), {

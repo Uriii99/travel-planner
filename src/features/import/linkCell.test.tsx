@@ -86,6 +86,17 @@ describe('LinkCell — links without coordinates (issue #2)', () => {
     expect(screen.queryByTestId('link-choices')).toBeNull();
   });
 
+  it('Photon unanswered → our own "try again" message, not just "không lấy được" (PR #60 review)', async () => {
+    resolveReturns({ url: LONG, query: 'Win Villa Coffee', candidates: [], partial: true });
+    render(<Cell link={SHORT} />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Lấy tọa độ' }));
+    });
+    expect(screen.getByText(/dịch vụ bản đồ đang chậm, thử lại sau ít phút/)).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Lấy tọa độ' })).toBeDefined(); // retry stays
+    expect(place()).toBeNull();
+  });
+
   it('nothing found → a pointer to the name search, not an error', async () => {
     resolveReturns({ url: LONG, query: 'Win Villa Coffee', candidates: [] });
     render(<Cell link={SHORT} />);

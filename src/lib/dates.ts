@@ -84,20 +84,27 @@ export function formatDateVi(iso: string): string {
  * Typed text → ISO date, or null when it is not a real calendar date. Accepts
  * dd/mm/yyyy (also "-" or "." and a 2-digit year), ISO, and digits only — ddmmyyyy or
  * ddmmyy (issue #58: a phone's numeric keypad has no "/"). Day first, always: this app
- * is Vietnamese, so "08/09/2026" is 8 September.
+ * is Vietnamese, so "08/09/2026" is 8 September. Only when that is no date at all, a
+ * year-first yyyymmdd (19xx/20xx) is tried — what ISO typed on a keypad becomes, "/"
+ * added by autoSlash after "20" included ("20/260115" → 2026-01-15, PR #60 review).
  */
 export function parseDateVi(text: string): string | null {
   const t = text.trim();
-  let y: number, mo: number, d: number;
   const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t);
+  if (iso) return dateOf(Number(iso[1]), Number(iso[2]), Number(iso[3]));
   const vi =
     /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/.exec(t) ??
     /^(\d{2})(\d{2})(\d{4}|\d{2})$/.exec(t);
-  if (iso) [y, mo, d] = [Number(iso[1]), Number(iso[2]), Number(iso[3])];
-  else if (vi) {
-    [d, mo, y] = [Number(vi[1]), Number(vi[2]), Number(vi[3])];
-    if (vi[3]!.length === 2) y += 2000;
-  } else return null;
+  const dayFirst = vi
+    ? dateOf(Number(vi[3]) + (vi[3]!.length === 2 ? 2000 : 0), Number(vi[2]), Number(vi[1]))
+    : null;
+  if (dayFirst) return dayFirst;
+  const ymd = /^(19|20)\/?(\d{2})(\d{2})(\d{2})$/.exec(t);
+  return ymd ? dateOf(Number(ymd[1]! + ymd[2]!), Number(ymd[3]), Number(ymd[4])) : null;
+}
+
+/** y, m, d → ISO "YYYY-MM-DD", or null when that day does not exist. */
+function dateOf(y: number, mo: number, d: number): string | null {
   if (mo < 1 || mo > 12 || d < 1 || d > 31 || y < 1000) return null;
   const out = `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
   return isValidDate(out) ? out : null;
@@ -107,22 +114,19 @@ export function parseDateVi(text: string): string | null {
  * While typing forward, add the "/" a phone's numeric keypad does not have (issue #58):
  * "15" → "15/", "15/01" → "15/01/". A separator typed right after one we added is never
  * doubled: "/" is dropped ("15//" never happens), "-" or "." replaces it, so "15-01-2027"
- * typed in full stays as typed. ISO typed by hand still works (PR #60 review): "-" after
- * "20/26/" means those four digits were a year → "2026-" (only 19xx/20xx with xx > 12:
- * "20/12/" stays 20 December; a trip is never in 2001–2012). Deleting, editing in the
- * middle (caret not at the end) and pasting are left alone; parseDateVi reads
- * "15012027" too.
+ * typed in full stays as typed. ISO typed by hand still works (PR #60 review): no "/"
+ * after "20/26" (no month 26), and the "-" typed next makes those four digits the year
+ * → "2026-" — only then, so a mistyped month is never silently rewritten ("20/13" stays
+ * on screen, red). Deleting, editing in the middle (caret not at the end) and pasting are
+ * left alone; parseDateVi reads "15012027" and keypad ISO "20/260115" too.
  */
 export function autoSlash(prev: string, next: string, caretAtEnd: boolean): string {
   if (!caretAtEnd || next.length !== prev.length + 1 || !next.startsWith(prev)) return next;
   const typed = next.at(-1)!;
-  if ('/.-'.includes(typed) && prev.endsWith('/')) {
-    // Only when it cannot be a day/month: "20/26/" (month 26) is 2026, but "20/12/" is
-    // 20 December followed by a habit "-" (PR #60 review).
-    const year = /^(19|20)\/(\d{2})\/$/.exec(prev);
-    if (typed === '-' && year && Number(year[2]) > 12) return `${year[1]}${year[2]}-`;
+  if ('/.-'.includes(typed) && prev.endsWith('/'))
     return typed === '/' ? prev : prev.slice(0, -1) + typed;
-  }
+  const year = /^(19|20)\/(\d{2})$/.exec(prev);
+  if (typed === '-' && year && Number(year[2]) > 12) return `${year[1]}${year[2]}-`;
   // Only after a possible day (≤ 31) or month (≤ 12): "5" then "1" meant 5 January, and
   // "51/" would hide that a leading zero is needed — "51" left as is reads as not a date
   // yet (PR #60 review).
@@ -131,8 +135,5 @@ export function autoSlash(prev: string, next: string, caretAtEnd: boolean): stri
   const month = /^(\d{1,2})\/(\d{2})$/.exec(next);
   if (!month) return next;
   const mo = Number(month[2]);
-  if (mo >= 1 && mo <= 12) return `${next}/`;
-  // "20/26": no month 26 — the start of an ISO year, typed by hand → "2026".
-  if (/^(19|20)$/.test(month[1]!)) return `${month[1]}${month[2]}`;
-  return next;
+  return mo >= 1 && mo <= 12 ? `${next}/` : next;
 }
