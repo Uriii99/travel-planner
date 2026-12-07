@@ -4,6 +4,7 @@ import { normName, useDuplicateConfirm } from '../../components/useDuplicateConf
 import { btnPrimary, INPUT_CLS, pickerCls } from '../../components/ui';
 import { DateInput } from '../../components/DateInput';
 import { MoneyInput } from '../../components/MoneyInput';
+import { OutsideRangeNote } from '../../components/OutsideRangeNote';
 import { TimeInput } from '../../components/TimeInput';
 import { useTimeFields } from '../../lib/useTimeFields';
 import { joinDateTime } from '../../lib/time';
@@ -151,6 +152,7 @@ export function BookingForm({
                 />
               </div>
             </div>
+            <OutsideRangeNote trip={trip} date={v.start.slice(0, 10)} />
           </div>
           <div>
             <span className={labelCls}>
@@ -187,6 +189,7 @@ export function BookingForm({
                 />
               </div>
             </div>
+            <OutsideRangeNote trip={trip} date={v.end.slice(0, 10)} />
           </div>
 
           <div className="flex gap-2">

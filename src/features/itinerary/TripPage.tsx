@@ -72,6 +72,7 @@ import { SpeedDial } from '../../components/SpeedDial';
 import { BookingForm } from '../bookings/BookingForm';
 import { bookingEventsOn, bookingSelectId, mergeTimeline } from '../bookings/bookingTimeline';
 import { BookingTimelineRow } from './BookingTimelineRow';
+import { OutsidePlanSection } from './OutsidePlanSection';
 import { ChecklistItemDialog } from '../checklist/ChecklistItemDialog';
 import { btnPrimary, btnSecondary } from '../../components/ui';
 import { EmptyState } from '../../components/EmptyState';
@@ -997,6 +998,7 @@ function Itinerary({
                 Thêm hoạt động
               </button>
             )}
+            <OutsidePlanSection trip={trip} onOpenBooking={onOpenBooking} />
           </section>
           <section className={pane === 'list' ? 'hidden lg:block' : ''}>
             <div className="lg:sticky lg:top-18">

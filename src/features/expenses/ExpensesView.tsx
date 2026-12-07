@@ -1,5 +1,5 @@
 import { BudgetReport } from './BudgetReport';
-import { Pencil, Plus, Trash2, Wallet } from 'lucide-react';
+import { Pencil, Plus, Trash2, TriangleAlert, Wallet } from 'lucide-react';
 import {
   CATEGORY_CHIP,
   EXPENSE_CATEGORIES,
@@ -13,6 +13,7 @@ import { Button } from '../../components/Button';
 import { Chip } from '../../components/Chip';
 import { formatDayMonth, weekdayVi } from '../../lib/dates';
 import { formatVnd } from '../../lib/money';
+import { isOutsideTrip } from '../../lib/tripRange';
 import { sumExpenses } from '../../lib/todayLogic';
 import { deleteExpense, restoreExpense } from '../../store/tripOps';
 import { showToast, useToast } from '../../store/toast';
@@ -276,8 +277,15 @@ export function ExpensesView({
         [...byDate.entries()].map(([date, items]) => (
           <section key={date} className="overflow-hidden rounded-card border bg-white">
             <header className="flex items-center justify-between border-b bg-slate-50 px-4 py-2.5">
-              <p className="text-sm font-medium">
+              <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
                 {weekdayVi(date)}, {formatDayMonth(date)}
+                {/* Issue #61: an entry dated outside the trip range says so on its group. */}
+                {isOutsideTrip(trip, date) && (
+                  <Chip tone="amber">
+                    <TriangleAlert size={12} aria-hidden="true" />
+                    Ngoài lịch trình
+                  </Chip>
+                )}
               </p>
               <p className="text-sm font-semibold text-slate-700 tabular-nums">
                 {formatVnd(sumExpenses(items))}

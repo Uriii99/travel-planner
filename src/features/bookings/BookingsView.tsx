@@ -10,15 +10,18 @@ import {
   Plane,
   Plus,
   Ticket,
+  TriangleAlert,
   TrainFront,
   Trash2,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { Chip } from '../../components/Chip';
 import { EmptyState } from '../../components/EmptyState';
 import { btnPrimary, CARD_CLS } from '../../components/ui';
 import { daysBetween, formatDayMonth, nowInVietnamLocal, weekdayVi } from '../../lib/dates';
 import { googleMapsUrl } from '../../lib/maps';
 import { formatVnd } from '../../lib/money';
+import { bookingOutsideTrip } from '../../lib/tripRange';
 import {
   addBooking,
   deleteBooking,
@@ -154,7 +157,13 @@ export function BookingsView({
   };
 
   const card = (b: Booking) => (
-    <TicketCard key={b.id} b={b} onEdit={() => setForm({ edit: b })} onDelete={removeBooking} />
+    <TicketCard
+      key={b.id}
+      b={b}
+      outside={bookingOutsideTrip(trip, b)}
+      onEdit={() => setForm({ edit: b })}
+      onDelete={removeBooking}
+    />
   );
 
   return (
@@ -261,10 +270,13 @@ export function BookingsView({
 
 function TicketCard({
   b,
+  outside,
   onEdit,
   onDelete,
 }: {
   b: Booking;
+  /** Issue #61: a date falls outside the trip range — say so on the card. */
+  outside: boolean;
   onEdit: () => void;
   onDelete: (b: Booking) => void;
 }) {
@@ -288,7 +300,15 @@ function TicketCard({
               <Icon size={16} aria-hidden="true" />
             </span>
             <div className="min-w-0">
-              <p className="text-xs text-slate-500">{BOOKING_TYPE_LABEL[b.type]}</p>
+              <p className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                {BOOKING_TYPE_LABEL[b.type]}
+                {outside && (
+                  <Chip tone="amber">
+                    <TriangleAlert size={12} aria-hidden="true" />
+                    Ngoài lịch trình
+                  </Chip>
+                )}
+              </p>
               <p className="leading-tight font-medium break-words">{b.title}</p>
             </div>
           </div>
