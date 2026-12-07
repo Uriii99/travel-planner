@@ -257,6 +257,34 @@ describe('<PlaceField> a link whose address cannot be located (issue #59)', () =
     expect(mapsHref()).toBe(MEEK_SHORT);
   });
 
+  it('a late reverse lookup from an earlier plain click never replaces the link’s address (PR #60 review)', async () => {
+    const { reversePlace } = await import('../../lib/geo');
+    vi.mocked(reversePlace).mockImplementationOnce(
+      () =>
+        new Promise((r) =>
+          setTimeout(() => r({ name: 'x', lat: 0, lng: 0, address: 'Reverse lookup' }), 500),
+        ),
+    );
+    render(<Field />);
+    fireEvent.click(screen.getByRole('button', { name: 'Chọn trên bản đồ' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'điểm trên bản đồ' })); // plain pin P
+    fireEvent.click(screen.getByRole('button', { name: 'Đổi địa điểm' }));
+    resolveReturns({ url: MEEK, query: 'Meek Home', address: ADDRESS, candidates: [] });
+    await paste(MEEK_SHORT);
+    fireEvent.click(screen.getByRole('button', { name: 'Ghim “Meek Home” trên bản đồ' }));
+    fireEvent.click(screen.getByRole('button', { name: 'điểm trên bản đồ' })); // same point P
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(600); // the old reverse lookup comes back now
+    });
+    expect(
+      screen.getByText(`${ADDRESS} · 11.93712, 108.45921 · từ link Google Maps`),
+    ).toBeDefined();
+    expect(screen.queryByText(/Reverse lookup/)).toBeNull();
+  });
+
   it('"Đổi địa điểm" then a map click is a NEW place — not the old link again (PR #60 review)', async () => {
     resolveReturns({ url: MEEK, query: 'Meek Home', address: ADDRESS, candidates: [] });
     render(<Field />);

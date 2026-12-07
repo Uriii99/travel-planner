@@ -1,5 +1,5 @@
 import { CalendarDays } from 'lucide-react';
-import { type MouseEvent, useState } from 'react';
+import { type MouseEvent, useRef, useState } from 'react';
 import { autoSlash, formatDateVi, isValidDate, parseDateVi, weekdayVi } from '../lib/dates';
 
 type Props = {
@@ -16,9 +16,18 @@ type Props = {
   allowEmpty?: boolean;
 };
 
-/** A mouse/trackpad: the only case where the script opens the picker (issue #57). */
-const finePointer = () =>
-  typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: fine)').matches;
+/**
+ * Chromium with a mouse/trackpad: the only case where the script opens the picker. There a
+ * click on the date text only focuses it (the picker opens from its own small indicator).
+ * Everywhere else the browser opens it from the click itself — touch (issue #57), Firefox,
+ * Safari incl. an iPad with a trackpad — and a second open from showPicker() would toggle
+ * it shut or do nothing, so the click is left alone (PR #60 review). `userAgentData`
+ * exists in Chromium only.
+ */
+const chromiumMouse = () =>
+  typeof window !== 'undefined' &&
+  !!window.matchMedia?.('(pointer: fine)').matches &&
+  'userAgentData' in navigator;
 
 /**
  * Date field that always reads dd/mm/yyyy. A native `<input type="date">` shows the
@@ -69,17 +78,25 @@ export function DateInput({
 
   const openPicker = (e: MouseEvent<HTMLInputElement>) => {
     const el = e.currentTarget;
-    // Touch: the tap itself opens the native picker. No showPicker() support: leave the
-    // browser's own click alone.
-    if (!finePointer() || typeof el.showPicker !== 'function') return;
-    // A browser that opens its picker on click by itself (Firefox) must not get a second
-    // open from showPicker() in the same click — that toggles it shut (PR #60 review).
-    e.preventDefault();
+    // Never preventDefault: if showPicker() is refused (cross-origin frame…), the click
+    // still focuses the field as usual instead of being swallowed (PR #60 review).
+    if (!chromiumMouse() || typeof el.showPicker !== 'function') return;
     try {
       el.showPicker();
     } catch {
-      // not allowed here (e.g. inside a cross-origin frame): nothing more to do
+      // not allowed here: the browser's own click handling stands
     }
+  };
+
+  // A wheel date below `min` is shown in red, but the picker itself snaps back to
+  // `value` — picking that same day again fires no change. Opening the picker again
+  // drops the rejected date, so the field never stays red over the saved one.
+  const rejectedPick = useRef(false);
+  const onPickerFocus = () => {
+    if (!rejectedPick.current) return;
+    rejectedPick.current = false;
+    setDraft(formatDateVi(value));
+    setBad(false);
   };
 
   return (
@@ -98,6 +115,7 @@ export function DateInput({
           value={draft}
           onChange={(e) => {
             const el = e.target;
+            rejectedPick.current = false; // typing now: the text is the user's own
             setDraft(autoSlash(draft, el.value, el.selectionStart === el.value.length));
           }}
           onBlur={commit}
@@ -124,6 +142,7 @@ export function DateInput({
           value={value}
           min={min}
           onClick={openPicker}
+          onFocus={onPickerFocus}
           // Keys never edit its hidden segments (focused after a click, then Esc + typing
           // would save a date nobody saw): the text field is where dates are typed. Enter /
           // Space open the picker — a screen reader user reaching it can still use it.
@@ -145,8 +164,10 @@ export function DateInput({
             if (min && picked < min) {
               setDraft(formatDateVi(picked));
               setBad(true);
+              rejectedPick.current = true;
               return;
             }
+            rejectedPick.current = false;
             onChange(picked);
           }}
           className="absolute inset-y-0 right-0 w-11 cursor-pointer text-base opacity-0"

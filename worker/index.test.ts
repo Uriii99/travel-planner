@@ -214,7 +214,7 @@ describe('GET /api/geo/resolve — link that only names the place (issue #2)', (
     expect(photonQueries(m)).toEqual(['5 Khe Sanh, Đà Lạt']);
   });
 
-  it('Photon finds nothing → 200 with empty candidates (no dead error), all 4 queries tried', async () => {
+  it('Photon finds nothing → 200 with empty candidates (no dead error), all 3 queries tried', async () => {
     const m = network(() => []);
     const res = await resolve(SHORT);
     expect(res.status).toBe(200);
@@ -228,7 +228,6 @@ describe('GET /api/geo/resolve — link that only names the place (issue #2)', (
       '5 Khe Sanh, Đà Lạt',
       'Win Villa Coffee Đà Lạt',
       'Win Villa Coffee',
-      'Khe Sanh, Đà Lạt',
     ]);
   });
 
@@ -238,7 +237,8 @@ describe('GET /api/geo/resolve — link that only names the place (issue #2)', (
       11.9365,
       108.4586,
     );
-    network((q) => (q === 'Khe Sanh, Đà Lạt' ? [street] : []));
+    // what Photon really answers for the address when OSM lacks the number
+    network((q) => (q === '5 Khe Sanh, Đà Lạt' ? [street] : []));
     const body = (await (await resolve(SHORT)).json()) as Record<string, unknown>;
     expect(body.place).toBeUndefined();
     expect(body.candidates).toHaveLength(1);
@@ -294,7 +294,10 @@ describe('GET /api/geo/resolve — link that only names the place (issue #2)', (
     });
     const res = await resolve(SHORT);
     expect(res.status).toBe(200);
-    expect(((await res.json()) as { candidates: unknown[] }).candidates).toEqual([]);
+    const body = (await res.json()) as { candidates: unknown[]; partial?: boolean };
+    expect(body.candidates).toEqual([]);
+    // told apart from a real "nothing relevant" (PR #60 review)
+    expect(body.partial).toBe(true);
   });
 
   it('answers are cached per link (short links never change): second call fetches nothing', async () => {

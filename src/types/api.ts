@@ -10,5 +10,13 @@ import type { Place } from './trip';
  * link's text, "44 Khe Sanh, Xuân Hương - Đà Lạt, Lâm Đồng"; may be empty — issue #59).
  */
 export type GeoResolveResponse =
-  | { url: string; place?: Place; candidates?: Place[]; query?: string; address?: string }
+  | {
+      url: string;
+      place?: Place;
+      candidates?: Place[];
+      query?: string;
+      address?: string;
+      /** Some lookup went unanswered (Photon down/slow): an empty list is not final. */
+      partial?: boolean;
+    }
   | { error: string };

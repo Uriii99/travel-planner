@@ -159,6 +159,10 @@ export async function placeFromMapsLink(
     throw new GeoError(
       'Link này không có tên hay tọa độ của địa điểm — mở địa điểm trên Google Maps rồi bấm Chia sẻ.',
     );
+  // Photon did not answer (down / too slow) and nothing was found: not "this place cannot
+  // be located" — a retry may well find it (PR #60 review).
+  if (data.partial && data.candidates.length === 0)
+    throw new GeoError('Chưa tra được vị trí — dịch vụ bản đồ đang chậm, thử lại sau ít phút');
   return {
     candidates: data.candidates.map((p) => ({ ...p, mapsUrl: url })),
     query: data.query,

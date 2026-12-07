@@ -53,6 +53,11 @@ describe('dd/mm/yyyy helpers', () => {
     expect(autoSlash('1', '15', false)).toBe('15'); // editing in the middle
     expect(autoSlash('', '15012027', true)).toBe('15012027'); // a paste
     expect(autoSlash('9', '9/', true)).toBe('9/'); // own separator after one digit kept
+    // only after a possible day / month (PR #60 review): "51" is not a day — no "51/"
+    expect(autoSlash('5', '51', true)).toBe('51');
+    expect(autoSlash('00', '00', true)).toBe('00');
+    expect(autoSlash('15/1', '15/13', true)).toBe('15/13');
+    expect(autoSlash('20/2', '20/26', true)).toBe('2026'); // no month 26: an ISO year
   });
 });
 
@@ -185,21 +190,64 @@ describe('<DateInput> calendar on iOS (issue #57)', () => {
     expect(show).not.toHaveBeenCalled();
   });
 
-  it('mouse: showPicker() opens it; a browser that refuses does not throw', () => {
+  const chromium = (on: boolean) => {
+    if (on) Object.defineProperty(navigator, 'userAgentData', { value: {}, configurable: true });
+    else Reflect.deleteProperty(navigator, 'userAgentData');
+  };
+  afterEach(() => chromium(false));
+
+  it('Chromium + mouse: showPicker() opens it; the click itself is never cancelled', () => {
     pointer(true);
+    chromium(true);
     render(<Harness />);
     const show = vi.fn();
     picker().showPicker = show;
-    // the browser's own click-open is cancelled: Firefox would open it twice (toggle shut)
-    expect(fireEvent.click(picker())).toBe(false);
+    expect(fireEvent.click(picker())).toBe(true); // not swallowed if showPicker is refused
     expect(show).toHaveBeenCalledTimes(1);
     picker().showPicker = () => {
       throw new DOMException('not allowed', 'NotAllowedError');
     };
-    expect(() => fireEvent.click(picker())).not.toThrow();
-    // no showPicker() at all: the browser's own click is left to open it
-    (picker() as { showPicker?: unknown }).showPicker = undefined;
+    expect(fireEvent.click(picker())).toBe(true); // refused: the click still focuses
+  });
+
+  it('Firefox / Safari / iPad + trackpad: their own click opens it — no showPicker() (PR #60 review)', () => {
+    pointer(true); // a mouse…
+    chromium(false); // …but not Chromium
+    render(<Harness />);
+    const show = vi.fn();
+    picker().showPicker = show;
     expect(fireEvent.click(picker())).toBe(true);
+    expect(show).not.toHaveBeenCalled(); // no second open toggling it shut
+  });
+
+  it('a rejected wheel date (below min) is dropped when the picker opens again (PR #60 review)', () => {
+    function WithMin() {
+      const [v, setV] = useState('2027-01-12');
+      return <DateInput aria-label="Ngày" value={v} onChange={setV} min="2027-01-10" />;
+    }
+    render(<WithMin />);
+    const text = screen.getByLabelText<HTMLInputElement>('Ngày');
+    fireEvent.change(picker(), { target: { value: '2027-01-05' } });
+    expect(text.value).toBe('05/01/2027');
+    expect(text.getAttribute('aria-invalid')).toBe('true');
+    // reopening the wheel (picking the saved day again fires no change)
+    fireEvent.focus(picker());
+    expect(text.value).toBe('12/01/2027');
+    expect(text.getAttribute('aria-invalid')).toBeNull();
+  });
+
+  it('a typed draft is not discarded by focusing the picker', () => {
+    function WithMin() {
+      const [v, setV] = useState('2027-01-12');
+      return <DateInput aria-label="Ngày" value={v} onChange={setV} min="2027-01-10" />;
+    }
+    render(<WithMin />);
+    const text = screen.getByLabelText<HTMLInputElement>('Ngày');
+    fireEvent.change(picker(), { target: { value: '2027-01-05' } }); // rejected wheel date…
+    fireEvent.change(text, { target: { value: '31/02/2026' } }); // …then the user types
+    fireEvent.blur(text);
+    fireEvent.focus(picker());
+    expect(text.value).toBe('31/02/2026'); // still the user's own text, in red
   });
 
   it('Enter / Space on it open the picker (screen reader users) (PR #60 review)', () => {

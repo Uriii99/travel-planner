@@ -218,13 +218,13 @@ describe('mapsTextQuery / splitMapsQuery', () => {
     });
   });
 
-  it('query variants: address, name + town, name, street + town (the full string finds nothing)', () => {
+  it('query variants: address, name + town, name (the full string finds nothing)', () => {
     const q = splitMapsQuery(mapsTextQuery(ISSUE_URL)!);
     expect(queryVariants(q)).toEqual([
       { text: '5 Khe Sanh, Đà Lạt', kind: 'address' }, // issue #59: most specific first
       { text: 'Win Villa Coffee Đà Lạt', kind: 'name' },
       { text: 'Win Villa Coffee', kind: 'name' },
-      { text: 'Khe Sanh, Đà Lạt', kind: 'street' },
+      // no bare "Khe Sanh, Đà Lạt": the address query already returns the street
     ]);
   });
 });
@@ -370,6 +370,21 @@ describe('placeFromMapsLink — no more dead "Link này không có tọa độ"'
       query: 'Win Villa Coffee',
       address: '5 Khe Sanh, Đà Lạt', // issue #59: the app can say what it could not find
       candidates: [],
+    });
+  });
+
+  it('Photon unanswered and nothing found → "try again", not "cannot be located" (PR #60 review)', async () => {
+    api({ url: ISSUE_URL, query: 'Win Villa Coffee', candidates: [], partial: true });
+    await expect(placeFromMapsLink(SHORT, 'x', signal)).rejects.toThrow('thử lại sau ít phút');
+    // partial but with suggestions: they are still offered
+    api({
+      url: ISSUE_URL,
+      query: 'Win Villa Coffee',
+      partial: true,
+      candidates: [{ name: 'Win Villa Coffee', lat: 1, lng: 2 }],
+    });
+    expect(await placeFromMapsLink(SHORT, 'x', signal)).toMatchObject({
+      candidates: [{ name: 'Win Villa Coffee' }],
     });
   });
 

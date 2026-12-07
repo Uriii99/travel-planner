@@ -56,14 +56,16 @@ export function splitMapsQuery(q: string): MapsQuery {
   };
 }
 
-export type QueryKind = 'address' | 'name' | 'street';
+export type QueryKind = 'address' | 'name';
 
 /**
  * Photon queries to try, most specific first. The whole Google string returns nothing
  * (Photon does not take a full Vietnamese address), so the address goes first as
  * "house number street, town" — the most specific thing the link holds (issue #59: a
  * name like "Meek Home" alone only finds other homestays). Then name + town and name
- * alone; the bare street is the last resort. Duplicates dropped.
+ * alone. No bare "street, town" query any more: the address query already returns the
+ * street when OSM lacks the number (real data 07/12/2026), and a 4th call did not fit the
+ * time budget (PR #60 review). Duplicates dropped.
  */
 export function queryVariants(q: MapsQuery): { text: string; kind: QueryKind }[] {
   const town = q.localities.at(-2) ?? q.localities.at(-1); // "Đà Lạt" before the province
@@ -71,7 +73,6 @@ export function queryVariants(q: MapsQuery): { text: string; kind: QueryKind }[]
     { text: q.streetAddress && town ? `${q.streetAddress}, ${town}` : undefined, kind: 'address' },
     { text: town ? `${q.name} ${town}` : undefined, kind: 'name' },
     { text: q.name, kind: 'name' },
-    { text: q.street && town ? `${q.street}, ${town}` : undefined, kind: 'street' },
   ];
   const seen = new Set<string>();
   return list.filter((v): v is { text: string; kind: QueryKind } => {
@@ -195,7 +196,11 @@ function glueHouseNumber(s: string): string {
  * and offering it invites a wrong pick.
  */
 export function isRelevant(q: MapsQuery, c: Place): boolean {
-  if (sameName(q, c)) return true;
+  const name = fold(q.name);
+  const cName = fold(c.name);
+  // The link's whole name, as whole words ("hoa" is not in "khoa homestay"), anywhere —
+  // a chain's other branches are the user's call (PR #60 review).
+  if (name.length >= 3 && hasWords(cName, name)) return true;
   const where = fold(`${c.name} ${c.address ?? ''}`);
   // No town to check against (e.g. only "Phường 1"): a street name like Trần Hưng Đạo is
   // in every city — not evidence of anything (PR #60 review).

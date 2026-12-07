@@ -800,7 +800,9 @@ app.get('/geo/resolve', async (c) => {
   const url = isGoogleMapsUrl(input) ? input : await followShortLink(input, budget);
   if (!url) return c.json<GeoResolveResponse>({ error: 'Could not resolve link' }, 422);
   const { found, complete } = await locateByText(url, budget);
-  const body: GeoResolveResponse = { url, ...found };
+  // `partial`: some Photon query went unanswered (outage, spent budget). With nothing
+  // found, the app then says "try again" instead of "this place cannot be located".
+  const body: GeoResolveResponse = { url, ...found, ...(complete ? {} : { partial: true }) };
   // Only answers worth keeping. A full answer: 30 days, or one day for a real "nothing
   // relevant" (OSM may add it). Some query unanswered (outage, spent budget): suggestions
   // already found are kept one day — a slow Photon must not cost every paste 8 s again —

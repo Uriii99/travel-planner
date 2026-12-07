@@ -23,8 +23,7 @@ describe('issue #59 — the link’s address is searched first', () => {
     expect(queryVariants(MEEK).map((v) => v.text)).toEqual([
       '44 Khe Sanh, Đà Lạt',
       'Meek Home Đà Lạt',
-      'Meek Home',
-      'Khe Sanh, Đà Lạt',
+      'Meek Home', // no 4th "street, town" query: the address one returns the street
     ]);
     expect(queryVariants(MEEK)[0]!.kind).toBe('address');
   });
@@ -107,6 +106,15 @@ describe('isRelevant — no unrelated suggestions', () => {
     // the town's own words are not distinctive: "Chợ Đà Lạt" ≠ "Hotel Đà Lạt"
     const market = splitMapsQuery('Chợ Đà Lạt, Nguyễn Thị Minh Khai, Phường 1 - Đà Lạt, Lâm Đồng');
     expect(isRelevant(market, at('Hotel Đà Lạt', 'Phường 2, Đà Lạt'))).toBe(false);
+  });
+
+  it('names match as whole words; a shared name word only in the link’s town (PR #60 review)', () => {
+    const hoa = splitMapsQuery('Hoa, 3 Hai Bà Trưng, Phường 6 - Đà Lạt, Lâm Đồng');
+    expect(isRelevant(hoa, at('Khoa Homestay', 'Hoàn Kiếm, Hà Nội'))).toBe(false);
+    expect(isRelevant(hoa, at('Hoa Homestay', 'Hoàn Kiếm, Hà Nội'))).toBe(true); // its name
+    const hs = splitMapsQuery('Homestay Khe Sanh, 9 Lê Lai, Phường 1 - Đà Lạt, Lâm Đồng');
+    expect(isRelevant(hs, at('Khe Sanh', 'Hướng Hóa, Quảng Trị'))).toBe(false);
+    expect(isRelevant(hs, at('Khe Sanh', 'Xuân Hương, Đà Lạt'))).toBe(true);
   });
 
   it('a link without a street: only its own name is relevant', () => {

@@ -170,6 +170,8 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
   const pickOnMap = (lat: number, lng: number) => {
     const link = pendingLink.current;
     if (link) {
+      // A reverse lookup from an earlier plain click must not replace the link's address.
+      reverseAbort.current?.abort();
       // Google's own name and address are better than a reverse lookup of the click; the
       // link stays pending so a second click can still nudge the pin — moving only the
       // point, so a name edited in the card is kept (PR #60 review).

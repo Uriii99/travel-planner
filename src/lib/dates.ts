@@ -123,5 +123,16 @@ export function autoSlash(prev: string, next: string, caretAtEnd: boolean): stri
     if (typed === '-' && year && Number(year[2]) > 12) return `${year[1]}${year[2]}-`;
     return typed === '/' ? prev : prev.slice(0, -1) + typed;
   }
-  return /^(\d{2}|\d{1,2}\/\d{2})$/.test(next) ? `${next}/` : next;
+  // Only after a possible day (≤ 31) or month (≤ 12): "5" then "1" meant 5 January, and
+  // "51/" would hide that a leading zero is needed — "51" left as is reads as not a date
+  // yet (PR #60 review).
+  const day = /^(\d{2})$/.exec(next);
+  if (day) return Number(day[1]) >= 1 && Number(day[1]) <= 31 ? `${next}/` : next;
+  const month = /^(\d{1,2})\/(\d{2})$/.exec(next);
+  if (!month) return next;
+  const mo = Number(month[2]);
+  if (mo >= 1 && mo <= 12) return `${next}/`;
+  // "20/26": no month 26 — the start of an ISO year, typed by hand → "2026".
+  if (/^(19|20)$/.test(month[1]!)) return `${month[1]}${month[2]}`;
+  return next;
 }
