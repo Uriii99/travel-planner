@@ -106,8 +106,10 @@ export function parseDateVi(text: string, slashesAreAuto = false): string | null
   const ymd = /^(19|20)\/?(\d{2})\/?(\d{2})(\d{2})$/.exec(t);
   const yearFirst = ymd ? dateOf(Number(ymd[1]! + ymd[2]!), Number(ymd[3]), Number(ymd[4])) : null;
   if (dayFirst && Number(dayFirst.slice(0, 4)) >= 1900) return dayFirst;
-  // Before 1900: keypad ISO only if no separator in it was typed by the user — else red.
-  if (dayFirst) return slashesAreAuto || /^\d+$/.test(t) ? yearFirst : null;
+  // Shaped dd/mm/yyyy but no usable date that way (year before 1900, or before 1000 —
+  // "20/12/0215" meant 2015): keypad ISO only if no separator in it was typed by the
+  // user — else red, never another date (PR #60 review).
+  if (vi) return slashesAreAuto || /^\d+$/.test(t) ? yearFirst : null;
   return yearFirst;
 }
 

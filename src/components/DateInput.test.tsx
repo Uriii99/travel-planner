@@ -30,7 +30,9 @@ describe('dd/mm/yyyy helpers', () => {
     // keypad ISO for 2001–2012: never a year before 1900 (PR #60 review)
     expect(parseDateVi('20/11/1225', true)).toBe('2011-12-25'); // what autoSlash leaves
     expect(parseDateVi('20101231')).toBe('2010-12-31'); // digits only: keypad ISO
-    expect(parseDateVi('20/12/0506')).toBe('2012-05-06'); // no day-first date at all
+    expect(parseDateVi('20/12/0506', true)).toBe('2012-05-06'); // keypad: no day-first date
+    expect(parseDateVi('20/12/0215')).toBeNull(); // own slashes, a 3-digit slip (PR #60 review)
+    expect(parseDateVi('20/01/0520')).toBeNull();
     // slashes typed by the user: a year slip is red, never another date (PR #60 review)
     expect(parseDateVi('20/01/1015')).toBeNull();
     expect(parseDateVi('20/11/1225')).toBeNull();
@@ -236,7 +238,7 @@ describe('<DateInput> calendar on iOS (issue #57)', () => {
   // by the user agent: `userAgentData` is missing over plain http (LAN) — PR #60 review
   const browser = (ua: string) =>
     Object.defineProperty(navigator, 'userAgent', { value: ua, configurable: true });
-  const chromium = (on: boolean) => browser(on ? UA.chrome : UA.firefox);
+  const chromium = (on: boolean) => browser(on ? UA.chrome : UA.ipadSafari);
   afterEach(() => Reflect.deleteProperty(navigator, 'userAgent'));
 
   it('Chromium + mouse: showPicker() opens it; the click itself is never cancelled', () => {
@@ -255,7 +257,7 @@ describe('<DateInput> calendar on iOS (issue #57)', () => {
 
   it('Firefox / Safari / iPad + trackpad / Android + mouse: their own click opens it — no showPicker() (PR #60 review)', () => {
     pointer(true); // a mouse…
-    for (const ua of [UA.firefox, UA.ipadSafari, UA.ipadChrome, UA.androidChrome]) {
+    for (const ua of [UA.ipadSafari, UA.ipadChrome, UA.androidChrome]) {
       browser(ua); // …but not Chromium (Chrome on iPad is WebKit)
       render(<Harness />);
       const show = vi.fn();
@@ -271,6 +273,21 @@ describe('<DateInput> calendar on iOS (issue #57)', () => {
     chromium(true);
     render(<Harness />);
     expect(picker().className).toContain('[&::-webkit-calendar-picker-indicator]:hidden');
+  });
+
+  it('Firefox and headless Chrome with a mouse: showPicker() opens it too (PR #60 review)', () => {
+    pointer(true);
+    const headless =
+      'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.0.0 Safari/537.36';
+    for (const ua of [UA.firefox, headless]) {
+      browser(ua);
+      render(<Harness />);
+      const show = vi.fn();
+      picker().showPicker = show;
+      expect(fireEvent.click(picker())).toBe(true);
+      expect(show).toHaveBeenCalledTimes(1);
+      cleanup();
+    }
   });
 
   it('a 2-in-1 folded into tablet mode after render: the click still opens it (PR #60 review)', () => {
@@ -308,6 +325,10 @@ describe('<DateInput> calendar on iOS (issue #57)', () => {
     fireEvent.blur(picker()); // wheel closed: "Lưu" would not save 05/01 — so not shown
     expect(text.value).toBe('12/01/2027');
     expect(text.getAttribute('aria-invalid')).toBeNull();
+    // …but never a silent undo: it says why (PR #60 review), until the next interaction
+    expect(screen.getByRole('alert').textContent).toBe('Ngày phải từ 10/01/2027 trở đi');
+    fireEvent.focus(picker());
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('a rejected wheel date (below min) is dropped when the picker opens again (PR #60 review)', () => {

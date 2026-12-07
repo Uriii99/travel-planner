@@ -17,19 +17,21 @@ type Props = {
 };
 
 /**
- * Chromium with a mouse/trackpad: the only case where the script opens the picker. There a
- * click on the date text only focuses it (the picker opens from its own small indicator).
- * Everywhere else the browser opens it from the click itself — touch (issue #57), Firefox,
- * Safari incl. an iPad with a trackpad — and a second open from showPicker() would toggle
- * it shut or do nothing, so the click is left alone (PR #60 review). Chromium is told by
- * its user agent: `userAgentData` exists only on HTTPS, and the app is also opened over
- * plain http on the LAN. Chrome/Edge on iOS are WebKit and say "CriOS/" / "EdgiOS/", so
- * they do not match.
+ * Desktop Chromium or Firefox with a mouse/trackpad: the cases where the script opens the
+ * picker. There a click on the date text only focuses it (the picker opens from the
+ * browser's own small calendar button — clipped or not under the cursor in our 44 px
+ * input; Firefox 109+ too, PR #60 review). Everywhere else the browser opens it from the
+ * click itself — touch (issue #57), Safari incl. an iPad with a trackpad — and a second
+ * open from showPicker() would toggle it shut or do nothing, so the click is left alone
+ * (PR #60 review). Told by the user agent: `userAgentData` exists only on HTTPS, and the
+ * app is also opened over plain http on the LAN. No word boundary: "HeadlessChrome/"
+ * (Playwright) is Chromium too. Chrome/Edge/Firefox on iOS are WebKit and say "CriOS/" /
+ * "EdgiOS/" / "FxiOS/", so they do not match.
  */
-const chromiumMouse = () =>
+const scriptOpensPicker = () =>
   typeof window !== 'undefined' &&
   !!window.matchMedia?.('(pointer: fine)').matches &&
-  /\b(Chrome|Chromium|Edg)\//.test(navigator.userAgent) &&
+  /(Chrome|Chromium|Edg|Firefox)\//.test(navigator.userAgent) &&
   // Android Chrome opens its picker from the click itself, mouse or not (DeX, a tablet
   // with a mouse): showPicker() on top would be the double open (PR #60 review).
   !/Android/.test(navigator.userAgent);
@@ -89,7 +91,7 @@ export function DateInput({
   // Decided once per render and used by BOTH the hidden indicator and openPicker: read
   // again at click time, a 2-in-1 folded into tablet mode would have the indicator hidden
   // AND no showPicker() — nothing left to open the picker (PR #60 review).
-  const scriptOpens = chromiumMouse();
+  const scriptOpens = scriptOpensPicker();
 
   const openPicker = (e: MouseEvent<HTMLInputElement>) => {
     const el = e.currentTarget;
@@ -108,15 +110,19 @@ export function DateInput({
   // date on screen that a "Lưu" would silently not save (PR #60 review). Opening it again
   // does the same: the picker snaps back to `value`, so re-picking that day fires nothing.
   const rejectedPick = useRef(false);
-  const dropRejectedPick = () => {
+  // Closed on a date below `min`: back to the saved date, and say why — never a silent
+  // undo that looks like a broken picker (PR #60 review). Gone at the next interaction.
+  const [minNote, setMinNote] = useState(false);
+  const dropRejectedPick = (closing: boolean) => {
     if (!rejectedPick.current) return;
     rejectedPick.current = false;
     setDraft(formatDateVi(value));
     setBad(false);
+    setMinNote(closing);
   };
 
   return (
-    <span className="inline-flex w-full min-w-0 items-center gap-1">
+    <span className="inline-flex w-full min-w-0 flex-wrap items-center gap-1">
       <span
         className={`relative flex min-w-0 flex-1 items-center focus-within:border-brand-500 ${className}`}
       >
@@ -132,6 +138,7 @@ export function DateInput({
           onChange={(e) => {
             const el = e.target;
             rejectedPick.current = false; // typing now: the text is the user's own
+            setMinNote(false);
             const raw = el.value;
             const atEnd = el.selectionStart === raw.length;
             const next = autoSlash(draft, raw, atEnd);
@@ -166,8 +173,11 @@ export function DateInput({
           value={value}
           min={min}
           onClick={openPicker}
-          onFocus={dropRejectedPick}
-          onBlur={dropRejectedPick}
+          onFocus={() => {
+            setMinNote(false);
+            dropRejectedPick(false);
+          }}
+          onBlur={() => dropRejectedPick(true)}
           // Keys never edit its hidden segments (focused after a click, then Esc + typing
           // would save a date nobody saw): the text field is where dates are typed. Enter /
           // Space open the picker — a screen reader user reaching it can still use it.
@@ -195,6 +205,7 @@ export function DateInput({
               return;
             }
             rejectedPick.current = false;
+            setMinNote(false);
             onChange(picked);
           }}
           // Chromium + mouse: no native indicator — Chrome would open the picker from it AND
@@ -212,6 +223,11 @@ export function DateInput({
       </span>
       {showWeekday && value && isValidDate(value) && (
         <span className="shrink-0 text-xs text-slate-500">{weekdayVi(value)}</span>
+      )}
+      {minNote && min && (
+        <span role="alert" className="basis-full text-xs text-red-600">
+          Ngày phải từ {formatDateVi(min)} trở đi
+        </span>
       )}
     </span>
   );

@@ -244,6 +244,27 @@ describe('GET /api/geo/resolve — link that only names the place (issue #2)', (
     expect(body.candidates).toHaveLength(1);
   });
 
+  it('many name hits never push the address query’s street out of the 5 suggestions (PR #60 review)', async () => {
+    const street = feature(
+      { name: 'Khe Sanh', city: 'Đà Lạt', osm_value: 'trunk' },
+      11.9365,
+      108.4586,
+    );
+    const cities = ['Hà Nội', 'Huế', 'Vũng Tàu', 'Cần Thơ', 'Hải Phòng', 'Nha Trang'];
+    const branches = cities.map((city, i) =>
+      feature({ name: 'Win Villa Coffee', city }, 10 + i, 106 + i),
+    );
+    network((q) => (q === '5 Khe Sanh, Đà Lạt' ? [street] : branches));
+    const body = (await (await resolve(SHORT)).json()) as {
+      place?: unknown;
+      candidates: { lat: number }[];
+    };
+    expect(body.place).toBeUndefined();
+    expect(body.candidates).toHaveLength(5);
+    expect(body.candidates.map((c) => c.lat)).toContain(11.9365);
+    expect(body.candidates[0]!.lat).toBe(10); // name matches still come first
+  });
+
   it('a chain store: same name in other cities is only a suggestion, never filled in (review PR #31)', async () => {
     // Photon's real top hits for "Highlands Coffee Đà Lạt" / "Highlands Coffee" (03/12/2026).
     const HIGHLANDS_LINK =

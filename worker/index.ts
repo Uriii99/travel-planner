@@ -761,15 +761,21 @@ async function locateByText(
     }
   }
   const seen = new Set<string>();
-  const candidates = [...byName, ...byStreet].filter((p) => {
-    if (!isRelevant(q, p)) return false;
-    const key = `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+  const relevant = (list: Place[]) =>
+    list.filter((p) => {
+      if (!isRelevant(q, p)) return false;
+      const key = `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  const names = relevant(byName);
+  const streets = relevant(byStreet);
+  // Name matches first, but the address query's best hit (issue #59: "pin it near the
+  // street") always keeps a slot — never cut off by a chain's many branches (PR #60 review).
+  const candidates = [...names.slice(0, streets.length > 0 ? 4 : 5), ...streets].slice(0, 5);
   return {
-    found: { query: q.name, address: q.address, candidates: candidates.slice(0, 5) },
+    found: { query: q.name, address: q.address, candidates },
     complete,
   };
 }
