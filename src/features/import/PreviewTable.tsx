@@ -366,8 +366,9 @@ export function LinkCell({
   const [draft, setDraft] = useState<string | null>(null);
   const [bad, setBad] = useState(false);
   const [resolving, setResolving] = useState<'idle' | 'loading' | 'error'>('idle');
-  // Issue #2: a link that only names the place and no sure match → choose here.
-  const [choices, setChoices] = useState<{ places: Place[]; query: string } | null>(null);
+  // Issue #2: a link without coordinates and no sure match → choose here. `what` = the
+  // link's name AND address (issue #59: never "only a name" when there is an address).
+  const [choices, setChoices] = useState<{ places: Place[]; what: string } | null>(null);
   const placeFromOldLink = !!r.place && r.place.mapsUrl === r.link;
 
   const commit = () => {
@@ -408,7 +409,10 @@ export function LinkCell({
         setChoices(null);
         onChange(r.key, { place: { ...found.place, name: r.placeText || found.place.name } });
       } else {
-        setChoices({ places: found.candidates, query: found.query });
+        setChoices({
+          places: found.candidates,
+          what: found.address ? `${found.query}, ${found.address}` : found.query,
+        });
       }
     } catch {
       setResolving('error');
@@ -467,9 +471,9 @@ export function LinkCell({
         </p>
       )}
       {!bad && maps && !r.place && !isShortMapsLink(link) && (
-        // Issue #2: a link that only names the place — located by name on request.
+        // Issue #2: a link without coordinates — located by its name/address on request.
         <p className="flex flex-wrap items-center gap-1 text-caption text-amber-700">
-          Google Maps · link chỉ có tên, chưa có tọa độ
+          Google Maps · link chưa có tọa độ
           <button
             type="button"
             onClick={() => void resolve()}
@@ -485,7 +489,9 @@ export function LinkCell({
         <div className="mt-0.5 text-caption" data-testid="link-choices">
           {choices.places.length > 0 ? (
             <>
-              <p className="text-amber-700">Link chỉ có tên “{choices.query}” — chọn đúng nơi:</p>
+              <p className="text-amber-700">
+                Chưa chắc vị trí của “{choices.what}” — chọn đúng nơi:
+              </p>
               <ul className="mt-0.5 space-y-0.5">
                 {choices.places.map((p) => (
                   <li key={`${p.lat}|${p.lng}`}>
@@ -506,7 +512,8 @@ export function LinkCell({
             </>
           ) : (
             <p className="text-amber-700">
-              Chưa tìm thấy “{choices.query}” trên bản đồ — tìm theo tên ở ô Địa điểm (nút 🔍).
+              Không tìm được vị trí của “{choices.what}” từ link — tìm theo tên ở ô Địa điểm (nút
+              🔍), hoặc sau khi nhập: Sửa hoạt động → Chọn trên bản đồ.
             </p>
           )}
         </div>

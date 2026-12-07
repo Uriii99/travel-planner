@@ -44,6 +44,9 @@ describe('dd/mm/yyyy helpers', () => {
     expect(autoSlash('15-0', '15-01', true)).toBe('15-01'); // no "/" into a dashed date
     // ISO typed by hand: "-" after "20/26/" means a year (PR #60 review)
     expect(autoSlash('20/26/', '20/26/-', true)).toBe('2026-');
+    // …but only when it cannot be a day/month: 20/12 is 20 December + a habit "-"
+    expect(autoSlash('20/12/', '20/12/-', true)).toBe('20/12-');
+    expect(autoSlash('15/30/', '15/30/-', true)).toBe('15/30-'); // not 19xx/20xx
     expect(autoSlash('2026-1', '2026-12', true)).toBe('2026-12');
     expect(autoSlash('15/01/202', '15/01/2027', true)).toBe('15/01/2027');
     expect(autoSlash('15/', '15', true)).toBe('15'); // deleting: left alone
@@ -134,6 +137,8 @@ describe('<DateInput>', () => {
     expect(input().value).toBe('07/12/2026');
     type('15-01-2027');
     expect(screen.getByTestId('iso').textContent).toBe('2027-01-15');
+    type('20-12-2026'); // 20 December, not the year 2012 (PR #60 review)
+    expect(screen.getByTestId('iso').textContent).toBe('2026-12-20');
   });
 
   it('can be cleared only when allowed', () => {
@@ -195,6 +200,25 @@ describe('<DateInput> calendar on iOS (issue #57)', () => {
     // no showPicker() at all: the browser's own click is left to open it
     (picker() as { showPicker?: unknown }).showPicker = undefined;
     expect(fireEvent.click(picker())).toBe(true);
+  });
+
+  it('Enter / Space on it open the picker (screen reader users) (PR #60 review)', () => {
+    render(<Harness />);
+    const show = vi.fn();
+    picker().showPicker = show;
+    expect(fireEvent.keyDown(picker(), { key: 'Enter' })).toBe(false);
+    expect(fireEvent.keyDown(picker(), { key: ' ' })).toBe(false);
+    expect(show).toHaveBeenCalledTimes(2);
+    expect(fireEvent.keyDown(picker(), { key: '7' })).toBe(false);
+    expect(show).toHaveBeenCalledTimes(2); // other keys: blocked, nothing opened
+  });
+
+  it('the 44 px picker never covers the typed text: a gap before the icon (PR #60 review)', () => {
+    render(<Harness />);
+    // tightest field padding is 6 px (px-1.5): 6 + 15 (icon) + 24 (ml-6) = 45 ≥ 44
+    const icon = picker().parentElement!.querySelector('svg')!;
+    expect(icon.getAttribute('class')).toContain('ml-6');
+    expect(picker().className).toContain('w-11');
   });
 
   it('keys never edit the hidden date (focused after a click): Tab and Esc still work', () => {

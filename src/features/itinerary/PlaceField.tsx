@@ -55,7 +55,14 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
   // `name` = the place name read from the link: typing on keeps the link only while the
   // text still holds that name ("… Đà Lạt" yes, another place no — review PR #31).
   // `address` = the rest of the link's text (issue #59), kept if the user pins it on the map.
-  const pendingLink = useRef<{ url: string; name: string; address: string } | null>(null);
+  // `pinned` = this link was already pinned on the map by pickOnMap (not merely the same
+  // URL as the current place: a re-pasted link starts afresh — PR #60 review).
+  const pendingLink = useRef<{
+    url: string;
+    name: string;
+    address: string;
+    pinned?: boolean;
+  } | null>(null);
   // Read at the moment a link resolves (after the debounce), so always the newest values.
   const live = useRef({ onChange, fallbackName });
   useEffect(() => {
@@ -162,7 +169,7 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
       // Google's own name and address are better than a reverse lookup of the click; the
       // link stays pending so a second click can still nudge the pin — moving only the
       // point, so a name edited in the card is kept (PR #60 review).
-      if (value?.mapsUrl === link.url) {
+      if (link.pinned && value?.mapsUrl === link.url) {
         onChange({ ...value, lat, lng });
         return;
       }
@@ -173,6 +180,7 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
         ...(link.address ? { address: link.address } : {}),
         mapsUrl: link.url,
       });
+      link.pinned = true;
       setChanging(false);
       return;
     }

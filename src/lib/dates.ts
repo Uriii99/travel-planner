@@ -108,7 +108,8 @@ export function parseDateVi(text: string): string | null {
  * "15" → "15/", "15/01" → "15/01/". A separator typed right after one we added is never
  * doubled: "/" is dropped ("15//" never happens), "-" or "." replaces it, so "15-01-2027"
  * typed in full stays as typed. ISO typed by hand still works (PR #60 review): "-" after
- * "20/26/" means those four digits were a year → "2026-". Deleting, editing in the
+ * "20/26/" means those four digits were a year → "2026-" (only 19xx/20xx with xx > 12:
+ * "20/12/" stays 20 December; a trip is never in 2001–2012). Deleting, editing in the
  * middle (caret not at the end) and pasting are left alone; parseDateVi reads
  * "15012027" too.
  */
@@ -116,8 +117,10 @@ export function autoSlash(prev: string, next: string, caretAtEnd: boolean): stri
   if (!caretAtEnd || next.length !== prev.length + 1 || !next.startsWith(prev)) return next;
   const typed = next.at(-1)!;
   if ('/.-'.includes(typed) && prev.endsWith('/')) {
-    const year = /^(\d{2})\/(\d{2})\/$/.exec(prev);
-    if (typed === '-' && year) return `${year[1]}${year[2]}-`;
+    // Only when it cannot be a day/month: "20/26/" (month 26) is 2026, but "20/12/" is
+    // 20 December followed by a habit "-" (PR #60 review).
+    const year = /^(19|20)\/(\d{2})\/$/.exec(prev);
+    if (typed === '-' && year && Number(year[2]) > 12) return `${year[1]}${year[2]}-`;
     return typed === '/' ? prev : prev.slice(0, -1) + typed;
   }
   return /^(\d{2}|\d{1,2}\/\d{2})$/.test(next) ? `${next}/` : next;

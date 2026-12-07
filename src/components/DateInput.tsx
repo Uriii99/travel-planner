@@ -109,7 +109,10 @@ export function DateInput({
           }}
           className={`min-w-0 flex-1 bg-transparent outline-none ${bad ? 'text-red-600' : ''}`}
         />
-        <CalendarDays size={15} aria-hidden="true" className="shrink-0 text-slate-500" />
+        {/* ml-6: the 44 px picker below covers the icon, the field's right padding (6 px in
+            the tightest use) and this gap — never the typed text, so a tap at the end of
+            the date still places the caret (PR #60 review). */}
+        <CalendarDays size={15} aria-hidden="true" className="ml-6 shrink-0 text-slate-500" />
         {/* The native picker, invisible ON TOP of the icon: its locale text never shows.
             44 px wide and the field's full height, but never outside the field's own box —
             in tightly stacked rows it would catch the next row's taps (PR #60 review).
@@ -122,9 +125,17 @@ export function DateInput({
           min={min}
           onClick={openPicker}
           // Keys never edit its hidden segments (focused after a click, then Esc + typing
-          // would save a date nobody saw): the text field is where dates are typed.
+          // would save a date nobody saw): the text field is where dates are typed. Enter /
+          // Space open the picker — a screen reader user reaching it can still use it.
           onKeyDown={(e) => {
-            if (e.key !== 'Tab' && e.key !== 'Escape') e.preventDefault();
+            if (e.key === 'Tab' || e.key === 'Escape') return;
+            e.preventDefault();
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            try {
+              e.currentTarget.showPicker?.();
+            } catch {
+              // not allowed here: the text field still takes the date
+            }
           }}
           onChange={(e) => e.target.value && onChange(e.target.value)}
           className="absolute inset-y-0 right-0 w-11 cursor-pointer text-base opacity-0"

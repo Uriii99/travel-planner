@@ -50,7 +50,7 @@ describe('LinkCell — links without coordinates (issue #2)', () => {
       place: { name: 'Win Villa Coffee', lat: 11.93801, lng: 108.45976 },
     });
     render(<Cell link={LONG} placeText="Win Villa (quán quen)" />);
-    expect(screen.getByText(/link chỉ có tên, chưa có tọa độ/)).toBeDefined();
+    expect(screen.getByText(/link chưa có tọa độ/)).toBeDefined();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Tìm vị trí' }));
     });
@@ -66,6 +66,7 @@ describe('LinkCell — links without coordinates (issue #2)', () => {
     resolveReturns({
       url: LONG,
       query: 'Win Villa Coffee',
+      address: '5 Khe Sanh, Đà Lạt',
       candidates: [
         { name: 'ROY Villa - Coffee', lat: 11.94568, lng: 108.42901, address: 'Đà Lạt' },
       ],
@@ -74,7 +75,12 @@ describe('LinkCell — links without coordinates (issue #2)', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Lấy tọa độ' }));
     });
-    expect(screen.getByText('Link chỉ có tên “Win Villa Coffee” — chọn đúng nơi:')).toBeDefined();
+    // issue #59: the address is named — never "the link only has a name"
+    expect(
+      screen.getByText(
+        'Chưa chắc vị trí của “Win Villa Coffee, 5 Khe Sanh, Đà Lạt” — chọn đúng nơi:',
+      ),
+    ).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: /ROY Villa/ }));
     expect(place()).toMatchObject({ name: 'ROY Villa - Coffee', lat: 11.94568, mapsUrl: SHORT });
     expect(screen.queryByTestId('link-choices')).toBeNull();
@@ -86,7 +92,9 @@ describe('LinkCell — links without coordinates (issue #2)', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Lấy tọa độ' }));
     });
-    expect(screen.getByText(/Chưa tìm thấy “Win Villa Coffee” trên bản đồ/)).toBeDefined();
+    expect(
+      screen.getByText(/Không tìm được vị trí của “Win Villa Coffee” từ link .*Chọn trên bản đồ/),
+    ).toBeDefined();
     expect(screen.queryByText(/không lấy được/)).toBeNull();
     expect(place()).toBeNull();
   });

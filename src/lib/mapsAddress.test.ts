@@ -51,6 +51,20 @@ describe('addressMatch — sure only for that number on that street, in that tow
     expect(addressMatch(MEEK, [at('Khe Sanh', '44 Khe Sanh, Khe Sanh, Quảng Trị')])).toBeNull();
   });
 
+  it('an alley number is not the house number: 5/12 Khe Sanh ≠ 12 Khe Sanh (PR #60 review)', () => {
+    const twelve = splitMapsQuery('Meek Home, 12 Khe Sanh, Xuân Hương - Đà Lạt, Lâm Đồng');
+    const inAlley = at('Khe Sanh', '5/12 Khe Sanh, Xuân Hương, Lâm Đồng');
+    expect(addressMatch(twelve, [inAlley])).toBeNull();
+    expect(
+      addressMatch(twelve, [at('Khe Sanh', '5-12 Khe Sanh, Xuân Hương, Lâm Đồng')]),
+    ).toBeNull();
+    // the alley address itself still matches
+    const alley = splitMapsQuery('Meek Home, 5/12 Khe Sanh, Xuân Hương - Đà Lạt, Lâm Đồng');
+    expect(addressMatch(alley, [inAlley])).toBe(inAlley);
+    const house = at('Khe Sanh', '12 Khe Sanh, Xuân Hương, Lâm Đồng');
+    expect(addressMatch(twelve, [inAlley, house])).toBe(house);
+  });
+
   it('two different points with that address: unsure', () => {
     const a = at('Khe Sanh', '44 Khe Sanh, Đà Lạt', 11.93, 108.45);
     const b = at('Khe Sanh', '44 Khe Sanh, Đà Lạt', 11.95, 108.47);
@@ -72,6 +86,12 @@ describe('isRelevant — no unrelated suggestions', () => {
   it('the link’s street in the link’s town stays; the same street name elsewhere does not', () => {
     expect(isRelevant(MEEK, at('Khe Sanh', 'Xuân Hương, Lâm Đồng'))).toBe(true);
     expect(isRelevant(MEEK, at('Hồ Khe Sanh', 'Trúc Lâm, Thanh Hóa'))).toBe(false);
+  });
+
+  it('a link with a street but no usable town: the street alone proves nothing (PR #60 review)', () => {
+    const q = splitMapsQuery('Cafe X, 10 Trần Hưng Đạo, Phường 1');
+    expect(isRelevant(q, at('Trần Hưng Đạo', 'Hoàn Kiếm, Hà Nội'))).toBe(false);
+    expect(isRelevant(q, at('Cafe X', 'Huế'))).toBe(true); // its own name still counts
   });
 
   it('a link without a street: only its own name is relevant', () => {

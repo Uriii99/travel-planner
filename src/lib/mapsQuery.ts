@@ -165,13 +165,22 @@ export function addressMatch(q: MapsQuery, candidates: readonly Place[]): Place 
   if (!q.streetAddress) return null;
   const towns = linkTowns(q);
   if (towns.length === 0) return null;
-  const at = fold(q.streetAddress);
+  const at = fold(glueHouseNumber(q.streetAddress));
   const matches = candidates.filter((c) => {
-    const where = fold(`${c.name} ${c.address ?? ''}`);
+    const where = fold(glueHouseNumber(`${c.name} ${c.address ?? ''}`));
     return hasWords(where, at) && towns.some((t) => hasWords(where, t));
   });
   const distinct = new Set(matches.map((c) => `${c.lat.toFixed(4)},${c.lng.toFixed(4)}`));
   return distinct.size === 1 ? matches[0]! : null;
+}
+
+/**
+ * Keep an alley number in one piece before fold() turns "/" into a space: "5/12 Khe Sanh"
+ * → "5x12 khe sanh", so it no longer holds " 12 khe sanh " — house 5 in alley 12 is not
+ * house 12 (PR #60 review).
+ */
+function glueHouseNumber(s: string): string {
+  return s.replace(/(\d)\s*[/-]\s*(?=\d)/g, '$1x');
 }
 
 /**
@@ -186,7 +195,7 @@ export function isRelevant(q: MapsQuery, c: Place): boolean {
   if (!q.street) return false;
   const where = fold(`${c.name} ${c.address ?? ''}`);
   const towns = linkTowns(q);
-  return (
-    hasWords(where, fold(q.street)) && (towns.length === 0 || towns.some((t) => hasWords(where, t)))
-  );
+  // No town to check against (e.g. only "Phường 1"): a street name like Trần Hưng Đạo is
+  // in every city — not evidence of anything (PR #60 review).
+  return hasWords(where, fold(q.street)) && towns.some((t) => hasWords(where, t));
 }

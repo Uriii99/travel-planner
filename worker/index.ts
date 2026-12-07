@@ -674,13 +674,15 @@ async function followShortLink(start: string, deadline: Deadline): Promise<strin
 }
 
 /**
- * One time budget for a whole /geo/resolve (redirect + up to 3 Photon calls), kept under
+ * One time budget for a whole /geo/resolve (redirect + up to 4 Photon calls), kept under
  * the client's wait — the import preview gives up after 10 s, so a slow Photon must not
  * turn an answer that is nearly there into "không lấy được" (second review of PR #31).
  */
-const RESOLVE_BUDGET_MS = 8000;
+// 9 s: the address query (issue #59) made it 4 Photon calls of ≤ 2 s each = 8 s, plus
+// the redirect, still under the import preview's 10 s (PR #60 review).
+const RESOLVE_BUDGET_MS = 9000;
 /** Each Photon call gets at most this much of the budget. */
-const PHOTON_TIMEOUT_MS = 2500;
+const PHOTON_TIMEOUT_MS = 2000;
 
 type Deadline = { signal: (capMs?: number) => AbortSignal | null };
 function deadline(ms: number): Deadline {
@@ -703,7 +705,9 @@ async function photonPlaces(query: string, budget: Deadline): Promise<Place[] | 
   if (!signal) return null;
   try {
     const res = await fetch(photonSearchUrl(query), { signal });
-    if (!res.ok) return null;
+    // Busy or down (5xx, 429): not answered. Any other refusal (a 400 for this text) is
+    // final — "nothing here", or that link could never be cached (PR #60 review).
+    if (!res.ok) return res.status >= 500 || res.status === 429 ? null : [];
     return placesFromPhoton(await res.json());
   } catch {
     return null;
