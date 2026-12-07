@@ -2,7 +2,13 @@ import { Link2, LoaderCircle, MapPin, Search, TriangleAlert, X } from 'lucide-re
 import { useEffect, useRef, useState } from 'react';
 import { DateInput } from '../../components/DateInput';
 import { TimeInput } from '../../components/TimeInput';
-import { GeoError, PHOTON_SLOW_MSG, placeFromMapsLink, searchPlaces } from '../../lib/geo';
+import {
+  GeoError,
+  PHOTON_PARTIAL_NOTE,
+  PHOTON_SLOW_MSG,
+  placeFromMapsLink,
+  searchPlaces,
+} from '../../lib/geo';
 import { cleanUrl, isMapsLink, isShortMapsLink, placeFromLink } from '../../lib/import/links';
 import { rowDate } from '../../lib/import/apply';
 import { readCost } from '../../lib/import/rows';
@@ -370,7 +376,12 @@ export function LinkCell({
   const [resolveError, setResolveError] = useState('');
   // Issue #2: a link without coordinates and no sure match → choose here. `what` = the
   // link's name AND address (issue #59: never "only a name" when there is an address).
-  const [choices, setChoices] = useState<{ places: Place[]; what: string } | null>(null);
+  const [choices, setChoices] = useState<{
+    places: Place[];
+    what: string;
+    /** Photon did not answer every lookup: the best match may be missing. */
+    partial?: boolean;
+  } | null>(null);
   const placeFromOldLink = !!r.place && r.place.mapsUrl === r.link;
 
   const commit = () => {
@@ -422,6 +433,7 @@ export function LinkCell({
         setChoices({
           places: found.candidates,
           what: found.address ? `${found.query}, ${found.address}` : found.query,
+          partial: found.partial,
         });
       }
     } catch (e) {
@@ -506,6 +518,7 @@ export function LinkCell({
           {choices.places.length > 0 ? (
             <>
               <p className="text-amber-700">
+                {choices.partial && `${PHOTON_PARTIAL_NOTE} `}
                 Chưa chắc vị trí của “{choices.what}” — chọn đúng nơi:
               </p>
               <ul className="mt-0.5 space-y-0.5">

@@ -377,6 +377,21 @@ describe('<PlaceField> a link whose address cannot be located (issue #59)', () =
     expect(screen.queryByText(/dịch vụ bản đồ đang chậm/)).toBeNull();
   });
 
+  it('Photon partly answered with suggestions: says the best match may be missing (PR #60 review)', async () => {
+    const street: Place = { name: 'Khe Sanh', lat: 11.9365, lng: 108.4586 };
+    resolveReturns({
+      url: MEEK,
+      query: 'Meek Home',
+      address: ADDRESS,
+      candidates: [street],
+      partial: true,
+    });
+    render(<Field />);
+    await paste(MEEK_SHORT);
+    expect(screen.getByText(/có thể còn thiếu gợi ý .*Chưa chắc vị trí của/)).toBeDefined();
+    expect(screen.getByRole('button', { name: /Khe Sanh/ })).toBeDefined();
+  });
+
   it('no "Thử lại" when the link was answered in full', async () => {
     resolveReturns({ url: MEEK, query: 'Meek Home', address: ADDRESS, candidates: [] });
     render(<Field />);

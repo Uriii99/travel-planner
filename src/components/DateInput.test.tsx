@@ -28,10 +28,13 @@ describe('dd/mm/yyyy helpers', () => {
     expect(parseDateVi('20/260115')).toBe('2026-01-15'); // what autoSlash leaves
     expect(parseDateVi('20012027')).toBe('2027-01-20'); // day first wins when it is a date
     // keypad ISO for 2001–2012: never a year before 1900 (PR #60 review)
-    expect(parseDateVi('20/11/1225')).toBe('2011-12-25'); // what autoSlash leaves
-    expect(parseDateVi('20101231')).toBe('2010-12-31');
-    expect(parseDateVi('20/12/0506')).toBe('2012-05-06');
-    expect(parseDateVi('15/01/1850')).toBe('1850-01-15'); // no year-first reading: as typed
+    expect(parseDateVi('20/11/1225', true)).toBe('2011-12-25'); // what autoSlash leaves
+    expect(parseDateVi('20101231')).toBe('2010-12-31'); // digits only: keypad ISO
+    expect(parseDateVi('20/12/0506')).toBe('2012-05-06'); // no day-first date at all
+    // slashes typed by the user: a year slip is red, never another date (PR #60 review)
+    expect(parseDateVi('20/01/1015')).toBeNull();
+    expect(parseDateVi('20/11/1225')).toBeNull();
+    expect(parseDateVi('15/01/1850')).toBeNull();
     expect(parseDateVi('20261315')).toBeNull(); // month 13 either way
   });
 
@@ -170,6 +173,9 @@ describe('<DateInput>', () => {
     type('20111225'); // keypad ISO with a month ≤ 12 after "20" (PR #60 review)
     expect(screen.getByTestId('iso').textContent).toBe('2011-12-25');
     expect(input().value).toBe('25/12/2011');
+    type('20/01/1015'); // own slashes, a slip for 2015: red, nothing saved (PR #60 review)
+    expect(screen.getByTestId('iso').textContent).toBe('2011-12-25');
+    expect(input().getAttribute('aria-invalid')).toBe('true');
   });
 
   it('can be cleared only when allowed', () => {
@@ -267,6 +273,17 @@ describe('<DateInput> calendar on iOS (issue #57)', () => {
     expect(picker().className).toContain('[&::-webkit-calendar-picker-indicator]:hidden');
   });
 
+  it('a 2-in-1 folded into tablet mode after render: the click still opens it (PR #60 review)', () => {
+    pointer(true);
+    chromium(true);
+    render(<Harness />); // indicator hidden: the script is the opener…
+    pointer(false); // …and stays so until the next render
+    const show = vi.fn();
+    picker().showPicker = show;
+    fireEvent.click(picker());
+    expect(show).toHaveBeenCalledTimes(1);
+  });
+
   it('Chromium on a touch screen: the indicator covers the input and opens it — no showPicker() (PR #60 review)', () => {
     pointer(false); // Windows tablet mode, ChromeOS
     chromium(true);
@@ -348,6 +365,11 @@ describe('<DateInput> calendar on iOS (issue #57)', () => {
     expect(fireEvent.keyDown(picker(), { key: 'ArrowUp' })).toBe(false);
     expect(fireEvent.keyDown(picker(), { key: 'Tab' })).toBe(true);
     expect(fireEvent.keyDown(picker(), { key: 'Escape' })).toBe(true);
+    // browser shortcuts are not edits (PR #60 review)
+    expect(fireEvent.keyDown(picker(), { key: 'f', ctrlKey: true })).toBe(true);
+    expect(fireEvent.keyDown(picker(), { key: 'r', metaKey: true })).toBe(true);
+    expect(fireEvent.keyDown(picker(), { key: 'ArrowLeft', altKey: true })).toBe(true);
+    expect(fireEvent.keyDown(picker(), { key: 'F5' })).toBe(true);
   });
 
   it('the wheel honours min like typing does — iOS ignores it (PR #60 review)', () => {

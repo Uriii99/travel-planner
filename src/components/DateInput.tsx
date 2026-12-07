@@ -56,6 +56,11 @@ export function DateInput({
   const [draft, setDraft] = useState(formatDateVi(value));
   const [bad, setBad] = useState(false);
   const [seen, setSeen] = useState(value);
+  // The draft as autoSlash built it from digits typed one by one (a phone's keypad), or
+  // null. Only while the draft is exactly that text may a pre-1900 day-first reading be
+  // keypad ISO ("20/11/1225" → 2011-12-25); a "/" the user typed or pasted, or our own
+  // formatting, means day first — such a year shows red instead (PR #60 review).
+  const autoText = useRef<string | null>(null);
 
   // Follow outside changes (bulk "Gán ngày", the picker) — adjusted during render.
   if (seen !== value) {
@@ -71,7 +76,7 @@ export function DateInput({
       setBad(false);
       return;
     }
-    const iso = parseDateVi(draft);
+    const iso = parseDateVi(draft, autoText.current === draft);
     if (!iso || (min && iso < min)) {
       setBad(true);
       return;
@@ -81,11 +86,16 @@ export function DateInput({
     if (iso !== value) onChange(iso);
   };
 
+  // Decided once per render and used by BOTH the hidden indicator and openPicker: read
+  // again at click time, a 2-in-1 folded into tablet mode would have the indicator hidden
+  // AND no showPicker() — nothing left to open the picker (PR #60 review).
+  const scriptOpens = chromiumMouse();
+
   const openPicker = (e: MouseEvent<HTMLInputElement>) => {
     const el = e.currentTarget;
     // Never preventDefault: if showPicker() is refused (cross-origin frame…), the click
     // still focuses the field as usual instead of being swallowed (PR #60 review).
-    if (!chromiumMouse() || typeof el.showPicker !== 'function') return;
+    if (!scriptOpens || typeof el.showPicker !== 'function') return;
     try {
       el.showPicker();
     } catch {
@@ -122,7 +132,15 @@ export function DateInput({
           onChange={(e) => {
             const el = e.target;
             rejectedPick.current = false; // typing now: the text is the user's own
-            setDraft(autoSlash(draft, el.value, el.selectionStart === el.value.length));
+            const raw = el.value;
+            const atEnd = el.selectionStart === raw.length;
+            const next = autoSlash(draft, raw, atEnd);
+            // Still all ours: a digit added at the end, or deleting from the end.
+            const digitAdded =
+              atEnd && raw.length === draft.length + 1 && raw.startsWith(draft) && /\d$/.test(raw);
+            const stillAuto = autoText.current === draft && (digitAdded || draft.startsWith(raw));
+            autoText.current = !/[/.-]/.test(raw) || stillAuto ? next : null;
+            setDraft(next);
           }}
           onBlur={commit}
           onKeyDown={(e) => {
@@ -155,6 +173,8 @@ export function DateInput({
           // Space open the picker — a screen reader user reaching it can still use it.
           onKeyDown={(e) => {
             if (e.key === 'Tab' || e.key === 'Escape') return;
+            // Browser shortcuts (Ctrl+F, F5, Alt+←…) are not edits: let them through.
+            if (e.ctrlKey || e.metaKey || e.altKey || /^F\d{1,2}$/.test(e.key)) return;
             e.preventDefault();
             if (e.key !== 'Enter' && e.key !== ' ') return;
             try {
@@ -184,7 +204,7 @@ export function DateInput({
           // indicator is stretched over the whole input, so a tap anywhere on it opens the
           // picker natively — once (PR #60 review).
           className={`absolute inset-y-0 right-0 w-11 cursor-pointer text-base opacity-0 ${
-            chromiumMouse()
+            scriptOpens
               ? '[&::-webkit-calendar-picker-indicator]:hidden'
               : '[&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:h-auto [&::-webkit-calendar-picker-indicator]:w-auto'
           }`}

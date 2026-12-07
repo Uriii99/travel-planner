@@ -26,7 +26,9 @@ export function OutsidePlanSection({
       .sort();
     return dates.map((date) => ({ date, events: bookingEventsOn(trip.bookings, date) }));
   }, [trip]);
-  const total = groups.reduce((n, g) => n + g.events.length, 0);
+  // Bookings, not timeline marks: a hotel outside on both ends is one booking — the same
+  // count as the "Ngoài kế hoạch" chips in Đặt chỗ (PR #60 review).
+  const total = new Set(groups.flatMap((g) => g.events.map((ev) => ev.booking.id))).size;
   if (total === 0) return null;
 
   return (

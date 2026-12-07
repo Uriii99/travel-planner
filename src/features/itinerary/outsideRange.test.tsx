@@ -247,6 +247,22 @@ describe('"Ngoài kế hoạch" section in the itinerary', () => {
     expect(screen.queryByText('Xe đi')).toBeNull();
   });
 
+  it('counts bookings, not marks: a hotel outside at both ends is 1 (PR #60 review)', () => {
+    const trip = seed({
+      bookings: [
+        booking({
+          id: 'h',
+          type: 'hotel',
+          title: 'Khách sạn',
+          start: '2026-12-12T14:00',
+          end: '2026-12-13T12:00',
+        }),
+      ],
+    });
+    render(<OutsidePlanSection trip={trip} onOpenBooking={() => {}} />);
+    expect(screen.getByRole('button', { name: 'Ngoài kế hoạch (1)' })).toBeTruthy();
+  });
+
   it('tapping an outside row opens that booking for editing', () => {
     const trip = seed({
       bookings: [booking({ id: 'out', title: 'Xe về muộn', start: '2026-12-15T08:00' })],

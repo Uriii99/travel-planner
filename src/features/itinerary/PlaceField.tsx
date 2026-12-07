@@ -6,6 +6,7 @@ import { INPUT_CLS } from '../../components/ui';
 import {
   GeoError,
   looksLikeUrl,
+  PHOTON_PARTIAL_NOTE,
   PHOTON_SLOW_MSG,
   placeFromMapsLink,
   reversePlace,
@@ -103,7 +104,7 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
               setLookup({
                 status: 'results',
                 places: found.candidates,
-                note: `Chưa chắc vị trí của “${what}” — chọn đúng địa điểm, hoặc ghim trên bản đồ:`,
+                note: `${found.partial ? `${PHOTON_PARTIAL_NOTE} ` : ''}Chưa chắc vị trí của “${what}” — chọn đúng địa điểm, hoặc ghim trên bản đồ:`,
                 fromLink: true,
               });
             } else {

@@ -137,6 +137,13 @@ export type MapsLinkResult =
 export const PHOTON_SLOW_MSG =
   'Chưa tra được vị trí — dịch vụ bản đồ đang chậm, thử lại sau ít phút';
 
+/**
+ * Photon did not answer every lookup but some suggestions came back: the best match may
+ * be missing (PR #60 review). Such an answer is cached ~10 min — hence "sau ít phút".
+ */
+export const PHOTON_PARTIAL_NOTE =
+  'Dịch vụ bản đồ đang chậm nên có thể còn thiếu gợi ý — thử lại sau ít phút.';
+
 /** Turn a pasted Google Maps link (long or maps.app.goo.gl) into a Place or suggestions.
  *  Throws a Vietnamese GeoError only when the link itself cannot be used. */
 export async function placeFromMapsLink(

@@ -84,12 +84,14 @@ export function formatDateVi(iso: string): string {
  * Typed text → ISO date, or null when it is not a real calendar date. Accepts
  * dd/mm/yyyy (also "-" or "." and a 2-digit year), ISO, and digits only — ddmmyyyy or
  * ddmmyy (issue #58: a phone's numeric keypad has no "/"). Day first, always: this app
- * is Vietnamese, so "08/09/2026" is 8 September. Only when that is no date at all (or
- * one before 1900), a
+ * is Vietnamese, so "08/09/2026" is 8 September. Only when that is no date at all, a
  * year-first yyyymmdd (19xx/20xx) is tried — what ISO typed on a keypad becomes, "/"
  * added by autoSlash after "20" included ("20/260115" → 2026-01-15, PR #60 review).
+ * A day-first year before 1900 is never saved (a slip: "20/01/1015" meant 2015). It is
+ * read year-first only when it is keypad ISO for sure — digits only, or every "/" added
+ * by autoSlash (`slashesAreAuto`): "20/11/1225" → 2011-12-25 (PR #60 review).
  */
-export function parseDateVi(text: string): string | null {
+export function parseDateVi(text: string, slashesAreAuto = false): string | null {
   const t = text.trim();
   const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t);
   if (iso) return dateOf(Number(iso[1]), Number(iso[2]), Number(iso[3]));
@@ -103,9 +105,9 @@ export function parseDateVi(text: string): string | null {
   // month for a day/month (2011-12-25 — PR #60 review).
   const ymd = /^(19|20)\/?(\d{2})\/?(\d{2})(\d{2})$/.exec(t);
   const yearFirst = ymd ? dateOf(Number(ymd[1]! + ymd[2]!), Number(ymd[3]), Number(ymd[4])) : null;
-  // Day first unless its year is before 1900 and the year-first reading is a date:
-  // "20/11/1225" is 2011-12-25, never 20 Nov 1225; "15/01/1850" typed as such stays.
-  if (dayFirst && (Number(dayFirst.slice(0, 4)) >= 1900 || !yearFirst)) return dayFirst;
+  if (dayFirst && Number(dayFirst.slice(0, 4)) >= 1900) return dayFirst;
+  // Before 1900: keypad ISO only if no separator in it was typed by the user — else red.
+  if (dayFirst) return slashesAreAuto || /^\d+$/.test(t) ? yearFirst : null;
   return yearFirst;
 }
 

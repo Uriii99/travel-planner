@@ -97,6 +97,21 @@ describe('LinkCell — links without coordinates (issue #2)', () => {
     expect(place()).toBeNull();
   });
 
+  it('Photon partly answered with suggestions: says the best match may be missing (PR #60 review)', async () => {
+    resolveReturns({
+      url: LONG,
+      query: 'Win Villa Coffee',
+      candidates: [{ name: 'ROY Villa - Coffee', lat: 11.94568, lng: 108.42901 }],
+      partial: true,
+    });
+    render(<Cell link={SHORT} />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Lấy tọa độ' }));
+    });
+    expect(screen.getByText(/có thể còn thiếu gợi ý/)).toBeDefined();
+    expect(screen.getByRole('button', { name: /ROY Villa/ })).toBeDefined();
+  });
+
   it('retry while Photon is slow: the earlier attempt’s message goes (PR #60 review)', async () => {
     resolveReturns({ url: LONG, query: 'Win Villa Coffee', candidates: [] });
     render(<Cell link={SHORT} />);
