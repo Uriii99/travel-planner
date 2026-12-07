@@ -184,4 +184,36 @@ describe('<PlaceField> a link whose address cannot be located (issue #59)', () =
     expect(screen.getByLabelText<HTMLInputElement>('Tên địa điểm').value).toBe('Meek Home');
     expect(mapsHref()).toBe(MEEK_SHORT);
   });
+
+  it('nudging the pin moves only the point — an edited name stays (PR #60 review)', async () => {
+    resolveReturns({ url: MEEK, query: 'Meek Home', address: ADDRESS, candidates: [] });
+    render(<Field />);
+    await paste(MEEK_SHORT);
+    fireEvent.click(screen.getByRole('button', { name: 'Ghim “Meek Home” trên bản đồ' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'điểm trên bản đồ' }));
+    fireEvent.change(screen.getByLabelText('Tên địa điểm'), {
+      target: { value: 'Homestay của Lan' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'điểm trên bản đồ' })); // nudge
+    expect(screen.getByLabelText<HTMLInputElement>('Tên địa điểm').value).toBe('Homestay của Lan');
+    expect(mapsHref()).toBe(MEEK_SHORT);
+  });
+
+  it('"Đổi địa điểm" then a map click is a NEW place — not the old link again (PR #60 review)', async () => {
+    resolveReturns({ url: MEEK, query: 'Meek Home', address: ADDRESS, candidates: [] });
+    render(<Field />);
+    await paste(MEEK_SHORT);
+    fireEvent.click(screen.getByRole('button', { name: 'Ghim “Meek Home” trên bản đồ' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'điểm trên bản đồ' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Đổi địa điểm' }));
+    fireEvent.click(screen.getByRole('button', { name: 'điểm trên bản đồ' }));
+    expect(screen.getByLabelText<HTMLInputElement>('Tên địa điểm').value).toBe('Hoạt động');
+    expect(mapsHref()).not.toBe(MEEK_SHORT);
+  });
 });

@@ -694,16 +694,19 @@ function deadline(ms: number): Deadline {
   };
 }
 
-/** Photon search from the Worker; any failure is "no results" (the client offers a search). */
-async function photonPlaces(query: string, budget: Deadline): Promise<Place[]> {
+/**
+ * Photon search from the Worker. null = NOT answered (error, timeout, budget spent) —
+ * kept apart from a real "nothing here" [] so an outage is never cached (PR #60 review).
+ */
+async function photonPlaces(query: string, budget: Deadline): Promise<Place[] | null> {
   const signal = budget.signal(PHOTON_TIMEOUT_MS);
-  if (!signal) return [];
+  if (!signal) return null;
   try {
     const res = await fetch(photonSearchUrl(query), { signal });
-    if (!res.ok) return [];
+    if (!res.ok) return null;
     return placesFromPhoton(await res.json());
   } catch {
-    return [];
+    return null;
   }
 }
 
@@ -714,20 +717,27 @@ async function photonPlaces(query: string, budget: Deadline): Promise<Place[]> {
  * and address, Photon's point); otherwise the RELEVANT results as `candidates` (issue
  * #59: never other places that merely share a town), plus the link's `address` so the
  * app can say what it could not find. Coordinates in the URL → nothing to do here (the
- * client parses them).
+ * client parses them). `complete` = Photon answered every query, so "no candidates" is
+ * a real answer and not an outage or a spent budget (only then is it cached).
  */
 async function locateByText(
   url: string,
   budget: Deadline,
-): Promise<Omit<Extract<GeoResolveResponse, { url: string }>, 'url'>> {
-  if (parseGoogleMapsUrl(url)) return {};
+): Promise<{
+  found: Omit<Extract<GeoResolveResponse, { url: string }>, 'url'>;
+  complete: boolean;
+}> {
+  if (parseGoogleMapsUrl(url)) return { found: {}, complete: true };
   const text = mapsTextQuery(url);
-  if (!text) return {};
+  if (!text) return { found: {}, complete: true };
   const q = splitMapsQuery(text);
   const byName: Place[] = [];
   const byStreet: Place[] = [];
+  let complete = true;
   for (const v of queryVariants(q)) {
-    const found = await photonPlaces(v.text, budget);
+    const answer = await photonPlaces(v.text, budget);
+    if (!answer) complete = false;
+    const found = answer ?? [];
     (v.kind === 'name' ? byName : byStreet).push(...found);
     const sure =
       v.kind === 'name'
@@ -737,8 +747,11 @@ async function locateByText(
           : null;
     if (sure) {
       return {
-        query: q.name,
-        place: { name: q.name, lat: sure.lat, lng: sure.lng, address: q.address || sure.address },
+        found: {
+          query: q.name,
+          place: { name: q.name, lat: sure.lat, lng: sure.lng, address: q.address || sure.address },
+        },
+        complete: true,
       };
     }
   }
@@ -750,11 +763,16 @@ async function locateByText(
     seen.add(key);
     return true;
   });
-  return { query: q.name, address: q.address, candidates: candidates.slice(0, 5) };
+  return {
+    found: { query: q.name, address: q.address, candidates: candidates.slice(0, 5) },
+    complete,
+  };
 }
 
 /** A link's answer never changes (a short link points at one place): cached for 30 days. */
 const RESOLVE_CACHE_TTL_S = 30 * 24 * 60 * 60;
+/** "Not found" (Photon answered, nothing relevant) is kept one day only: OSM may add it. */
+const RESOLVE_MISS_TTL_S = 24 * 60 * 60;
 /**
  * BUMP THIS whenever the matching rules change (mapsQuery.ts, locateByText): answers are
  * kept 30 days, and an old — possibly wrong — "sure" place would otherwise keep coming
@@ -776,16 +794,19 @@ app.get('/geo/resolve', async (c) => {
   const budget = deadline(RESOLVE_BUDGET_MS);
   const url = isGoogleMapsUrl(input) ? input : await followShortLink(input, budget);
   if (!url) return c.json<GeoResolveResponse>({ error: 'Could not resolve link' }, 422);
-  const body: GeoResolveResponse = { url, ...(await locateByText(url, budget)) };
-  // Only answers worth keeping: a Photon outage (no candidates) is retried next time.
-  const keep = !('candidates' in body) || (body.candidates?.length ?? 0) > 0;
-  if (cache && keep) {
+  const { found, complete } = await locateByText(url, budget);
+  const body: GeoResolveResponse = { url, ...found };
+  // Only answers worth keeping: a Photon outage or a spent budget (some query never
+  // answered) is retried next time; a real "nothing relevant" is kept, but briefly.
+  const miss = (found.candidates?.length ?? 1) === 0;
+  if (cache && complete) {
+    const ttl = miss ? RESOLVE_MISS_TTL_S : RESOLVE_CACHE_TTL_S;
     const put = cache.put(
       key,
       new Response(JSON.stringify(body), {
         headers: {
           'content-type': 'application/json',
-          'cache-control': `public, max-age=${RESOLVE_CACHE_TTL_S}`,
+          'cache-control': `public, max-age=${ttl}`,
         },
       }),
     );

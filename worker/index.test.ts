@@ -311,15 +311,62 @@ describe('GET /api/geo/resolve — link that only names the place (issue #2)', (
       const calls = m.mock.calls.length;
       expect(await (await resolve(SHORT)).json()).toEqual(first);
       expect(m.mock.calls.length).toBe(calls);
-      // A Photon outage (no candidates) is NOT cached: retried next time.
+      expect([...store.values()][0]!.headers.get('cache-control')).toBe('public, max-age=2592000');
+      // A Photon outage (a query never answered) is NOT cached: retried next time.
+      const photon = (outage: boolean) =>
+        m.mockImplementation(async (input) =>
+          String(input).startsWith('https://maps.app.goo.gl/')
+            ? new Response(null, { status: 302, headers: { location: RESOLVED } })
+            : outage
+              ? new Response('busy', { status: 503 })
+              : Response.json({ features: [] }),
+        );
       store.clear();
-      m.mockImplementation(async (input) =>
-        String(input).startsWith('https://maps.app.goo.gl/')
-          ? new Response(null, { status: 302, headers: { location: RESOLVED } })
-          : Response.json({ features: [] }),
-      );
+      photon(true);
       await resolve(SHORT);
       expect(store.size).toBe(0);
+      // A real "nothing relevant" (every query answered) IS cached, one day only (PR #60
+      // review: else each paste fires every Photon query again).
+      photon(false);
+      await resolve(SHORT);
+      expect(store.size).toBe(1);
+      expect([...store.values()][0]!.headers.get('cache-control')).toBe('public, max-age=86400');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe('GET /api/geo/resolve — partial answers are not cached (PR #60 review)', () => {
+  it('suggestions found but one query unanswered (slow/down Photon) → not kept 30 days', async () => {
+    const RESOLVED =
+      'https://maps.google.com/?q=Win+Villa+Coffee,+5+Khe+Sanh,+Xu%C3%A2n+H%C6%B0%C6%A1ng+-+%C4%90%C3%A0+L%E1%BA%A1t,+L%C3%A2m+%C4%90%E1%BB%93ng';
+    const store = new Map<string, Response>();
+    vi.stubGlobal('caches', {
+      default: {
+        match: async (req: Request) => store.get(req.url)?.clone(),
+        put: async (req: Request, res: Response) => void store.set(req.url, res),
+      },
+    });
+    try {
+      const street = {
+        geometry: { coordinates: [108.4586, 11.9365] },
+        properties: { countrycode: 'VN', name: 'Khe Sanh', city: 'Đà Lạt' },
+      };
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+        const q = new URL(String(input)).searchParams.get('q') ?? '';
+        // the street answers; the name queries time out
+        return q.includes('Khe Sanh')
+          ? Response.json({ features: [street] })
+          : new Response('', { status: 504 });
+      });
+      const res = await app.request(
+        `/api/geo/resolve?url=${encodeURIComponent(RESOLVED)}`,
+        { headers: { cookie: await authCookie() } },
+        okEnv(),
+      );
+      expect(((await res.json()) as { candidates: unknown[] }).candidates).toHaveLength(1);
+      expect(store.size).toBe(0); // retried next time: the name query may still find it
     } finally {
       vi.unstubAllGlobals();
     }

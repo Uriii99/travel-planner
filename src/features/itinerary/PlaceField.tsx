@@ -160,7 +160,12 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
     const link = pendingLink.current;
     if (link) {
       // Google's own name and address are better than a reverse lookup of the click; the
-      // link stays pending so a second click can still nudge the pin.
+      // link stays pending so a second click can still nudge the pin — moving only the
+      // point, so a name edited in the card is kept (PR #60 review).
+      if (value?.mapsUrl === link.url) {
+        onChange({ ...value, lat, lng });
+        return;
+      }
       onChange({
         name: link.name,
         lat,
@@ -212,7 +217,11 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
             {!changing && (
               <button
                 type="button"
-                onClick={() => setChanging(true)}
+                onClick={() => {
+                  // A new place now: map clicks no longer pin the old link (PR #60 review).
+                  pendingLink.current = null;
+                  setChanging(true);
+                }}
                 className="mt-1 inline-flex min-h-9 items-center rounded-chip px-1.5 text-xs font-medium text-brand-700 hover:bg-white"
               >
                 Đổi địa điểm

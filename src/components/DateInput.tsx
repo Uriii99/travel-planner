@@ -1,5 +1,5 @@
 import { CalendarDays } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { type MouseEvent, useState } from 'react';
 import { autoSlash, formatDateVi, isValidDate, parseDateVi, weekdayVi } from '../lib/dates';
 
 type Props = {
@@ -42,7 +42,6 @@ export function DateInput({
   const [draft, setDraft] = useState(formatDateVi(value));
   const [bad, setBad] = useState(false);
   const [seen, setSeen] = useState(value);
-  const picker = useRef<HTMLInputElement>(null);
 
   // Follow outside changes (bulk "Gán ngày", the picker) — adjusted during render.
   if (seen !== value) {
@@ -68,12 +67,18 @@ export function DateInput({
     if (iso !== value) onChange(iso);
   };
 
-  const openPicker = () => {
-    if (!finePointer()) return; // touch: the tap itself opens the native picker
+  const openPicker = (e: MouseEvent<HTMLInputElement>) => {
+    const el = e.currentTarget;
+    // Touch: the tap itself opens the native picker. No showPicker() support: leave the
+    // browser's own click alone.
+    if (!finePointer() || typeof el.showPicker !== 'function') return;
+    // A browser that opens its picker on click by itself (Firefox) must not get a second
+    // open from showPicker() in the same click — that toggles it shut (PR #60 review).
+    e.preventDefault();
     try {
-      picker.current?.showPicker();
+      el.showPicker();
     } catch {
-      // not supported / not allowed: the click already focused the native input
+      // not allowed here (e.g. inside a cross-origin frame): nothing more to do
     }
   };
 
@@ -104,23 +109,26 @@ export function DateInput({
           }}
           className={`min-w-0 flex-1 bg-transparent outline-none ${bad ? 'text-red-600' : ''}`}
         />
-        {/* 44×44 tap area; the negative margins keep the field its usual height. */}
-        <span className="relative -my-3 -mr-1.5 flex h-11 w-11 shrink-0 items-center justify-end pr-1.5 text-slate-500 hover:text-slate-600">
-          <CalendarDays size={15} aria-hidden="true" />
-          {/* The native picker, invisible ON TOP of the icon: its locale text never shows.
-              text-base: iOS zooms the page into any focused field under 16px. */}
-          <input
-            ref={picker}
-            type="date"
-            tabIndex={-1}
-            aria-label="Chọn ngày trên lịch"
-            value={value}
-            min={min}
-            onClick={openPicker}
-            onChange={(e) => e.target.value && onChange(e.target.value)}
-            className="absolute inset-0 h-full w-full cursor-pointer text-base opacity-0"
-          />
-        </span>
+        <CalendarDays size={15} aria-hidden="true" className="shrink-0 text-slate-500" />
+        {/* The native picker, invisible ON TOP of the icon: its locale text never shows.
+            44 px wide and the field's full height, but never outside the field's own box —
+            in tightly stacked rows it would catch the next row's taps (PR #60 review).
+            text-base: iOS zooms the page into any focused field under 16px. */}
+        <input
+          type="date"
+          tabIndex={-1}
+          aria-label="Chọn ngày trên lịch"
+          value={value}
+          min={min}
+          onClick={openPicker}
+          // Keys never edit its hidden segments (focused after a click, then Esc + typing
+          // would save a date nobody saw): the text field is where dates are typed.
+          onKeyDown={(e) => {
+            if (e.key !== 'Tab' && e.key !== 'Escape') e.preventDefault();
+          }}
+          onChange={(e) => e.target.value && onChange(e.target.value)}
+          className="absolute inset-y-0 right-0 w-11 cursor-pointer text-base opacity-0"
+        />
       </span>
       {showWeekday && value && isValidDate(value) && (
         <span className="shrink-0 text-xs text-slate-500">{weekdayVi(value)}</span>

@@ -38,7 +38,13 @@ describe('dd/mm/yyyy helpers', () => {
     expect(autoSlash('15/0', '15/01', true)).toBe('15/01/');
     expect(autoSlash('9/0', '9/08', true)).toBe('9/08/');
     expect(autoSlash('15/', '15//', true)).toBe('15/'); // habit "/" after ours: dropped
-    expect(autoSlash('15/', '15/.', true)).toBe('15/');
+    // "-" / "." after ours replaces it: "15-01-2027" typed in full stays (PR #60 review)
+    expect(autoSlash('15/', '15/-', true)).toBe('15-');
+    expect(autoSlash('15/', '15/.', true)).toBe('15.');
+    expect(autoSlash('15-0', '15-01', true)).toBe('15-01'); // no "/" into a dashed date
+    // ISO typed by hand: "-" after "20/26/" means a year (PR #60 review)
+    expect(autoSlash('20/26/', '20/26/-', true)).toBe('2026-');
+    expect(autoSlash('2026-1', '2026-12', true)).toBe('2026-12');
     expect(autoSlash('15/01/202', '15/01/2027', true)).toBe('15/01/2027');
     expect(autoSlash('15/', '15', true)).toBe('15'); // deleting: left alone
     expect(autoSlash('1', '15', false)).toBe('15'); // editing in the middle
@@ -116,6 +122,20 @@ describe('<DateInput>', () => {
     expect(screen.getByTestId('iso').textContent).toBe('2027-01-15');
   });
 
+  it('ISO and dd-mm-yyyy typed key by key still save (PR #60 review)', () => {
+    render(<Harness />);
+    const type = (text: string) => {
+      fireEvent.change(input(), { target: { value: '' } });
+      for (const ch of text) fireEvent.change(input(), { target: { value: input().value + ch } });
+      fireEvent.blur(input());
+    };
+    type('2026-12-07');
+    expect(screen.getByTestId('iso').textContent).toBe('2026-12-07');
+    expect(input().value).toBe('07/12/2026');
+    type('15-01-2027');
+    expect(screen.getByTestId('iso').textContent).toBe('2027-01-15');
+  });
+
   it('can be cleared only when allowed', () => {
     render(<Harness allowEmpty />);
     fireEvent.change(input(), { target: { value: '' } });
@@ -135,15 +155,18 @@ describe('<DateInput> calendar on iOS (issue #57)', () => {
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: fine && q === '(pointer: fine)' }));
   afterEach(() => vi.unstubAllGlobals());
 
-  it('the tap lands on the real date input: laid over the icon, 44×44, not 0×0', () => {
+  it('the tap lands on the real date input: over the icon, 44 wide, inside the field', () => {
     render(<Harness />);
     const el = picker();
     expect(el.type).toBe('date');
     expect(el.value).toBe('2026-08-08');
-    expect(el.className).toContain('inset-0');
-    expect(el.className).toContain('opacity-0');
+    expect(el.className.split(' ')).toEqual(
+      expect.arrayContaining(['absolute', 'inset-y-0', 'right-0', 'w-11', 'opacity-0']),
+    );
     expect(el.className).not.toMatch(/pointer-events-none|\bh-0\b|\bw-0\b/);
-    expect(el.parentElement!.className).toMatch(/\bh-11\b.*\bw-11\b/);
+    // never sticking out of the field's own box (it would catch the next row's taps)
+    expect(el.className).not.toMatch(/(^|\s)-(m|inset|top|bottom)/);
+    expect(el.parentElement!.className).toContain('relative'); // the field box
     expect(el.parentElement!.querySelector('svg')).not.toBeNull(); // the icon under it
     expect(el.tabIndex).toBe(-1); // keyboard users type the date
   });
@@ -162,12 +185,24 @@ describe('<DateInput> calendar on iOS (issue #57)', () => {
     render(<Harness />);
     const show = vi.fn();
     picker().showPicker = show;
-    fireEvent.click(picker());
+    // the browser's own click-open is cancelled: Firefox would open it twice (toggle shut)
+    expect(fireEvent.click(picker())).toBe(false);
     expect(show).toHaveBeenCalledTimes(1);
     picker().showPicker = () => {
       throw new DOMException('not allowed', 'NotAllowedError');
     };
     expect(() => fireEvent.click(picker())).not.toThrow();
+    // no showPicker() at all: the browser's own click is left to open it
+    (picker() as { showPicker?: unknown }).showPicker = undefined;
+    expect(fireEvent.click(picker())).toBe(true);
+  });
+
+  it('keys never edit the hidden date (focused after a click): Tab and Esc still work', () => {
+    render(<Harness />);
+    expect(fireEvent.keyDown(picker(), { key: '5' })).toBe(false);
+    expect(fireEvent.keyDown(picker(), { key: 'ArrowUp' })).toBe(false);
+    expect(fireEvent.keyDown(picker(), { key: 'Tab' })).toBe(true);
+    expect(fireEvent.keyDown(picker(), { key: 'Escape' })).toBe(true);
   });
 
   it('a date picked on the wheel is saved and shown dd/mm/yyyy', () => {

@@ -105,12 +105,20 @@ export function parseDateVi(text: string): string | null {
 
 /**
  * While typing forward, add the "/" a phone's numeric keypad does not have (issue #58):
- * "15" → "15/", "15/01" → "15/01/". A separator typed right after one we added is
- * dropped, so "15//" never happens. Deleting, editing in the middle (caret not at the
- * end) and pasting are left alone; parseDateVi reads "15012027" too.
+ * "15" → "15/", "15/01" → "15/01/". A separator typed right after one we added is never
+ * doubled: "/" is dropped ("15//" never happens), "-" or "." replaces it, so "15-01-2027"
+ * typed in full stays as typed. ISO typed by hand still works (PR #60 review): "-" after
+ * "20/26/" means those four digits were a year → "2026-". Deleting, editing in the
+ * middle (caret not at the end) and pasting are left alone; parseDateVi reads
+ * "15012027" too.
  */
 export function autoSlash(prev: string, next: string, caretAtEnd: boolean): string {
   if (!caretAtEnd || next.length !== prev.length + 1 || !next.startsWith(prev)) return next;
-  if (/[/.-]$/.test(next) && prev.endsWith('/')) return prev;
+  const typed = next.at(-1)!;
+  if ('/.-'.includes(typed) && prev.endsWith('/')) {
+    const year = /^(\d{2})\/(\d{2})\/$/.exec(prev);
+    if (typed === '-' && year) return `${year[1]}${year[2]}-`;
+    return typed === '/' ? prev : prev.slice(0, -1) + typed;
+  }
   return /^(\d{2}|\d{1,2}\/\d{2})$/.test(next) ? `${next}/` : next;
 }
