@@ -71,6 +71,20 @@ describe('range helpers', () => {
     expect(bookingOutsideTrip(trip, hotel)).toBe(true);
     expect(bookingOutsideTrip(trip, booking({ id: 'b', title: 'Xe' }))).toBe(false);
   });
+
+  it('an overnight ride landing after the trip is NOT outside: it shows on its departure day (PR #60 review)', () => {
+    const flight = booking({
+      id: 'f',
+      title: 'Bay đêm',
+      type: 'flight',
+      start: '2026-12-11T23:00',
+      end: '2026-12-12T01:00',
+    });
+    expect(bookingDates(flight)).toEqual(['2026-12-11']);
+    expect(bookingOutsideTrip(trip, flight)).toBe(false);
+    // …but a departure outside the trip still is
+    expect(bookingOutsideTrip(trip, { ...flight, start: '2026-12-12T08:00' })).toBe(true);
+  });
 });
 
 describe('soft warning while entering a date', () => {
@@ -176,9 +190,13 @@ describe('"Ngoài kế hoạch" section in the itinerary', () => {
     render(<OutsidePlanSection trip={trip} onOpenBooking={() => {}} />);
     const toggle = screen.getByRole('button', { name: /Ngoài kế hoạch \(1\)/ });
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    // aria-controls only while its target exists (PR #60 review)
+    expect(toggle.hasAttribute('aria-controls')).toBe(false);
     expect(screen.queryByText('Xe về muộn')).toBeNull();
     fireEvent.click(toggle);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    const body = document.getElementById(toggle.getAttribute('aria-controls')!);
+    expect(body?.textContent).toContain('Xe về muộn');
     expect(screen.getByText('Xe về muộn')).toBeTruthy();
     expect(screen.queryByText('Xe đi')).toBeNull();
   });

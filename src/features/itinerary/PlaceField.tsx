@@ -62,6 +62,8 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
     name: string;
     address: string;
     pinned?: boolean;
+    /** The map was opened by "Ghim … trên bản đồ" for this link. */
+    armed?: boolean;
   } | null>(null);
   // Read at the moment a link resolves (after the debounce), so always the newest values.
   const live = useRef({ onChange, fallbackName });
@@ -157,6 +159,7 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
   // From a link that could not be located (issue #59): open the pick-map; the pin keeps
   // the link's name, address and URL (pickOnMap).
   const pinLinkOnMap = () => {
+    if (pendingLink.current) pendingLink.current.armed = true;
     setPicking(true);
     setQuery('');
     setLookup({ status: 'idle' });
@@ -384,7 +387,14 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
 
       <button
         type="button"
-        onClick={() => setPicking((v) => !v)}
+        onClick={() => {
+          // Closing the map opened by "Ghim … trên bản đồ" without pinning: that link is
+          // given up — a later map click must not save its name/URL elsewhere (PR #60
+          // review). A link already pinned stays, so reopening can still nudge it.
+          const link = pendingLink.current;
+          if (picking && link?.armed && !link.pinned) pendingLink.current = null;
+          setPicking((v) => !v);
+        }}
         aria-expanded={picking}
         className="mt-2 inline-flex items-center gap-1.5 rounded-chip px-1.5 py-1 text-sm text-brand-700 hover:bg-brand-50"
       >

@@ -116,17 +116,21 @@ function dateOf(y: number, mo: number, d: number): string | null {
  * doubled: "/" is dropped ("15//" never happens), "-" or "." replaces it, so "15-01-2027"
  * typed in full stays as typed. ISO typed by hand still works (PR #60 review): no "/"
  * after "20/26" (no month 26), and the "-" typed next makes those four digits the year
- * → "2026-" — only then, so a mistyped month is never silently rewritten ("20/13" stays
- * on screen, red). Deleting, editing in the middle (caret not at the end) and pasting are
+ * → "2026-" ("20/12/" + "-" → "2012-" too) — only then, so a mistyped month is never
+ * silently rewritten ("20/13" stays on screen, red). Deleting, editing in the middle (caret not at the end) and pasting are
  * left alone; parseDateVi reads "15012027" and keypad ISO "20/260115" too.
  */
 export function autoSlash(prev: string, next: string, caretAtEnd: boolean): string {
   if (!caretAtEnd || next.length !== prev.length + 1 || !next.startsWith(prev)) return next;
   const typed = next.at(-1)!;
+  // "-" right after FOUR digits ("20/12/" — both slashes ours) can only be ISO: someone
+  // typing dd-mm-yyyy put the "-" after the day already ("20-"). So "2012-", like "2026-"
+  // from "20/26" (no month 26, no 2nd slash) — PR #60 review.
+  const year = /^(19|20)\/(\d{2})\/?$/.exec(prev);
+  if (typed === '-' && year && (prev.endsWith('/') || Number(year[2]) > 12))
+    return `${year[1]}${year[2]}-`;
   if ('/.-'.includes(typed) && prev.endsWith('/'))
     return typed === '/' ? prev : prev.slice(0, -1) + typed;
-  const year = /^(19|20)\/(\d{2})$/.exec(prev);
-  if (typed === '-' && year && Number(year[2]) > 12) return `${year[1]}${year[2]}-`;
   // Only after a possible day (≤ 31) or month (≤ 12): "5" then "1" meant 5 January, and
   // "51/" would hide that a leading zero is needed — "51" left as is reads as not a date
   // yet (PR #60 review).

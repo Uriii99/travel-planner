@@ -706,9 +706,10 @@ async function photonPlaces(query: string, budget: Deadline): Promise<Place[] | 
   if (!signal) return null;
   try {
     const res = await fetch(photonSearchUrl(query), { signal });
-    // Busy or down (5xx, 429): not answered. Any other refusal (a 400 for this text) is
-    // final — "nothing here", or that link could never be cached (PR #60 review).
-    if (!res.ok) return res.status >= 500 || res.status === 429 ? null : [];
+    // Only a 400 (this query text is bad) is a final "nothing here" — else that link
+    // could never be cached. Any other refusal (5xx, 429, a 403 block, 404…) is "not
+    // answered": never cached as a miss (PR #60 review).
+    if (!res.ok) return res.status === 400 ? [] : null;
     return placesFromPhoton(await res.json());
   } catch {
     return null;

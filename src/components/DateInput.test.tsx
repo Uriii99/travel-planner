@@ -52,8 +52,11 @@ describe('dd/mm/yyyy helpers', () => {
     // ISO typed by hand: "-" after "20/26" (no month 26, so no "/") makes a year
     expect(autoSlash('20/26', '20/26-', true)).toBe('2026-');
     // …but only when it cannot be a day/month: 20/12 is 20 December + a habit "-"
-    expect(autoSlash('20/12/', '20/12/-', true)).toBe('20/12-');
-    expect(autoSlash('20/26/', '20/26/-', true)).toBe('20/26-'); // a "/" the user typed
+    // "-" after four digits can only be ISO (a dd-mm typer put "-" after the day): any
+    // year, 2001–2012 included (PR #60 review)
+    expect(autoSlash('20/12/', '20/12/-', true)).toBe('2012-');
+    expect(autoSlash('20/26/', '20/26/-', true)).toBe('2026-');
+    expect(autoSlash('20/', '20/-', true)).toBe('20-'); // the dd-mm-yyyy typer
     expect(autoSlash('15/30/', '15/30/-', true)).toBe('15/30-'); // not 19xx/20xx
     expect(autoSlash('2026-1', '2026-12', true)).toBe('2026-12');
     expect(autoSlash('15/01/202', '15/01/2027', true)).toBe('15/01/2027');
@@ -154,6 +157,8 @@ describe('<DateInput>', () => {
     expect(screen.getByTestId('iso').textContent).toBe('2027-01-15');
     type('20-12-2026'); // 20 December, not the year 2012 (PR #60 review)
     expect(screen.getByTestId('iso').textContent).toBe('2026-12-20');
+    type('2012-05-01'); // an ISO year that also looks like a month (PR #60 review)
+    expect(screen.getByTestId('iso').textContent).toBe('2012-05-01');
     type('20260115'); // ISO on a numeric keypad (no "-")
     expect(screen.getByTestId('iso').textContent).toBe('2026-01-15');
     expect(input().value).toBe('15/01/2026');
@@ -209,6 +214,8 @@ describe('<DateInput> calendar on iOS (issue #57)', () => {
     firefox: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0',
     ipadSafari:
       'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15',
+    androidChrome:
+      'Mozilla/5.0 (Linux; Android 14; SM-X710) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
     ipadChrome:
       'Mozilla/5.0 (iPad; CPU OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.0.0 Mobile/15E148 Safari/604.1',
   };
@@ -232,9 +239,9 @@ describe('<DateInput> calendar on iOS (issue #57)', () => {
     expect(fireEvent.click(picker())).toBe(true); // refused: the click still focuses
   });
 
-  it('Firefox / Safari / iPad + trackpad: their own click opens it — no showPicker() (PR #60 review)', () => {
+  it('Firefox / Safari / iPad + trackpad / Android + mouse: their own click opens it — no showPicker() (PR #60 review)', () => {
     pointer(true); // a mouse…
-    for (const ua of [UA.firefox, UA.ipadSafari, UA.ipadChrome]) {
+    for (const ua of [UA.firefox, UA.ipadSafari, UA.ipadChrome, UA.androidChrome]) {
       browser(ua); // …but not Chromium (Chrome on iPad is WebKit)
       render(<Harness />);
       const show = vi.fn();

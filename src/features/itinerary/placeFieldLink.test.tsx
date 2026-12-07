@@ -285,6 +285,43 @@ describe('<PlaceField> a link whose address cannot be located (issue #59)', () =
     expect(screen.queryByText(/Reverse lookup/)).toBeNull();
   });
 
+  it('"Ghim" then closing the map without pinning gives the link up (PR #60 review)', async () => {
+    resolveReturns({ url: MEEK, query: 'Meek Home', address: ADDRESS, candidates: [] });
+    render(<Field />);
+    await paste(MEEK_SHORT);
+    fireEvent.click(screen.getByRole('button', { name: 'Ghim “Meek Home” trên bản đồ' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Ẩn bản đồ' })); // no pin
+    fireEvent.click(screen.getByRole('button', { name: 'Chọn trên bản đồ' })); // later, another spot
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'điểm trên bản đồ' }));
+    expect(screen.getByLabelText<HTMLInputElement>('Tên địa điểm').value).toBe('Hoạt động');
+    expect(screen.queryByText(/từ link Google Maps/)).toBeNull();
+  });
+
+  it('a pinned link survives closing and reopening the map: a later click still nudges it', async () => {
+    resolveReturns({ url: MEEK, query: 'Meek Home', address: ADDRESS, candidates: [] });
+    render(<Field />);
+    await paste(MEEK_SHORT);
+    fireEvent.click(screen.getByRole('button', { name: 'Ghim “Meek Home” trên bản đồ' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'điểm trên bản đồ' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ẩn bản đồ' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Chọn trên bản đồ' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'điểm trên bản đồ' }));
+    expect(screen.getByLabelText<HTMLInputElement>('Tên địa điểm').value).toBe('Meek Home');
+    expect(mapsHref()).toBe(MEEK_SHORT);
+  });
+
   it('"Đổi địa điểm" then a map click is a NEW place — not the old link again (PR #60 review)', async () => {
     resolveReturns({ url: MEEK, query: 'Meek Home', address: ADDRESS, candidates: [] });
     render(<Field />);

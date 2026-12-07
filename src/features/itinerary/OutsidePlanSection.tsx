@@ -38,7 +38,8 @@ export function OutsidePlanSection({
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        aria-controls="outside-plan-body"
+        // only while the body exists (rendered when open) — like SpeedDial / ActivityCard
+        aria-controls={open ? 'outside-plan-body' : undefined}
         className="flex min-h-11 w-full items-center justify-between gap-2 rounded-btn px-1 text-left text-sm font-semibold text-amber-900 outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
       >
         <span className="flex items-center gap-1.5">

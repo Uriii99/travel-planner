@@ -29,7 +29,10 @@ type Props = {
 const chromiumMouse = () =>
   typeof window !== 'undefined' &&
   !!window.matchMedia?.('(pointer: fine)').matches &&
-  /\b(Chrome|Chromium|Edg)\//.test(navigator.userAgent);
+  /\b(Chrome|Chromium|Edg)\//.test(navigator.userAgent) &&
+  // Android Chrome opens its picker from the click itself, mouse or not (DeX, a tablet
+  // with a mouse): showPicker() on top would be the double open (PR #60 review).
+  !/Android/.test(navigator.userAgent);
 
 /**
  * Date field that always reads dd/mm/yyyy. A native `<input type="date">` shows the

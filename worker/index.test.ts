@@ -380,7 +380,7 @@ describe('GET /api/geo/resolve — partial answers are not cached (PR #60 review
 });
 
 describe('GET /api/geo/resolve — a Photon 4xx is an answer, not an outage (PR #60 review)', () => {
-  it('400 for one query → still cached (else every paste repeats all queries); 429 → not', async () => {
+  it('400 for one query → still cached (else every paste repeats all queries); 429/403 → not', async () => {
     const RESOLVED =
       'https://maps.google.com/?q=Win+Villa+Coffee,+5+Khe+Sanh,+Xu%C3%A2n+H%C6%B0%C6%A1ng+-+%C4%90%C3%A0+L%E1%BA%A1t,+L%C3%A2m+%C4%90%E1%BB%93ng';
     const store = new Map<string, Response>();
@@ -407,6 +407,10 @@ describe('GET /api/geo/resolve — a Photon 4xx is an answer, not an outage (PR 
       reply(429);
       await ask();
       expect(store.size).toBe(0); // rate-limited: not answered, retried next time
+      vi.restoreAllMocks();
+      reply(403);
+      await ask();
+      expect(store.size).toBe(0); // the Worker blocked: never a cached "nothing here"
       vi.restoreAllMocks();
       reply(400);
       expect(((await (await ask()).json()) as { candidates: unknown[] }).candidates).toEqual([]);
