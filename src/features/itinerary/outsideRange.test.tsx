@@ -7,6 +7,7 @@
  */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { OutsideRangeNote } from '../../components/OutsideRangeNote';
 import { createTrip } from '../../store/tripOps';
 import { useTrips } from '../../store/trips';
 import { stubDialog, stubMatchMedia } from '../../test/jsdom';
@@ -115,6 +116,51 @@ describe('soft warning while entering a date', () => {
       />,
     );
     expect(screen.queryByText(NOTE)).toBeNull();
+  });
+
+  it('booking: an overnight ride landing after the trip — no note on "Đến nơi"; a hotel check-out — note (PR #60 review)', () => {
+    const trip = seed();
+    const { unmount } = render(
+      <BookingForm
+        trip={trip}
+        initial={booking({
+          id: 'f',
+          title: 'Bay đêm',
+          type: 'flight',
+          start: '2026-12-11T23:00',
+          end: '2026-12-12T01:00',
+        })}
+        onSave={() => {}}
+        onClose={() => {}}
+      />,
+    );
+    expect(screen.queryByText(NOTE)).toBeNull(); // same answer as the card and the section
+    unmount();
+    render(
+      <BookingForm
+        trip={trip}
+        initial={booking({
+          id: 'h',
+          title: 'Khách sạn',
+          type: 'hotel',
+          start: '2026-12-10T14:00',
+          end: '2026-12-13T12:00',
+        })}
+        onSave={() => {}}
+        onClose={() => {}}
+      />,
+    );
+    expect(screen.getAllByText(NOTE)).toHaveLength(1); // the check-out only
+  });
+
+  it('the note’s live region exists before the warning appears (screen readers) (PR #60 review)', () => {
+    const trip = seed();
+    const { rerender } = render(<OutsideRangeNote trip={trip} date="2026-12-08" />);
+    const region = screen.getByRole('status');
+    expect(region.textContent).toBe('');
+    rerender(<OutsideRangeNote trip={trip} date="2026-12-15" />);
+    expect(screen.getByRole('status')).toBe(region); // same element, now filled
+    expect(region.textContent).toMatch(NOTE);
   });
 
   it('expense: a date outside the range shows the note, in-range does not', () => {

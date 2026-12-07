@@ -189,7 +189,10 @@ export function BookingForm({
                 />
               </div>
             </div>
-            <OutsideRangeNote trip={trip} date={v.end.slice(0, 10)} />
+            {/* A ride counts on its departure day only (bookingDates): an overnight flight
+                landing after the trip is not "outside" — so no note on its arrival (PR #60
+                review). A hotel's check-out day does count. */}
+            <OutsideRangeNote trip={trip} date={v.type === 'hotel' ? v.end.slice(0, 10) : ''} />
           </div>
 
           <div className="flex gap-2">

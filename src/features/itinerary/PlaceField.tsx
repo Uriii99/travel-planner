@@ -6,6 +6,7 @@ import { INPUT_CLS } from '../../components/ui';
 import {
   GeoError,
   looksLikeUrl,
+  PHOTON_SLOW_MSG,
   placeFromMapsLink,
   reversePlace,
   searchPlaces,
@@ -35,7 +36,8 @@ type Lookup =
   | { status: 'loading' }
   | { status: 'results'; places: Place[]; note?: string; fromLink?: boolean }
   // Issue #59: the link names a place (and address) that could not be located.
-  | { status: 'unlocated'; what: string; name: string }
+  // `slow`: Photon did not answer — "try again", but pinning still works (PR #60 review).
+  | { status: 'unlocated'; what: string; name: string; slow?: boolean }
   | { status: 'error'; message: string };
 
 export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: Props) {
@@ -102,7 +104,7 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
               });
             } else {
               // Nothing relevant: no unrelated suggestions — pin it on the map, or search.
-              setLookup({ status: 'unlocated', what, name: found.query });
+              setLookup({ status: 'unlocated', what, name: found.query, slow: found.partial });
             }
           }
         } else {
@@ -324,8 +326,9 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
               {lookup.status === 'unlocated' && (
                 <div className="bg-amber-50 px-3 py-2 text-sm text-amber-900">
                   <p>
-                    Không tìm được vị trí của “{lookup.what}” từ link. Ghim trên bản đồ để giữ tên,
-                    địa chỉ và link.
+                    {lookup.slow
+                      ? `${PHOTON_SLOW_MSG}. Hoặc ghim “${lookup.name}” trên bản đồ ngay — giữ tên, địa chỉ và link.`
+                      : `Không tìm được vị trí của “${lookup.what}” từ link. Ghim trên bản đồ để giữ tên, địa chỉ và link.`}
                   </p>
                   <div className="mt-1 flex flex-wrap gap-2">
                     <button
@@ -336,14 +339,18 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
                       <LocateFixed size={14} aria-hidden="true" />
                       Ghim “{lookup.name}” trên bản đồ
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => searchLinkName(lookup.name)}
-                      className="inline-flex min-h-11 items-center gap-1.5 rounded-chip px-2 text-slate-700 hover:bg-white"
-                    >
-                      <Search size={14} aria-hidden="true" />
-                      Tìm theo tên “{lookup.name}”
-                    </button>
+                    {/* A 1-character name cannot be searched (2+ like typing): no button that
+                        would only make this panel vanish (PR #60 review). */}
+                    {lookup.name.trim().length >= 2 && (
+                      <button
+                        type="button"
+                        onClick={() => searchLinkName(lookup.name)}
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-chip px-2 text-slate-700 hover:bg-white"
+                      >
+                        <Search size={14} aria-hidden="true" />
+                        Tìm theo tên “{lookup.name}”
+                      </button>
+                    )}
                   </div>
                 </div>
               )}

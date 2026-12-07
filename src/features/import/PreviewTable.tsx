@@ -2,7 +2,7 @@ import { Link2, LoaderCircle, MapPin, Search, TriangleAlert, X } from 'lucide-re
 import { useEffect, useRef, useState } from 'react';
 import { DateInput } from '../../components/DateInput';
 import { TimeInput } from '../../components/TimeInput';
-import { GeoError, placeFromMapsLink, searchPlaces } from '../../lib/geo';
+import { GeoError, PHOTON_SLOW_MSG, placeFromMapsLink, searchPlaces } from '../../lib/geo';
 import { cleanUrl, isMapsLink, isShortMapsLink, placeFromLink } from '../../lib/import/links';
 import { rowDate } from '../../lib/import/apply';
 import { readCost } from '../../lib/import/rows';
@@ -407,6 +407,12 @@ export function LinkCell({
     try {
       const found = await placeFromMapsLink(r.link, r.title, AbortSignal.timeout(10_000));
       setResolving('idle');
+      if (!('place' in found) && found.partial && found.candidates.length === 0) {
+        // Photon did not answer: "thử lại sau", with the retry button (no map here to pin on).
+        setResolveError(PHOTON_SLOW_MSG);
+        setResolving('error');
+        return;
+      }
       if ('place' in found) {
         setChoices(null);
         onChange(r.key, { place: { ...found.place, name: r.placeText || found.place.name } });

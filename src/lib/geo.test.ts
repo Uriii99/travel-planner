@@ -375,7 +375,13 @@ describe('placeFromMapsLink — no more dead "Link này không có tọa độ"'
 
   it('Photon unanswered and nothing found → "try again", not "cannot be located" (PR #60 review)', async () => {
     api({ url: ISSUE_URL, query: 'Win Villa Coffee', candidates: [], partial: true });
-    await expect(placeFromMapsLink(SHORT, 'x', signal)).rejects.toThrow('thử lại sau ít phút');
+    // a result, flagged — pinning on the map still works without Photon (PR #60 review)
+    expect(await placeFromMapsLink(SHORT, 'x', signal)).toEqual({
+      query: 'Win Villa Coffee',
+      address: '',
+      candidates: [],
+      partial: true,
+    });
     // partial but with suggestions: they are still offered
     api({
       url: ISSUE_URL,

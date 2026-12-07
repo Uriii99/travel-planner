@@ -128,7 +128,14 @@ export async function reversePlace(
  * "Google Maps" / "Chỉ đường" open exactly that place.
  */
 export type MapsLinkResult =
-  { place: Place } | { candidates: Place[]; query: string; address: string };
+  | { place: Place }
+  // `partial`: Photon did not answer every lookup (down / slow) — an empty list is not
+  // "cannot be located", a retry may find it (PR #60 review).
+  | { candidates: Place[]; query: string; address: string; partial?: boolean };
+
+/** What to say when Photon did not answer and nothing was found. */
+export const PHOTON_SLOW_MSG =
+  'Chưa tra được vị trí — dịch vụ bản đồ đang chậm, thử lại sau ít phút';
 
 /** Turn a pasted Google Maps link (long or maps.app.goo.gl) into a Place or suggestions.
  *  Throws a Vietnamese GeoError only when the link itself cannot be used. */
@@ -159,13 +166,12 @@ export async function placeFromMapsLink(
     throw new GeoError(
       'Link này không có tên hay tọa độ của địa điểm — mở địa điểm trên Google Maps rồi bấm Chia sẻ.',
     );
-  // Photon did not answer (down / too slow) and nothing was found: not "this place cannot
-  // be located" — a retry may well find it (PR #60 review).
-  if (data.partial && data.candidates.length === 0)
-    throw new GeoError('Chưa tra được vị trí — dịch vụ bản đồ đang chậm, thử lại sau ít phút');
+  // Photon did not answer (down / too slow): said so by the caller ("thử lại sau"), but
+  // still a result — pinning the link on the map needs no Photon (PR #60 review).
   return {
     candidates: data.candidates.map((p) => ({ ...p, mapsUrl: url })),
     query: data.query,
     address: data.address ?? '',
+    ...(data.partial ? { partial: true } : {}),
   };
 }

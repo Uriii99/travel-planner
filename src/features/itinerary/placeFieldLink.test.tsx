@@ -322,6 +322,35 @@ describe('<PlaceField> a link whose address cannot be located (issue #59)', () =
     expect(mapsHref()).toBe(MEEK_SHORT);
   });
 
+  it('Photon down: "try again" — and pinning the link still works (PR #60 review)', async () => {
+    resolveReturns({
+      url: MEEK,
+      query: 'Meek Home',
+      address: ADDRESS,
+      candidates: [],
+      partial: true,
+    });
+    render(<Field />);
+    await paste(MEEK_SHORT);
+    expect(screen.getByText(/dịch vụ bản đồ đang chậm, thử lại sau ít phút/)).toBeDefined();
+    expect(screen.queryByText(/Không tìm được vị trí/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Ghim “Meek Home” trên bản đồ' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'điểm trên bản đồ' }));
+    expect(screen.getByLabelText<HTMLInputElement>('Tên địa điểm').value).toBe('Meek Home');
+    expect(mapsHref()).toBe(MEEK_SHORT);
+  });
+
+  it('a 1-character link name: no "Tìm theo tên" that could not search — pinning stays (PR #60 review)', async () => {
+    resolveReturns({ url: MEEK, query: 'A', address: '12 Lê Lợi, Huế', candidates: [] });
+    render(<Field />);
+    await paste(MEEK_SHORT);
+    expect(screen.queryByRole('button', { name: /Tìm theo tên/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Ghim “A” trên bản đồ' })).toBeDefined();
+  });
+
   it('"Đổi địa điểm" then a map click is a NEW place — not the old link again (PR #60 review)', async () => {
     resolveReturns({ url: MEEK, query: 'Meek Home', address: ADDRESS, candidates: [] });
     render(<Field />);
