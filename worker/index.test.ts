@@ -154,28 +154,80 @@ describe('GET /api/geo/resolve — link that only names the place (issue #2)', (
         address: '5 Khe Sanh, Xuân Hương - Đà Lạt, Lâm Đồng',
       },
     });
-    expect(photonQueries(m)).toEqual(['Win Villa Coffee Đà Lạt']); // stops at the sure hit
+    // the address first (issue #59; the bare street there is not sure), then stops at the sure hit
+    expect(photonQueries(m)).toEqual(['5 Khe Sanh, Đà Lạt', 'Win Villa Coffee Đà Lạt']);
   });
 
-  it('unsure (only other places) → candidates to choose, no place', async () => {
-    network((q) => (q.startsWith('Win Villa Coffee') ? [ROY_VILLA] : []));
+  it('unsure → only RELEVANT candidates: another café in town is not offered (issue #59)', async () => {
+    const sameName = feature({ name: 'Win Villa Coffee', city: 'Hà Nội' }, 21.03, 105.85);
+    network((q) => (q.startsWith('Win Villa Coffee') ? [ROY_VILLA, sameName] : []));
     const body = (await (await resolve(SHORT)).json()) as Record<string, unknown>;
     expect(body.place).toBeUndefined();
     expect(body.query).toBe('Win Villa Coffee');
+    expect(body.address).toBe('5 Khe Sanh, Xuân Hương - Đà Lạt, Lâm Đồng');
+    // ROY Villa (other name, other street) dropped; the same name elsewhere is the user's call
     expect(body.candidates).toEqual([
-      expect.objectContaining({ name: 'ROY Villa - Coffee', lat: 11.94568, lng: 108.42901 }),
+      expect.objectContaining({ name: 'Win Villa Coffee', lat: 21.03, lng: 105.85 }),
     ]);
+  });
+
+  it('issue #59: "Meek Home, 44 Khe Sanh…" — no homestays by another name, the street is offered', async () => {
+    const MEEK =
+      'https://maps.google.com?q=Meek+Home,+44+Khe+Sanh,+Xu%C3%A2n+H%C6%B0%C6%A1ng+-+%C4%90%C3%A0+L%E1%BA%A1t,+L%C3%A2m+%C4%90%E1%BB%93ng&ftid=0x317113b3a3b5c9f7:0x1';
+    // Real Photon answers (07/12/2026): the street for the address, other homestays by name.
+    const street = feature(
+      { name: 'Khe Sanh', district: 'Xuân Hương', city: 'Đà Lạt' },
+      11.93654,
+      108.45856,
+    );
+    const other = feature({ name: 'Dalat Lacasa Homestay', city: 'Đà Lạt' }, 11.95, 108.44);
+    const elsewhere = feature(
+      { name: 'Hồ Khe Sanh', district: 'Trúc Lâm', state: 'Thanh Hóa' },
+      19.39,
+      105.73,
+    );
+    const m = network((q) =>
+      q.includes('Khe Sanh') ? [street, elsewhere] : q.startsWith('Meek Home') ? [other] : [],
+    );
+    const body = (await (await resolve(MEEK)).json()) as Record<string, unknown>;
+    expect(photonQueries(m)[0]).toBe('44 Khe Sanh, Đà Lạt'); // the address first
+    expect(body.place).toBeUndefined(); // the street is not the house: never "sure"
+    expect(body.query).toBe('Meek Home');
+    expect(body.address).toBe('44 Khe Sanh, Xuân Hương - Đà Lạt, Lâm Đồng');
+    expect(body.candidates).toEqual([expect.objectContaining({ name: 'Khe Sanh', lat: 11.93654 })]);
+  });
+
+  it('issue #59: Photon knows the house number → filled in from the address alone', async () => {
+    const house = feature(
+      { housenumber: '5', street: 'Khe Sanh', district: 'Xuân Hương', city: 'Đà Lạt' },
+      11.938,
+      108.4597,
+    );
+    const m = network((q) => (q === '5 Khe Sanh, Đà Lạt' ? [house] : []));
+    const body = (await (await resolve(SHORT)).json()) as Record<string, unknown>;
+    expect(body.place).toEqual({
+      name: 'Win Villa Coffee',
+      lat: 11.938,
+      lng: 108.4597,
+      address: '5 Khe Sanh, Xuân Hương - Đà Lạt, Lâm Đồng',
+    });
+    expect(photonQueries(m)).toEqual(['5 Khe Sanh, Đà Lạt']);
   });
 
   it('Photon finds nothing → 200 with empty candidates (no dead error), all 3 queries tried', async () => {
     const m = network(() => []);
     const res = await resolve(SHORT);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ url: RESOLVED, query: 'Win Villa Coffee', candidates: [] });
+    expect(await res.json()).toEqual({
+      url: RESOLVED,
+      query: 'Win Villa Coffee',
+      address: '5 Khe Sanh, Xuân Hương - Đà Lạt, Lâm Đồng',
+      candidates: [],
+    });
     expect(photonQueries(m)).toEqual([
+      '5 Khe Sanh, Đà Lạt',
       'Win Villa Coffee Đà Lạt',
       'Win Villa Coffee',
-      'Khe Sanh, Đà Lạt',
     ]);
   });
 
@@ -185,10 +237,32 @@ describe('GET /api/geo/resolve — link that only names the place (issue #2)', (
       11.9365,
       108.4586,
     );
-    network((q) => (q === 'Khe Sanh, Đà Lạt' ? [street] : []));
+    // what Photon really answers for the address when OSM lacks the number
+    network((q) => (q === '5 Khe Sanh, Đà Lạt' ? [street] : []));
     const body = (await (await resolve(SHORT)).json()) as Record<string, unknown>;
     expect(body.place).toBeUndefined();
     expect(body.candidates).toHaveLength(1);
+  });
+
+  it('many name hits never push the address query’s street out of the 5 suggestions (PR #60 review)', async () => {
+    const street = feature(
+      { name: 'Khe Sanh', city: 'Đà Lạt', osm_value: 'trunk' },
+      11.9365,
+      108.4586,
+    );
+    const cities = ['Hà Nội', 'Huế', 'Vũng Tàu', 'Cần Thơ', 'Hải Phòng', 'Nha Trang'];
+    const branches = cities.map((city, i) =>
+      feature({ name: 'Win Villa Coffee', city }, 10 + i, 106 + i),
+    );
+    network((q) => (q === '5 Khe Sanh, Đà Lạt' ? [street] : branches));
+    const body = (await (await resolve(SHORT)).json()) as {
+      place?: unknown;
+      candidates: { lat: number }[];
+    };
+    expect(body.place).toBeUndefined();
+    expect(body.candidates).toHaveLength(5);
+    expect(body.candidates.map((c) => c.lat)).toContain(11.9365);
+    expect(body.candidates[0]!.lat).toBe(10); // name matches still come first
   });
 
   it('a chain store: same name in other cities is only a suggestion, never filled in (review PR #31)', async () => {
@@ -241,7 +315,10 @@ describe('GET /api/geo/resolve — link that only names the place (issue #2)', (
     });
     const res = await resolve(SHORT);
     expect(res.status).toBe(200);
-    expect(((await res.json()) as { candidates: unknown[] }).candidates).toEqual([]);
+    const body = (await res.json()) as { candidates: unknown[]; partial?: boolean };
+    expect(body.candidates).toEqual([]);
+    // told apart from a real "nothing relevant" (PR #60 review)
+    expect(body.partial).toBe(true);
   });
 
   it('answers are cached per link (short links never change): second call fetches nothing', async () => {
@@ -258,15 +335,107 @@ describe('GET /api/geo/resolve — link that only names the place (issue #2)', (
       const calls = m.mock.calls.length;
       expect(await (await resolve(SHORT)).json()).toEqual(first);
       expect(m.mock.calls.length).toBe(calls);
-      // A Photon outage (no candidates) is NOT cached: retried next time.
+      expect([...store.values()][0]!.headers.get('cache-control')).toBe('public, max-age=2592000');
+      // A Photon outage (a query never answered) is NOT cached: retried next time.
+      const photon = (outage: boolean) =>
+        m.mockImplementation(async (input) =>
+          String(input).startsWith('https://maps.app.goo.gl/')
+            ? new Response(null, { status: 302, headers: { location: RESOLVED } })
+            : outage
+              ? new Response('busy', { status: 503 })
+              : Response.json({ features: [] }),
+        );
       store.clear();
-      m.mockImplementation(async (input) =>
-        String(input).startsWith('https://maps.app.goo.gl/')
-          ? new Response(null, { status: 302, headers: { location: RESOLVED } })
-          : Response.json({ features: [] }),
-      );
+      photon(true);
       await resolve(SHORT);
       expect(store.size).toBe(0);
+      // A real "nothing relevant" (every query answered) IS cached, one day only (PR #60
+      // review: else each paste fires every Photon query again).
+      photon(false);
+      await resolve(SHORT);
+      expect(store.size).toBe(1);
+      expect([...store.values()][0]!.headers.get('cache-control')).toBe('public, max-age=86400');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe('GET /api/geo/resolve — partial answers are not cached (PR #60 review)', () => {
+  it('suggestions found but one query unanswered (slow/down Photon) → kept 10 minutes only', async () => {
+    const RESOLVED =
+      'https://maps.google.com/?q=Win+Villa+Coffee,+5+Khe+Sanh,+Xu%C3%A2n+H%C6%B0%C6%A1ng+-+%C4%90%C3%A0+L%E1%BA%A1t,+L%C3%A2m+%C4%90%E1%BB%93ng';
+    const store = new Map<string, Response>();
+    vi.stubGlobal('caches', {
+      default: {
+        match: async (req: Request) => store.get(req.url)?.clone(),
+        put: async (req: Request, res: Response) => void store.set(req.url, res),
+      },
+    });
+    try {
+      const street = {
+        geometry: { coordinates: [108.4586, 11.9365] },
+        properties: { countrycode: 'VN', name: 'Khe Sanh', city: 'Đà Lạt' },
+      };
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+        const q = new URL(String(input)).searchParams.get('q') ?? '';
+        // the street answers; the name queries time out
+        return q.includes('Khe Sanh')
+          ? Response.json({ features: [street] })
+          : new Response('', { status: 504 });
+      });
+      const res = await app.request(
+        `/api/geo/resolve?url=${encodeURIComponent(RESOLVED)}`,
+        { headers: { cookie: await authCookie() } },
+        okEnv(),
+      );
+      expect(((await res.json()) as { candidates: unknown[] }).candidates).toHaveLength(1);
+      // kept 10 minutes only: repeated pastes during the outage stay fast, and soon after
+      // it the skipped query (maybe the exact place) runs again (PR #60 review)
+      expect(store.size).toBe(1);
+      expect([...store.values()][0]!.headers.get('cache-control')).toBe('public, max-age=600');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe('GET /api/geo/resolve — a Photon 4xx is an answer, not an outage (PR #60 review)', () => {
+  it('400 for one query → still cached (else every paste repeats all queries); 429/403 → not', async () => {
+    const RESOLVED =
+      'https://maps.google.com/?q=Win+Villa+Coffee,+5+Khe+Sanh,+Xu%C3%A2n+H%C6%B0%C6%A1ng+-+%C4%90%C3%A0+L%E1%BA%A1t,+L%C3%A2m+%C4%90%E1%BB%93ng';
+    const store = new Map<string, Response>();
+    vi.stubGlobal('caches', {
+      default: {
+        match: async (req: Request) => store.get(req.url)?.clone(),
+        put: async (req: Request, res: Response) => void store.set(req.url, res),
+      },
+    });
+    const ask = async () =>
+      app.request(
+        `/api/geo/resolve?url=${encodeURIComponent(RESOLVED)}`,
+        { headers: { cookie: await authCookie() } },
+        okEnv(),
+      );
+    try {
+      const reply = (status: number) =>
+        vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+          const q = new URL(String(input)).searchParams.get('q') ?? '';
+          return q.startsWith('5 Khe Sanh')
+            ? new Response('bad query', { status })
+            : Response.json({ features: [] });
+        });
+      reply(429);
+      await ask();
+      expect(store.size).toBe(0); // rate-limited: not answered, retried next time
+      vi.restoreAllMocks();
+      reply(403);
+      await ask();
+      expect(store.size).toBe(0); // the Worker blocked: never a cached "nothing here"
+      vi.restoreAllMocks();
+      reply(400);
+      expect(((await (await ask()).json()) as { candidates: unknown[] }).candidates).toEqual([]);
+      expect(store.size).toBe(1);
     } finally {
       vi.unstubAllGlobals();
     }

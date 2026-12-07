@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { DateInput } from '../../components/DateInput';
 import { Dialog } from '../../components/Dialog';
 import { MoneyInput } from '../../components/MoneyInput';
+import { OutsideRangeNote } from '../../components/OutsideRangeNote';
 import { pickerCls } from '../../components/ui';
 import { todayInVietnam } from '../../lib/dates';
 import { formatVnd, readMoney } from '../../lib/money';
@@ -176,6 +177,7 @@ export function ExpenseForm({
             {!dateOk && (
               <p className="mt-0.5 text-xs font-medium text-red-600">Ngày không hợp lệ</p>
             )}
+            <OutsideRangeNote trip={trip} date={date} />
           </div>
           <div className="sm:flex-[2]">
             <label className="text-sm font-medium" htmlFor="exp-note">

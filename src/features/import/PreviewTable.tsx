@@ -2,7 +2,13 @@ import { Link2, LoaderCircle, MapPin, Search, TriangleAlert, X } from 'lucide-re
 import { useEffect, useRef, useState } from 'react';
 import { DateInput } from '../../components/DateInput';
 import { TimeInput } from '../../components/TimeInput';
-import { placeFromMapsLink, searchPlaces } from '../../lib/geo';
+import {
+  GeoError,
+  PHOTON_PARTIAL_NOTE,
+  PHOTON_SLOW_MSG,
+  placeFromMapsLink,
+  searchPlaces,
+} from '../../lib/geo';
 import { cleanUrl, isMapsLink, isShortMapsLink, placeFromLink } from '../../lib/import/links';
 import { rowDate } from '../../lib/import/apply';
 import { readCost } from '../../lib/import/rows';
@@ -366,8 +372,16 @@ export function LinkCell({
   const [draft, setDraft] = useState<string | null>(null);
   const [bad, setBad] = useState(false);
   const [resolving, setResolving] = useState<'idle' | 'loading' | 'error'>('idle');
-  // Issue #2: a link that only names the place and no sure match → choose here.
-  const [choices, setChoices] = useState<{ places: Place[]; query: string } | null>(null);
+  // Our own message when there is one ("dịch vụ bản đồ đang chậm, thử lại…"), like PlaceField.
+  const [resolveError, setResolveError] = useState('');
+  // Issue #2: a link without coordinates and no sure match → choose here. `what` = the
+  // link's name AND address (issue #59: never "only a name" when there is an address).
+  const [choices, setChoices] = useState<{
+    places: Place[];
+    what: string;
+    /** Photon did not answer every lookup: the best match may be missing. */
+    partial?: boolean;
+  } | null>(null);
   const placeFromOldLink = !!r.place && r.place.mapsUrl === r.link;
 
   const commit = () => {
@@ -404,13 +418,27 @@ export function LinkCell({
     try {
       const found = await placeFromMapsLink(r.link, r.title, AbortSignal.timeout(10_000));
       setResolving('idle');
+      if (!('place' in found) && found.partial && found.candidates.length === 0) {
+        // Photon did not answer: "thử lại sau", with the retry button (no map here to pin on).
+        // An earlier attempt's suggestions go: never shown next to this error (PR #60 review).
+        setChoices(null);
+        setResolveError(PHOTON_SLOW_MSG);
+        setResolving('error');
+        return;
+      }
       if ('place' in found) {
         setChoices(null);
         onChange(r.key, { place: { ...found.place, name: r.placeText || found.place.name } });
       } else {
-        setChoices({ places: found.candidates, query: found.query });
+        setChoices({
+          places: found.candidates,
+          what: found.address ? `${found.query}, ${found.address}` : found.query,
+          partial: found.partial,
+        });
       }
-    } catch {
+    } catch (e) {
+      setChoices(null);
+      setResolveError(e instanceof GeoError ? e.message : '');
       setResolving('error');
     }
   };
@@ -463,13 +491,15 @@ export function LinkCell({
           >
             {resolving === 'loading' ? 'Đang lấy…' : 'Lấy tọa độ'}
           </button>
-          {resolving === 'error' && <span className="text-red-600">· không lấy được</span>}
+          {resolving === 'error' && (
+            <span className="text-red-600">· {resolveError || 'không lấy được'}</span>
+          )}
         </p>
       )}
       {!bad && maps && !r.place && !isShortMapsLink(link) && (
-        // Issue #2: a link that only names the place — located by name on request.
+        // Issue #2: a link without coordinates — located by its name/address on request.
         <p className="flex flex-wrap items-center gap-1 text-caption text-amber-700">
-          Google Maps · link chỉ có tên, chưa có tọa độ
+          Google Maps · link chưa có tọa độ
           <button
             type="button"
             onClick={() => void resolve()}
@@ -478,14 +508,19 @@ export function LinkCell({
           >
             {resolving === 'loading' ? 'Đang tìm…' : 'Tìm vị trí'}
           </button>
-          {resolving === 'error' && <span className="text-red-600">· không lấy được</span>}
+          {resolving === 'error' && (
+            <span className="text-red-600">· {resolveError || 'không lấy được'}</span>
+          )}
         </p>
       )}
       {!bad && maps && !r.place && choices && (
         <div className="mt-0.5 text-caption" data-testid="link-choices">
           {choices.places.length > 0 ? (
             <>
-              <p className="text-amber-700">Link chỉ có tên “{choices.query}” — chọn đúng nơi:</p>
+              <p className="text-amber-700">
+                {choices.partial && `${PHOTON_PARTIAL_NOTE} `}
+                Chưa chắc vị trí của “{choices.what}” — chọn đúng nơi:
+              </p>
               <ul className="mt-0.5 space-y-0.5">
                 {choices.places.map((p) => (
                   <li key={`${p.lat}|${p.lng}`}>
@@ -506,7 +541,9 @@ export function LinkCell({
             </>
           ) : (
             <p className="text-amber-700">
-              Chưa tìm thấy “{choices.query}” trên bản đồ — tìm theo tên ở ô Địa điểm (nút 🔍).
+              Không tìm được vị trí của “{choices.what}” từ link — tìm theo tên ở ô Địa điểm (nút
+              🔍), hoặc sau khi nhập: Sửa hoạt động → dán lại link vào ô Địa điểm → Ghim trên bản đồ
+              (giữ tên, địa chỉ và link).
             </p>
           )}
         </div>

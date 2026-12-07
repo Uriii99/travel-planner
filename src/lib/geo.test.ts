@@ -207,6 +207,7 @@ describe('mapsTextQuery / splitMapsQuery', () => {
       name: 'Win Villa Coffee',
       address: '5 Khe Sanh, Xuân Hương - Đà Lạt, Lâm Đồng',
       street: 'Khe Sanh',
+      streetAddress: '5 Khe Sanh',
       localities: ['Xuân Hương', 'Đà Lạt', 'Lâm Đồng'],
     });
     expect(splitMapsQuery('Chợ Bến Thành')).toEqual({
@@ -217,12 +218,13 @@ describe('mapsTextQuery / splitMapsQuery', () => {
     });
   });
 
-  it('query variants: name + town, name, street + town (the full string finds nothing)', () => {
+  it('query variants: address, name + town, name (the full string finds nothing)', () => {
     const q = splitMapsQuery(mapsTextQuery(ISSUE_URL)!);
     expect(queryVariants(q)).toEqual([
+      { text: '5 Khe Sanh, Đà Lạt', kind: 'address' }, // issue #59: most specific first
       { text: 'Win Villa Coffee Đà Lạt', kind: 'name' },
       { text: 'Win Villa Coffee', kind: 'name' },
-      { text: 'Khe Sanh, Đà Lạt', kind: 'street' },
+      // no bare "Khe Sanh, Đà Lạt": the address query already returns the street
     ]);
   });
 });
@@ -352,15 +354,43 @@ describe('placeFromMapsLink — no more dead "Link này không có tọa độ"'
     });
     expect(await placeFromMapsLink(SHORT, 'x', signal)).toEqual({
       query: 'Win Villa Coffee',
+      address: '', // an older Worker answer without it
       candidates: [{ name: 'ROY Villa - Coffee', lat: 11.94568, lng: 108.42901, mapsUrl: SHORT }],
     });
   });
 
   it('nothing found → empty candidates, still no throw', async () => {
-    api({ url: ISSUE_URL, query: 'Win Villa Coffee', candidates: [] });
+    api({
+      url: ISSUE_URL,
+      query: 'Win Villa Coffee',
+      address: '5 Khe Sanh, Đà Lạt',
+      candidates: [],
+    });
     expect(await placeFromMapsLink(SHORT, 'x', signal)).toEqual({
       query: 'Win Villa Coffee',
+      address: '5 Khe Sanh, Đà Lạt', // issue #59: the app can say what it could not find
       candidates: [],
+    });
+  });
+
+  it('Photon unanswered and nothing found → "try again", not "cannot be located" (PR #60 review)', async () => {
+    api({ url: ISSUE_URL, query: 'Win Villa Coffee', candidates: [], partial: true });
+    // a result, flagged — pinning on the map still works without Photon (PR #60 review)
+    expect(await placeFromMapsLink(SHORT, 'x', signal)).toEqual({
+      query: 'Win Villa Coffee',
+      address: '',
+      candidates: [],
+      partial: true,
+    });
+    // partial but with suggestions: they are still offered
+    api({
+      url: ISSUE_URL,
+      query: 'Win Villa Coffee',
+      partial: true,
+      candidates: [{ name: 'Win Villa Coffee', lat: 1, lng: 2 }],
+    });
+    expect(await placeFromMapsLink(SHORT, 'x', signal)).toMatchObject({
+      candidates: [{ name: 'Win Villa Coffee' }],
     });
   });
 
