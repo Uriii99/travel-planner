@@ -97,6 +97,22 @@ describe('LinkCell — links without coordinates (issue #2)', () => {
     expect(place()).toBeNull();
   });
 
+  it('retry while Photon is slow: the earlier attempt’s message goes (PR #60 review)', async () => {
+    resolveReturns({ url: LONG, query: 'Win Villa Coffee', candidates: [] });
+    render(<Cell link={SHORT} />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Lấy tọa độ' }));
+    });
+    expect(screen.getByText(/Không tìm được vị trí của/)).toBeDefined();
+    vi.restoreAllMocks(); // a Response body reads once
+    resolveReturns({ url: LONG, query: 'Win Villa Coffee', candidates: [], partial: true });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Lấy tọa độ' }));
+    });
+    expect(screen.getByText(/dịch vụ bản đồ đang chậm/)).toBeDefined();
+    expect(screen.queryByText(/Không tìm được vị trí của/)).toBeNull();
+  });
+
   it('nothing found → a pointer to the name search, not an error', async () => {
     resolveReturns({ url: LONG, query: 'Win Villa Coffee', candidates: [] });
     render(<Cell link={SHORT} />);

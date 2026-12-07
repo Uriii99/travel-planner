@@ -177,10 +177,17 @@ export function DateInput({
             rejectedPick.current = false;
             onChange(picked);
           }}
-          // No native indicator: Chrome would open the picker from it AND openPicker would
-          // call showPicker() in the same click (PR #60 review) — the script is the only
-          // opener there.
-          className="absolute inset-y-0 right-0 w-11 cursor-pointer text-base opacity-0 [&::-webkit-calendar-picker-indicator]:hidden"
+          // Chromium + mouse: no native indicator — Chrome would open the picker from it AND
+          // openPicker would call showPicker() in the same click (PR #60 review), so the
+          // script is the only opener. Chromium on a touch screen (Windows tablet mode,
+          // ChromeOS; Android tablets may say "desktop" too) gets no showPicker(): there the
+          // indicator is stretched over the whole input, so a tap anywhere on it opens the
+          // picker natively — once (PR #60 review).
+          className={`absolute inset-y-0 right-0 w-11 cursor-pointer text-base opacity-0 ${
+            chromiumMouse()
+              ? '[&::-webkit-calendar-picker-indicator]:hidden'
+              : '[&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:h-auto [&::-webkit-calendar-picker-indicator]:w-auto'
+          }`}
         />
       </span>
       {showWeekday && value && isValidDate(value) && (

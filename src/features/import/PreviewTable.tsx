@@ -409,6 +409,8 @@ export function LinkCell({
       setResolving('idle');
       if (!('place' in found) && found.partial && found.candidates.length === 0) {
         // Photon did not answer: "thử lại sau", with the retry button (no map here to pin on).
+        // An earlier attempt's suggestions go: never shown next to this error (PR #60 review).
+        setChoices(null);
         setResolveError(PHOTON_SLOW_MSG);
         setResolving('error');
         return;
@@ -423,6 +425,7 @@ export function LinkCell({
         });
       }
     } catch (e) {
+      setChoices(null);
       setResolveError(e instanceof GeoError ? e.message : '');
       setResolving('error');
     }

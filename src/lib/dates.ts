@@ -84,7 +84,8 @@ export function formatDateVi(iso: string): string {
  * Typed text → ISO date, or null when it is not a real calendar date. Accepts
  * dd/mm/yyyy (also "-" or "." and a 2-digit year), ISO, and digits only — ddmmyyyy or
  * ddmmyy (issue #58: a phone's numeric keypad has no "/"). Day first, always: this app
- * is Vietnamese, so "08/09/2026" is 8 September. Only when that is no date at all, a
+ * is Vietnamese, so "08/09/2026" is 8 September. Only when that is no date at all (or
+ * one before 1900), a
  * year-first yyyymmdd (19xx/20xx) is tried — what ISO typed on a keypad becomes, "/"
  * added by autoSlash after "20" included ("20/260115" → 2026-01-15, PR #60 review).
  */
@@ -98,9 +99,14 @@ export function parseDateVi(text: string): string | null {
   const dayFirst = vi
     ? dateOf(Number(vi[3]) + (vi[3]!.length === 2 ? 2000 : 0), Number(vi[2]), Number(vi[1]))
     : null;
-  if (dayFirst) return dayFirst;
-  const ymd = /^(19|20)\/?(\d{2})(\d{2})(\d{2})$/.exec(t);
-  return ymd ? dateOf(Number(ymd[1]! + ymd[2]!), Number(ymd[3]), Number(ymd[4])) : null;
+  // yyyymmdd as a keypad leaves it: "20/260115", or "20/11/1225" when autoSlash took the
+  // month for a day/month (2011-12-25 — PR #60 review).
+  const ymd = /^(19|20)\/?(\d{2})\/?(\d{2})(\d{2})$/.exec(t);
+  const yearFirst = ymd ? dateOf(Number(ymd[1]! + ymd[2]!), Number(ymd[3]), Number(ymd[4])) : null;
+  // Day first unless its year is before 1900 and the year-first reading is a date:
+  // "20/11/1225" is 2011-12-25, never 20 Nov 1225; "15/01/1850" typed as such stays.
+  if (dayFirst && (Number(dayFirst.slice(0, 4)) >= 1900 || !yearFirst)) return dayFirst;
+  return yearFirst;
 }
 
 /** y, m, d → ISO "YYYY-MM-DD", or null when that day does not exist. */

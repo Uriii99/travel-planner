@@ -283,7 +283,7 @@ export function ExpensesView({
                 {isOutsideTrip(trip, date) && (
                   <Chip tone="amber">
                     <TriangleAlert size={12} aria-hidden="true" />
-                    Ngoài lịch trình
+                    Ngoài kế hoạch
                   </Chip>
                 )}
               </p>

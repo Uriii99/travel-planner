@@ -1,4 +1,4 @@
-import { ExternalLink, LoaderCircle, LocateFixed, MapPin, Search, X } from 'lucide-react';
+import { ExternalLink, LoaderCircle, LocateFixed, MapPin, RotateCw, Search, X } from 'lucide-react';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { SectionBoundary } from '../../components/SectionBoundary';
 import { labelCls } from '../../components/Dialog';
@@ -74,6 +74,10 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
     live.current = { onChange, fallbackName };
   });
 
+  // "Thử lại" after a slow map service: the same link again (the text did not change, so
+  // `query` alone would never re-run the lookup — PR #60 review).
+  const [retry, setRetry] = useState(0);
+
   // Typing searches Photon; pasting a Google Maps link reads its coordinates.
   useEffect(() => {
     const q = query.trim();
@@ -133,7 +137,7 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query]);
+  }, [query, retry]);
 
   useEffect(() => () => reverseAbort.current?.abort(), []);
 
@@ -174,7 +178,9 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
 
   const pickOnMap = (lat: number, lng: number) => {
     const link = pendingLink.current;
-    if (link) {
+    // Only a map opened by "Ghim … trên bản đồ" pins the link: a plain "Chọn trên bản đồ"
+    // click is a place of its own — never the link's name, address and URL (PR #60 review).
+    if (link?.armed) {
       // A reverse lookup from an earlier plain click must not replace the link's address.
       reverseAbort.current?.abort();
       // Google's own name and address are better than a reverse lookup of the click; the
@@ -339,6 +345,16 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
                       <LocateFixed size={14} aria-hidden="true" />
                       Ghim “{lookup.name}” trên bản đồ
                     </button>
+                    {lookup.slow && (
+                      <button
+                        type="button"
+                        onClick={() => setRetry((n) => n + 1)}
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-chip px-2 text-slate-700 hover:bg-white"
+                      >
+                        <RotateCw size={14} aria-hidden="true" />
+                        Thử lại
+                      </button>
+                    )}
                     {/* A 1-character name cannot be searched (2+ like typing): no button that
                         would only make this panel vanish (PR #60 review). */}
                     {lookup.name.trim().length >= 2 && (

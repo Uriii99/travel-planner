@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * Issue #61: dates outside the trip range. Soft amber warning while typing (never blocking),
- * a persistent "Ngoài lịch trình" mark on the booking card and the expense day group, and a
+ * a persistent "Ngoài kế hoạch" mark on the booking card and the expense day group, and a
  * collapsed "Ngoài kế hoạch (N)" section at the end of the itinerary so such bookings no
  * longer vanish. In-range data must look exactly as before.
  */
@@ -20,7 +20,7 @@ import { OutsidePlanSection } from './OutsidePlanSection';
 import { bookingDates, bookingOutsideTrip, isOutsideTrip } from '../../lib/tripRange';
 
 const NOTE = /Ngoài khoảng kế hoạch/;
-const CHIP = 'Ngoài lịch trình';
+const CHIP = 'Ngoài kế hoạch';
 
 const booking = (over: Partial<Booking> & { id: string; title: string }): Booking => ({
   type: 'bus',

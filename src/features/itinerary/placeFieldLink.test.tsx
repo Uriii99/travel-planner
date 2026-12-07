@@ -222,12 +222,26 @@ describe('<PlaceField> a link whose address cannot be located (issue #59)', () =
     expect(screen.queryByRole('searchbox', { name: 'Tìm địa điểm' })).toBeNull(); // change UI closed
   });
 
-  it('a link pinned via the general map button leaves no stale search behind (PR #60 review)', async () => {
+  it('the general map button after a paste is a plain pick — never the link’s name/URL (PR #60 review)', async () => {
     const street: Place = { name: 'Khe Sanh', lat: 11.9365, lng: 108.4586, mapsUrl: MEEK_SHORT };
     resolveReturns({ url: MEEK, query: 'Meek Home', address: ADDRESS, candidates: [street] });
     render(<Field />);
     await paste(MEEK_SHORT);
     fireEvent.click(screen.getByRole('button', { name: 'Chọn trên bản đồ' })); // the general one
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'điểm trên bản đồ' })); // somewhere else
+    expect(screen.getByLabelText<HTMLInputElement>('Tên địa điểm').value).toBe('Hoạt động');
+    expect(screen.queryByText(/từ link Google Maps/)).toBeNull();
+  });
+
+  it('a pin from "Không có ở trên — ghim" leaves no stale search behind (PR #60 review)', async () => {
+    const street: Place = { name: 'Khe Sanh', lat: 11.9365, lng: 108.4586, mapsUrl: MEEK_SHORT };
+    resolveReturns({ url: MEEK, query: 'Meek Home', address: ADDRESS, candidates: [street] });
+    render(<Field />);
+    await paste(MEEK_SHORT);
+    fireEvent.click(screen.getByRole('button', { name: 'Không có ở trên — ghim trên bản đồ' }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10);
     });
@@ -341,6 +355,33 @@ describe('<PlaceField> a link whose address cannot be located (issue #59)', () =
     fireEvent.click(screen.getByRole('button', { name: 'điểm trên bản đồ' }));
     expect(screen.getByLabelText<HTMLInputElement>('Tên địa điểm').value).toBe('Meek Home');
     expect(mapsHref()).toBe(MEEK_SHORT);
+  });
+
+  it('Photon slow: "Thử lại" reads the same link again (PR #60 review)', async () => {
+    resolveReturns({
+      url: MEEK,
+      query: 'Meek Home',
+      address: ADDRESS,
+      candidates: [],
+      partial: true,
+    });
+    render(<Field />);
+    await paste(MEEK_SHORT);
+    vi.restoreAllMocks(); // a Response body reads once
+    resolveReturns({ url: MEEK, place: { name: 'Meek Home', lat: 11.9371, lng: 108.4592 } });
+    fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(400);
+    });
+    expect(screen.getByLabelText<HTMLInputElement>('Tên địa điểm').value).toBe('Meek Home');
+    expect(screen.queryByText(/dịch vụ bản đồ đang chậm/)).toBeNull();
+  });
+
+  it('no "Thử lại" when the link was answered in full', async () => {
+    resolveReturns({ url: MEEK, query: 'Meek Home', address: ADDRESS, candidates: [] });
+    render(<Field />);
+    await paste(MEEK_SHORT);
+    expect(screen.queryByRole('button', { name: 'Thử lại' })).toBeNull();
   });
 
   it('a 1-character link name: no "Tìm theo tên" that could not search — pinning stays (PR #60 review)', async () => {

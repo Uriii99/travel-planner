@@ -27,6 +27,11 @@ describe('dd/mm/yyyy helpers', () => {
     expect(parseDateVi('20260115')).toBe('2026-01-15');
     expect(parseDateVi('20/260115')).toBe('2026-01-15'); // what autoSlash leaves
     expect(parseDateVi('20012027')).toBe('2027-01-20'); // day first wins when it is a date
+    // keypad ISO for 2001–2012: never a year before 1900 (PR #60 review)
+    expect(parseDateVi('20/11/1225')).toBe('2011-12-25'); // what autoSlash leaves
+    expect(parseDateVi('20101231')).toBe('2010-12-31');
+    expect(parseDateVi('20/12/0506')).toBe('2012-05-06');
+    expect(parseDateVi('15/01/1850')).toBe('1850-01-15'); // no year-first reading: as typed
     expect(parseDateVi('20261315')).toBeNull(); // month 13 either way
   });
 
@@ -162,6 +167,9 @@ describe('<DateInput>', () => {
     type('20260115'); // ISO on a numeric keypad (no "-")
     expect(screen.getByTestId('iso').textContent).toBe('2026-01-15');
     expect(input().value).toBe('15/01/2026');
+    type('20111225'); // keypad ISO with a month ≤ 12 after "20" (PR #60 review)
+    expect(screen.getByTestId('iso').textContent).toBe('2011-12-25');
+    expect(input().value).toBe('25/12/2011');
   });
 
   it('can be cleared only when allowed', () => {
@@ -253,8 +261,22 @@ describe('<DateInput> calendar on iOS (issue #57)', () => {
   });
 
   it('Chrome’s own indicator is hidden: showPicker() is the only opener (PR #60 review)', () => {
+    pointer(true);
+    chromium(true);
     render(<Harness />);
     expect(picker().className).toContain('[&::-webkit-calendar-picker-indicator]:hidden');
+  });
+
+  it('Chromium on a touch screen: the indicator covers the input and opens it — no showPicker() (PR #60 review)', () => {
+    pointer(false); // Windows tablet mode, ChromeOS
+    chromium(true);
+    render(<Harness />);
+    const show = vi.fn();
+    picker().showPicker = show;
+    expect(picker().className).not.toContain('[&::-webkit-calendar-picker-indicator]:hidden');
+    expect(picker().className).toContain('[&::-webkit-calendar-picker-indicator]:inset-0');
+    fireEvent.click(picker());
+    expect(show).not.toHaveBeenCalled(); // the browser's own open, once
   });
 
   it('a rejected wheel date (below min) is dropped when the picker closes (PR #60 review)', () => {
