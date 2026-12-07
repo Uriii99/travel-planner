@@ -177,6 +177,21 @@ describe('Chi tiêu tab', () => {
     expect(screen.getByTestId('budget-left').textContent).toBe('Còn lại 3.500.000đ');
   });
 
+  it('average per day: "TB" during the trip, "Trung bình … (total ÷ days)" after it, nothing before it', () => {
+    const trip = seed({ budget: 5_000_000, expenses });
+    vi.setSystemTime(new Date('2026-08-11T09:00:00+07:00')); // the trip (08–10/08) is over
+    const { unmount } = render(<BudgetReport trip={trip} />);
+    expect(screen.getByText(/^Trung bình/).textContent).toContain('500k/ngày');
+    expect(screen.getByText(/^Trung bình/).textContent).toContain('(1,5tr ÷ 3 ngày)');
+    unmount();
+    vi.setSystemTime(new Date('2026-08-01T09:00:00+07:00')); // before the trip
+    render(<BudgetReport trip={trip} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' })); // folded before the trip
+    expect(screen.getByRole('button', { name: 'Thu gọn báo cáo' })).toBeDefined();
+    expect(screen.queryByText(/^TB/)).toBeNull();
+    expect(screen.queryByText(/^Trung bình/)).toBeNull();
+  });
+
   it('over budget shows "Đã vượt"; no budget shows a dash', () => {
     const over = seed({ budget: 1_000_000, expenses });
     const { unmount } = render(<BudgetReport trip={over} />);
@@ -298,48 +313,6 @@ describe('Chi tiêu tab', () => {
     expect(hero.compareDocumentPosition(left) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('F17: day chart — direct value labels, striped+labelled overs, full text alternative', () => {
-    const days = [
-      exp({ id: 'd1', amount: 100_000, date: '2026-08-08' }), // no plan that day → plain bar
-      exp({ id: 'd2', amount: 900_000, date: '2026-08-09' }),
-    ];
-    const trip = seed({
-      budget: 5_000_000,
-      expenses: days,
-      days: [
-        { id: 'day1', date: '2026-08-08', activities: [] },
-        {
-          id: 'day2',
-          date: '2026-08-09',
-          activities: [
-            {
-              id: 'act1',
-              title: 'Vé',
-              category: 'sightseeing',
-              plannedCost: 300_000,
-              status: 'planned',
-            } as never,
-          ],
-        },
-        { id: 'day3', date: '2026-08-10', activities: [] },
-      ],
-    });
-    render(<BudgetReport trip={trip} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' }));
-    // Direct labels: the actual values are visible text — nothing hover-only.
-    const chartCard = screen.getByText('Theo ngày', { exact: false }).closest('div')!;
-    const label = within(chartCard).getByText('900k');
-    expect(label).toBeDefined();
-    expect(label.className).toContain('text-red-600');
-    expect(label.className).toContain('font-bold');
-    expect(document.querySelector('.bar-stripes')).not.toBeNull();
-    // Full keyboard/screen-reader alternative: every value in a text list.
-    const text = screen.getByTestId('day-chart-text');
-    expect(text.textContent).toContain('thực tế 900.000đ');
-    expect(text.textContent).toContain('vượt dự kiến');
-    expect(text.textContent).toContain('dự kiến 300.000đ');
-  });
-
   describe('review UI-6', () => {
     const twoDays = [
       exp({ id: 'a', amount: 200_000, date: '2026-08-09' }),
@@ -395,104 +368,6 @@ describe('Chi tiêu tab', () => {
       for (const g of groups)
         expect(g.contains(document.getElementById(g.getAttribute('aria-labelledby')!))).toBe(true);
     });
-
-    it('day chart: 48 px columns, nowrap labels, visible planned value, named focusable scroller', () => {
-      const trip = seed({
-        budget: 5_000_000,
-        expenses: [exp({ id: 'd2', amount: 12_500_000, date: '2026-08-09' })],
-        days: [
-          { id: 'day1', date: '2026-08-08', activities: [] },
-          {
-            id: 'day2',
-            date: '2026-08-09',
-            activities: [
-              {
-                id: 'act1',
-                title: 'Vé',
-                category: 'sightseeing',
-                plannedCost: 300_000,
-                status: 'planned',
-              } as never,
-            ],
-          },
-          { id: 'day3', date: '2026-08-10', activities: [] },
-        ],
-      });
-      render(<BudgetReport trip={trip} />);
-      fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' }));
-      const scroller = screen.getByRole('group', { name: /Biểu đồ chi theo ngày/ });
-      expect(scroller.getAttribute('aria-hidden')).toBeNull();
-      // jsdom has no layout → the row "fits": no Tab stop (review UI-6 round 2).
-      expect(scroller.getAttribute('tabindex')).toBeNull();
-      const col = scroller.firstElementChild!;
-      expect(col.getAttribute('aria-hidden')).toBe('true');
-      expect(col.className).toContain('min-w-12');
-      expect(within(scroller as HTMLElement).getByText('12,5tr').className).toContain(
-        'whitespace-nowrap',
-      );
-      // The plan is visible text, not hover-only.
-      expect(scroller.querySelector('[data-planned]')!.textContent).toBe('/300k');
-      expect(scroller.textContent).toContain('09/08');
-      expect(screen.getByText(/xám: dự kiến · xanh: thực tế · đỏ sọc: vượt dự kiến/)).toBeDefined();
-    });
-  });
-
-  it('review UI-6: the day chart is a Tab stop only while it overflows', () => {
-    const trip = seed({
-      budget: 5_000_000,
-      expenses: [exp({ id: 'x', amount: 100_000, date: '2026-08-09' })],
-    });
-    const proto = Element.prototype; // jsdom defines the metrics here
-    const sw = Object.getOwnPropertyDescriptor(proto, 'scrollWidth')!;
-    const cw = Object.getOwnPropertyDescriptor(proto, 'clientWidth')!;
-    Object.defineProperty(proto, 'scrollWidth', { configurable: true, get: () => 900 });
-    Object.defineProperty(proto, 'clientWidth', { configurable: true, get: () => 300 });
-    try {
-      render(<BudgetReport trip={trip} />);
-      fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' }));
-      const scroller = screen.getByRole('group', { name: /Biểu đồ chi theo ngày/ });
-      expect(scroller.getAttribute('tabindex')).toBe('0');
-    } finally {
-      Object.defineProperty(proto, 'scrollWidth', sw);
-      Object.defineProperty(proto, 'clientWidth', cw);
-    }
-  });
-
-  it('review UI-6 r3: the chart becomes a Tab stop when new days make it overflow', async () => {
-    let wide = 300;
-    const proto = Element.prototype;
-    const sw = Object.getOwnPropertyDescriptor(proto, 'scrollWidth')!;
-    const cw = Object.getOwnPropertyDescriptor(proto, 'clientWidth')!;
-    Object.defineProperty(proto, 'scrollWidth', { configurable: true, get: () => wide });
-    Object.defineProperty(proto, 'clientWidth', { configurable: true, get: () => 300 });
-    try {
-      const one = seed({
-        budget: 5_000_000,
-        expenses: [exp({ id: 'x', amount: 100_000, date: '2026-08-09' })],
-      });
-      const { rerender } = render(<BudgetReport trip={one} />);
-      fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' }));
-      const scroller = () => screen.getByRole('group', { name: /Biểu đồ chi theo ngày/ });
-      expect(scroller().getAttribute('tabindex')).toBeNull(); // fits
-      // More expense days while the report stays open: the row's box keeps its width.
-      wide = 900;
-      const more = {
-        ...one,
-        expenses: [
-          ...one.expenses,
-          exp({ id: 'y', amount: 200_000, date: '2026-08-08' }),
-          exp({ id: 'z', amount: 300_000, date: '2026-08-10' }),
-        ],
-      };
-      rerender(<BudgetReport trip={more} />);
-      await act(async () => {
-        await Promise.resolve(); // MutationObserver delivers in a microtask
-      });
-      expect(scroller().getAttribute('tabindex')).toBe('0');
-    } finally {
-      Object.defineProperty(proto, 'scrollWidth', sw);
-      Object.defineProperty(proto, 'clientWidth', cw);
-    }
   });
 
   it('quick form: amount focused, icon categories, save → toast with Hoàn tác', () => {

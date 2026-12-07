@@ -1,5 +1,5 @@
 import { ChevronDown, Copy, Download, Pencil } from 'lucide-react';
-import { useCallback, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { btnPrimary, btnSecondary, CARD_CLS, INPUT_CLS } from '../../components/ui';
 import { Dialog } from '../../components/Dialog';
 import { setTripBudget } from '../../store/tripOps';
@@ -14,7 +14,6 @@ import {
   byCategory,
   byPaymentMethod,
   plannedTotal,
-  plannedVsActualByDay,
   budgetLevel,
   topExpenses,
   type BudgetLevel,
@@ -76,13 +75,8 @@ export function BudgetReport({ trip }: { trip: Trip }) {
   const cats = useMemo(() => byCategory(trip.expenses), [trip.expenses]);
   const pay = useMemo(() => byPaymentMethod(trip.expenses), [trip.expenses]);
   const planned = useMemo(() => plannedTotal(trip), [trip]);
-  const pvaDay = useMemo(
-    () => plannedVsActualByDay(trip).filter((d) => d.planned > 0 || d.actual > 0),
-    [trip],
-  );
   const top = useMemo(() => topExpenses(trip.expenses, 5), [trip.expenses]);
   const maxCat = Math.max(1, ...Object.values(cats));
-  const maxDay = Math.max(1, ...pvaDay.map((d) => Math.max(d.planned, d.actual)));
   const hasExpenses = trip.expenses.length > 0;
   // Planned costs alone (before the trip) already make a report worth opening.
   const hasReport = hasExpenses || planned.total > 0;
@@ -243,11 +237,22 @@ export function BudgetReport({ trip }: { trip: Trip }) {
           {hasExpenses && (
             <>
               <div
-                className={`${CARD_CLS} flex items-center justify-between px-3 py-2 text-xs text-slate-600`}
+                className={`${CARD_CLS} flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2 text-xs text-slate-600`}
               >
-                <span>
-                  TB <b className="tabular-nums">{formatVndShort(stats.avgPerDay)}</b>/ngày
-                </span>
+                {/* Before the trip there is no "per day" yet: the average is not shown. After
+                    it, the division is written out so the number can be checked (PR review). */}
+                {stats.started && (
+                  <span className="whitespace-nowrap">
+                    {stats.ended ? 'Trung bình ' : 'TB '}
+                    <b className="tabular-nums">{formatVndShort(stats.avgPerDay)}</b>/ngày
+                    {stats.ended && (
+                      <span className="text-slate-500">
+                        {' '}
+                        ({formatVndShort(stats.total)} ÷ {stats.tripDays} ngày)
+                      </span>
+                    )}
+                  </span>
+                )}
                 {stats.largest && (
                   <span>
                     Lớn nhất <b className="tabular-nums">{formatVndShort(stats.largest.amount)}</b>
@@ -289,10 +294,8 @@ export function BudgetReport({ trip }: { trip: Trip }) {
             total={stats.total}
             cats={cats}
             pay={pay}
-            pvaDay={pvaDay}
             top={top}
             maxCat={maxCat}
-            maxDay={maxDay}
           />
         </div>
       )}
@@ -351,41 +354,17 @@ function ReportDetails({
   total,
   cats,
   pay,
-  pvaDay,
   top,
   maxCat,
-  maxDay,
 }: {
   trip: Trip;
   total: number;
   cats: Partial<Record<ExpenseCategory, number>>;
   pay: Record<PaymentMethod, number>;
-  pvaDay: ReturnType<typeof plannedVsActualByDay>;
   top: Expense[];
   maxCat: number;
-  maxDay: number;
 }) {
   const stats = { total };
-  // The chart row is a Tab stop only while it actually overflows (keyboard scrolling);
-  // a chart that fits is no stop at all — its numbers are read from the list after it
-  // (review UI-6). Measured on mount, on every resize of the row, and whenever its
-  // columns change (new expense days while the report is open: the row's own box keeps
-  // its width, so a ResizeObserver alone never fires).
-  const [chartScrolls, setChartScrolls] = useState(false);
-  const chartRef = useCallback((el: HTMLDivElement | null) => {
-    if (!el) return;
-    const measure = () => setChartScrolls(el.scrollWidth > el.clientWidth + 1);
-    measure();
-    const mo = new MutationObserver(measure);
-    mo.observe(el, { childList: true });
-    if (typeof ResizeObserver === 'undefined') return () => mo.disconnect();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => {
-      mo.disconnect();
-      ro.disconnect();
-    };
-  }, []);
   return (
     <>
       {trip.expenses.length > 0 && (
@@ -429,80 +408,6 @@ function ReportDetails({
                 </div>
               ))}
           </div>
-        </div>
-      )}
-
-      {pvaDay.length > 0 && (
-        <div className={`${CARD_CLS} p-3`}>
-          <p className="mb-1.5 text-xs font-semibold text-slate-500">
-            Theo ngày{' '}
-            <span className="font-normal">
-              (xám: dự kiến · xanh: thực tế · đỏ sọc: vượt dự kiến)
-            </span>
-          </p>
-          {/* F17: values are direct labels above the bars (never hover-only), over-planned
-              days get diagonal stripes + a red bold label — not red alone — and the whole
-              series is mirrored in a visually-hidden list so screen readers / keyboard
-              users get every number without a mouse. The planned value is a visible grey
-              "/300k" under each day too (review UI-6: it was bar height + hover only).
-              The scroller itself is a named, focusable group (Chrome focuses scrollable
-              boxes anyway — an aria-hidden one was an unnamed tab stop, axe
-              aria-hidden-focus); only its columns are hidden, the list below reads them. */}
-          <div
-            role="group"
-            aria-label="Biểu đồ chi theo ngày — số liệu đọc ở danh sách ngay sau"
-            ref={chartRef}
-            tabIndex={chartScrolls ? 0 : undefined}
-            className="flex h-32 items-end gap-1 overflow-x-auto rounded outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
-          >
-            {pvaDay.map((d) => {
-              const over = d.actual > d.planned && d.planned > 0;
-              return (
-                <div
-                  key={d.date}
-                  aria-hidden="true"
-                  // min-w-12 (48 px): the value label above the bars ("12,5tr", bold when
-                  // over ≈ 40 px) must fit its own column — at 36 px neighbouring labels ran
-                  // into each other (review UI-6; earlier min-w-6 → 9 for the dd/mm label,
-                  // review PR #47). The row scrolls sideways (overflow-x-auto) instead.
-                  className="flex min-w-12 flex-1 flex-col items-center gap-0.5"
-                  title={`${formatDayMonth(d.date)}: dự kiến ${formatVnd(d.planned)} · thực tế ${formatVnd(d.actual)}`}
-                >
-                  <span
-                    className={`text-caption leading-none whitespace-nowrap tabular-nums ${over ? 'font-bold text-red-600' : 'text-slate-600'}`}
-                  >
-                    {d.actual > 0 ? formatVndShort(d.actual) : ''}
-                  </span>
-                  <div className="flex h-16 w-full items-end justify-center gap-px">
-                    <div
-                      className="w-1/2 rounded-t bg-slate-300"
-                      style={{ height: `${Math.round((d.planned / maxDay) * 64)}px` }}
-                    />
-                    <div
-                      className={`w-1/2 rounded-t ${over ? 'bar-stripes bg-red-400' : 'bg-brand-500'}`}
-                      style={{ height: `${Math.round((d.actual / maxDay) * 64)}px` }}
-                    />
-                  </div>
-                  <span className="text-caption text-slate-500">{formatDayMonth(d.date)}</span>
-                  <span
-                    className="text-caption leading-none whitespace-nowrap text-slate-500 tabular-nums"
-                    data-planned=""
-                  >
-                    {d.planned > 0 ? `/${formatVndShort(d.planned)}` : ''}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-          <ul className="sr-only" data-testid="day-chart-text">
-            {pvaDay.map((d) => (
-              <li key={d.date}>
-                {`${formatDayMonth(d.date)}: dự kiến ${formatVnd(d.planned)}, thực tế ${formatVnd(d.actual)}${
-                  d.actual > d.planned && d.planned > 0 ? ' — vượt dự kiến' : ''
-                }`}
-              </li>
-            ))}
-          </ul>
         </div>
       )}
 

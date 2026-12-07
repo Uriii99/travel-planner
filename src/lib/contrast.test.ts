@@ -133,15 +133,3 @@ describe('form controls use the field border (F25, review PR #47)', () => {
     expect(preview).not.toMatch(/const cell = '[^']*border-slate-200/);
   });
 });
-
-describe('"Theo ngày" chart labels fit their columns (review PR #47, UI-6)', () => {
-  it('a column is at least 48 px wide: dd/mm (~31 px) and the value label ("12,5tr" bold ≈ 40 px)', () => {
-    const src = readFileSync(
-      new URL('../features/expenses/BudgetReport.tsx', import.meta.url),
-      'utf8',
-    );
-    const chart = src.slice(src.indexOf('Theo ngày'));
-    expect(chart).toMatch(/min-w-12 flex-1 flex-col/);
-    expect(chart).not.toMatch(/min-w-(6|9) flex-1 flex-col/);
-  });
-});

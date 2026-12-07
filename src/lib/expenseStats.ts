@@ -36,7 +36,14 @@ export type BudgetStats = {
   total: number;
   remaining: number | null; // null when no budget set
   percent: number | null; // 0..100+, null when no budget
-  avgPerDay: number; // over days elapsed or the full trip length, whichever is smaller
+  avgPerDay: number; // total ÷ avgDays
+  /** The days the average divides by: days elapsed so far, never more than the trip. */
+  avgDays: number;
+  tripDays: number;
+  /** Today is on or after the trip's first day. */
+  started: boolean;
+  /** Today is after the trip's last day: the average is the whole trip's. */
+  ended: boolean;
   largest: Expense | null;
 };
 
@@ -47,7 +54,7 @@ export function budgetStats(
   daysElapsed: number,
 ): BudgetStats {
   const total = totalSpent(expenses);
-  const days = Math.max(1, Math.min(tripDays, Math.max(1, daysElapsed)));
+  const avgDays = Math.max(1, Math.min(tripDays, Math.max(1, daysElapsed)));
   const largest = expenses.length
     ? expenses.reduce((max, e) => (e.amount > max.amount ? e : max), expenses[0]!)
     : null;
@@ -55,7 +62,11 @@ export function budgetStats(
     total,
     remaining: budget !== undefined ? budget - total : null,
     percent: budget ? Math.round((total / budget) * 100) : null,
-    avgPerDay: Math.round(total / days),
+    avgPerDay: Math.round(total / avgDays),
+    avgDays,
+    tripDays,
+    started: daysElapsed >= 1,
+    ended: daysElapsed > tripDays,
     largest,
   };
 }

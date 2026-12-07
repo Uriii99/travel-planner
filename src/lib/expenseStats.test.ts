@@ -134,3 +134,36 @@ describe('planned vs actual', () => {
     expect(rows.find((r) => r.category === 'food')!.actual).toBe(90000);
   });
 });
+
+describe('average per day (TB / Trung bình)', () => {
+  const pay = (amount: number): Expense =>
+    ({
+      id: `e${amount}`,
+      amount,
+      date: '2026-08-08',
+      category: 'food',
+      paymentMethod: 'cash',
+    }) as Expense;
+
+  it('after the trip: whole total ÷ trip length — 4 days, 10tr → 2.5tr', () => {
+    const s = budgetStats([pay(10_000_000)], undefined, 4, 9);
+    expect(s.ended).toBe(true);
+    expect(s.started).toBe(true);
+    expect(s.avgDays).toBe(4);
+    expect(s.tripDays).toBe(4);
+    expect(s.avgPerDay).toBe(2_500_000);
+  });
+
+  it('during the trip: divides by the days elapsed so far', () => {
+    const s = budgetStats([pay(10_000_000)], undefined, 4, 2);
+    expect(s.ended).toBe(false);
+    expect(s.avgDays).toBe(2);
+    expect(s.avgPerDay).toBe(5_000_000);
+  });
+
+  it('before the trip: not started — no per-day number is meant to be shown', () => {
+    const s = budgetStats([pay(3_000_000)], undefined, 4, -5);
+    expect(s.started).toBe(false);
+    expect(s.ended).toBe(false);
+  });
+});
