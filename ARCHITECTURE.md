@@ -154,7 +154,7 @@ Không có bước "cài đặt server" nào — Cloudflare nhận code và vậ
 
 ## 5. Luồng production — một request trên Cloudflare
 
-Người dùng mở `https://travel-planner.nhut-tran-hoang0308.workers.dev/`:
+Người dùng mở `https://app.trip-notebook.workers.dev/`:
 
 ```
 1. Request tới datacenter Cloudflare GẦN NGƯỜI DÙNG NHẤT (mạng toàn cầu)
@@ -182,7 +182,7 @@ So sánh hai môi trường:
 | Ai chạy Worker | `workerd` trên máy bạn | `workerd` tại datacenter Cloudflare |
 | Frontend | Vite biên dịch TSX khi được hỏi | File tĩnh đã build sẵn trong `dist/` |
 | Database | File SQLite trong `.wrangler/state/` | D1 thật (binding `DB` trỏ theo `database_id`) |
-| URL | `localhost:5173` | `travel-planner.nhut-tran-hoang0308.workers.dev` |
+| URL | `localhost:5173` | `app.trip-notebook.workers.dev` |
 | Bản thiết kế | `wrangler.jsonc` | **`wrangler.jsonc` — cùng một file** |
 
 ---

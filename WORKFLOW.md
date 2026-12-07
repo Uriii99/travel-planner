@@ -34,7 +34,7 @@ Tài liệu này mô tả **cách làm việc hằng ngày** với dự án, t�
  → gọi deploy.yml TỰ deploy production (check + audit + migrate D1 + wrangler)
       │                                   │
       ▼                                   ▼
- Nghiệm thu trên laptop + điện thoại   https://travel-planner.nhut-tran-hoang0308.workers.dev
+ Nghiệm thu trên laptop + điện thoại   https://app.trip-notebook.workers.dev
       │              └── nghiệm thu fail → rollback (mục 8), sửa trên nhánh hotfix
       ▼
  tick ROADMAP  ──►  giai đoạn tiếp theo
