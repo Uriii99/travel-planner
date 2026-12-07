@@ -1,0 +1,46 @@
+# Test case — Danh sách chuyến & vòng đời kế hoạch (trips)
+
+Phạm vi: danh sách chuyến (nhóm Đang đi / Sắp tới / Đã qua), tạo/sửa/xóa/nhân bản, sao lưu JSON & khôi phục, sửa ngày chuyến khi đã có dữ liệu, sửa ngân sách.
+
+Quy tắc hệ thống đọc từ code (dùng làm expected):
+
+- Validate tạo/sửa (`validateTripInput`): tên bắt buộc ≤ **100 ký tự**; ngày kết thúc ≥ ngày bắt đầu; tối đa **60 ngày** (`MAX_TRIP_DAYS`).
+- `shiftTripDates` khi sửa ngày: hoạt động gắn theo **vị trí ngày (Ngày 1, Ngày 2…)**, không theo ngày dương — day thứ i giữ nguyên hoạt động, chỉ đổi `date`. Thu hẹp khoảng ngày làm rơi ngày cuối có hoạt động → dialog cảnh báo (`daysLostByShift`).
+- Xóa chuyến là xóa mềm phía server (liên quan TC-SYNC-010).
+- Backup: `exportTripJson` xuất file `<tên>.json`; khôi phục qua Import (`.json`); giới hạn file **1 MB**; file phải qua cả schema server lẫn rule app (tên ≤100, ≤60 ngày).
+- Schema server (trần cứng): days ≤ 400, activities/day ≤ 200, bookings ≤ 500, expenses ≤ 5000, checklist ≤ 1000 (`src/types/limits.ts`) — trần app chặt hơn.
+
+| ID | Title | Preconditions | Steps | Expected | Type | Priority | Ref | Automated |
+|---|---|---|---|---|---|---|---|---|
+| TC-TRIP-001 | Tạo kế hoạch mới hợp lệ | Đăng nhập, đang ở danh sách chuyến | 1. Bấm "Kế hoạch mới" 2. Tên `Đà Lạt 3N2Đ`, bắt đầu `20/12/2026`, kết thúc `22/12/2026` 3. "Tạo kế hoạch" | Vào trang chuyến (URL `/trip/...`); trip có đúng 3 ngày 20, 21, 22/12; mỗi ngày rỗng hoạt động | Positive | P0 | createTrip | e2e/trip-flow.spec.ts |
+| TC-TRIP-002 | Tạo chuyến 1 ngày (biên) | — | 1. Bắt đầu = kết thúc = `20/12/2026` | Tạo thành công, đúng 1 ngày | Boundary | P1 | end >= start | src/lib/tripValidation (unit) |
+| TC-TRIP-003 | Tạo chuyến 60 ngày (biên trên hợp lệ) | — | 1. Khoảng ngày đúng 60 ngày (vd 01/01/2027–01/03/2027) | Tạo thành công, đủ 60 ngày | Boundary | P1 | MAX_TRIP_DAYS=60 | src/lib/tripValidation (unit) |
+| TC-TRIP-004 | Tạo chuyến 61 ngày — bị chặn | — | 1. Khoảng 61 ngày 2. Bấm tạo | Lỗi "Kế hoạch tối đa 60 ngày"; không tạo | Boundary | P1 | validateTripInput | src/lib/tripValidation (unit) |
+| TC-TRIP-005 | Ngày kết thúc trước ngày bắt đầu | — | 1. Bắt đầu `22/12/2026`, kết thúc `20/12/2026` | Lỗi "Ngày kết thúc phải bằng hoặc sau ngày bắt đầu"; không tạo | Negative | P1 | validateTripInput | src/lib/tripValidation (unit) |
+| TC-TRIP-006 | Tên rỗng / toàn khoảng trắng | — | 1. Tên để trống hoặc `   ` | Lỗi "Nhập tên kế hoạch" | Negative | P1 | validateTripInput | src/lib/tripValidation (unit) |
+| TC-TRIP-007 | Tên đúng 100 ký tự / 101 ký tự | — | 1. Tên 100 ký tự → tạo 2. Tên 101 ký tự → tạo | 100: thành công. 101: lỗi "Tên tối đa 100 ký tự" | Boundary | P2 | MAX_NAME_LENGTH=100 | src/lib/tripValidation (unit) |
+| TC-TRIP-008 | Tên chứa HTML/emoji/unicode — hiển thị văn bản thuần | — | 1. Tên `<b>X</b><script>alert(1)</script>😀` 2. Tạo và xem thẻ | Hiển thị đúng văn bản đã nhập như TEXT (không render HTML, không chạy script); trip vẫn tạo được nếu ≤100 ký tự | Security | P1 | React escaping | No |
+| TC-TRIP-009 | Danh sách nhóm theo thời gian | Có 3 trip: đang diễn ra (hôm qua→mai), sắp tới (tuần sau), đã qua (tháng trước) | 1. Mở danh sách chuyến | 3 nhóm "Đang đi" / "Sắp tới" / "Đã qua (1)" đúng trip; nhóm Đã qua thu gọn mặc định với số đếm | Positive | P1 | TripsPage groups | src/lib/tripPhase.test.ts |
+| TC-TRIP-010 | Thẻ trip đang diễn ra hiện tiến độ ngày | Trip đang diễn ra 5 ngày, hôm nay là ngày 3 | 1. Xem thẻ | Hiển thị tiến độ ngày hiện tại/tổng (aria "Ngày 3 trên 5") | Positive | P2 | TripsPage aria-label | src/features/trips/tripsUi4.test.tsx |
+| TC-TRIP-011 | Xóa kế hoạch qua menu ⋯ | Có trip với dữ liệu | 1. Menu ⋯ → "Xóa kế hoạch" 2. Dialog xác nhận → "Xóa kế hoạch" | Trip biến khỏi danh sách; server đánh dấu deleted_at (xóa mềm); dialog xác nhận có nêu hậu quả | Positive | P0 | TripsPage confirm | No |
+| TC-TRIP-012 | Hủy xóa ở dialog xác nhận | — | 1. Menu ⋯ → Xóa 2. Bấm Hủy/đóng dialog | Trip còn nguyên, không thay đổi | Negative | P1 | — | No |
+| TC-TRIP-013 | Nhân bản chuyến — copy đầy đủ, id mới | Trip gốc có 3 ngày, 5 hoạt động, 2 chi tiêu, 1 booking, checklist 4 món | 1. Menu ⋯ → "Nhân bản" | Trip mới xuất hiện với đầy đủ nội dung y hệt nhưng id khác; sửa bản copy không ảnh hưởng bản gốc | Positive | P1 | duplicateTrip | src/store/tripOps.test.ts |
+| TC-TRIP-014 | Sửa tên/ngân sách giữ nguyên ngày — dữ liệu con không đổi | Trip có hoạt động + chi tiêu | 1. Menu ⋯ → Sửa 2. Đổi tên + ngân sách, giữ nguyên ngày 3. Lưu | Tên/ngân sách mới; toàn bộ hoạt động/chi tiêu/booking/checklist y nguyên (days không bị tái tạo) | Logic | P0 | updateTripInfo | src/features/expenses/ui3.test.tsx (budget) |
+| TC-TRIP-015 | Sửa ngày bắt đầu — hoạt động đi theo VỊ TRÍ ngày | Trip 20–22/12: Ngày 1 có hoạt động "Ăn sáng" | 1. Sửa bắt đầu thành 21/12 (kết thúc 23/12 — vẫn 3 ngày) 2. Lưu | "Ăn sáng" vẫn ở Ngày 1 nhưng ngày dương của nó giờ là 21/12 — theo thiết kế shift theo index; dialog có cảnh báo khi start thay đổi mà đã có hoạt động | Logic | P0 | shiftTripDates + startMoved warning | src/store/tripOps.test.ts |
+| TC-TRIP-016 | Thu hẹp khoảng ngày làm rơi ngày có hoạt động — cảnh báo | Trip 5 ngày, ngày 4 và 5 có hoạt động | 1. Sửa thành 3 ngày 2. Xem dialog trước khi lưu | Dialog cảnh báo rõ ngày 4–5 có hoạt động sẽ mất (daysLostByShift); nếu vẫn lưu: hoạt động ngày 4–5 biến mất cùng ngày | Logic | P0 | daysLostByShift | src/store/tripOps.test.ts |
+| TC-TRIP-017 | Kéo dài khoảng ngày — thêm ngày trống, không mất gì | Trip 3 ngày có dữ liệu | 1. Sửa thành 5 ngày | Ngày 1–3 y nguyên; ngày 4–5 xuất hiện trống | Logic | P1 | shiftTripDates | src/store/tripOps.test.ts |
+| TC-TRIP-018 | Sao lưu JSON — file tải về đúng | Trip có dữ liệu | 1. Menu ⋯ → sao lưu/export 2. Mở file tải về | File `<tên>.json` hợp lệ JSON; parse được chứa đủ days/expenses/bookings/checklist; dung lượng khớp dữ liệu | Positive | P1 | exportTripJson | No |
+| TC-TRIP-019 | Khôi phục từ file backup — vòng tròn đầy đủ | File backup của TC-TRIP-018 | 1. Xóa trip gốc 2. Nhập file .json qua hộp thoại Nhập | Trip xuất hiện lại với đầy đủ nội dung (id mới hoặc theo thiết kế import); so diff với trước khi xóa: giống hệt về dữ liệu | Logic | P0 | importTripJson | No |
+| TC-TRIP-020 | Khôi phục file JSON không phải của app | — | 1. Tạo file `x.json` nội dung `{"hello":1}` 2. Nhập | Báo "File không đúng định dạng kế hoạch xuất từ app này." — không crash, không tạo trip rác | Negative | P1 | importTripJson | src/lib/tripBackup (unit) |
+| TC-TRIP-021 | Khôi phục file > 1 MB | — | 1. Tạo file JSON > 1 MB hợp lệ về mặt cú pháp 2. Nhập | Báo "File quá lớn (tối đa 1 MB)." | Boundary | P2 | MAX_BACKUP_BYTES | src/lib/tripBackup (unit) |
+| TC-TRIP-022 | Khôi phục backup vi phạm rule app (tên > 100) | File JSON schema-hợp-lệ nhưng tên 150 ký tự (sửa tay) | 1. Nhập file | Bị từ chối — backup phải qua cả rule app, không chỉ schema server | Negative | P1 | importTripJson comment | src/lib/tripBackup (unit) |
+| TC-TRIP-023 | Sửa ngân sách trong thẻ Chi tiêu | Trip có ngân sách 8.000.000 | 1. Tab Chi tiêu → bút cạnh "Ngân sách" 2. Nhập `10.000.000` 3. Lưu | Ngân sách hiển thị 10.000.000đ; parse chấp nhận cả dấu chấm ngàn; để trống = bỏ ngân sách | Positive | P1 | BudgetReport edit | src/features/expenses/ui3.test.tsx |
+| TC-TRIP-024 | Xóa chuyến — dữ liệu con xóa theo, không mồ côi trên server | Trip T có đầy đủ dữ liệu; server có T | 1. Xóa T, chờ sync 2. `GET /api/trips` và `GET /api/trips/T` | List không còn T; GET trả 404; toàn bộ activities/expenses/bookings/checklist của T đi theo (lưu trong cùng document JSON — không thể mồ côi) | Logic | P0 | worker soft delete | No |
+| TC-TRIP-025 | Tạo nhanh 2 lần bấm (double-click) — không duplicate | — | 1. Mở dialog tạo 2. Nhập hợp lệ 3. Bấm nút Tạo 2 lần thật nhanh | Chỉ 1 trip được tạo (dialog đóng sau lần đầu / nút không kích hoạt kép) | Negative | P1 | yêu cầu nghiệp vụ | No |
+| TC-TRIP-026 | Đổi ngày bắt đầu muộn hơn kết thúc khi sửa | Trip đang có | 1. Sửa: bắt đầu sau kết thúc | Cùng lỗi validate như tạo mới — không lưu được | Negative | P1 | validateTripInput | No |
+| TC-TRIP-027 | Danh sách rỗng — empty state | Tài khoản mới không trip nào (và first-pull đã xong) | 1. Mở danh sách | Empty state có hướng dẫn tạo chuyến đầu tiên; KHÔNG hiện skeleton mãi | Positive | P1 | StartSkeleton logic | src/components/startStates.test.tsx |
+| TC-TRIP-028 | 404 — mở URL trip không tồn tại/không phải của mình | — | 1. Vào `/trip/id-khong-co-that` | Trang 404 thân thiện (không trắng trang, không crash); có đường về danh sách | Negative | P1 | NotFound | No |
+| TC-TRIP-029 | Sắp xếp danh sách theo cập nhật gần nhất | 2 trip sắp tới | 1. Sửa trip cũ hơn 2. Về danh sách | Thứ tự trong nhóm theo updatedAt mới nhất trước (server ORDER BY updated_at DESC) | Logic | P2 | worker `/trips` | No |
+| TC-TRIP-030 | Menu ⋯ của thẻ cuối mở NGƯỢC LÊN | Danh sách dài, cuộn xuống cuối | 1. Mở menu ⋯ của thẻ cuối cùng | Menu bật ngược lên trên, mục "Xóa kế hoạch" không bị khuất khỏi màn hình | Regression | P2 | TripsPage menuPlacement comment | src/features/trips/tripsUi4.test.tsx |
+
+Ghi chú thực thi: TC-TRIP-015/016 là case nghiệp vụ then chốt — xác nhận hành vi "theo vị trí ngày" là **có chủ đích** (đọc từ `shiftTripDates`), không phải bug; nếu người dùng kỳ vọng theo ngày dương thì đây là điểm cần file issue UX riêng.
