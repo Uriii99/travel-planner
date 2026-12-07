@@ -14,7 +14,6 @@ import {
   byCategory,
   byPaymentMethod,
   plannedTotal,
-  plannedVsActualByCategory,
   plannedVsActualByDay,
   budgetLevel,
   topExpenses,
@@ -77,7 +76,6 @@ export function BudgetReport({ trip }: { trip: Trip }) {
   const cats = useMemo(() => byCategory(trip.expenses), [trip.expenses]);
   const pay = useMemo(() => byPaymentMethod(trip.expenses), [trip.expenses]);
   const planned = useMemo(() => plannedTotal(trip), [trip]);
-  const pvaCat = useMemo(() => plannedVsActualByCategory(trip), [trip]);
   const pvaDay = useMemo(
     () => plannedVsActualByDay(trip).filter((d) => d.planned > 0 || d.actual > 0),
     [trip],
@@ -291,8 +289,6 @@ export function BudgetReport({ trip }: { trip: Trip }) {
             total={stats.total}
             cats={cats}
             pay={pay}
-            planned={planned.total}
-            pvaCat={pvaCat}
             pvaDay={pvaDay}
             top={top}
             maxCat={maxCat}
@@ -355,8 +351,6 @@ function ReportDetails({
   total,
   cats,
   pay,
-  planned,
-  pvaCat,
   pvaDay,
   top,
   maxCat,
@@ -366,8 +360,6 @@ function ReportDetails({
   total: number;
   cats: Partial<Record<ExpenseCategory, number>>;
   pay: Record<PaymentMethod, number>;
-  planned: number;
-  pvaCat: ReturnType<typeof plannedVsActualByCategory>;
   pvaDay: ReturnType<typeof plannedVsActualByDay>;
   top: Expense[];
   maxCat: number;
@@ -511,46 +503,6 @@ function ReportDetails({
               </li>
             ))}
           </ul>
-        </div>
-      )}
-
-      {planned > 0 && (
-        <div className={`${CARD_CLS} p-3`}>
-          <p className="mb-1.5 text-xs font-semibold text-slate-500">
-            Dự kiến ({formatVndShort(planned)}) vs thực tế ({formatVndShort(stats.total)})
-          </p>
-          <div className="space-y-1.5">
-            {pvaCat
-              .filter((r) => r.planned > 0 || r.actual > 0)
-              .map((r) => {
-                const max = Math.max(1, r.planned, r.actual);
-                return (
-                  <div key={r.category} className="flex items-center gap-2 text-xs">
-                    <span className="w-20 shrink-0">{EXPENSE_CATEGORY_LABEL[r.category]}</span>
-                    <div className="flex-1">
-                      <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
-                        <div
-                          className="h-full rounded-full bg-slate-300"
-                          style={{ width: `${(r.planned / max) * 100}%` }}
-                        />
-                      </div>
-                      <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-slate-100">
-                        <div
-                          className={`h-full rounded-full ${r.actual > r.planned ? 'bg-red-400' : 'bg-emerald-500'}`}
-                          style={{ width: `${(r.actual / max) * 100}%` }}
-                        />
-                      </div>
-                    </div>
-                    <span className="w-24 shrink-0 text-right text-caption text-slate-500">
-                      {formatVndShort(r.planned)}/{formatVndShort(r.actual)}
-                    </span>
-                  </div>
-                );
-              })}
-          </div>
-          <p className="mt-1.5 text-caption text-slate-500">
-            Xám: dự kiến (hoạt động + đặt chỗ) · Xanh/đỏ: thực tế (đỏ = vượt dự kiến)
-          </p>
         </div>
       )}
 

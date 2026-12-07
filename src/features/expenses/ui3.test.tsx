@@ -165,6 +165,18 @@ describe('Chi tiêu tab', () => {
     expect(screen.getByRole('button', { name: /Xuất CSV/ })).toBeDefined();
   });
 
+  it('the report has no per-category "Dự kiến" bars: the only budget is the total (PR review)', () => {
+    const trip = seed({
+      budget: 5_000_000,
+      expenses,
+      bookings: [{ id: 'b1', type: 'bus', title: 'Xe', start: '2026-08-08T07:00', cost: 640_000 }],
+    });
+    render(<BudgetReport trip={trip} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' }));
+    expect(screen.queryByText(/Dự kiến \(/)).toBeNull();
+    expect(screen.getByTestId('budget-left').textContent).toBe('Còn lại 3.500.000đ');
+  });
+
   it('over budget shows "Đã vượt"; no budget shows a dash', () => {
     const over = seed({ budget: 1_000_000, expenses });
     const { unmount } = render(<BudgetReport trip={over} />);
