@@ -30,7 +30,7 @@ Phạm vi: **dùng cá nhân, du lịch trong nước** (tiền tệ VND, múi g
 | Link Google Maps | Mỗi hoạt động có nút mở Google Maps (trên điện thoại mở thẳng app); nút "Mở lộ trình cả ngày" chứa toàn bộ điểm theo thứ tự. Miễn phí, không cần API key. |
 | Tìm địa điểm | Gợi ý khi gõ (Photon/OSM), hoặc dán link Google Maps để lấy tọa độ, hoặc chọn trực tiếp trên bản đồ. |
 | Bản đồ lộ trình | Marker đánh số theo thứ tự trong ngày, đường nối giữa các điểm, click đồng bộ giữa thẻ hoạt động và bản đồ. |
-| Đặt chỗ | Lưu vé xe/tàu/máy bay, khách sạn: giờ đi–đến (nhận–trả phòng), mã đặt chỗ (bấm để sao chép), địa điểm (mở Google Maps), giá gõ kiểu `1tr5`. Hiện đúng ngày trên lịch trình và màn Hôm nay. |
+| Đặt chỗ | Lưu vé xe/tàu/máy bay, khách sạn, thuê xe: giờ đi–đến (nhận–trả phòng, nhận–trả xe), mã đặt chỗ (bấm để sao chép), địa điểm (mở Google Maps), giá gõ kiểu `1tr5`. Hiện đúng ngày trên lịch trình và màn Hôm nay. Giá khách sạn / thuê xe khi ghi chi được chia theo từng đêm / ngày trong báo cáo; sửa hay xóa đặt chỗ thì khoản chi đi theo. |
 | Ngân sách | Đặt ngân sách khi tạo/sửa chuyến (gõ `5tr`), xem chi phí dự kiến của hoạt động trong từng ngày trên lịch trình. |
 | Checklist hành lý | Danh sách đồ mang theo, nhóm theo loại, tick đã chuẩn bị. **Mẫu** lưu theo tài khoản (dùng được trên mọi thiết bị); áp mẫu chỉ **thêm món còn thiếu**, không xóa món đã có. |
 | Nhân bản / sao lưu | Nhân bản chuyến cũ thành kế hoạch mới (trạng thái, nhật ký, chi tiêu được làm mới). Xuất chuyến đi ra file JSON và nhập lại (khôi phục đầy đủ, kể cả chi tiêu). |

@@ -1,32 +1,24 @@
 import { rememberedMethod } from '../expenses/paymentMemory';
-import { formatVnd } from '../../lib/money';
+import { bookingExpenseFields } from '../../lib/bookingSpread';
+import { formatVnd, formatVndShort } from '../../lib/money';
 import { showToast } from '../../store/toast';
-import { addExpense, deleteExpense } from '../../store/tripOps';
-import type { Booking, Trip } from '../../types/trip';
-import { knownType } from './bookingTypes';
+import { addExpense, deleteExpense, updateBooking, updateExpense } from '../../store/tripOps';
+import type { Booking, Expense, Trip } from '../../types/trip';
 
 /**
  * One-tap expense logging from a booking's price (owner decision): never automatic —
  * a booking is not a payment (hotels are often paid at check-out). The toast offers
  * "Ghi chi …" once; the bookingId link on the created entry is the duplicate guard,
  * so the same money can never land twice even if the action fires again somehow.
+ *
+ * Add the booking's cost as a linked expense — a no-op when one already carries the link.
+ * A stay / rental is marked to spread over its nights / days (bookingSpread.ts).
  */
-export const BOOKING_EXPENSE_CATEGORY = {
-  flight: 'transport',
-  train: 'transport',
-  bus: 'transport',
-  hotel: 'stay',
-  other: 'other',
-} as const;
-
-/** Add the booking's cost as a linked expense — a no-op when one already carries the link. */
 export function logBookingExpenseOnce(trip: Trip, booking: Booking): Trip {
   if (!booking.cost) return trip;
   if (trip.expenses.some((e) => e.bookingId === booking.id)) return trip;
   return addExpense(trip, {
-    date: booking.start.slice(0, 10),
-    amount: booking.cost,
-    category: BOOKING_EXPENSE_CATEGORY[knownType(booking.type)],
+    ...bookingExpenseFields(booking),
     paymentMethod: rememberedMethod(),
     note: booking.title,
     bookingId: booking.id,
@@ -89,4 +81,76 @@ export function bookingExpenseAction(
       else showToast('Không ghi được — đặt chỗ này đã bị xóa');
     },
   };
+}
+
+/** "đêm" for a stay, "ngày" otherwise — "chia 3 đêm", "130k/ngày". */
+export const spreadUnit = (type: string | undefined): string => (type === 'hotel' ? 'đêm' : 'ngày');
+
+/** One day's share: "130k/ngày" — "~" when the split is not exact (remainder on the last day). */
+export const perDayText = (amount: number, days: number, unit: string): string =>
+  `${amount % days ? '~' : ''}${formatVndShort(Math.round(amount / days))}/${unit}`;
+
+export type LinkedChange = {
+  /** The booking as it was before the edit (what "Hoàn tác" puts back). */
+  booking: Booking;
+  /** Its type after the edit — names the spread unit. */
+  type: Booking['type'];
+  before: Expense;
+  after: Expense | undefined;
+};
+
+/** What a booking edit (prev → next trip) did to its linked expense — null when none. */
+export function linkedChange(prev: Trip, next: Trip, bookingId: string): LinkedChange | null {
+  const booking = prev.bookings.find((b) => b.id === bookingId);
+  const before = prev.expenses.find((e) => e.bookingId === bookingId);
+  if (!booking || !before) return null;
+  return {
+    booking,
+    type: next.bookings.find((b) => b.id === bookingId)?.type ?? booking.type,
+    before,
+    after: next.expenses.find((e) => e.id === before.id),
+  };
+}
+
+/**
+ * Toast for a booking edit that moved its linked expense (mockup booking-rental-split §2).
+ * Silent when the entry did not change. "Hoàn tác" puts back the booking AND the entry as
+ * they were (a hand-edited amount included); a removed price keeps the entry, unlinked,
+ * and offers "Xóa luôn".
+ */
+export function announceLinkedChange(
+  update: (fn: (t: Trip) => Trip) => void,
+  change: LinkedChange | null,
+): void {
+  if (!change?.after) return;
+  const { booking, type, before, after } = change;
+  if (!after.bookingId) {
+    showToast(`Đã bỏ giá. Khoản chi ${formatVnd(before.amount)} vẫn giữ`, undefined, {
+      label: 'Xóa luôn',
+      keep: true,
+      onClick: () =>
+        update((t) =>
+          t.expenses.some((e) => e.id === before.id) ? deleteExpense(t, before.id) : t,
+        ),
+    });
+    return;
+  }
+  const keys = ['amount', 'date', 'category', 'spreadDays'] as const;
+  if (keys.every((k) => before[k] === after[k])) return;
+  const spread = after.spreadDays ? ` · chia ${after.spreadDays} ${spreadUnit(type)}` : '';
+  const amount =
+    before.amount === after.amount
+      ? formatVnd(after.amount)
+      : `${formatVnd(before.amount)} → ${formatVnd(after.amount)}`;
+  showToast(`Đã cập nhật khoản chi ${amount}${spread}`, () =>
+    update((t) => {
+      if (!t.bookings.some((b) => b.id === booking.id)) return t;
+      // Optional keys spelled out first: a field the edit ADDED must go away again.
+      const blank = { end: undefined, code: undefined, place: undefined, note: undefined };
+      let next = updateBooking(t, booking.id, { ...blank, cost: undefined, ...booking });
+      if (next.expenses.some((e) => e.id === before.id))
+        next = updateExpense(next, before.id, { spreadDays: undefined, ...before });
+      return next;
+    }),
+  );
 }

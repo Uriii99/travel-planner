@@ -117,11 +117,25 @@ describe('CSV export', () => {
     const csv = expensesCsv(t);
     expect(csv.startsWith('﻿')).toBe(true);
     const lines = csv.slice(1).split('\r\n');
-    expect(lines[0]).toBe('"Ngày","Danh mục","Thanh toán","Số tiền (VND)","Ghi chú","Hoạt động"');
+    expect(lines[0]).toBe(
+      '"Ngày","Danh mục","Thanh toán","Số tiền (VND)","Ghi chú","Hoạt động","Chia (ngày)"',
+    );
     expect(lines).toHaveLength(4);
     expect(lines[1]).toContain('"Ăn uống","Tiền mặt","300000"');
     expect(lines[2]).toContain('"Chuyển khoản","50000","","Chợ đêm"');
     expect(lines[3]).toContain('"2026-06-02","Lưu trú","Thẻ","900000","KS"');
+  });
+
+  it('a spread entry stays ONE row and says over how many days', () => {
+    let t = tripWithSpend();
+    t = {
+      ...t,
+      expenses: t.expenses.map((e) => ({ ...e, spreadDays: e.amount === 900_000 ? 3 : undefined })),
+    };
+    const lines = expensesCsv(t).slice(1).split('\r\n');
+    expect(lines).toHaveLength(1 + t.expenses.length);
+    expect(lines.find((l) => l.includes('"900000"'))).toMatch(/,"3"$/);
+    expect(lines.find((l) => l.includes('"300000"'))).toMatch(/,""$/);
   });
 });
 

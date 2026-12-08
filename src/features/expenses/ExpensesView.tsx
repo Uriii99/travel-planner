@@ -20,6 +20,7 @@ import { showToast, useToast } from '../../store/toast';
 import { useTrips } from '../../store/trips';
 import type { Expense, ExpenseCategory, PaymentMethod, Trip } from '../../types/trip';
 import { filterExpenses } from '../../lib/expenseStats';
+import { perDayText, spreadUnit } from '../bookings/bookingExpense';
 
 /**
  * Filter-chip look (F12): pill shape — distinct from form pickers (rounded-btn) so a
@@ -158,6 +159,10 @@ export function ExpensesView({
       undo,
     );
   };
+
+  // "đêm" for an entry logged from a hotel booking, "ngày" otherwise.
+  const unitOf = (e: Expense) =>
+    spreadUnit(e.bookingId && trip.bookings.find((b) => b.id === e.bookingId)?.type);
 
   const byDate = new Map<string, Expense[]>();
   for (const e of sorted) {
@@ -324,6 +329,15 @@ export function ExpensesView({
                         {e.source === 'import' && (
                           <Chip tone="slate" className="px-1.5 py-0 text-caption">
                             từ file
+                          </Chip>
+                        )}
+                        {/* Paid once, used over several days (mockup booking-rental-split
+                            §3, list option A): the row stays the payment, the chip says how
+                            the report and "Hôm nay" spread it. */}
+                        {e.spreadDays !== undefined && e.spreadDays > 1 && (
+                          <Chip tone="brand" className="px-1.5 py-0 text-caption tabular-nums">
+                            Chia {e.spreadDays} {unitOf(e)} ·{' '}
+                            {perDayText(e.amount, e.spreadDays, unitOf(e))}
                           </Chip>
                         )}
                       </p>

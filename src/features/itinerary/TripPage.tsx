@@ -36,7 +36,12 @@ import { useSync } from '../../store/sync';
 import { NotFound } from '../../components/NotFound';
 import { formatDateRange, todayInVietnam } from '../../lib/dates';
 import { linkClick } from '../../lib/router';
-import { bookingExpenseAction } from '../bookings/bookingExpense';
+import {
+  announceLinkedChange,
+  bookingExpenseAction,
+  linkedChange,
+  type LinkedChange,
+} from '../bookings/bookingExpense';
 import {
   addActivity,
   addBooking,
@@ -495,6 +500,7 @@ export function TripPage({ id }: { id: string }) {
           onSave={(input) => {
             const editId = editedBooking.id;
             let gone = false;
+            let change: LinkedChange | null = null;
             updateTrip(trip.id, (t) => {
               // Deleted elsewhere (sync, another tab) while the form was open: do not
               // bump the trip for nothing — say why the edit went nowhere.
@@ -502,9 +508,12 @@ export function TripPage({ id }: { id: string }) {
                 gone = true;
                 return t;
               }
-              return updateBooking(t, editId, input);
+              const next = updateBooking(t, editId, input);
+              change = linkedChange(t, next, editId);
+              return next;
             });
             if (gone) showToast('Không lưu được — đặt chỗ này đã bị xóa');
+            else announceLinkedChange((fn) => updateTrip(trip.id, fn), change);
           }}
         />
       )}

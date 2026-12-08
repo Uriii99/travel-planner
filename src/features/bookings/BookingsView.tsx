@@ -1,6 +1,7 @@
 import {
   ArrowRight,
   Bus,
+  Car,
   Check,
   ChevronDown,
   Copy,
@@ -19,6 +20,7 @@ import { Chip } from '../../components/Chip';
 import { EmptyState } from '../../components/EmptyState';
 import { btnPrimary, CARD_CLS } from '../../components/ui';
 import { daysBetween, formatDayMonth, nowInVietnamLocal, weekdayVi } from '../../lib/dates';
+import { isStayLike } from '../../lib/bookingSpread';
 import { googleMapsUrl } from '../../lib/maps';
 import { formatVnd } from '../../lib/money';
 import { bookingOutsideTrip } from '../../lib/tripRange';
@@ -31,9 +33,14 @@ import {
 } from '../../store/tripOps';
 import { showToast, useToast } from '../../store/toast';
 import { useTrips } from '../../store/trips';
-import type { Booking, BookingType, Trip } from '../../types/trip';
+import type { Booking, BookingType, Expense, Trip } from '../../types/trip';
 import { BookingForm } from './BookingForm';
-import { bookingExpenseAction } from './bookingExpense';
+import {
+  announceLinkedChange,
+  bookingExpenseAction,
+  linkedChange,
+  type LinkedChange,
+} from './bookingExpense';
 import { BOOKING_TYPE_LABEL, knownType, splitBookings, timeOf } from './bookingTypes';
 
 const TYPE_ICON: Record<BookingType, typeof Plane> = {
@@ -41,6 +48,7 @@ const TYPE_ICON: Record<BookingType, typeof Plane> = {
   train: TrainFront,
   bus: Bus,
   hotel: Hotel,
+  rental: Car,
   other: Ticket,
 };
 
@@ -119,14 +127,23 @@ export function BookingsView({
    * same pattern as expenses and activities). Focus moves to the neighbour card's
    * delete button so it does not fall to <body> with the removed one.
    */
-  const undoBatch = useRef<{ undo: () => void; items: Booking[] } | null>(null);
+  const undoBatch = useRef<{
+    undo: () => void;
+    items: { b: Booking; expenses: Expense[] }[];
+  } | null>(null);
   const removeBooking = (b: Booking) => {
     if (!trip.bookings.some((x) => x.id === b.id)) return;
     // Only cards actually on screen: a collapsed "Đã qua" renders none (review PR #55).
     const shown = [...upcoming, ...(pastOpen ? past : [])].map((x) => x.id);
     const neighbour: string | undefined =
       shown[shown.indexOf(b.id) + 1] ?? shown[shown.indexOf(b.id) - 1];
-    updateTrip(trip.id, (t) => deleteBooking(t, b.id));
+    // The expense logged from it goes too (mockup booking-rental-split §2) — read from the
+    // store at delete time so the undo restores exactly what left.
+    let expenses: Expense[] = [];
+    updateTrip(trip.id, (t) => {
+      expenses = t.expenses.filter((e) => e.bookingId === b.id);
+      return deleteBooking(t, b.id);
+    });
     setTimeout(() => {
       const btn =
         (neighbour
@@ -138,14 +155,16 @@ export function BookingsView({
     });
     // One undo for deletes made while the previous delete's toast is up (see ExpensesView).
     const prev = undoBatch.current;
-    const items = prev && useToast.getState().toast?.undo === prev.undo ? [...prev.items, b] : [b];
+    const item = { b, expenses };
+    const items =
+      prev && useToast.getState().toast?.undo === prev.undo ? [...prev.items, item] : [item];
     const undo = () => {
       let lost = 0;
       updateTrip(trip.id, (t) => {
         let next = t;
         for (const it of items) {
-          const r = restoreBooking(next, it);
-          if (r === next && !next.bookings.some((x) => x.id === it.id)) lost += 1;
+          const r = restoreBooking(next, it.b, it.expenses);
+          if (r === next && !next.bookings.some((x) => x.id === it.b.id)) lost += 1;
           next = r;
         }
         return next;
@@ -153,7 +172,15 @@ export function BookingsView({
       if (lost) showToast('Không hoàn tác được — đã đủ số đặt chỗ tối đa');
     };
     undoBatch.current = { undo, items };
-    showToast(items.length > 1 ? `Đã xóa ${items.length} đặt chỗ` : `Đã xóa “${b.title}”`, undo);
+    const paid = expenses.reduce((s, e) => s + e.amount, 0);
+    showToast(
+      items.length > 1
+        ? `Đã xóa ${items.length} đặt chỗ`
+        : paid
+          ? `Đã xóa đặt chỗ và khoản chi ${formatVnd(paid)}`
+          : `Đã xóa “${b.title}”`,
+      undo,
+    );
   };
 
   const card = (b: Booking) => (
@@ -190,7 +217,7 @@ export function BookingsView({
         <EmptyState
           icon={Ticket}
           title="Chưa có đặt chỗ nào"
-          hint="Lưu vé xe/tàu/máy bay, khách sạn ở đây để thấy đúng ngày ở Lịch trình và Hôm nay."
+          hint="Lưu vé xe/tàu/máy bay, khách sạn, thuê xe ở đây để thấy đúng ngày ở Lịch trình và Hôm nay."
         />
       )}
 
@@ -226,8 +253,13 @@ export function BookingsView({
           onSave={(input) => {
             const editId = form.edit?.id;
             let addedId: string | undefined;
+            let change: LinkedChange | null = null;
             updateTrip(trip.id, (t) => {
-              if (editId) return updateBooking(t, editId, input);
+              if (editId) {
+                const next = updateBooking(t, editId, input);
+                change = linkedChange(t, next, editId);
+                return next;
+              }
               // Diff against the store's current list, not the last render's (same race
               // as the speed-dial path in TripPage).
               const before = new Set(t.bookings.map((b) => b.id));
@@ -235,6 +267,8 @@ export function BookingsView({
               if (next !== t) addedId = next.bookings.find((b) => !before.has(b.id))?.id;
               return next;
             });
+            // An expense logged from it followed the edit — say so, with undo.
+            if (editId) announceLinkedChange((fn) => updateTrip(trip.id, fn), change);
             // One-tap expense logging (owner decision — see bookingExpense.ts): only on
             // ADD, only when a price was typed. Edit never re-offers: the money reality
             // of an existing booking is the user's own to track.
@@ -290,6 +324,8 @@ function TicketCard({
   };
   const startTime = timeOf(b.start);
   const endTime = b.end ? timeOf(b.end) : '';
+  const nights = b.end ? daysBetween(b.start.slice(0, 10), b.end.slice(0, 10)) : 0;
+  const span = b.type === 'rental' && b.end ? nights + 1 : nights;
 
   return (
     <article aria-label={b.title} data-reveal-id={b.id} className={`overflow-hidden ${CARD_CLS}`}>
@@ -332,10 +368,13 @@ function TicketCard({
           </div>
         </div>
 
-        {b.type === 'hotel' ? (
+        {isStayLike(b.type) ? (
+          // A stay and a rental read alike (mockup booking-rental-split §1): nights for a
+          // stay, days of use (pick-up and return day both count) for a rental.
           <div className="mt-2">
             <p className="text-sm text-slate-700" data-testid="stay-times">
-              Nhận phòng <b className="tabular-nums">{startTime || '—'}</b>
+              {b.type === 'rental' ? 'Nhận xe' : 'Nhận phòng'}{' '}
+              <b className="tabular-nums">{startTime || '—'}</b>
               {b.end && (
                 <>
                   {' '}
@@ -346,9 +385,7 @@ function TicketCard({
             <p className="text-xs text-slate-500">
               {dayOf(b.start)}
               {b.end && ` → ${dayOf(b.end)}`}
-              {b.end &&
-                daysBetween(b.start.slice(0, 10), b.end.slice(0, 10)) > 0 &&
-                ` · ${daysBetween(b.start.slice(0, 10), b.end.slice(0, 10))} đêm`}
+              {span > 0 && ` · ${span} ${b.type === 'rental' ? 'ngày' : 'đêm'}`}
             </p>
           </div>
         ) : (

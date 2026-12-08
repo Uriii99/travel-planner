@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest';
+import type { Booking, Expense, Trip } from '../types/trip';
+import { tripSchema } from '../types/tripSchema';
+import { createTrip, deleteBooking, restoreBooking, updateBooking } from './tripOps';
+
+/** Booking ↔ linked expense (mockup booking-rental-split §2/§5). Data invented. */
+const rental: Booking = {
+  id: 'bk1',
+  type: 'rental',
+  title: 'Thuê xe AB',
+  start: '2026-01-15T08:00',
+  end: '2026-01-17T18:00',
+  cost: 390_000,
+};
+const linked: Expense = {
+  id: 'e1',
+  date: '2026-01-15',
+  amount: 390_000,
+  category: 'transport',
+  paymentMethod: 'transfer',
+  note: 'Thuê xe AB',
+  bookingId: 'bk1',
+  spreadDays: 3,
+  createdAt: '2026-01-10T00:00:00.000Z',
+};
+const other: Expense = { ...linked, id: 'e2', bookingId: undefined, spreadDays: undefined };
+
+const trip = (): Trip => ({
+  ...createTrip({ name: 'Đà Lạt', startDate: '2026-01-15', endDate: '2026-01-18' }),
+  bookings: [rental],
+  expenses: [linked, other],
+});
+
+describe('updateBooking keeps the linked expense in step', () => {
+  it('new return day + price → amount and spread days follow; note, method kept', () => {
+    const t = updateBooking(trip(), 'bk1', { end: '2026-01-18T18:00', cost: 520_000 });
+    expect(t.expenses[0]).toMatchObject({
+      amount: 520_000,
+      spreadDays: 4,
+      date: '2026-01-15',
+      note: 'Thuê xe AB',
+      paymentMethod: 'transfer',
+      bookingId: 'bk1',
+    });
+    expect(t.expenses[1]).toBe(other);
+  });
+
+  it('type changed to "Khác" → category other, no spread', () => {
+    const t = updateBooking(trip(), 'bk1', { type: 'other' });
+    expect(t.expenses[0]).toMatchObject({ category: 'other', spreadDays: undefined });
+  });
+
+  it('a hand edit of the entry is overwritten by the next booking edit', () => {
+    const t0 = trip();
+    t0.expenses[0] = { ...linked, amount: 999 };
+    expect(updateBooking(t0, 'bk1', { title: 'Thuê xe AB (Honda)' }).expenses[0]!.amount).toBe(
+      390_000,
+    );
+  });
+
+  it('price removed → entry kept, link dropped', () => {
+    const t = updateBooking(trip(), 'bk1', { cost: undefined });
+    expect(t.expenses).toHaveLength(2);
+    expect(t.expenses[0]).toMatchObject({ id: 'e1', amount: 390_000, bookingId: undefined });
+  });
+});
+
+describe('deleteBooking / restoreBooking', () => {
+  it('delete takes the linked expense with it, others stay', () => {
+    const t = deleteBooking(trip(), 'bk1');
+    expect(t.bookings).toEqual([]);
+    expect(t.expenses).toEqual([other]);
+  });
+
+  it('restore brings both back, never duplicating', () => {
+    const t = restoreBooking(deleteBooking(trip(), 'bk1'), rental, [linked]);
+    expect(t.bookings).toEqual([rental]);
+    expect(t.expenses.map((e) => e.id).sort()).toEqual(['e1', 'e2']);
+    expect(restoreBooking(t, rental, [linked])).toBe(t);
+  });
+});
+
+describe('server schema', () => {
+  it('accepts a rental booking and a spread entry', () => {
+    expect(tripSchema.safeParse(trip()).success).toBe(true);
+  });
+
+  it.each([1, 61, 2.5])('rejects spreadDays %s', (spreadDays) => {
+    const t = trip();
+    t.expenses = [{ ...linked, spreadDays }];
+    expect(tripSchema.safeParse(t).success).toBe(false);
+  });
+});

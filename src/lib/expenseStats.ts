@@ -1,3 +1,4 @@
+import { spreadAll } from './bookingSpread';
 import { daysBetween } from './dates';
 import type { Activity, Expense, ExpenseCategory, PaymentMethod } from '../types/trip';
 
@@ -50,10 +51,11 @@ export type DayCategories = {
   categories: { category: ExpenseCategory; amount: number }[];
 };
 
-/** Per-day category totals for the report — newest day first, like the expense list. */
+/** Per-day category totals for the report — newest day first, like the expense list. A
+ *  spread entry (hotel nights, rental days) counts on each day it pays for. */
 export function categoryTotalsByDay(expenses: Expense[]): DayCategories[] {
   const days = new Map<string, Expense[]>();
-  for (const e of expenses) {
+  for (const e of spreadAll(expenses)) {
     const list = days.get(e.date);
     if (list) list.push(e);
     else days.set(e.date, [e]);
@@ -119,9 +121,12 @@ export function budgetStats(
   let futureTotal = 0;
   if (phase === 'after') avgPerDay = Math.round(total / tripDays);
   else if (phase === 'during') {
-    futureTotal = totalSpent(expenses.filter((e) => e.date > today));
+    // Day by day, a spread entry counts on each night / day it pays for (a 3-night stay
+    // is not all spent on day 1) — the total is the same either way.
+    const parts = spreadAll(expenses);
+    futureTotal = totalSpent(parts.filter((e) => e.date > today));
     if (daysDone > 0)
-      avgPerDay = Math.round(totalSpent(expenses.filter((e) => e.date < today)) / daysDone);
+      avgPerDay = Math.round(totalSpent(parts.filter((e) => e.date < today)) / daysDone);
   }
   return {
     total,

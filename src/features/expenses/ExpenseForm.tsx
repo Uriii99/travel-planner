@@ -4,11 +4,13 @@ import { Dialog } from '../../components/Dialog';
 import { MoneyInput } from '../../components/MoneyInput';
 import { OutsideRangeNote } from '../../components/OutsideRangeNote';
 import { pickerCls } from '../../components/ui';
-import { todayInVietnam } from '../../lib/dates';
+import { addDays, formatDayMonth, todayInVietnam } from '../../lib/dates';
 import { formatVnd, readMoney } from '../../lib/money';
 import { showToast } from '../../store/toast';
 import { addExpense, deleteExpense, roomFor, updateExpense } from '../../store/tripOps';
 import { isValidDate } from '../../types/tripSchema';
+import { LIMITS } from '../../types/limits';
+import { perDayText, spreadUnit } from '../bookings/bookingExpense';
 import {
   EXPENSE_CATEGORIES,
   EXPENSE_CATEGORY_ICON,
@@ -57,6 +59,13 @@ export function ExpenseForm({
   const [method, setMethod] = useState<PaymentMethod>(editing?.paymentMethod ?? rememberedMethod());
   const [date, setDate] = useState(editing?.date ?? todayInVietnam());
   const [note, setNote] = useState(editing?.note ?? '');
+  // "Chia đều cho N ngày" (mockup booking-rental-split §2): one payment the report and
+  // "Hôm nay" spread over N days from the entry's date. 1 = not spread (stored as absent).
+  const [spread, setSpread] = useState(String(editing?.spreadDays ?? 1));
+  const linked = editing?.bookingId
+    ? trip.bookings.find((b) => b.id === editing.bookingId)
+    : undefined;
+  const unit = spreadUnit(linked?.type);
 
   const { amount } = readMoney(raw);
   // Mirror the server schema exactly — a bad value here bricks sync for the whole trip
@@ -64,7 +73,9 @@ export function ExpenseForm({
   const dateOk = isValidDate(date);
   // A new entry needs room under the schema cap (see roomFor); edits never grow the list.
   const full = !editing && roomFor.expenses(trip) === 0;
-  const canSave = amount !== null && amount > 0 && dateOk && !full;
+  const spreadDays = /^\d{1,2}$/.test(spread.trim()) ? Number(spread.trim()) : NaN;
+  const spreadOk = spreadDays >= 1 && spreadDays <= LIMITS.spreadDays;
+  const canSave = amount !== null && amount > 0 && dateOk && spreadOk && !full;
 
   const save = () => {
     if (!canSave) return;
@@ -80,6 +91,7 @@ export function ExpenseForm({
       paymentMethod: method,
       note: note.trim() || undefined,
       activityId: editing?.activityId ?? prefill.activityId,
+      spreadDays: spreadDays >= 2 ? spreadDays : undefined,
     };
     if (editing) {
       updateTrip(trip.id, (t) => updateExpense(t, editing.id, input));
@@ -192,6 +204,37 @@ export function ExpenseForm({
               className="mt-1 w-full rounded-btn border border-field px-3 py-2.5 text-sm outline-none focus:border-brand-500"
             />
           </div>
+        </div>
+
+        <div className="mt-3">
+          <label className="text-sm font-medium" htmlFor="exp-spread">
+            Chia đều cho
+          </label>
+          <div className="mt-1 flex items-center gap-2">
+            <input
+              id="exp-spread"
+              inputMode="numeric"
+              value={spread}
+              maxLength={2}
+              onChange={(e) => setSpread(e.target.value)}
+              aria-describedby="exp-spread-hint"
+              aria-invalid={!spreadOk}
+              className={`w-20 rounded-btn border px-3 py-2.5 text-center text-sm tabular-nums outline-none focus:border-brand-500 ${spreadOk ? 'border-field' : 'border-red-400'}`}
+            />
+            <span className="text-sm text-slate-600">{unit}</span>
+          </div>
+          <p
+            id="exp-spread-hint"
+            className={`mt-0.5 text-xs ${spreadOk ? 'text-slate-500' : 'font-medium text-red-600'}`}
+          >
+            {!spreadOk
+              ? `Từ 1 đến ${LIMITS.spreadDays} ${unit}`
+              : spreadDays >= 2 && dateOk
+                ? `${formatDayMonth(date)}–${formatDayMonth(addDays(date, spreadDays - 1))}${
+                    amount ? ` · ${perDayText(amount, spreadDays, unit)}` : ''
+                  }${linked ? ` · theo đặt chỗ “${linked.title}”` : ''}`
+                : 'Trả một lần cho nhiều ngày (khách sạn, thuê xe) — báo cáo chia đều theo ngày.'}
+          </p>
         </div>
 
         {full && (

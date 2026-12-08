@@ -2,13 +2,14 @@ import { parseVnd } from '../../lib/money';
 import type { Booking, BookingType, Place } from '../../types/trip';
 import { bookingEndOk, isValidBookingTime } from '../../types/tripSchema';
 
-export const BOOKING_TYPES: BookingType[] = ['flight', 'train', 'bus', 'hotel', 'other'];
+export const BOOKING_TYPES: BookingType[] = ['flight', 'train', 'bus', 'hotel', 'rental', 'other'];
 
 export const BOOKING_TYPE_LABEL: Record<BookingType, string> = {
   flight: 'Máy bay',
   train: 'Tàu',
   bus: 'Xe khách',
   hotel: 'Khách sạn',
+  rental: 'Thuê xe',
   other: 'Khác',
 };
 
@@ -20,6 +21,27 @@ export const BOOKING_TYPE_LABEL: Record<BookingType, string> = {
  */
 export const knownType = (type: string): BookingType =>
   (BOOKING_TYPES as string[]).includes(type) ? (type as BookingType) : 'other';
+
+/** Form wording by type: a stay is "Nhận / Trả phòng", a rental "Nhận / Trả xe". */
+export function bookingWords(type: string) {
+  if (type === 'hotel')
+    return {
+      start: 'Nhận phòng',
+      end: 'Trả phòng',
+      place: 'Địa chỉ khách sạn',
+      code: 'Mã đặt chỗ',
+      cost: 'Giá',
+    };
+  if (type === 'rental')
+    return {
+      start: 'Nhận xe',
+      end: 'Trả xe',
+      place: 'Nơi nhận xe',
+      code: 'Mã hợp đồng',
+      cost: 'Giá thuê',
+    };
+  return { start: 'Khởi hành', end: 'Đến nơi', place: 'Địa điểm', code: 'Mã đặt chỗ', cost: 'Giá' };
+}
 
 export const MAX_VND = 1e12;
 

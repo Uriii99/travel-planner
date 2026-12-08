@@ -1,3 +1,4 @@
+import { bookingExpenseFields } from '../lib/bookingSpread';
 import { datesInRange } from '../lib/dates';
 import type { Activity, Booking, ChecklistItem, Day, Expense, Trip } from '../types/trip';
 import { insertionIndex } from '../lib/todayLogic';
@@ -280,26 +281,55 @@ export function addBooking(trip: Trip, input: BookingInput): Trip {
   return touch({ ...trip, bookings: [...trip.bookings, booking].sort(byStart) });
 }
 
+/**
+ * Edit a booking. An expense logged from it (bookingId link) follows (mockup
+ * booking-rental-split §2): amount, date, category and spread days are re-read from the
+ * booking — a hand edit of that entry is overwritten, the caller's toast says so and
+ * offers undo. Price removed: the entry stays (the money may really be spent) but loses
+ * its link.
+ */
 export function updateBooking(trip: Trip, bookingId: string, input: Partial<BookingInput>): Trip {
-  return touch({
-    ...trip,
-    bookings: trip.bookings.map((b) => (b.id === bookingId ? { ...b, ...input } : b)).sort(byStart),
-  });
+  const bookings = trip.bookings
+    .map((b) => (b.id === bookingId ? { ...b, ...input } : b))
+    .sort(byStart);
+  const booking = bookings.find((b) => b.id === bookingId);
+  const expenses =
+    booking && trip.expenses.some((e) => e.bookingId === bookingId)
+      ? trip.expenses.map((e) => {
+          if (e.bookingId !== bookingId) return e;
+          return booking.cost
+            ? { ...e, ...bookingExpenseFields(booking) }
+            : { ...e, bookingId: undefined };
+        })
+      : trip.expenses;
+  return touch({ ...trip, bookings, expenses });
 }
 
+/** Delete a booking together with the expense logged from it (restoreBooking brings both back). */
 export function deleteBooking(trip: Trip, bookingId: string): Trip {
-  return touch({ ...trip, bookings: trip.bookings.filter((b) => b.id !== bookingId) });
+  return touch({
+    ...trip,
+    bookings: trip.bookings.filter((b) => b.id !== bookingId),
+    expenses: trip.expenses.filter((e) => e.bookingId !== bookingId),
+  });
 }
 
 /**
  * Undo of deleteBooking (the card's "Xóa" toast): insert the booking back — the list
- * stays sorted by start, so the old index is meaningless and the sort places it.
- * No-op if the id is back already.
+ * stays sorted by start, so the old index is meaningless and the sort places it — and
+ * the expenses deleted with it. No-op if the id is back already.
  */
-export function restoreBooking(trip: Trip, booking: Booking): Trip {
+export function restoreBooking(trip: Trip, booking: Booking, expenses: Expense[] = []): Trip {
   if (trip.bookings.some((b) => b.id === booking.id)) return trip;
   if (roomFor.bookings(trip) === 0) return trip; // cap — see restoreExpense
-  return touch({ ...trip, bookings: [...trip.bookings, booking].sort(byStart) });
+  const back = expenses
+    .filter((e) => !trip.expenses.some((x) => x.id === e.id))
+    .slice(0, roomFor.expenses(trip));
+  return touch({
+    ...trip,
+    bookings: [...trip.bookings, booking].sort(byStart),
+    expenses: [...trip.expenses, ...back],
+  });
 }
 
 // ---------- Checklist (GĐ4) ----------

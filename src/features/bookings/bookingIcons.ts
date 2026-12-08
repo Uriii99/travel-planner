@@ -1,5 +1,6 @@
 import {
   Bus,
+  Car,
   Hotel,
   LogIn,
   LogOut,
@@ -17,6 +18,7 @@ export const BOOKING_TYPE_ICON: Record<BookingType, LucideIcon> = {
   train: TrainFront,
   bus: Bus,
   hotel: Hotel,
+  rental: Car,
   other: Ticket,
 };
 

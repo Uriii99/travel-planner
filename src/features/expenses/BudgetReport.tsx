@@ -7,6 +7,7 @@ import { useTrips } from '../../store/trips';
 import { formatDayMonth, todayInVietnam, weekdayVi } from '../../lib/dates';
 import { getTripPhase } from '../../lib/tripPhase';
 import { expensesOn, sumExpenses } from '../../lib/todayLogic';
+import { spreadAll } from '../../lib/bookingSpread';
 import { downloadText, safeFilename } from '../../lib/download';
 import { expensesCsv, summaryText } from '../../lib/expenseReport';
 import {
@@ -100,7 +101,12 @@ export function BudgetReport({ trip }: { trip: Trip }) {
   const remaining = stats.remaining ?? 0;
   const level = budgetLevel(stats.total, trip.budget);
   const hasBudget = trip.budget !== undefined && trip.budget > 0;
-  const spentToday = sumExpenses(expensesOn(trip.expenses, today));
+  // Today's share, spread entries included (owner decision, mockup booking-rental-split
+  // §3): night 2 of a 3-night stay counts today — the list still shows the payment on the
+  // day it was made, so the line under it names where the spread part comes from.
+  const todayParts = expensesOn(spreadAll(trip.expenses), today);
+  const spentToday = sumExpenses(todayParts);
+  const spreadToday = todayParts.filter((e) => (e.spreadDays ?? 1) > 1);
   const inTrip = today >= trip.startDate && today <= trip.endDate;
 
   return (
@@ -164,6 +170,14 @@ export function BudgetReport({ trip }: { trip: Trip }) {
           </span>
           {!inTrip && ' · ngoài ngày kế hoạch'}
         </p>
+        {spreadToday.length > 0 && (
+          <p className="text-caption text-slate-500" data-testid="spread-today">
+            gồm {formatVndShort(sumExpenses(spreadToday))} chia từ{' '}
+            {[
+              ...new Set(spreadToday.map((e) => e.note || EXPENSE_CATEGORY_LABEL[e.category])),
+            ].join(', ')}
+          </p>
+        )}
         {hasBudget && stats.percent !== null && (
           <div className="mt-3">
             <div
