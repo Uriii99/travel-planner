@@ -2,7 +2,7 @@ import { rememberedMethod } from '../expenses/paymentMemory';
 import { bookingExpenseFields } from '../../lib/bookingSpread';
 import { formatVnd, formatVndShort } from '../../lib/money';
 import { showToast } from '../../store/toast';
-import { addExpense, deleteExpense, updateBooking, updateExpense } from '../../store/tripOps';
+import { addExpense, deleteExpense, updateBooking } from '../../store/tripOps';
 import type { Booking, Expense, Trip } from '../../types/trip';
 
 /**
@@ -133,9 +133,8 @@ export function linkedChange(prev: Trip, next: Trip, bookingId: string): LinkedC
 
 /**
  * Toast for a booking edit that moved its linked expense (mockup booking-rental-split §2).
- * Silent when the entry did not change. "Hoàn tác" puts back the booking AND the entry as
- * they were (a hand-edited amount included); a removed price keeps the entry, unlinked,
- * and offers "Xóa luôn".
+ * Silent when the entry did not change. "Hoàn tác" puts back the booking AND the entry
+ * fields the edit moved; a removed price keeps the entry, unlinked, and offers "Xóa luôn".
  */
 export function announceLinkedChange(
   update: (fn: (t: Trip) => Trip) => void,
@@ -143,9 +142,8 @@ export function announceLinkedChange(
 ): void {
   if (!change?.after) return;
   const { booking, edited, type, before, after } = change;
-  // "Hoàn tác": the booking as it was, and the entry as it was — but only while the entry
-  // is still what this edit left (a hand edit made meanwhile is not thrown away; review
-  // PR #64). Restoring the entry also restores its link after a removed price.
+  // "Hoàn tác": the booking as it was, and the entry fields this edit moved — a hand edit
+  // made meanwhile is not thrown away (review PR #64); a removed price is relinked.
   const undo = () => {
     const out = { stale: false };
     update((t) => {
@@ -158,24 +156,20 @@ export function announceLinkedChange(
         out.stale = true;
         return t;
       }
-      const untouched = sameFields(
-        t.expenses.find((e) => e.id === before.id),
-        after,
-      );
       // Optional keys spelled out first: a field the edit ADDED must go away again.
       const blank = { end: undefined, code: undefined, place: undefined, note: undefined };
+      // updateBooking moves back each entry field the edit moved and that is still what
+      // the edit left — a field set by hand meanwhile (amount, note, method…) is kept,
+      // the others are not left behind at the edited values (review PR #64).
       const next = updateBooking(t, booking.id, { ...blank, cost: undefined, ...booking });
-      // Hand-edited meanwhile: put back only the booking — updateBooking would re-read the
-      // entry from the old price / dates and lose that edit (review PR #64).
-      // A removed price is undone by relinking even a hand-edited entry (review PR #64).
-      return untouched
-        ? updateExpense(next, before.id, { spreadDays: undefined, ...before })
-        : {
-            ...next,
-            expenses: t.expenses.map((e) =>
-              e.id === before.id && !after.bookingId ? { ...e, bookingId: before.bookingId } : e,
-            ),
-          };
+      // A removed price is undone by relinking the entry, even a hand-edited one.
+      if (after.bookingId) return next;
+      return {
+        ...next,
+        expenses: next.expenses.map((e) =>
+          e.id === before.id && !e.bookingId ? { ...e, bookingId: before.bookingId } : e,
+        ),
+      };
     });
     if (out.stale) showToast('Không hoàn tác được — đặt chỗ đã được sửa tiếp');
   };

@@ -1,5 +1,4 @@
 import {
-  Bed,
   CalendarClock,
   Check,
   CheckCircle2,
@@ -9,12 +8,7 @@ import {
   ListChecks,
   MapPin,
   Navigation,
-  Plane,
   SkipForward,
-  Train,
-  Bus,
-  Car,
-  Hotel,
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
@@ -50,16 +44,9 @@ import { safeHttpUrl } from '../../lib/url';
 import type { Activity, Booking, Trip } from '../../types/trip';
 import { CategoryChip } from '../itinerary/ActivityCard';
 import { BookingEventCard } from '../bookings/BookingEventCard';
+import { BOOKING_TYPE_ICON } from '../bookings/bookingIcons';
+import { knownType } from '../bookings/bookingTypes';
 import { bookingEventsOn, mergeTimeline } from '../bookings/bookingTimeline';
-
-const BOOKING_ICON = {
-  flight: Plane,
-  train: Train,
-  bus: Bus,
-  hotel: Hotel,
-  rental: Car,
-  other: Bed,
-} as const;
 
 /**
  * The "Hôm nay" screen — designed for the trip itself: big one-thumb buttons, everything
@@ -179,7 +166,7 @@ function Before({ trip, daysUntil }: { trip: Trip; daysUntil: number }) {
 }
 
 function BookingRow({ booking: b }: { booking: Booking }) {
-  const Icon = BOOKING_ICON[b.type] ?? Bed;
+  const Icon = BOOKING_TYPE_ICON[knownType(b.type)];
   return (
     <li className="flex items-center gap-3 rounded-card bg-white/80 px-3 py-2.5">
       <Icon size={17} className="shrink-0 text-slate-500" />

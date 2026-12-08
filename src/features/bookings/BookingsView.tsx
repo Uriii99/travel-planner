@@ -1,18 +1,13 @@
 import {
   ArrowRight,
-  Bus,
-  Car,
   Check,
   ChevronDown,
   Copy,
-  Hotel,
   MapPin,
   Pencil,
-  Plane,
   Plus,
   Ticket,
   TriangleAlert,
-  TrainFront,
   Trash2,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -33,8 +28,9 @@ import {
 } from '../../store/tripOps';
 import { showToast, useToast } from '../../store/toast';
 import { useTrips } from '../../store/trips';
-import type { Booking, BookingType, Expense, Trip } from '../../types/trip';
+import type { Booking, Expense, Trip } from '../../types/trip';
 import { BookingForm } from './BookingForm';
+import { BOOKING_TYPE_ICON } from './bookingIcons';
 import {
   announceLinkedChange,
   bookingExpenseAction,
@@ -42,15 +38,6 @@ import {
   type LinkedChange,
 } from './bookingExpense';
 import { BOOKING_TYPE_LABEL, knownType, splitBookings, timeOf } from './bookingTypes';
-
-const TYPE_ICON: Record<BookingType, typeof Plane> = {
-  flight: Plane,
-  train: TrainFront,
-  bus: Bus,
-  hotel: Hotel,
-  rental: Car,
-  other: Ticket,
-};
 
 /** "Thứ 3 10/03" from a date or datetime-local string. */
 const dayOf = (value: string): string => {
@@ -337,7 +324,7 @@ function TicketCard({
   onEdit: () => void;
   onDelete: (b: Booking) => void;
 }) {
-  const Icon = TYPE_ICON[knownType(b.type)];
+  const Icon = BOOKING_TYPE_ICON[knownType(b.type)];
   const [copied, setCopied] = useState<'ok' | 'fail' | null>(null);
   const copy = async () => {
     if (!b.code) return;

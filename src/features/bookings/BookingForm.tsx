@@ -64,7 +64,8 @@ export function BookingForm({
   const costValue = v.cost.trim() ? readMoney(v.cost).amount : null;
   const spreadHint =
     spreadDays && costValue
-      ? `Chia ${spreadDays} ${spreadUnit(v.type)} (${formatDayMonth(v.start.slice(0, 10))}–${formatDayMonth(
+      ? // A new booking has no expense yet — "Ghi chi" is offered after saving (review PR #64).
+        `${initial ? 'Chia' : 'Khi ghi chi, sẽ chia'} ${spreadDays} ${spreadUnit(v.type)} (${formatDayMonth(v.start.slice(0, 10))}–${formatDayMonth(
           addDays(v.start.slice(0, 10), spreadDays - 1),
         )}) · ${perDayText(costValue, spreadDays, spreadUnit(v.type))}${
           // Longer than the cap: say so instead of capping silently (review PR #64).

@@ -1,11 +1,14 @@
 import { ChevronDown, Copy, Download, Info, Pencil, TriangleAlert } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { Chip } from '../../components/Chip';
 import { btnPrimary, btnSecondary, CARD_CLS, INPUT_CLS } from '../../components/ui';
 import { Dialog } from '../../components/Dialog';
 import { setTripBudget } from '../../store/tripOps';
 import { useTrips } from '../../store/trips';
 import { formatDayMonth, todayInVietnam, weekdayVi } from '../../lib/dates';
 import { getTripPhase } from '../../lib/tripPhase';
+import { isOutsideTrip } from '../../lib/tripRange';
+import { useNow } from '../../lib/useNow';
 import { expensesOn, sumExpenses } from '../../lib/todayLogic';
 import { spreadAll } from '../../lib/bookingSpread';
 import { downloadText, safeFilename } from '../../lib/download';
@@ -65,9 +68,11 @@ export function BudgetReport({ trip }: { trip: Trip }) {
   };
   const [copied, setCopied] = useState<'ok' | 'fail' | null>(null);
   const [open, setOpen] = useState(() => getTripPhase(trip).phase === 'after');
-  // One "today" per render, also a memo dep: an app left open overnight re-labels the
-  // average (before → during → after the trip) instead of keeping the first day's state.
-  const today = todayInVietnam();
+  // A ticking clock (once a minute, and on returning to the app), "today" a memo dep: an
+  // app left open overnight re-labels the average (before → during → after the trip) and
+  // "Hôm nay" instead of keeping the first day's state (review PR #64).
+  const now = useNow(60_000);
+  const today = todayInVietnam(now);
   const stats = useMemo(
     () => budgetStats(trip.expenses, trip.budget, trip.startDate, trip.endDate, today),
     [trip.expenses, trip.budget, trip.startDate, trip.endDate, today],
@@ -389,7 +394,7 @@ function averagePill(s: BudgetStats): Pill {
     };
   const extra =
     s.futureTotal > 0
-      ? ` · chưa tính ${short(s.futureTotal)} ghi cho ngày sau`
+      ? ` · chưa tính ${short(s.futureTotal)} của các ngày sau`
       : s.budgetPerDay !== null
         ? ` · ngân sách ${approx(s.budgetPerDay)}/ngày`
         : '';
@@ -564,7 +569,12 @@ function SpendingCard({
         <div className="mt-3 border-t border-dashed border-slate-200 pt-3">
           <h4 className="mb-1 text-xs font-semibold text-slate-500">Theo danh mục · mỗi ngày</h4>
           {/* key: a new day (app left open overnight) starts from the new today. */}
-          <DayBreakdown key={openDay ?? ''} days={days} openDay={openDay} />
+          <DayBreakdown
+            key={openDay ?? ''}
+            days={days}
+            openDay={openDay}
+            trip={{ startDate, endDate }}
+          />
         </div>
       )}
     </section>
@@ -642,7 +652,15 @@ function CategoryRows({
  * opens to the category rows — a long trip stays scannable. Only the newest DAY_LIMIT days
  * show until "Xem thêm". During the trip, today starts open.
  */
-function DayBreakdown({ days, openDay }: { days: DayCategories[]; openDay: string | null }) {
+function DayBreakdown({
+  days,
+  openDay,
+  trip,
+}: {
+  days: DayCategories[];
+  openDay: string | null;
+  trip: { startDate: string; endDate: string };
+}) {
   const [opened, setOpened] = useState<ReadonlySet<string>>(
     () => new Set(openDay ? [openDay] : []),
   );
@@ -673,8 +691,16 @@ function DayBreakdown({ days, openDay }: { days: DayCategories[]; openDay: strin
                 className="grid min-h-11 w-full gap-1.5 rounded-chip py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
               >
                 <span className="flex items-baseline gap-2 text-sm">
-                  <span className="flex-1 font-semibold text-slate-800">
+                  <span className="flex flex-1 flex-wrap items-center gap-x-2 gap-y-0.5 font-semibold text-slate-800">
                     {weekdayVi(d.date)}, {formatDayMonth(d.date)}
+                    {/* Same warning as the list's day group (issue #61): a spread part or
+                        an entry past the trip dates shows up here too (review PR #64). */}
+                    {isOutsideTrip(trip, d.date) && (
+                      <Chip tone="amber">
+                        <TriangleAlert size={12} aria-hidden="true" />
+                        Ngoài kế hoạch
+                      </Chip>
+                    )}
                   </span>
                   <span className="font-bold text-slate-900 tabular-nums">
                     {formatVnd(d.total)}

@@ -105,7 +105,7 @@ describe('Thuê xe — booking form, card, timeline', () => {
     typeDate(screen.getByLabelText('Trả xe — ngày'), '17/01/2026');
     fireEvent.change(screen.getByLabelText(/Giá thuê/), { target: { value: '390k' } });
     expect(screen.getByTestId('spread-hint').textContent).toBe(
-      'Chia 3 ngày (15/01–17/01) · 130k/ngày',
+      'Khi ghi chi, sẽ chia 3 ngày (15/01–17/01) · 130k/ngày',
     );
   });
 
@@ -452,7 +452,7 @@ describe('review PR #64 round 5', () => {
     typeDate(screen.getByLabelText('Trả xe — ngày'), '11/03/2026'); // 70 days
     fireEvent.change(screen.getByLabelText(/Giá thuê/), { target: { value: '6tr' } });
     expect(screen.getByTestId('spread-hint').textContent).toContain(
-      'Chia 60 ngày (01/01–01/03) · 100k/ngày · chỉ chia tối đa 60 ngày',
+      'chia 60 ngày (01/01–01/03) · 100k/ngày · chỉ chia tối đa 60 ngày',
     );
   });
 
@@ -507,5 +507,69 @@ describe('Chi tiêu tab — list option A + spread "Hôm nay"', () => {
     expect(stored().expenses.find((x) => x.id === 'x-car')!.spreadDays).toBeUndefined();
     expect(stored().expenses.find((x) => x.id === 'x-car')!.bookingId).toBe('car');
     unmount();
+  });
+});
+
+describe('review PR #64 round 6', () => {
+  const editRental = (patch: (dialog: HTMLElement) => void) => {
+    fireEvent.click(screen.getByRole('button', { name: 'Sửa Thuê xe AB' }));
+    const dialog = screen.getByRole('dialog', { name: 'Sửa đặt chỗ' });
+    patch(dialog);
+    act(() => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu thay đổi' }));
+    });
+  };
+
+  it('undo after a note-only hand edit still puts the amount and spread back', () => {
+    seed();
+    render(<LiveBookings />);
+    editRental((d) => {
+      typeDate(within(d).getByLabelText('Trả xe — ngày'), '18/01/2026');
+      fireEvent.change(within(d).getByLabelText(/Giá thuê/), { target: { value: '520k' } });
+    });
+    const undo = toast()!.undo!;
+    act(() => {
+      useTrips.setState({
+        trips: [
+          {
+            ...stored(),
+            expenses: stored().expenses.map((x) =>
+              x.id === 'x-car' ? { ...x, note: 'xe số 2' } : x,
+            ),
+          },
+        ],
+      });
+    });
+    act(() => {
+      undo();
+    });
+    expect(stored().expenses.find((x) => x.id === 'x-car')).toMatchObject({
+      amount: 390_000,
+      spreadDays: 3,
+      note: 'xe số 2',
+    });
+  });
+
+  it('a booking edit keeps an amount set by hand on the entry', () => {
+    seed({
+      expenses: EXPENSES.map((x) => (x.id === 'x-car' ? { ...x, amount: 350_000 } : x)),
+    });
+    render(<LiveBookings />);
+    editRental((d) => typeDate(within(d).getByLabelText('Trả xe — ngày'), '18/01/2026'));
+    expect(stored().expenses.find((x) => x.id === 'x-car')).toMatchObject({
+      amount: 350_000,
+      spreadDays: 4,
+    });
+  });
+
+  it('report: a day after the trip (spread past the return) is flagged "Ngoài kế hoạch"', () => {
+    const trip = seed({
+      expenses: [e('late', '2026-01-17', 400_000, { category: 'transport', spreadDays: 4 })],
+    });
+    render(<BudgetReport trip={trip} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' }));
+    const day = (label: string) => screen.getByText(label).closest('button')!;
+    expect(day('Thứ 3, 20/01').textContent).toContain('Ngoài kế hoạch');
+    expect(day('Thứ 7, 17/01').textContent).not.toContain('Ngoài kế hoạch');
   });
 });

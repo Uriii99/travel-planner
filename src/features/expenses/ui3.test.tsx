@@ -236,7 +236,7 @@ describe('Chi tiêu tab', () => {
         exp({ id: 'x', amount: 600_000, date: '2026-08-08' }),
         exp({ id: 'y', amount: 500_000, date: '2026-08-10' }),
       ],
-      ['600k/ngày', '1 ngày đã qua · chưa tính 500k ghi cho ngày sau', '~2tr'],
+      ['600k/ngày', '1 ngày đã qua · chưa tính 500k của các ngày sau', '~2tr'],
     ],
     [
       'B1 day 1: no average yet',
@@ -337,12 +337,15 @@ describe('Chi tiêu tab', () => {
   it('code review: the average re-labels when the day changes with the app left open', () => {
     const trip = seed({ budget: 5_000_000, expenses });
     vi.setSystemTime(new Date('2026-08-07T22:00:00+07:00')); // the evening before the trip
-    const { rerender } = render(<BudgetReport trip={trip} />);
+    render(<BudgetReport trip={trip} />);
     fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' }));
     const card = () => screen.getByRole('region', { name: 'Tổng quan chi tiêu' });
     expect(card().textContent).toContain('có từ ngày 2 của chuyến');
     vi.setSystemTime(new Date('2026-08-11T09:00:00+07:00')); // same trip object, after the trip
-    rerender(<BudgetReport trip={trip} />);
+    // No re-render from outside, no data change — the clock alone (review PR #64).
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
     expect(card().textContent).toContain('1,5tr ÷ 3 ngày');
   });
 

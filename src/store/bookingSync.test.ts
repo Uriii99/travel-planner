@@ -57,10 +57,11 @@ describe('updateBooking keeps the linked expense in step', () => {
     expect(t.expenses[0]).toBe(t0.expenses[0]);
   });
 
-  it('…and is overwritten once the price, dates or type change', () => {
+  it('…and when the price / dates change: a field set by hand stays, the others follow', () => {
     const t0 = trip();
-    t0.expenses[0] = { ...linked, amount: 130_000 };
-    expect(updateBooking(t0, 'bk1', { cost: 400_000 }).expenses[0]!.amount).toBe(400_000);
+    t0.expenses[0] = { ...linked, amount: 350_000 }; // the price really paid, after a discount
+    const t = updateBooking(t0, 'bk1', { cost: 400_000, end: '2026-01-18T18:00' });
+    expect(t.expenses[0]).toMatchObject({ amount: 350_000, spreadDays: 4 });
   });
 
   it('a rename carries over to the note while it is still the old title', () => {

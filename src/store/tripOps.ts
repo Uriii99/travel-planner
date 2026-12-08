@@ -303,12 +303,19 @@ export function updateBooking(trip: Trip, bookingId: string, input: Partial<Book
   if (!prev || !booking || !linkedId) return touch({ ...trip, bookings });
   const before = bookingExpenseFields(prev);
   const after = bookingExpenseFields(booking);
-  const moved = (Object.keys(after) as (keyof typeof after)[]).some((k) => before[k] !== after[k]);
   const expenses = trip.expenses.map((e) => {
     if (e.id !== linkedId) return e;
     if (!booking.cost) return { ...e, bookingId: undefined };
-    const note = e.note === prev.title ? booking.title : e.note;
-    return moved ? { ...e, ...after, note } : note === e.note ? e : { ...e, note };
+    // Field by field, and only while the entry still holds the booking's old value: an
+    // amount / date / category / spread set by hand (a discount, the price really paid)
+    // is never overwritten (review PR #64). The rename rule for the note is the same.
+    const patch: Partial<Expense> = Object.fromEntries(
+      (Object.keys(after) as (keyof typeof after)[])
+        .filter((k) => before[k] !== after[k] && e[k] === before[k])
+        .map((k) => [k, after[k]]),
+    );
+    if (e.note === prev.title && booking.title !== prev.title) patch.note = booking.title;
+    return Object.keys(patch).length ? { ...e, ...patch } : e;
   });
   return touch({ ...trip, bookings, expenses });
 }
