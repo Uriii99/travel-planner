@@ -12,6 +12,15 @@ export const BOOKING_TYPE_LABEL: Record<BookingType, string> = {
   other: 'Khác',
 };
 
+/**
+ * The type to look things up by (icon, label, expense category). A booking written by a
+ * newer app version can carry a type this build does not know yet (the PWA only updates
+ * when the user accepts): treat it as "Khác" instead of crashing on a missing icon. The
+ * stored type is never rewritten — editing such a booking keeps it.
+ */
+export const knownType = (type: string): BookingType =>
+  (BOOKING_TYPES as string[]).includes(type) ? (type as BookingType) : 'other';
+
 export const MAX_VND = 1e12;
 
 export type BookingFormValues = {

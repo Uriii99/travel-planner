@@ -3,6 +3,7 @@ import { formatVnd } from '../../lib/money';
 import { showToast } from '../../store/toast';
 import { addExpense, deleteExpense } from '../../store/tripOps';
 import type { Booking, Trip } from '../../types/trip';
+import { knownType } from './bookingTypes';
 
 /**
  * One-tap expense logging from a booking's price (owner decision): never automatic —
@@ -25,7 +26,7 @@ export function logBookingExpenseOnce(trip: Trip, booking: Booking): Trip {
   return addExpense(trip, {
     date: booking.start.slice(0, 10),
     amount: booking.cost,
-    category: BOOKING_EXPENSE_CATEGORY[booking.type],
+    category: BOOKING_EXPENSE_CATEGORY[knownType(booking.type)],
     paymentMethod: rememberedMethod(),
     note: booking.title,
     bookingId: booking.id,
