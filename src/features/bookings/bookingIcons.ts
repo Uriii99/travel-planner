@@ -1,10 +1,10 @@
 import {
   Bus,
   Car,
+  createLucideIcon,
   Hotel,
   KeyRound,
   LogIn,
-  LogOut,
   Plane,
   Ticket,
   TrainFront,
@@ -29,9 +29,17 @@ export const BOOKING_TYPE_ICON: Record<BookingType, LucideIcon> = {
  */
 export type EventIconKey = 'checkin' | 'checkout' | 'rentalPickup' | 'rentalReturn' | BookingType;
 
+// Lucide's log-out mirrored left-right: the arrow leaves the door toward the left, opposite
+// to the check-in arrow that enters from the left.
+const CheckOut = createLucideIcon('check-out', [
+  ['path', { d: 'm8 17-5-5 5-5', key: 'a' }],
+  ['path', { d: 'M3 12h12', key: 'b' }],
+  ['path', { d: 'M15 21h4a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-4', key: 'c' }],
+]);
+
 export const EVENT_ICON: Record<EventIconKey, LucideIcon> = {
   checkin: LogIn,
-  checkout: LogOut,
+  checkout: CheckOut,
   rentalPickup: KeyRound,
   rentalReturn: Car,
   ...BOOKING_TYPE_ICON,

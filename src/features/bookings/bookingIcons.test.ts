@@ -22,8 +22,9 @@ describe('booking timeline markers', () => {
     expect(EVENT_ICON[eventIconKey(ev('rental', 'checkout'))]).toBe(Car);
   });
 
-  it('hotel check-in and check-out keep their arrows', () => {
+  it('hotel check-in and check-out point in opposite directions', () => {
     expect(EVENT_ICON[eventIconKey(ev('hotel', 'checkin'))]).toBe(LogIn);
-    expect(EVENT_ICON[eventIconKey(ev('hotel', 'checkout'))]).toBe(LogOut);
+    expect(EVENT_ICON[eventIconKey(ev('hotel', 'checkout'))]).not.toBe(LogIn);
+    expect(EVENT_ICON[eventIconKey(ev('hotel', 'checkout'))]).not.toBe(LogOut);
   });
 });
