@@ -92,7 +92,10 @@ export const expenseSpreadUnit = (category: string): string =>
 
 /** One day's share: "130k/ngày" — "~" when the split is not exact (remainder on the last day). */
 export const perDayText = (amount: number, days: number, unit: string): string =>
-  `${amount % days ? '~' : ''}${formatVndShort(Math.round(amount / days))}/${unit}`;
+  // Less than 1đ a day would round to "~0đ" (review PR #64).
+  amount < days
+    ? `dưới 1đ/${unit}`
+    : `${amount % days ? '~' : ''}${formatVndShort(Math.round(amount / days))}/${unit}`;
 
 /** Same stored fields (an absent key and an undefined one count as equal). */
 function sameFields<T extends object>(a: T | undefined, b: T): boolean {

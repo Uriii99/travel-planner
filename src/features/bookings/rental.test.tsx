@@ -443,6 +443,25 @@ describe('review PR #64 round 4', () => {
   });
 });
 
+describe('review PR #64 round 5', () => {
+  it('a stay longer than the 60-day cap says so in the hint', () => {
+    render(<BookingForm trip={seed()} onSave={() => {}} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Thuê xe' }));
+    typeDate(screen.getByLabelText('Nhận xe — ngày'), '01/01/2026');
+    typeDate(screen.getByLabelText('Trả xe — ngày'), '11/03/2026'); // 70 days
+    fireEvent.change(screen.getByLabelText(/Giá thuê/), { target: { value: '6tr' } });
+    expect(screen.getByTestId('spread-hint').textContent).toContain(
+      'Chia 60 ngày (01/01–01/03) · 100k/ngày · chỉ chia tối đa 60 ngày',
+    );
+  });
+
+  it('a share under 1đ never reads "~0đ"', () => {
+    const trip = seed({ expenses: [e('tiny', '2026-01-15', 5, { spreadDays: 10 })] });
+    render(<ExpensesView trip={trip} onAdd={() => {}} onEdit={() => {}} />);
+    expect(screen.getByText(/Chia 10 ngày · dưới 1đ\/ngày/)).toBeDefined();
+  });
+});
+
 describe('Chi tiêu tab — list option A + spread "Hôm nay"', () => {
   it('each payment stays one row on the day paid, with a "Chia N" chip', () => {
     const trip = seed();

@@ -9,7 +9,7 @@ import { TimeInput } from '../../components/TimeInput';
 import { useTimeFields } from '../../lib/useTimeFields';
 import { joinDateTime } from '../../lib/time';
 import { bookingSpreadDays, isStayLike } from '../../lib/bookingSpread';
-import { addDays, formatDayMonth } from '../../lib/dates';
+import { addDays, daysBetween, formatDayMonth } from '../../lib/dates';
 import { readMoney } from '../../lib/money';
 import { perDayText, spreadUnit } from './bookingExpense';
 import type { Booking, Trip } from '../../types/trip';
@@ -66,7 +66,14 @@ export function BookingForm({
     spreadDays && costValue
       ? `Chia ${spreadDays} ${spreadUnit(v.type)} (${formatDayMonth(v.start.slice(0, 10))}–${formatDayMonth(
           addDays(v.start.slice(0, 10), spreadDays - 1),
-        )}) · ${perDayText(costValue, spreadDays, spreadUnit(v.type))}`
+        )}) · ${perDayText(costValue, spreadDays, spreadUnit(v.type))}${
+          // Longer than the cap: say so instead of capping silently (review PR #64).
+          v.end &&
+          daysBetween(v.start.slice(0, 10), v.end.slice(0, 10)) + (v.type === 'rental' ? 1 : 0) >
+            spreadDays
+            ? ` · chỉ chia tối đa ${spreadDays} ${spreadUnit(v.type)}`
+            : ''
+        }`
       : '';
   const near =
     trip.days.flatMap((d) => d.activities).find((a) => a.place)?.place ??

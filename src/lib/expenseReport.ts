@@ -53,7 +53,8 @@ export function expensesCsv(trip: Trip): string {
     'Số tiền (VND)',
     'Ghi chú',
     'Hoạt động',
-    'Chia (ngày)',
+    // Nights for a stay, days otherwise — neutral header (review PR #64).
+    'Chia (ngày/đêm)',
   ];
   const rows = [...trip.expenses]
     .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt))

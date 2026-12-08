@@ -118,7 +118,7 @@ describe('CSV export', () => {
     expect(csv.startsWith('﻿')).toBe(true);
     const lines = csv.slice(1).split('\r\n');
     expect(lines[0]).toBe(
-      '"Ngày","Danh mục","Thanh toán","Số tiền (VND)","Ghi chú","Hoạt động","Chia (ngày)"',
+      '"Ngày","Danh mục","Thanh toán","Số tiền (VND)","Ghi chú","Hoạt động","Chia (ngày/đêm)"',
     );
     expect(lines).toHaveLength(4);
     expect(lines[1]).toContain('"Ăn uống","Tiền mặt","300000"');
