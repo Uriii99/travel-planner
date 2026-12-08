@@ -34,7 +34,7 @@ import { useTrips } from '../../store/trips';
 import type { Booking, BookingType, Trip } from '../../types/trip';
 import { BookingForm } from './BookingForm';
 import { bookingExpenseAction } from './bookingExpense';
-import { BOOKING_TYPE_LABEL, splitBookings, timeOf } from './bookingTypes';
+import { BOOKING_TYPE_LABEL, knownType, splitBookings, timeOf } from './bookingTypes';
 
 const TYPE_ICON: Record<BookingType, typeof Plane> = {
   flight: Plane,
@@ -280,7 +280,7 @@ function TicketCard({
   onEdit: () => void;
   onDelete: (b: Booking) => void;
 }) {
-  const Icon = TYPE_ICON[b.type];
+  const Icon = TYPE_ICON[knownType(b.type)];
   const [copied, setCopied] = useState<'ok' | 'fail' | null>(null);
   const copy = async () => {
     if (!b.code) return;
@@ -301,7 +301,7 @@ function TicketCard({
             </span>
             <div className="min-w-0">
               <p className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
-                {BOOKING_TYPE_LABEL[b.type]}
+                {BOOKING_TYPE_LABEL[knownType(b.type)]}
                 {outside && (
                   <Chip tone="amber">
                     <TriangleAlert size={12} aria-hidden="true" />

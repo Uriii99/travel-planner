@@ -1,6 +1,6 @@
 import { formatVnd } from '../../lib/money';
 import type { Booking } from '../../types/trip';
-import { BOOKING_TYPE_LABEL, timeOf } from './bookingTypes';
+import { BOOKING_TYPE_LABEL, knownType, timeOf } from './bookingTypes';
 
 /**
  * Bookings inside a day's timeline (owner-approved mockup booking-timeline.html).
@@ -59,7 +59,8 @@ export function bookingEventsOn(bookings: Booking[], date: string): BookingEvent
 export function bookingEventLabel(ev: BookingEvent): string {
   if (ev.kind === 'checkin') return 'Nhận phòng';
   if (ev.kind === 'checkout') return 'Trả phòng';
-  return ev.booking.type === 'other' ? 'Đặt chỗ' : BOOKING_TYPE_LABEL[ev.booking.type];
+  const type = knownType(ev.booking.type);
+  return type === 'other' ? 'Đặt chỗ' : BOOKING_TYPE_LABEL[type];
 }
 
 /**
