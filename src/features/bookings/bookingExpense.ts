@@ -83,9 +83,6 @@ export function bookingExpenseAction(
   };
 }
 
-/** "đêm" for a stay, "ngày" otherwise — "chia 3 đêm", "130k/ngày". */
-export const spreadUnit = (type: string | undefined): string => (type === 'hotel' ? 'đêm' : 'ngày');
-
 /** An expense's unit by its category: a stay ('Lưu trú') counts nights, linked or not. */
 export const expenseSpreadUnit = (category: string): string =>
   category === 'stay' ? 'đêm' : 'ngày';
@@ -110,8 +107,6 @@ export type LinkedChange = {
   booking: Booking;
   /** The booking right after the edit — undo only while it is still this. */
   edited: Booking;
-  /** Its type after the edit — names the spread unit. */
-  type: Booking['type'];
   before: Expense;
   after: Expense | undefined;
 };
@@ -125,7 +120,6 @@ export function linkedChange(prev: Trip, next: Trip, bookingId: string): LinkedC
   return {
     booking,
     edited,
-    type: edited.type,
     before,
     after: next.expenses.find((e) => e.id === before.id),
   };
@@ -141,7 +135,7 @@ export function announceLinkedChange(
   change: LinkedChange | null,
 ): void {
   if (!change?.after) return;
-  const { booking, edited, type, before, after } = change;
+  const { booking, edited, before, after } = change;
   // "Hoàn tác": the booking as it was, and the entry fields this edit moved — a hand edit
   // made meanwhile is not thrown away (review PR #64); a removed price is relinked.
   const undo = () => {
@@ -187,8 +181,19 @@ export function announceLinkedChange(
     return;
   }
   const keys = ['amount', 'date', 'category', 'spreadDays'] as const;
-  if (keys.every((k) => before[k] === after[k])) return;
-  const spread = after.spreadDays ? ` · chia ${after.spreadDays} ${spreadUnit(type)}` : '';
+  if (keys.every((k) => before[k] === after[k])) {
+    // The booking's price / dates / type changed, but the entry kept what was set by hand
+    // (updateBooking): say so, or the report differs from the booking silently (review PR #64).
+    const was = bookingExpenseFields(booking);
+    const now = bookingExpenseFields(edited);
+    if (keys.some((k) => was[k] !== now[k]))
+      showToast(`Khoản chi ${formatVnd(after.amount)} giữ nguyên phần bạn đã tự sửa`);
+    return;
+  }
+  // Unit by category, like the list's chip (review PR #64).
+  const spread = after.spreadDays
+    ? ` · chia ${after.spreadDays} ${expenseSpreadUnit(after.category)}`
+    : '';
   const amount =
     before.amount === after.amount
       ? formatVnd(after.amount)

@@ -87,6 +87,14 @@ it('a duplicate link (two offline "Ghi chi") — only the first entry follows (r
   expect(t.expenses[1]).toBe(t0.expenses[1]);
 });
 
+it('a removed price unlinks a duplicate link too (review PR #64)', () => {
+  const t0 = trip();
+  t0.expenses = [linked, { ...linked, id: 'e3' }];
+  const t = updateBooking(t0, 'bk1', { cost: undefined });
+  expect(t.expenses.map((e) => e.bookingId)).toEqual([undefined, undefined]);
+  expect(deleteBooking(t, 'bk1').expenses).toHaveLength(2);
+});
+
 describe('deleteBooking / restoreBooking', () => {
   it('delete takes the linked expense with it, others stay', () => {
     const t = deleteBooking(trip(), 'bk1');

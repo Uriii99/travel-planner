@@ -8,11 +8,16 @@ import { OutsideRangeNote } from '../../components/OutsideRangeNote';
 import { TimeInput } from '../../components/TimeInput';
 import { useTimeFields } from '../../lib/useTimeFields';
 import { joinDateTime } from '../../lib/time';
-import { bookingSpreadDays, isStayLike } from '../../lib/bookingSpread';
+import {
+  BOOKING_EXPENSE_CATEGORY,
+  bookingExpenseFields,
+  bookingSpreadDays,
+  isStayLike,
+} from '../../lib/bookingSpread';
 import { addDays, daysBetween, formatDayMonth } from '../../lib/dates';
 import { readMoney } from '../../lib/money';
-import { perDayText, spreadUnit } from './bookingExpense';
-import type { Booking, Trip } from '../../types/trip';
+import { expenseSpreadUnit, perDayText } from './bookingExpense';
+import type { Booking, Expense, Trip } from '../../types/trip';
 import { PlaceField } from '../itinerary/PlaceField';
 import {
   BOOKING_TYPES,
@@ -57,22 +62,34 @@ export function BookingForm({
   // expense (mockup booking-rental-split §1): say how, under the price. Only where an
   // expense is or can be involved — a new booking ("Ghi chi" is offered after saving) or
   // one already logged; editing an unlogged one spreads nothing (review PR #64).
-  const logged = !initial || trip.expenses.some((e) => e.bookingId === initial.id);
-  const spreadDays = logged
-    ? bookingSpreadDays({ type: v.type, start: v.start, end: v.end || undefined })
-    : undefined;
-  const costValue = v.cost.trim() ? readMoney(v.cost).amount : null;
+  const linked = initial && trip.expenses.find((e) => e.bookingId === initial.id);
+  const logged = !initial || !!linked;
+  // Editing a logged booking: an entry field set by hand stays as it is (updateBooking),
+  // so the hint reads what will really be saved, not the booking's own numbers (review PR #64).
+  const was = initial && bookingExpenseFields(initial);
+  const kept = <K extends 'amount' | 'date' | 'category' | 'spreadDays'>(
+    k: K,
+    next: Expense[K],
+  ): Expense[K] => (linked && was && linked[k] !== was[k] ? linked[k] : next);
+  const fromBooking = bookingSpreadDays({ type: v.type, start: v.start, end: v.end || undefined });
+  const spreadDays = logged ? kept('spreadDays', fromBooking) : undefined;
+  const typed = v.cost.trim() ? readMoney(v.cost).amount : null;
+  const costValue = typed ? kept('amount', typed) : null;
+  const from = kept('date', v.start.slice(0, 10));
+  // Unit by category, like the expense list's chip.
+  const unit = expenseSpreadUnit(kept('category', BOOKING_EXPENSE_CATEGORY[v.type] ?? 'other'));
   const spreadHint =
     spreadDays && costValue
       ? // A new booking has no expense yet — "Ghi chi" is offered after saving (review PR #64).
-        `${initial ? 'Chia' : 'Khi ghi chi, sẽ chia'} ${spreadDays} ${spreadUnit(v.type)} (${formatDayMonth(v.start.slice(0, 10))}–${formatDayMonth(
-          addDays(v.start.slice(0, 10), spreadDays - 1),
-        )}) · ${perDayText(costValue, spreadDays, spreadUnit(v.type))}${
+        `${initial ? 'Chia' : 'Khi ghi chi, sẽ chia'} ${spreadDays} ${unit} (${formatDayMonth(from)}–${formatDayMonth(
+          addDays(from, spreadDays - 1),
+        )}) · ${perDayText(costValue, spreadDays, unit)}${
           // Longer than the cap: say so instead of capping silently (review PR #64).
+          spreadDays === fromBooking &&
           v.end &&
           daysBetween(v.start.slice(0, 10), v.end.slice(0, 10)) + (v.type === 'rental' ? 1 : 0) >
             spreadDays
-            ? ` · chỉ chia tối đa ${spreadDays} ${spreadUnit(v.type)}`
+            ? ` · chỉ chia tối đa ${spreadDays} ${unit}`
             : ''
         }`
       : '';

@@ -573,3 +573,43 @@ describe('review PR #64 round 6', () => {
     expect(day('Thứ 7, 17/01').textContent).not.toContain('Ngoài kế hoạch');
   });
 });
+
+describe('review PR #64 round 7', () => {
+  const editRental = (patch: (dialog: HTMLElement) => void) => {
+    fireEvent.click(screen.getByRole('button', { name: 'Sửa Thuê xe AB' }));
+    const dialog = screen.getByRole('dialog', { name: 'Sửa đặt chỗ' });
+    patch(dialog);
+    act(() => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu thay đổi' }));
+    });
+  };
+  const handPriced = () => EXPENSES.map((x) => (x.id === 'x-car' ? { ...x, amount: 300_000 } : x));
+
+  it('edit form hint reads the hand-set amount that will be kept', () => {
+    const trip = seed({ expenses: handPriced() });
+    render(<BookingForm trip={trip} initial={RENTAL} onSave={() => {}} onClose={() => {}} />);
+    typeDate(screen.getByLabelText('Trả xe — ngày'), '18/01/2026');
+    expect(screen.getByTestId('spread-hint').textContent).toBe(
+      'Chia 4 ngày (15/01–18/01) · 75k/ngày',
+    );
+  });
+
+  it('a price change blocked by a hand-set amount says so', () => {
+    seed({ expenses: handPriced() });
+    render(<LiveBookings />);
+    editRental((d) =>
+      fireEvent.change(within(d).getByLabelText(/Giá thuê/), { target: { value: '520k' } }),
+    );
+    expect(stored().expenses.find((x) => x.id === 'x-car')!.amount).toBe(300_000);
+    expect(toast()!.message).toBe('Khoản chi 300.000đ giữ nguyên phần bạn đã tự sửa');
+  });
+
+  it('the update toast names the unit by the entry category, like the list', () => {
+    seed({
+      expenses: EXPENSES.map((x) => (x.id === 'x-car' ? { ...x, category: 'stay' as const } : x)),
+    });
+    render(<LiveBookings />);
+    editRental((d) => typeDate(within(d).getByLabelText('Trả xe — ngày'), '18/01/2026'));
+    expect(toast()!.message).toBe('Đã cập nhật khoản chi 390.000đ · chia 4 đêm');
+  });
+});

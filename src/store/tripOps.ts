@@ -304,8 +304,10 @@ export function updateBooking(trip: Trip, bookingId: string, input: Partial<Book
   const before = bookingExpenseFields(prev);
   const after = bookingExpenseFields(booking);
   const expenses = trip.expenses.map((e) => {
+    // A removed price unlinks every entry of the booking, a duplicate too — otherwise the
+    // duplicate alone would still be deleted with the booking later (review PR #64).
+    if (!booking.cost) return e.bookingId === bookingId ? { ...e, bookingId: undefined } : e;
     if (e.id !== linkedId) return e;
-    if (!booking.cost) return { ...e, bookingId: undefined };
     // Field by field, and only while the entry still holds the booking's old value: an
     // amount / date / category / spread set by hand (a discount, the price really paid)
     // is never overwritten (review PR #64). The rename rule for the note is the same.
