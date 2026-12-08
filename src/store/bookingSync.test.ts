@@ -50,12 +50,25 @@ describe('updateBooking keeps the linked expense in step', () => {
     expect(t.expenses[0]).toMatchObject({ category: 'other', spreadDays: undefined });
   });
 
-  it('a hand edit of the entry is overwritten by the next booking edit', () => {
+  it('a hand edit survives an edit of title / code / note (review PR #64)…', () => {
     const t0 = trip();
-    t0.expenses[0] = { ...linked, amount: 999 };
-    expect(updateBooking(t0, 'bk1', { title: 'Thuê xe AB (Honda)' }).expenses[0]!.amount).toBe(
-      390_000,
-    );
+    t0.expenses[0] = { ...linked, amount: 130_000, category: 'other', spreadDays: 2 };
+    const t = updateBooking(t0, 'bk1', { code: 'HD-1', note: 'cọc' });
+    expect(t.expenses[0]).toBe(t0.expenses[0]);
+  });
+
+  it('…and is overwritten once the price, dates or type change', () => {
+    const t0 = trip();
+    t0.expenses[0] = { ...linked, amount: 130_000 };
+    expect(updateBooking(t0, 'bk1', { cost: 400_000 }).expenses[0]!.amount).toBe(400_000);
+  });
+
+  it('a rename carries over to the note while it is still the old title', () => {
+    const renamed = updateBooking(trip(), 'bk1', { title: 'Thuê xe Honda' });
+    expect(renamed.expenses[0]).toMatchObject({ note: 'Thuê xe Honda', amount: 390_000 });
+    const t0 = trip();
+    t0.expenses[0] = { ...linked, note: 'Xe máy' };
+    expect(updateBooking(t0, 'bk1', { title: 'Thuê xe Honda' }).expenses[0]!.note).toBe('Xe máy');
   });
 
   it('price removed → entry kept, link dropped', () => {

@@ -160,25 +160,35 @@ export function BookingsView({
       prev && useToast.getState().toast?.undo === prev.undo ? [...prev.items, item] : [item];
     const undo = () => {
       let lost = 0;
+      let lostPaid = 0;
       updateTrip(trip.id, (t) => {
         let next = t;
         for (const it of items) {
           const r = restoreBooking(next, it.b, it.expenses);
           if (r === next && !next.bookings.some((x) => x.id === it.b.id)) lost += 1;
+          // The expense list may have filled up meanwhile: say which money did not come
+          // back instead of dropping it silently (review PR #64).
+          else
+            for (const e of it.expenses)
+              if (!r.expenses.some((x) => x.id === e.id)) lostPaid += e.amount;
           next = r;
         }
         return next;
       });
       if (lost) showToast('Không hoàn tác được — đã đủ số đặt chỗ tối đa');
+      else if (lostPaid)
+        showToast(
+          `Không khôi phục được khoản chi ${formatVnd(lostPaid)} — đã đủ số khoản chi tối đa`,
+        );
     };
     undoBatch.current = { undo, items };
-    const paid = expenses.reduce((s, e) => s + e.amount, 0);
+    // Every linked expense the batch took with it, not just this delete's (review PR #64).
+    const paid = items.reduce((s, it) => s + it.expenses.reduce((a, e) => a + e.amount, 0), 0);
+    const what = items.length > 1 ? `${items.length} đặt chỗ` : `“${b.title}”`;
     showToast(
-      items.length > 1
-        ? `Đã xóa ${items.length} đặt chỗ`
-        : paid
-          ? `Đã xóa đặt chỗ và khoản chi ${formatVnd(paid)}`
-          : `Đã xóa “${b.title}”`,
+      paid
+        ? `Đã xóa ${items.length > 1 ? what : 'đặt chỗ'} và khoản chi ${formatVnd(paid)}`
+        : `Đã xóa ${what}`,
       undo,
     );
   };

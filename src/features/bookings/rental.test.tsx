@@ -9,6 +9,7 @@ import { dismissToast, useToast } from '../../store/toast';
 import { createTrip } from '../../store/tripOps';
 import { useTrips } from '../../store/trips';
 import { stubDialog, stubMatchMedia } from '../../test/jsdom';
+import { LIMITS } from '../../types/limits';
 import type { Booking, Expense, Trip } from '../../types/trip';
 import { BudgetReport } from '../expenses/BudgetReport';
 import { ExpenseForm } from '../expenses/ExpenseForm';
@@ -199,6 +200,48 @@ describe('booking ↔ linked expense', () => {
   });
 });
 
+describe('review PR #64 — batch delete and a full expense list', () => {
+  it('a batch delete names all the money it took', () => {
+    seed({
+      expenses: [
+        ...EXPENSES,
+        e('x-meek2', '2026-01-15', 600_000, { bookingId: 'meek', category: 'stay' }),
+      ],
+    });
+    render(<LiveBookings />);
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Xóa Thuê xe AB' }));
+    });
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Xóa Meek House' }));
+    });
+    expect(toast()!.message).toBe('Đã xóa 2 đặt chỗ và khoản chi 2.790.000đ');
+  });
+
+  it('undo that cannot bring the expense back says so', () => {
+    seed();
+    render(<LiveBookings />);
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Xóa Thuê xe AB' }));
+    });
+    const undo = toast()!.undo!;
+    // The expense list fills up meanwhile (sync).
+    const full = Array.from({ length: LIMITS.expenses - stored().expenses.length }, (_, i) =>
+      e(`f${i}`, '2026-01-16', 1000),
+    );
+    act(() => {
+      useTrips.setState({ trips: [{ ...stored(), expenses: [...stored().expenses, ...full] }] });
+    });
+    act(() => {
+      undo();
+    });
+    expect(stored().bookings.some((b) => b.id === 'car')).toBe(true);
+    expect(toast()!.message).toBe(
+      'Không khôi phục được khoản chi 390.000đ — đã đủ số khoản chi tối đa',
+    );
+  });
+});
+
 describe('Chi tiêu tab — list option A + spread "Hôm nay"', () => {
   it('each payment stays one row on the day paid, with a "Chia N" chip', () => {
     const trip = seed();
@@ -227,9 +270,9 @@ describe('Chi tiêu tab — list option A + spread "Hôm nay"', () => {
     );
     const field = screen.getByLabelText('Chia đều cho');
     expect((field as HTMLInputElement).value).toBe('3');
-    expect(
-      screen.getByText(/15\/01–17\/01 · 130k\/ngày · theo đặt chỗ “Thuê xe AB”/),
-    ).toBeDefined();
+    expect(screen.getByText('15/01–17/01 · 130k/ngày')).toBeDefined();
+    // Review PR #64: a linked entry says its fields follow the booking.
+    expect(screen.getByText(/Khoản này đi theo đặt chỗ “Thuê xe AB”/)).toBeDefined();
     fireEvent.change(field, { target: { value: '61' } });
     expect(screen.getByRole('button', { name: 'Lưu thay đổi' }).hasAttribute('disabled')).toBe(
       true,

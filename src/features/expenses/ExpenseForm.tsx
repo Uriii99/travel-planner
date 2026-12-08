@@ -232,10 +232,19 @@ export function ExpenseForm({
               : spreadDays >= 2 && dateOk
                 ? `${formatDayMonth(date)}–${formatDayMonth(addDays(date, spreadDays - 1))}${
                     amount ? ` · ${perDayText(amount, spreadDays, unit)}` : ''
-                  }${linked ? ` · theo đặt chỗ “${linked.title}”` : ''}`
+                  }`
                 : 'Trả một lần cho nhiều ngày (khách sạn, thuê xe) — báo cáo chia đều theo ngày.'}
           </p>
         </div>
+
+        {/* Review PR #64: a hand edit here is overwritten by the next price / date edit of
+            the booking — say so before the user relies on it. */}
+        {linked && (
+          <p className="mt-3 rounded-btn bg-slate-50 px-3 py-2 text-xs text-slate-600">
+            Khoản này đi theo đặt chỗ “{linked.title}”: sửa giá, ngày hoặc loại của đặt chỗ sẽ cập
+            nhật lại số tiền, ngày, danh mục và số ngày chia ở đây.
+          </p>
+        )}
 
         {full && (
           <p role="alert" className="mt-3 text-sm font-medium text-red-600">

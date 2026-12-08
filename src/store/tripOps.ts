@@ -283,25 +283,30 @@ export function addBooking(trip: Trip, input: BookingInput): Trip {
 
 /**
  * Edit a booking. An expense logged from it (bookingId link) follows (mockup
- * booking-rental-split §2): amount, date, category and spread days are re-read from the
- * booking — a hand edit of that entry is overwritten, the caller's toast says so and
- * offers undo. Price removed: the entry stays (the money may really be spent) but loses
- * its link.
+ * booking-rental-split §2) — but only when the edit changes what the entry is read from
+ * (price, dates, type): then amount, date, category and spread days are re-read, a hand
+ * edit of them included, and the caller's toast says so with undo. An edit of the title,
+ * code, place or note leaves those alone (review PR #64). Price removed: the entry stays
+ * (the money may really be spent) but loses its link. A rename carries over to the
+ * entry's note while that note is still the old title.
  */
 export function updateBooking(trip: Trip, bookingId: string, input: Partial<BookingInput>): Trip {
+  const prev = trip.bookings.find((b) => b.id === bookingId);
   const bookings = trip.bookings
     .map((b) => (b.id === bookingId ? { ...b, ...input } : b))
     .sort(byStart);
   const booking = bookings.find((b) => b.id === bookingId);
-  const expenses =
-    booking && trip.expenses.some((e) => e.bookingId === bookingId)
-      ? trip.expenses.map((e) => {
-          if (e.bookingId !== bookingId) return e;
-          return booking.cost
-            ? { ...e, ...bookingExpenseFields(booking) }
-            : { ...e, bookingId: undefined };
-        })
-      : trip.expenses;
+  if (!prev || !booking || !trip.expenses.some((e) => e.bookingId === bookingId))
+    return touch({ ...trip, bookings });
+  const before = bookingExpenseFields(prev);
+  const after = bookingExpenseFields(booking);
+  const moved = (Object.keys(after) as (keyof typeof after)[]).some((k) => before[k] !== after[k]);
+  const expenses = trip.expenses.map((e) => {
+    if (e.bookingId !== bookingId) return e;
+    if (!booking.cost) return { ...e, bookingId: undefined };
+    const note = e.note === prev.title ? booking.title : e.note;
+    return moved ? { ...e, ...after, note } : note === e.note ? e : { ...e, note };
+  });
   return touch({ ...trip, bookings, expenses });
 }
 
