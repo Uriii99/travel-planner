@@ -1,4 +1,4 @@
-import { ChevronDown, Copy, Download, Pencil, TriangleAlert } from 'lucide-react';
+import { ChevronDown, Copy, Download, Info, Pencil, TriangleAlert } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { btnPrimary, btnSecondary, CARD_CLS, INPUT_CLS } from '../../components/ui';
 import { Dialog } from '../../components/Dialog';
@@ -299,6 +299,7 @@ export function BudgetReport({ trip }: { trip: Trip }) {
                 categories={catList}
                 days={days}
                 openDay={inTrip ? today : null}
+                hasSpread={trip.expenses.some((e) => (e.spreadDays ?? 1) > 1)}
               />
             </>
           )}
@@ -371,7 +372,7 @@ function averagePill(s: BudgetStats): Pill {
     // A one-day trip has no day 2: its average only exists once it is over (review PR #64).
     const note =
       s.tripDays === 1
-        ? 'có khi chuyến kết thúc'
+        ? 'Sẽ hiện khi chuyến đi kết thúc'
         : s.phase === 'before'
           ? 'có từ ngày 2 của chuyến'
           : 'có từ mai (cần 1 ngày đã qua)';
@@ -459,6 +460,53 @@ function pacePill(s: BudgetStats, startDate: string, endDate: string): Pill {
  * then category totals for the whole trip, then the same per day (newest first, one
  * compact row each, tap to open).
  */
+/**
+ * (i) help for the overview card: plain words, state-specific, opened inline (never a
+ * hover popover — there is no hover on phones). Closed by default; it lives inside the
+ * folded report, so it resets whenever the report is closed and opened again.
+ */
+function OverviewHelp({ stats, hasSpread }: { stats: BudgetStats; hasSpread: boolean }) {
+  const hasBudget = stats.budgetPerDay !== null;
+  const rows: [string, string][] = [];
+  if (stats.phase === 'during') {
+    rows.push([
+      'Trung bình mỗi ngày',
+      'chỉ tính các ngày đã qua, không gồm hôm nay và khoản ghi cho ngày sau, nên con số giữ nguyên suốt cả ngày.',
+    ]);
+    if (hasBudget)
+      rows.push([
+        'Từ nay mỗi ngày được tiêu',
+        'lấy số ngân sách còn lại chia đều cho những ngày còn lại của chuyến, tính cả hôm nay.',
+      ]);
+  } else if (stats.phase === 'before') {
+    if (hasBudget)
+      rows.push(['Ngân sách mỗi ngày', 'chia đều tổng ngân sách cho toàn bộ số ngày của chuyến.']);
+    rows.push([
+      'Trung bình mỗi ngày',
+      stats.tripDays === 1
+        ? 'sẽ hiện khi chuyến đi kết thúc.'
+        : 'sẽ bắt đầu hiện sau khi hết ngày đầu tiên.',
+    ]);
+  } else {
+    rows.push([
+      'Trung bình cả chuyến',
+      'tính trên toàn bộ các khoản đã chi trong chuyến, gồm cả cọc trước chuyến và khoản ghi sau ngày về, chia đều cho tổng số ngày đi.',
+    ]);
+  }
+  return (
+    <div className="space-y-1.5">
+      {rows.map(([term, text]) => (
+        <p key={term}>
+          <strong className="font-semibold text-slate-700">{term}:</strong> {text}
+        </p>
+      ))}
+      {stats.phase === 'during' && hasSpread && (
+        <p>Tiền phòng nhiều đêm và thuê xe được tính theo phần phân bổ của từng ngày.</p>
+      )}
+    </div>
+  );
+}
+
 function SpendingCard({
   stats,
   startDate,
@@ -466,6 +514,7 @@ function SpendingCard({
   categories,
   days,
   openDay,
+  hasSpread,
 }: {
   stats: BudgetStats;
   startDate: string;
@@ -473,12 +522,34 @@ function SpendingCard({
   categories: { category: ExpenseCategory; amount: number }[];
   days: DayCategories[];
   openDay: string | null;
+  hasSpread: boolean;
 }) {
+  const [showInfo, setShowInfo] = useState(false);
   return (
     <section aria-labelledby="avg-title" className={`${CARD_CLS} p-4`}>
-      <h3 id="avg-title" className="text-xs font-semibold text-slate-500">
-        Tổng quan chi tiêu
-      </h3>
+      <div className="flex items-center gap-1.5">
+        <h3 id="avg-title" className="text-xs font-semibold text-slate-500">
+          Tổng quan chi tiêu
+        </h3>
+        <button
+          type="button"
+          aria-label="Giải thích tổng quan chi tiêu"
+          aria-expanded={showInfo}
+          aria-controls="avg-info"
+          onClick={() => setShowInfo((v) => !v)}
+          className="-my-1.5 flex h-9 w-9 items-center justify-center rounded-full text-slate-500 outline-none hover:text-brand-700 focus-visible:ring-2 focus-visible:ring-brand-700"
+        >
+          <Info size={16} aria-hidden="true" />
+        </button>
+      </div>
+      {showInfo && (
+        <div
+          id="avg-info"
+          className="mt-2 rounded-[10px] border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs leading-normal text-slate-600"
+        >
+          <OverviewHelp stats={stats} hasSpread={hasSpread} />
+        </div>
+      )}
       <div className="mt-2.5 grid grid-cols-1 gap-2 min-[360px]:grid-cols-2">
         <StatPill {...averagePill(stats)} />
         <StatPill {...pacePill(stats, startDate, endDate)} />

@@ -351,7 +351,7 @@ describe('Chi tiêu tab', () => {
     render(<BudgetReport trip={trip} />);
     fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' }));
     const card = screen.getByRole('region', { name: 'Tổng quan chi tiêu' });
-    expect(card.textContent).toContain('có khi chuyến kết thúc');
+    expect(card.textContent).toContain('Sẽ hiện khi chuyến đi kết thúc');
     expect(card.textContent).not.toContain('ngày 2');
   });
 
