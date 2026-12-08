@@ -279,7 +279,7 @@ describe('review PR #64 round 2 — undo and a booking deleted meanwhile', () =>
           {
             ...stored(),
             expenses: stored().expenses.map((x) =>
-              x.id === 'x-car' ? { ...x, paymentMethod: 'card' as const } : x,
+              x.id === 'x-car' ? { ...x, amount: 450_000, paymentMethod: 'card' as const } : x,
             ),
           },
         ],
@@ -289,7 +289,12 @@ describe('review PR #64 round 2 — undo and a booking deleted meanwhile', () =>
       undo();
     });
     expect(stored().bookings.find((b) => b.id === 'car')!.cost).toBe(390_000);
-    expect(stored().expenses.find((x) => x.id === 'x-car')!.paymentMethod).toBe('card');
+    // The whole hand edit survives, the amount included (review PR #64 round 3).
+    expect(stored().expenses.find((x) => x.id === 'x-car')).toMatchObject({
+      amount: 450_000,
+      paymentMethod: 'card',
+      spreadDays: 3,
+    });
   });
 
   it('Bookings tab: saving a booking deleted meanwhile says so and changes nothing', () => {
@@ -307,6 +312,56 @@ describe('review PR #64 round 2 — undo and a booking deleted meanwhile', () =>
     save();
     expect(stored()).toBe(before);
     expect(toast()!.message).toBe('Không lưu được — đặt chỗ này đã bị xóa');
+  });
+});
+
+describe('review PR #64 round 3 — undo of a delete, spread past the trip', () => {
+  it('undo when the booking is already back says nothing about lost money', () => {
+    seed();
+    render(<LiveBookings />);
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Xóa Thuê xe AB' }));
+    });
+    const undo = toast()!.undo!;
+    act(() => {
+      // a sync brings the booking back (its expense not yet)
+      useTrips.setState({ trips: [{ ...stored(), bookings: [...stored().bookings, RENTAL] }] });
+    });
+    dismissToast();
+    act(() => {
+      undo();
+    });
+    expect(toast()).toBeNull();
+  });
+
+  it('booking cap full: the message names the money that stays out too', () => {
+    seed();
+    render(<LiveBookings />);
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Xóa Thuê xe AB' }));
+    });
+    const undo = toast()!.undo!;
+    const many = Array.from({ length: LIMITS.bookings - stored().bookings.length }, (_, i) => ({
+      ...RENTAL,
+      id: `f${i}`,
+      cost: undefined,
+    }));
+    act(() => {
+      useTrips.setState({ trips: [{ ...stored(), bookings: [...stored().bookings, ...many] }] });
+    });
+    act(() => {
+      undo();
+    });
+    expect(toast()!.message).toBe(
+      'Không hoàn tác được — đã đủ số đặt chỗ tối đa (khoản chi 390.000đ cũng chưa khôi phục)',
+    );
+  }, 20_000);
+
+  it('expense form: a spread running past the return day says so', () => {
+    const trip = seed();
+    render(<ExpenseForm trip={trip} prefill={{ edit: EXPENSES[0] }} onClose={() => {}} />);
+    fireEvent.change(screen.getByLabelText('Chia đều cho'), { target: { value: '6' } });
+    expect(screen.getByText(/15\/01–20\/01 · 300k\/đêm · quá ngày về 18\/01/)).toBeDefined();
   });
 });
 

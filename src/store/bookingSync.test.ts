@@ -78,6 +78,14 @@ describe('updateBooking keeps the linked expense in step', () => {
   });
 });
 
+it('a duplicate link (two offline "Ghi chi") — only the first entry follows (review PR #64)', () => {
+  const t0 = trip();
+  t0.expenses = [linked, { ...linked, id: 'e3' }];
+  const t = updateBooking(t0, 'bk1', { cost: 520_000 });
+  expect(t.expenses[0]!.amount).toBe(520_000);
+  expect(t.expenses[1]).toBe(t0.expenses[1]);
+});
+
 describe('deleteBooking / restoreBooking', () => {
   it('delete takes the linked expense with it, others stay', () => {
     const t = deleteBooking(trip(), 'bk1');

@@ -143,9 +143,12 @@ export function announceLinkedChange(
       );
       // Optional keys spelled out first: a field the edit ADDED must go away again.
       const blank = { end: undefined, code: undefined, place: undefined, note: undefined };
-      let next = updateBooking(t, booking.id, { ...blank, cost: undefined, ...booking });
-      if (untouched) next = updateExpense(next, before.id, { spreadDays: undefined, ...before });
-      return next;
+      const next = updateBooking(t, booking.id, { ...blank, cost: undefined, ...booking });
+      // Hand-edited meanwhile: put back only the booking — updateBooking would re-read the
+      // entry from the old price / dates and lose that edit (review PR #64).
+      return untouched
+        ? updateExpense(next, before.id, { spreadDays: undefined, ...before })
+        : { ...next, expenses: t.expenses };
     });
   if (!after.bookingId) {
     // A price cleared by mistake must not cut the link for good (review PR #64): undo

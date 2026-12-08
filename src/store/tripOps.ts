@@ -296,13 +296,16 @@ export function updateBooking(trip: Trip, bookingId: string, input: Partial<Book
     .map((b) => (b.id === bookingId ? { ...b, ...input } : b))
     .sort(byStart);
   const booking = bookings.find((b) => b.id === bookingId);
-  if (!prev || !booking || !trip.expenses.some((e) => e.bookingId === bookingId))
-    return touch({ ...trip, bookings });
+  // One linked entry follows the booking — the first, the one linkedChange reports and
+  // undo restores. A duplicate link (two offline "Ghi chi" merged) is left as it is
+  // rather than moved without a toast or undo (review PR #64).
+  const linkedId = trip.expenses.find((e) => e.bookingId === bookingId)?.id;
+  if (!prev || !booking || !linkedId) return touch({ ...trip, bookings });
   const before = bookingExpenseFields(prev);
   const after = bookingExpenseFields(booking);
   const moved = (Object.keys(after) as (keyof typeof after)[]).some((k) => before[k] !== after[k]);
   const expenses = trip.expenses.map((e) => {
-    if (e.bookingId !== bookingId) return e;
+    if (e.id !== linkedId) return e;
     if (!booking.cost) return { ...e, bookingId: undefined };
     const note = e.note === prev.title ? booking.title : e.note;
     return moved ? { ...e, ...after, note } : note === e.note ? e : { ...e, note };

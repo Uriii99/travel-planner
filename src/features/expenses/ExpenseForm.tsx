@@ -232,6 +232,11 @@ export function ExpenseForm({
               : spreadDays >= 2 && dateOk
                 ? `${formatDayMonth(date)}–${formatDayMonth(addDays(date, spreadDays - 1))}${
                     amount ? ` · ${perDayText(amount, spreadDays, unit)}` : ''
+                  }${
+                    // Days past the return are outside the trip (review PR #64).
+                    addDays(date, spreadDays - 1) > trip.endDate
+                      ? ` · quá ngày về ${formatDayMonth(trip.endDate)}`
+                      : ''
                   }`
                 : 'Trả một lần cho nhiều ngày (khách sạn, thuê xe) — báo cáo chia đều theo ngày.'}
           </p>
