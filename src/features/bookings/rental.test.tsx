@@ -1,0 +1,508 @@
+// @vitest-environment jsdom
+/**
+ * "Thuê xe" booking type + spreading a booking's cost over its days (owner-approved mockup
+ * booking-rental-split.html, list option A). Đà Lạt 15–18/01, today 16/01. All data invented.
+ */
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { dismissToast, useToast } from '../../store/toast';
+import { createTrip } from '../../store/tripOps';
+import { useTrips } from '../../store/trips';
+import { stubDialog, stubMatchMedia } from '../../test/jsdom';
+import { LIMITS } from '../../types/limits';
+import type { Booking, Expense, Trip } from '../../types/trip';
+import { BudgetReport } from '../expenses/BudgetReport';
+import { ExpenseForm } from '../expenses/ExpenseForm';
+import { ExpensesView } from '../expenses/ExpensesView';
+import { BookingForm } from './BookingForm';
+import { BookingsView } from './BookingsView';
+import { bookingEventLabel, bookingEventsOn } from './bookingTimeline';
+
+const RENTAL: Booking = {
+  id: 'car',
+  type: 'rental',
+  title: 'Thuê xe AB',
+  start: '2026-01-15T08:00',
+  end: '2026-01-17T18:00',
+  cost: 390_000,
+};
+const HOTEL: Booking = {
+  id: 'meek',
+  type: 'hotel',
+  title: 'Meek House',
+  start: '2026-01-15T14:00',
+  end: '2026-01-18T12:00',
+  cost: 1_800_000,
+};
+const e = (id: string, date: string, amount: number, over: Partial<Expense> = {}): Expense => ({
+  id,
+  date,
+  amount,
+  category: 'food',
+  paymentMethod: 'cash',
+  createdAt: `${date}T10:00:00.000Z`,
+  ...over,
+});
+const EXPENSES: Expense[] = [
+  e('x-meek', '2026-01-15', 1_800_000, {
+    category: 'stay',
+    note: 'Meek House',
+    bookingId: 'meek',
+    spreadDays: 3,
+  }),
+  e('x-car', '2026-01-15', 390_000, {
+    category: 'transport',
+    note: 'Thuê xe AB',
+    bookingId: 'car',
+    spreadDays: 3,
+  }),
+  e('x-lunch', '2026-01-16', 250_000, { note: 'Ăn trưa' }),
+];
+
+function seed(patch: Partial<Trip> = {}): Trip {
+  const trip = {
+    ...createTrip({ name: 'Đà Lạt', startDate: '2026-01-15', endDate: '2026-01-18' }),
+    budget: 8_500_000,
+    bookings: [HOTEL, RENTAL],
+    expenses: EXPENSES,
+    ...patch,
+  };
+  useTrips.setState({ trips: [trip], hydrated: true });
+  return trip;
+}
+/** DateInput commits on blur. */
+const typeDate = (input: HTMLElement, value: string) => {
+  fireEvent.change(input, { target: { value } });
+  fireEvent.blur(input);
+};
+const stored = (): Trip => useTrips.getState().trips[0]!;
+const toast = () => useToast.getState().toast;
+function LiveBookings() {
+  const trip = useTrips((s) => s.trips[0]!);
+  return <BookingsView trip={trip} />;
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-01-16T09:00:00+07:00'));
+  stubMatchMedia(false);
+  stubDialog();
+});
+afterEach(() => {
+  cleanup();
+  dismissToast();
+  vi.useRealTimers();
+});
+
+describe('Thuê xe — booking form, card, timeline', () => {
+  it('form: "Nhận xe / Trả xe" and how the price will be spread', () => {
+    render(<BookingForm trip={seed()} onSave={() => {}} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Thuê xe' }));
+    expect(screen.getByLabelText('Nhận xe — ngày')).toBeDefined();
+    expect(screen.getByLabelText('Trả xe — ngày')).toBeDefined();
+    expect(screen.getByText('Nơi nhận xe')).toBeDefined();
+    typeDate(screen.getByLabelText('Nhận xe — ngày'), '15/01/2026');
+    typeDate(screen.getByLabelText('Trả xe — ngày'), '17/01/2026');
+    fireEvent.change(screen.getByLabelText(/Giá thuê/), { target: { value: '390k' } });
+    expect(screen.getByTestId('spread-hint').textContent).toBe(
+      'Chia 3 ngày (15/01–17/01) · 130k/ngày',
+    );
+  });
+
+  it('card: pick-up / return times and days of use', () => {
+    seed();
+    render(<LiveBookings />);
+    const card = screen.getByRole('article', { name: 'Thuê xe AB' });
+    expect(within(card).getByTestId('stay-times').textContent).toBe('Nhận xe 08:00 · Trả 18:00');
+    expect(card.textContent).toContain('· 3 ngày');
+  });
+
+  it('timeline: "Nhận xe" on the pick-up day, "Trả xe" on the return day', () => {
+    expect(bookingEventsOn([RENTAL], '2026-01-15').map(bookingEventLabel)).toEqual(['Nhận xe']);
+    expect(bookingEventsOn([RENTAL], '2026-01-16')).toEqual([]);
+    expect(bookingEventsOn([RENTAL], '2026-01-17').map(bookingEventLabel)).toEqual(['Trả xe']);
+  });
+});
+
+describe('booking ↔ linked expense', () => {
+  it('editing the booking updates the entry, with undo of both', () => {
+    seed();
+    render(<LiveBookings />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sửa Thuê xe AB' }));
+    const dialog = screen.getByRole('dialog', { name: 'Sửa đặt chỗ' });
+    typeDate(within(dialog).getByLabelText('Trả xe — ngày'), '18/01/2026');
+    fireEvent.change(within(dialog).getByLabelText(/Giá thuê/), { target: { value: '520k' } });
+    act(() => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu thay đổi' }));
+    });
+    expect(stored().expenses.find((x) => x.id === 'x-car')).toMatchObject({
+      amount: 520_000,
+      spreadDays: 4,
+    });
+    expect(toast()!.message).toBe('Đã cập nhật khoản chi 390.000đ → 520.000đ · chia 4 ngày');
+    act(() => {
+      toast()!.undo!();
+    });
+    expect(stored().bookings.find((b) => b.id === 'car')).toEqual(RENTAL);
+    expect(stored().expenses.find((x) => x.id === 'x-car')).toMatchObject({
+      amount: 390_000,
+      spreadDays: 3,
+    });
+  });
+
+  it('editing only the note says nothing', () => {
+    seed();
+    render(<LiveBookings />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sửa Thuê xe AB' }));
+    const dialog = screen.getByRole('dialog', { name: 'Sửa đặt chỗ' });
+    fireEvent.change(within(dialog).getByLabelText(/Ghi chú/), { target: { value: 'cọc 130k' } });
+    act(() => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu thay đổi' }));
+    });
+    expect(toast()).toBeNull();
+  });
+
+  it('removing the price keeps the entry unlinked and offers "Xóa luôn"', () => {
+    seed();
+    render(<LiveBookings />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sửa Thuê xe AB' }));
+    const dialog = screen.getByRole('dialog', { name: 'Sửa đặt chỗ' });
+    fireEvent.change(within(dialog).getByLabelText(/Giá thuê/), { target: { value: '' } });
+    act(() => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu thay đổi' }));
+    });
+    expect(toast()!.message).toBe('Đã bỏ giá. Khoản chi 390.000đ vẫn giữ');
+    expect(stored().expenses.find((x) => x.id === 'x-car')!.bookingId).toBeUndefined();
+    act(() => {
+      toast()!.action!.onClick();
+    });
+    expect(stored().expenses.some((x) => x.id === 'x-car')).toBe(false);
+  });
+
+  it('deleting the booking deletes its entry; undo brings both back', () => {
+    seed();
+    render(<LiveBookings />);
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Xóa Thuê xe AB' }));
+    });
+    expect(stored().bookings.map((b) => b.id)).toEqual(['meek']);
+    expect(stored().expenses.some((x) => x.id === 'x-car')).toBe(false);
+    expect(toast()!.message).toBe('Đã xóa “Thuê xe AB” và khoản chi 390.000đ');
+    act(() => {
+      toast()!.undo!();
+    });
+    expect(
+      stored()
+        .bookings.map((b) => b.id)
+        .sort(),
+    ).toEqual(['car', 'meek']);
+    expect(stored().expenses.find((x) => x.id === 'x-car')).toEqual(EXPENSES[1]);
+  });
+});
+
+describe('review PR #64 — batch delete and a full expense list', () => {
+  it('a batch delete names all the money it took', () => {
+    seed({
+      expenses: [
+        ...EXPENSES,
+        e('x-meek2', '2026-01-15', 600_000, { bookingId: 'meek', category: 'stay' }),
+      ],
+    });
+    render(<LiveBookings />);
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Xóa Thuê xe AB' }));
+    });
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Xóa Meek House' }));
+    });
+    expect(toast()!.message).toBe('Đã xóa 2 đặt chỗ và khoản chi 2.790.000đ');
+  });
+
+  it('undo that cannot bring the expense back says so', () => {
+    seed();
+    render(<LiveBookings />);
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Xóa Thuê xe AB' }));
+    });
+    const undo = toast()!.undo!;
+    // The expense list fills up meanwhile (sync).
+    const full = Array.from({ length: LIMITS.expenses - stored().expenses.length }, (_, i) =>
+      e(`f${i}`, '2026-01-16', 1000),
+    );
+    act(() => {
+      useTrips.setState({ trips: [{ ...stored(), expenses: [...stored().expenses, ...full] }] });
+    });
+    act(() => {
+      undo();
+    });
+    expect(stored().bookings.some((b) => b.id === 'car')).toBe(true);
+    expect(toast()!.message).toBe(
+      'Không khôi phục được khoản chi 390.000đ — đã đủ số khoản chi tối đa',
+    );
+  });
+});
+
+describe('review PR #64 round 2 — undo and a booking deleted meanwhile', () => {
+  const edit = (patch: (dialog: HTMLElement) => void) => {
+    fireEvent.click(screen.getByRole('button', { name: 'Sửa Thuê xe AB' }));
+    const dialog = screen.getByRole('dialog', { name: 'Sửa đặt chỗ' });
+    patch(dialog);
+    return () =>
+      act(() => {
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu thay đổi' }));
+      });
+  };
+
+  it('a price cleared by mistake: undo brings back the price AND the link', () => {
+    seed();
+    render(<LiveBookings />);
+    edit((d) =>
+      fireEvent.change(within(d).getByLabelText(/Giá thuê/), { target: { value: '' } }),
+    )();
+    act(() => {
+      toast()!.undo!();
+    });
+    expect(stored().bookings.find((b) => b.id === 'car')!.cost).toBe(390_000);
+    expect(stored().expenses.find((x) => x.id === 'x-car')).toEqual(EXPENSES[1]);
+  });
+
+  it('undo keeps a hand edit of the entry made after the booking edit', () => {
+    seed();
+    render(<LiveBookings />);
+    edit((d) =>
+      fireEvent.change(within(d).getByLabelText(/Giá thuê/), { target: { value: '520k' } }),
+    )();
+    const undo = toast()!.undo!;
+    act(() => {
+      useTrips.setState({
+        trips: [
+          {
+            ...stored(),
+            expenses: stored().expenses.map((x) =>
+              x.id === 'x-car' ? { ...x, amount: 450_000, paymentMethod: 'card' as const } : x,
+            ),
+          },
+        ],
+      });
+    });
+    act(() => {
+      undo();
+    });
+    expect(stored().bookings.find((b) => b.id === 'car')!.cost).toBe(390_000);
+    // The whole hand edit survives, the amount included (review PR #64 round 3).
+    expect(stored().expenses.find((x) => x.id === 'x-car')).toMatchObject({
+      amount: 450_000,
+      paymentMethod: 'card',
+      spreadDays: 3,
+    });
+  });
+
+  it('Bookings tab: saving a booking deleted meanwhile says so and changes nothing', () => {
+    seed();
+    render(<LiveBookings />);
+    const save = edit((d) =>
+      fireEvent.change(within(d).getByLabelText(/Ghi chú/), { target: { value: 'x' } }),
+    );
+    act(() => {
+      useTrips.setState({
+        trips: [{ ...stored(), bookings: stored().bookings.filter((b) => b.id !== 'car') }],
+      });
+    });
+    const before = stored();
+    save();
+    expect(stored()).toBe(before);
+    expect(toast()!.message).toBe('Không lưu được — đặt chỗ này đã bị xóa');
+  });
+});
+
+describe('review PR #64 round 3 — undo of a delete, spread past the trip', () => {
+  it('undo when the booking is already back says nothing about lost money', () => {
+    seed();
+    render(<LiveBookings />);
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Xóa Thuê xe AB' }));
+    });
+    const undo = toast()!.undo!;
+    act(() => {
+      // a sync brings the booking back (its expense not yet)
+      useTrips.setState({ trips: [{ ...stored(), bookings: [...stored().bookings, RENTAL] }] });
+    });
+    dismissToast();
+    act(() => {
+      undo();
+    });
+    expect(toast()).toBeNull();
+  });
+
+  it('booking cap full: the message names the money that stays out too', () => {
+    seed();
+    render(<LiveBookings />);
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Xóa Thuê xe AB' }));
+    });
+    const undo = toast()!.undo!;
+    const many = Array.from({ length: LIMITS.bookings - stored().bookings.length }, (_, i) => ({
+      ...RENTAL,
+      id: `f${i}`,
+      cost: undefined,
+    }));
+    act(() => {
+      useTrips.setState({ trips: [{ ...stored(), bookings: [...stored().bookings, ...many] }] });
+    });
+    act(() => {
+      undo();
+    });
+    expect(toast()!.message).toBe(
+      'Không hoàn tác được — đã đủ số đặt chỗ tối đa (khoản chi 390.000đ cũng chưa khôi phục)',
+    );
+  }, 20_000);
+
+  it('expense form: a spread running past the return day says so', () => {
+    const trip = seed();
+    render(<ExpenseForm trip={trip} prefill={{ edit: EXPENSES[0] }} onClose={() => {}} />);
+    fireEvent.change(screen.getByLabelText('Chia đều cho'), { target: { value: '6' } });
+    expect(screen.getByText(/15\/01–20\/01 · 300k\/đêm · quá ngày về 18\/01/)).toBeDefined();
+  });
+});
+
+describe('review PR #64 round 4', () => {
+  const editRental = (patch: (dialog: HTMLElement) => void) => {
+    fireEvent.click(screen.getByRole('button', { name: 'Sửa Thuê xe AB' }));
+    const dialog = screen.getByRole('dialog', { name: 'Sửa đặt chỗ' });
+    patch(dialog);
+    act(() => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu thay đổi' }));
+    });
+  };
+
+  it('undo refuses once the booking was edited again, keeping that edit', () => {
+    seed();
+    render(<LiveBookings />);
+    editRental((d) =>
+      fireEvent.change(within(d).getByLabelText(/Giá thuê/), { target: { value: '520k' } }),
+    );
+    const undo = toast()!.undo!;
+    // a second edit that does not move the entry shows no new toast
+    editRental((d) =>
+      fireEvent.change(within(d).getByLabelText(/Mã hợp đồng/), { target: { value: 'HD-9' } }),
+    );
+    act(() => {
+      undo();
+    });
+    expect(stored().bookings.find((b) => b.id === 'car')).toMatchObject({
+      cost: 520_000,
+      code: 'HD-9',
+    });
+    expect(toast()!.message).toBe('Không hoàn tác được — đặt chỗ đã được sửa tiếp');
+  });
+
+  it('undo of a removed price relinks the entry even after a hand edit', () => {
+    seed();
+    render(<LiveBookings />);
+    editRental((d) =>
+      fireEvent.change(within(d).getByLabelText(/Giá thuê/), { target: { value: '' } }),
+    );
+    const undo = toast()!.undo!;
+    act(() => {
+      useTrips.setState({
+        trips: [
+          {
+            ...stored(),
+            expenses: stored().expenses.map((x) =>
+              x.id === 'x-car' ? { ...x, amount: 400_000 } : x,
+            ),
+          },
+        ],
+      });
+    });
+    act(() => {
+      undo();
+    });
+    expect(stored().bookings.find((b) => b.id === 'car')!.cost).toBe(390_000);
+    expect(stored().expenses.find((x) => x.id === 'x-car')).toMatchObject({
+      amount: 400_000,
+      bookingId: 'car',
+    });
+  });
+
+  it('a stay logged by hand reads "đêm" too', () => {
+    const trip = seed({
+      expenses: [e('h', '2026-01-15', 600_000, { category: 'stay', spreadDays: 3 })],
+    });
+    render(<ExpensesView trip={trip} onAdd={() => {}} onEdit={() => {}} />);
+    expect(screen.getByText(/Chia 3 đêm · 200k\/đêm/)).toBeDefined();
+  });
+
+  it('booking form: no spread hint when editing a booking that was never logged', () => {
+    const trip = seed({ expenses: [] });
+    render(<BookingForm trip={trip} initial={RENTAL} onSave={() => {}} onClose={() => {}} />);
+    expect(screen.queryByTestId('spread-hint')).toBeNull();
+    cleanup();
+    render(<BookingForm trip={seed()} initial={RENTAL} onSave={() => {}} onClose={() => {}} />);
+    expect(screen.getByTestId('spread-hint').textContent).toContain('Chia 3 ngày');
+  });
+});
+
+describe('review PR #64 round 5', () => {
+  it('a stay longer than the 60-day cap says so in the hint', () => {
+    render(<BookingForm trip={seed()} onSave={() => {}} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Thuê xe' }));
+    typeDate(screen.getByLabelText('Nhận xe — ngày'), '01/01/2026');
+    typeDate(screen.getByLabelText('Trả xe — ngày'), '11/03/2026'); // 70 days
+    fireEvent.change(screen.getByLabelText(/Giá thuê/), { target: { value: '6tr' } });
+    expect(screen.getByTestId('spread-hint').textContent).toContain(
+      'Chia 60 ngày (01/01–01/03) · 100k/ngày · chỉ chia tối đa 60 ngày',
+    );
+  });
+
+  it('a share under 1đ never reads "~0đ"', () => {
+    const trip = seed({ expenses: [e('tiny', '2026-01-15', 5, { spreadDays: 10 })] });
+    render(<ExpensesView trip={trip} onAdd={() => {}} onEdit={() => {}} />);
+    expect(screen.getByText(/Chia 10 ngày · dưới 1đ\/ngày/)).toBeDefined();
+  });
+});
+
+describe('Chi tiêu tab — list option A + spread "Hôm nay"', () => {
+  it('each payment stays one row on the day paid, with a "Chia N" chip', () => {
+    const trip = seed();
+    render(<ExpensesView trip={trip} onAdd={() => {}} onEdit={() => {}} />);
+    const rows = screen.getAllByTestId('expense-title').map((t) => t.closest('li')!);
+    expect(rows).toHaveLength(3);
+    const meek = rows.find((r) => r.textContent!.includes('Meek House'))!;
+    expect(meek.textContent).toContain('Chia 3 đêm · 600k/đêm');
+    expect(meek.textContent).toContain('1.800.000');
+    const car = rows.find((r) => r.textContent!.includes('Thuê xe AB'))!;
+    expect(car.textContent).toContain('Chia 3 ngày · 130k/ngày');
+  });
+
+  it('"Hôm nay" = today’s share (980k) and names where the spread part comes from', () => {
+    render(<BudgetReport trip={seed()} />);
+    expect(screen.getByTestId('spent-today').textContent).toBe('980.000đ');
+    expect(screen.getByTestId('spread-today').textContent).toBe(
+      'gồm 730k chia từ Meek House, Thuê xe AB',
+    );
+  });
+
+  it('expense form: "Chia đều cho" saves N days; 1 clears it; out of range blocks save', () => {
+    const trip = seed();
+    const { unmount } = render(
+      <ExpenseForm trip={trip} prefill={{ edit: EXPENSES[1] }} onClose={() => {}} />,
+    );
+    const field = screen.getByLabelText('Chia đều cho');
+    expect((field as HTMLInputElement).value).toBe('3');
+    expect(screen.getByText('15/01–17/01 · 130k/ngày')).toBeDefined();
+    // Review PR #64: a linked entry says its fields follow the booking.
+    expect(screen.getByText(/Khoản này đi theo đặt chỗ “Thuê xe AB”/)).toBeDefined();
+    fireEvent.change(field, { target: { value: '61' } });
+    expect(screen.getByRole('button', { name: 'Lưu thay đổi' }).hasAttribute('disabled')).toBe(
+      true,
+    );
+    fireEvent.change(field, { target: { value: '1' } });
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
+    });
+    expect(stored().expenses.find((x) => x.id === 'x-car')!.spreadDays).toBeUndefined();
+    expect(stored().expenses.find((x) => x.id === 'x-car')!.bookingId).toBe('car');
+    unmount();
+  });
+});

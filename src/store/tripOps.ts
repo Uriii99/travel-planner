@@ -1,3 +1,4 @@
+import { bookingExpenseFields } from '../lib/bookingSpread';
 import { datesInRange } from '../lib/dates';
 import type { Activity, Booking, ChecklistItem, Day, Expense, Trip } from '../types/trip';
 import { insertionIndex } from '../lib/todayLogic';
@@ -280,26 +281,63 @@ export function addBooking(trip: Trip, input: BookingInput): Trip {
   return touch({ ...trip, bookings: [...trip.bookings, booking].sort(byStart) });
 }
 
+/**
+ * Edit a booking. An expense logged from it (bookingId link) follows (mockup
+ * booking-rental-split §2) — but only when the edit changes what the entry is read from
+ * (price, dates, type): then amount, date, category and spread days are re-read, a hand
+ * edit of them included, and the caller's toast says so with undo. An edit of the title,
+ * code, place or note leaves those alone (review PR #64). Price removed: the entry stays
+ * (the money may really be spent) but loses its link. A rename carries over to the
+ * entry's note while that note is still the old title.
+ */
 export function updateBooking(trip: Trip, bookingId: string, input: Partial<BookingInput>): Trip {
-  return touch({
-    ...trip,
-    bookings: trip.bookings.map((b) => (b.id === bookingId ? { ...b, ...input } : b)).sort(byStart),
+  const prev = trip.bookings.find((b) => b.id === bookingId);
+  const bookings = trip.bookings
+    .map((b) => (b.id === bookingId ? { ...b, ...input } : b))
+    .sort(byStart);
+  const booking = bookings.find((b) => b.id === bookingId);
+  // One linked entry follows the booking — the first, the one linkedChange reports and
+  // undo restores. A duplicate link (two offline "Ghi chi" merged) is left as it is
+  // rather than moved without a toast or undo (review PR #64).
+  const linkedId = trip.expenses.find((e) => e.bookingId === bookingId)?.id;
+  if (!prev || !booking || !linkedId) return touch({ ...trip, bookings });
+  const before = bookingExpenseFields(prev);
+  const after = bookingExpenseFields(booking);
+  const moved = (Object.keys(after) as (keyof typeof after)[]).some((k) => before[k] !== after[k]);
+  const expenses = trip.expenses.map((e) => {
+    if (e.id !== linkedId) return e;
+    if (!booking.cost) return { ...e, bookingId: undefined };
+    const note = e.note === prev.title ? booking.title : e.note;
+    return moved ? { ...e, ...after, note } : note === e.note ? e : { ...e, note };
   });
+  return touch({ ...trip, bookings, expenses });
 }
 
+/** Delete a booking together with the expense logged from it (restoreBooking brings both back). */
 export function deleteBooking(trip: Trip, bookingId: string): Trip {
-  return touch({ ...trip, bookings: trip.bookings.filter((b) => b.id !== bookingId) });
+  return touch({
+    ...trip,
+    bookings: trip.bookings.filter((b) => b.id !== bookingId),
+    expenses: trip.expenses.filter((e) => e.bookingId !== bookingId),
+  });
 }
 
 /**
  * Undo of deleteBooking (the card's "Xóa" toast): insert the booking back — the list
- * stays sorted by start, so the old index is meaningless and the sort places it.
- * No-op if the id is back already.
+ * stays sorted by start, so the old index is meaningless and the sort places it — and
+ * the expenses deleted with it. No-op if the id is back already.
  */
-export function restoreBooking(trip: Trip, booking: Booking): Trip {
+export function restoreBooking(trip: Trip, booking: Booking, expenses: Expense[] = []): Trip {
   if (trip.bookings.some((b) => b.id === booking.id)) return trip;
   if (roomFor.bookings(trip) === 0) return trip; // cap — see restoreExpense
-  return touch({ ...trip, bookings: [...trip.bookings, booking].sort(byStart) });
+  const back = expenses
+    .filter((e) => !trip.expenses.some((x) => x.id === e.id))
+    .slice(0, roomFor.expenses(trip));
+  return touch({
+    ...trip,
+    bookings: [...trip.bookings, booking].sort(byStart),
+    expenses: [...trip.expenses, ...back],
+  });
 }
 
 // ---------- Checklist (GĐ4) ----------

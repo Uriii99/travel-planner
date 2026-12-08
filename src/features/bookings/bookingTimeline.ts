@@ -1,6 +1,7 @@
+import { isStayLike } from '../../lib/bookingSpread';
 import { formatVnd } from '../../lib/money';
 import type { Booking } from '../../types/trip';
-import { BOOKING_TYPE_LABEL, timeOf } from './bookingTypes';
+import { BOOKING_TYPE_LABEL, knownType, timeOf } from './bookingTypes';
 
 /**
  * Bookings inside a day's timeline (owner-approved mockup booking-timeline.html).
@@ -11,6 +12,7 @@ import { BOOKING_TYPE_LABEL, timeOf } from './bookingTypes';
  * - flight / train / bus / other: one row on the departure day, at the departure time.
  * - hotel: "Nhận phòng" on the arrival day (start) and "Trả phòng" on the leaving day
  *   (end) — two rows, one booking.
+ * - rental: the same pair, "Nhận xe" / "Trả xe" (mockup booking-rental-split §1).
  */
 export type BookingEventKind = 'depart' | 'checkin' | 'checkout';
 
@@ -31,7 +33,7 @@ const RANK: Record<BookingEventKind, number> = { checkout: 0, depart: 1, checkin
 export function bookingEventsOn(bookings: Booking[], date: string): BookingEvent[] {
   const out: BookingEvent[] = [];
   for (const b of bookings) {
-    if (b.type === 'hotel') {
+    if (isStayLike(b.type)) {
       if (b.start.slice(0, 10) === date)
         out.push({ key: `${b.id}:in`, booking: b, kind: 'checkin', time: timeOf(b.start) });
       if (b.end && b.end.slice(0, 10) === date)
@@ -57,9 +59,11 @@ export function bookingEventsOn(bookings: Booking[], date: string): BookingEvent
 
 /** Visible label of a row: "Nhận phòng" / "Trả phòng" / the transport type. */
 export function bookingEventLabel(ev: BookingEvent): string {
-  if (ev.kind === 'checkin') return 'Nhận phòng';
-  if (ev.kind === 'checkout') return 'Trả phòng';
-  return ev.booking.type === 'other' ? 'Đặt chỗ' : BOOKING_TYPE_LABEL[ev.booking.type];
+  const car = ev.booking.type === 'rental';
+  if (ev.kind === 'checkin') return car ? 'Nhận xe' : 'Nhận phòng';
+  if (ev.kind === 'checkout') return car ? 'Trả xe' : 'Trả phòng';
+  const type = knownType(ev.booking.type);
+  return type === 'other' ? 'Đặt chỗ' : BOOKING_TYPE_LABEL[type];
 }
 
 /**

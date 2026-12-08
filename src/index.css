@@ -74,8 +74,12 @@
   --color-cat-stay-fill: #3dbe8b;
   --color-cat-ticket: #176b70;
   --color-cat-ticket-fill: #3fc1c9;
-  --color-cat-shopping: #4e6a70;
-  --color-cat-shopping-fill: #94aeb4;
+  /* shopping = violet: the old slate (#4e6a70 / #94aeb4) read as the same grey as "other". */
+  --color-cat-shopping: #6d28d9;
+  --color-cat-shopping-fill: #a78bfa;
+  /* booking (speed-dial "Đặt chỗ") keeps the old slate shopping tone. */
+  --color-cat-booking: #4e6a70;
+  --color-cat-booking-fill: #94aeb4;
   --color-cat-other: #5f6e82;
   --color-cat-other-fill: #b3bfc7;
 
@@ -342,21 +346,11 @@ input[type='password']::-ms-clear {
   display: none;
 }
 
-/* F17: over-planned bars in the per-day expense chart wear diagonal stripes, so "over"
-   is readable without perceiving the red hue (color is never the only channel). */
-.bar-stripes {
-  background-image: repeating-linear-gradient(
-    45deg,
-    rgba(255, 255, 255, 0.55) 0 2px,
-    transparent 2px 5px
-  );
-}
-
 /* Speed-dial action tints (owner-approved mockup): the app's chip recipe scaled up —
    solid PALE fill + deep same-hue icon, so colour differentiates without a rainbow of
    saturated fills (one solid accent per view stays on the main FAB). Hues are DERIVED
    from the cat tokens (pale fill / border mixed with white), so a token change follows
-   here: ticket-aqua, transport-amber, shopping-slate, stay-mint. Booking is not the
+   here: ticket-aqua, transport-amber, booking-slate, stay-mint. Booking is not the
    coral of food — red is kept for errors/danger (spec) (review UI-6). */
 .dial-activity {
   background: color-mix(in srgb, var(--color-cat-ticket-fill) 22%, white);
@@ -369,9 +363,9 @@ input[type='password']::-ms-clear {
   color: var(--color-cat-transport);
 }
 .dial-booking {
-  background: color-mix(in srgb, var(--color-cat-shopping-fill) 25%, white);
-  border-color: color-mix(in srgb, var(--color-cat-shopping-fill) 55%, white);
-  color: var(--color-cat-shopping);
+  background: color-mix(in srgb, var(--color-cat-booking-fill) 25%, white);
+  border-color: color-mix(in srgb, var(--color-cat-booking-fill) 55%, white);
+  color: var(--color-cat-booking);
 }
 .dial-item {
   background: color-mix(in srgb, var(--color-cat-stay-fill) 22%, white);

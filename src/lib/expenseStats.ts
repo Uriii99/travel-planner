@@ -1,4 +1,6 @@
-import type { Activity, Expense, ExpenseCategory, PaymentMethod, Trip } from '../types/trip';
+import { spreadAll } from './bookingSpread';
+import { daysBetween } from './dates';
+import type { Activity, Expense, ExpenseCategory, PaymentMethod } from '../types/trip';
 
 /** Pure statistics over a trip's expenses/bookings/planned costs — the numbers behind the
  * budget tab and end-of-trip report. Everything integer-VND, everything testable (GĐ4). */
@@ -32,63 +34,117 @@ export function byPaymentMethod(expenses: Expense[]): Record<PaymentMethod, numb
   return out;
 }
 
+/** Total per category for the given expenses, biggest first; empty categories left out. */
+export function categoryTotals(
+  expenses: Expense[],
+): { category: ExpenseCategory; amount: number }[] {
+  const sums = new Map<ExpenseCategory, number>();
+  for (const e of expenses) sums.set(e.category, (sums.get(e.category) ?? 0) + e.amount);
+  return [...sums.entries()]
+    .map(([category, amount]) => ({ category, amount }))
+    .sort((a, b) => b.amount - a.amount);
+}
+
+export type DayCategories = {
+  date: string;
+  total: number;
+  categories: { category: ExpenseCategory; amount: number }[];
+};
+
+/** Per-day category totals for the report — newest day first, like the expense list. A
+ *  spread entry (hotel nights, rental days) counts on each day it pays for. */
+export function categoryTotalsByDay(expenses: Expense[]): DayCategories[] {
+  const days = new Map<string, Expense[]>();
+  for (const e of spreadAll(expenses)) {
+    const list = days.get(e.date);
+    if (list) list.push(e);
+    else days.set(e.date, [e]);
+  }
+  return [...days.entries()]
+    .sort(([a], [b]) => b.localeCompare(a))
+    .map(([date, items]) => ({
+      date,
+      total: items.reduce((s, e) => s + e.amount, 0),
+      categories: categoryTotals(items),
+    }));
+}
+
+export type TripPhase = 'before' | 'during' | 'after';
+
 export type BudgetStats = {
   total: number;
   remaining: number | null; // null when no budget set
   percent: number | null; // 0..100+, null when no budget
-  avgPerDay: number; // over days elapsed or the full trip length, whichever is smaller
-  largest: Expense | null;
+  phase: TripPhase;
+  /** Trip length in days, never below 1 (an end date before the start counts as one day). */
+  tripDays: number;
+  /** During the trip: which day today is (1..tripDays); 0 before, tripDays after. */
+  dayIndex: number;
+  /** The average's divisor: trip days that have ENDED before today (after the trip: all). */
+  daysDone: number;
+  /**
+   * During: spend dated before today ÷ daysDone — today never counts, so the number holds
+   * still all day (it does not drop at midnight or jump on the day's first entry).
+   * After: every expense ÷ tripDays. null when no day has ended yet.
+   */
+  avgPerDay: number | null;
+  /** During: spend dated after today — left out of the average (that day has not come). */
+  futureTotal: number;
+  /** budget ÷ tripDays, null without a budget. */
+  budgetPerDay: number | null;
+  /** During: days left including today. */
+  daysLeft: number;
+  /** During, with budget left: remaining (all spend, future-dated too) ÷ daysLeft. */
+  perDayLeft: number | null;
 };
 
+/**
+ * The report's numbers (spec §5.4, mockup v9). All math in whole đồng; rounding happens
+ * only for display. `today` is YYYY-MM-DD in Vietnam time.
+ */
 export function budgetStats(
   expenses: Expense[],
   budget: number | undefined,
-  tripDays: number,
-  daysElapsed: number,
+  startDate: string,
+  endDate: string,
+  today: string,
 ): BudgetStats {
   const total = totalSpent(expenses);
-  const days = Math.max(1, Math.min(tripDays, Math.max(1, daysElapsed)));
-  const largest = expenses.length
-    ? expenses.reduce((max, e) => (e.amount > max.amount ? e : max), expenses[0]!)
-    : null;
+  const tripDays = Math.max(1, daysBetween(startDate, endDate) + 1);
+  const phase: TripPhase = today < startDate ? 'before' : today > endDate ? 'after' : 'during';
+  const dayIndex =
+    phase === 'before' ? 0 : phase === 'after' ? tripDays : daysBetween(startDate, today) + 1;
+  const daysDone = phase === 'during' ? dayIndex - 1 : dayIndex;
+  const remaining = budget !== undefined ? budget - total : null;
+  const daysLeft = phase === 'during' ? tripDays - dayIndex + 1 : 0;
+  let avgPerDay: number | null = null;
+  let futureTotal = 0;
+  if (phase === 'after') avgPerDay = Math.round(total / tripDays);
+  else if (phase === 'during') {
+    // Day by day, a spread entry counts on each night / day it pays for (a 3-night stay
+    // is not all spent on day 1) — the total is the same either way.
+    const parts = spreadAll(expenses);
+    futureTotal = totalSpent(parts.filter((e) => e.date > today));
+    if (daysDone > 0)
+      avgPerDay = Math.round(totalSpent(parts.filter((e) => e.date < today)) / daysDone);
+  }
   return {
     total,
-    remaining: budget !== undefined ? budget - total : null,
+    remaining,
     percent: budget ? Math.round((total / budget) * 100) : null,
-    avgPerDay: Math.round(total / days),
-    largest,
+    phase,
+    tripDays,
+    dayIndex,
+    daysDone,
+    avgPerDay,
+    futureTotal,
+    budgetPerDay: budget ? Math.round(budget / tripDays) : null,
+    daysLeft,
+    perDayLeft:
+      phase === 'during' && remaining !== null && remaining > 0
+        ? Math.round(remaining / daysLeft)
+        : null,
   };
-}
-
-/** Planned spend: sum of activity plannedCost + booking cost, per category-ish buckets and total. */
-export function plannedTotal(trip: Trip): { activities: number; bookings: number; total: number } {
-  const activities = sum(trip.days.flatMap((d) => d.activities.map((a) => a.plannedCost ?? 0)));
-  const bookings = sum(trip.bookings.map((b) => b.cost ?? 0));
-  return { activities, bookings, total: activities + bookings };
-}
-
-/** Planned vs actual per day: plannedCost of that day's activities + booking costs starting
- * that day vs expenses of that date. Days without any data on one side still appear. */
-export function plannedVsActualByDay(
-  trip: Trip,
-): { date: string; planned: number; actual: number }[] {
-  const dates = new Set<string>();
-  for (const d of trip.days) dates.add(d.date);
-  for (const e of trip.expenses) dates.add(e.date);
-  const plannedMap = new Map<string, number>();
-  for (const d of trip.days)
-    plannedMap.set(d.date, sum(d.activities.map((a) => a.plannedCost ?? 0)));
-  for (const b of trip.bookings) {
-    const date = b.start.slice(0, 10);
-    plannedMap.set(date, (plannedMap.get(date) ?? 0) + (b.cost ?? 0));
-  }
-  const actualMap = new Map<string, number>();
-  for (const e of trip.expenses) actualMap.set(e.date, (actualMap.get(e.date) ?? 0) + e.amount);
-  return [...dates].sort().map((date) => ({
-    date,
-    planned: plannedMap.get(date) ?? 0,
-    actual: actualMap.get(date) ?? 0,
-  }));
 }
 
 /** Activity category → expense category mapping (shared with the prefill logic — one place). */
@@ -104,29 +160,6 @@ const ACT_TO_EXP: Record<Activity['category'], ExpenseCategory> = {
 /** Expense category to prefill when logging a cost against an activity. */
 export const activityToExpenseCategory = (activity: Pick<Activity, 'category'>): ExpenseCategory =>
   ACT_TO_EXP[activity.category] ?? 'other';
-
-/** Planned vs actual per category: activities mapped through ACT_TO_EXP, bookings into their
- * natural bucket (transport for xe/tàu/máy bay, stay for hotel), expenses as recorded. */
-export function plannedVsActualByCategory(
-  trip: Trip,
-): { category: ExpenseCategory; planned: number; actual: number }[] {
-  const cats: ExpenseCategory[] = ['food', 'transport', 'stay', 'ticket', 'shopping', 'other'];
-  const planned = Object.fromEntries(cats.map((c) => [c, 0])) as Record<ExpenseCategory, number>;
-  const actual = Object.fromEntries(cats.map((c) => [c, 0])) as Record<ExpenseCategory, number>;
-  for (const d of trip.days)
-    for (const a of d.activities) planned[ACT_TO_EXP[a.category] ?? 'other'] += a.plannedCost ?? 0;
-  for (const b of trip.bookings) {
-    const cat: ExpenseCategory =
-      b.type === 'hotel' ? 'stay' : b.type === 'other' ? 'other' : 'transport';
-    planned[cat] += b.cost ?? 0;
-  }
-  for (const e of trip.expenses) actual[e.category] += e.amount;
-  return cats.map((category) => ({
-    category,
-    planned: planned[category],
-    actual: actual[category],
-  }));
-}
 
 /** The n largest expenses, biggest first (ties: newest first) — the report's "top khoản chi". */
 export function topExpenses(expenses: Expense[], n = 5): Expense[] {

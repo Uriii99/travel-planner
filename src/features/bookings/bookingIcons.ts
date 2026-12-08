@@ -1,5 +1,6 @@
 import {
   Bus,
+  Car,
   Hotel,
   LogIn,
   LogOut,
@@ -10,12 +11,14 @@ import {
 } from 'lucide-react';
 import type { BookingType } from '../../types/trip';
 import type { BookingEvent } from './bookingTimeline';
+import { knownType } from './bookingTypes';
 
 export const BOOKING_TYPE_ICON: Record<BookingType, LucideIcon> = {
   flight: Plane,
   train: TrainFront,
   bus: Bus,
   hotel: Hotel,
+  rental: Car,
   other: Ticket,
 };
 
@@ -29,4 +32,4 @@ export const EVENT_ICON: Record<EventIconKey, LucideIcon> = {
 };
 
 export const eventIconKey = (ev: BookingEvent): EventIconKey =>
-  ev.kind === 'depart' ? ev.booking.type : ev.kind;
+  ev.kind === 'depart' ? knownType(ev.booking.type) : ev.kind;

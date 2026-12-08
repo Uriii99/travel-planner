@@ -46,7 +46,16 @@ export function csvCell(value: string | number): string {
 /** Expenses as CSV, UTF-8 BOM so Excel shows Vietnamese correctly, CRLF line ends. */
 export function expensesCsv(trip: Trip): string {
   const actTitle = new Map(trip.days.flatMap((d) => d.activities.map((a) => [a.id, a.title])));
-  const header = ['Ngày', 'Danh mục', 'Thanh toán', 'Số tiền (VND)', 'Ghi chú', 'Hoạt động'];
+  const header = [
+    'Ngày',
+    'Danh mục',
+    'Thanh toán',
+    'Số tiền (VND)',
+    'Ghi chú',
+    'Hoạt động',
+    // Nights for a stay, days otherwise — neutral header (review PR #64).
+    'Chia (ngày/đêm)',
+  ];
   const rows = [...trip.expenses]
     .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt))
     .map((e) =>
@@ -57,6 +66,8 @@ export function expensesCsv(trip: Trip): string {
         e.amount,
         e.note ?? '',
         (e.activityId && actTitle.get(e.activityId)) || '',
+        // One row per payment; a spread entry says over how many days (empty = one).
+        e.spreadDays ?? '',
       ]
         .map(csvCell)
         .join(','),

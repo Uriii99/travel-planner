@@ -13,11 +13,13 @@ import {
   SkipForward,
   Train,
   Bus,
+  Car,
   Hotel,
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { spreadAll } from '../../lib/bookingSpread';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatDayMonth, formatTimeRange, weekdayVi } from '../../lib/dates';
 import { HERO_AMBER_CLS, TAPE_CLS } from '../../components/ui';
 import { Dialog } from '../../components/Dialog';
@@ -50,7 +52,14 @@ import { CategoryChip } from '../itinerary/ActivityCard';
 import { BookingEventCard } from '../bookings/BookingEventCard';
 import { bookingEventsOn, mergeTimeline } from '../bookings/bookingTimeline';
 
-const BOOKING_ICON = { flight: Plane, train: Train, bus: Bus, hotel: Hotel, other: Bed } as const;
+const BOOKING_ICON = {
+  flight: Plane,
+  train: Train,
+  bus: Bus,
+  hotel: Hotel,
+  rental: Car,
+  other: Bed,
+} as const;
 
 /**
  * The "Hôm nay" screen — designed for the trip itself: big one-thumb buttons, everything
@@ -227,7 +236,11 @@ function During({
   // Lookup by date, not array index — days can be sparse/reordered after edits (review 1.6).
   const day = trip.days.find((d) => d.date === date) ?? trip.days[dayIndex];
   const nowMin = vietnamMinutes(now);
-  const todaySpend = sumExpenses(expensesOn(trip.expenses, date));
+  // Spread entries count their share for the day, like the Chi tiêu tab's "Hôm nay".
+  const todaySpend = useMemo(
+    () => sumExpenses(expensesOn(spreadAll(trip.expenses), date)),
+    [trip.expenses, date],
+  );
   // Today's bookings join the remaining list by time (owner decision 2, mockup
   // booking-timeline.html) but never count toward progress, never become "Tiếp theo"
   // and never move to "Đã xong" — they have no tick.
