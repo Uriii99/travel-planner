@@ -90,6 +90,13 @@ export const spreadUnit = (type: string | undefined): string => (type === 'hotel
 export const perDayText = (amount: number, days: number, unit: string): string =>
   `${amount % days ? '~' : ''}${formatVndShort(Math.round(amount / days))}/${unit}`;
 
+/** Same stored fields (an absent key and an undefined one count as equal). */
+function sameFields(a: Expense | undefined, b: Expense): boolean {
+  if (!a) return false;
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof Expense>;
+  return [...keys].every((k) => a[k] === b[k]);
+}
+
 export type LinkedChange = {
   /** The booking as it was before the edit (what "Hoàn tác" puts back). */
   booking: Booking;
@@ -124,8 +131,26 @@ export function announceLinkedChange(
 ): void {
   if (!change?.after) return;
   const { booking, type, before, after } = change;
+  // "Hoàn tác": the booking as it was, and the entry as it was — but only while the entry
+  // is still what this edit left (a hand edit made meanwhile is not thrown away; review
+  // PR #64). Restoring the entry also restores its link after a removed price.
+  const undo = () =>
+    update((t) => {
+      if (!t.bookings.some((b) => b.id === booking.id)) return t;
+      const untouched = sameFields(
+        t.expenses.find((e) => e.id === before.id),
+        after,
+      );
+      // Optional keys spelled out first: a field the edit ADDED must go away again.
+      const blank = { end: undefined, code: undefined, place: undefined, note: undefined };
+      let next = updateBooking(t, booking.id, { ...blank, cost: undefined, ...booking });
+      if (untouched) next = updateExpense(next, before.id, { spreadDays: undefined, ...before });
+      return next;
+    });
   if (!after.bookingId) {
-    showToast(`Đã bỏ giá. Khoản chi ${formatVnd(before.amount)} vẫn giữ`, undefined, {
+    // A price cleared by mistake must not cut the link for good (review PR #64): undo
+    // brings it back; "Xóa luôn" stays for a price that really is gone.
+    showToast(`Đã bỏ giá. Khoản chi ${formatVnd(before.amount)} vẫn giữ`, undo, {
       label: 'Xóa luôn',
       keep: true,
       onClick: () =>
@@ -142,15 +167,5 @@ export function announceLinkedChange(
     before.amount === after.amount
       ? formatVnd(after.amount)
       : `${formatVnd(before.amount)} → ${formatVnd(after.amount)}`;
-  showToast(`Đã cập nhật khoản chi ${amount}${spread}`, () =>
-    update((t) => {
-      if (!t.bookings.some((b) => b.id === booking.id)) return t;
-      // Optional keys spelled out first: a field the edit ADDED must go away again.
-      const blank = { end: undefined, code: undefined, place: undefined, note: undefined };
-      let next = updateBooking(t, booking.id, { ...blank, cost: undefined, ...booking });
-      if (next.expenses.some((e) => e.id === before.id))
-        next = updateExpense(next, before.id, { spreadDays: undefined, ...before });
-      return next;
-    }),
-  );
+  showToast(`Đã cập nhật khoản chi ${amount}${spread}`, undo);
 }

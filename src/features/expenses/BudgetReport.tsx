@@ -359,11 +359,12 @@ const approx = (n: number) => `~${short(n)}`;
 function averagePill(s: BudgetStats): Pill {
   const label = s.phase === 'after' ? 'Trung bình cả chuyến' : 'Trung bình mỗi ngày';
   if (s.avgPerDay === null) {
+    // A one-day trip has no day 2: its average only exists once it is over (review PR #64).
     const note =
-      s.phase === 'before'
-        ? 'có từ ngày 2 của chuyến'
-        : s.tripDays === 1
-          ? 'có khi chuyến kết thúc'
+      s.tripDays === 1
+        ? 'có khi chuyến kết thúc'
+        : s.phase === 'before'
+          ? 'có từ ngày 2 của chuyến'
           : 'có từ mai (cần 1 ngày đã qua)';
     return { label, value: '—', note, tone: 'accent' };
   }

@@ -346,6 +346,15 @@ describe('Chi tiêu tab', () => {
     expect(card().textContent).toContain('1,5tr ÷ 3 ngày');
   });
 
+  it('code review: a one-day trip before it starts does not promise a "day 2"', () => {
+    const trip = seed({ startDate: '2026-08-12', endDate: '2026-08-12', expenses });
+    render(<BudgetReport trip={trip} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' }));
+    const card = screen.getByRole('region', { name: 'Tổng quan chi tiêu' });
+    expect(card.textContent).toContain('có khi chuyến kết thúc');
+    expect(card.textContent).not.toContain('ngày 2');
+  });
+
   it('code review: the divisor shown is the one used, even for a trip whose end is before its start', () => {
     const trip = seed({ startDate: '2026-08-10', endDate: '2026-08-08', expenses });
     vi.setSystemTime(new Date('2026-08-11T09:00:00+07:00'));

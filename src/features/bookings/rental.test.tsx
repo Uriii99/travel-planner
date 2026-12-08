@@ -187,7 +187,7 @@ describe('booking ↔ linked expense', () => {
     });
     expect(stored().bookings.map((b) => b.id)).toEqual(['meek']);
     expect(stored().expenses.some((x) => x.id === 'x-car')).toBe(false);
-    expect(toast()!.message).toBe('Đã xóa đặt chỗ và khoản chi 390.000đ');
+    expect(toast()!.message).toBe('Đã xóa “Thuê xe AB” và khoản chi 390.000đ');
     act(() => {
       toast()!.undo!();
     });
@@ -239,6 +239,74 @@ describe('review PR #64 — batch delete and a full expense list', () => {
     expect(toast()!.message).toBe(
       'Không khôi phục được khoản chi 390.000đ — đã đủ số khoản chi tối đa',
     );
+  });
+});
+
+describe('review PR #64 round 2 — undo and a booking deleted meanwhile', () => {
+  const edit = (patch: (dialog: HTMLElement) => void) => {
+    fireEvent.click(screen.getByRole('button', { name: 'Sửa Thuê xe AB' }));
+    const dialog = screen.getByRole('dialog', { name: 'Sửa đặt chỗ' });
+    patch(dialog);
+    return () =>
+      act(() => {
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu thay đổi' }));
+      });
+  };
+
+  it('a price cleared by mistake: undo brings back the price AND the link', () => {
+    seed();
+    render(<LiveBookings />);
+    edit((d) =>
+      fireEvent.change(within(d).getByLabelText(/Giá thuê/), { target: { value: '' } }),
+    )();
+    act(() => {
+      toast()!.undo!();
+    });
+    expect(stored().bookings.find((b) => b.id === 'car')!.cost).toBe(390_000);
+    expect(stored().expenses.find((x) => x.id === 'x-car')).toEqual(EXPENSES[1]);
+  });
+
+  it('undo keeps a hand edit of the entry made after the booking edit', () => {
+    seed();
+    render(<LiveBookings />);
+    edit((d) =>
+      fireEvent.change(within(d).getByLabelText(/Giá thuê/), { target: { value: '520k' } }),
+    )();
+    const undo = toast()!.undo!;
+    act(() => {
+      useTrips.setState({
+        trips: [
+          {
+            ...stored(),
+            expenses: stored().expenses.map((x) =>
+              x.id === 'x-car' ? { ...x, paymentMethod: 'card' as const } : x,
+            ),
+          },
+        ],
+      });
+    });
+    act(() => {
+      undo();
+    });
+    expect(stored().bookings.find((b) => b.id === 'car')!.cost).toBe(390_000);
+    expect(stored().expenses.find((x) => x.id === 'x-car')!.paymentMethod).toBe('card');
+  });
+
+  it('Bookings tab: saving a booking deleted meanwhile says so and changes nothing', () => {
+    seed();
+    render(<LiveBookings />);
+    const save = edit((d) =>
+      fireEvent.change(within(d).getByLabelText(/Ghi chú/), { target: { value: 'x' } }),
+    );
+    act(() => {
+      useTrips.setState({
+        trips: [{ ...stored(), bookings: stored().bookings.filter((b) => b.id !== 'car') }],
+      });
+    });
+    const before = stored();
+    save();
+    expect(stored()).toBe(before);
+    expect(toast()!.message).toBe('Không lưu được — đặt chỗ này đã bị xóa');
   });
 });
 

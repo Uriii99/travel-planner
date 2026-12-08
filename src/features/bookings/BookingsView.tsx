@@ -185,12 +185,7 @@ export function BookingsView({
     // Every linked expense the batch took with it, not just this delete's (review PR #64).
     const paid = items.reduce((s, it) => s + it.expenses.reduce((a, e) => a + e.amount, 0), 0);
     const what = items.length > 1 ? `${items.length} đặt chỗ` : `“${b.title}”`;
-    showToast(
-      paid
-        ? `Đã xóa ${items.length > 1 ? what : 'đặt chỗ'} và khoản chi ${formatVnd(paid)}`
-        : `Đã xóa ${what}`,
-      undo,
-    );
+    showToast(paid ? `Đã xóa ${what} và khoản chi ${formatVnd(paid)}` : `Đã xóa ${what}`, undo);
   };
 
   const card = (b: Booking) => (
@@ -264,8 +259,15 @@ export function BookingsView({
             const editId = form.edit?.id;
             let addedId: string | undefined;
             let change: LinkedChange | null = null;
+            let gone = false;
             updateTrip(trip.id, (t) => {
               if (editId) {
+                // Deleted elsewhere (sync, another tab) while the form was open: do not bump
+                // the trip for nothing — say why the edit went nowhere (same as TripPage).
+                if (!t.bookings.some((b) => b.id === editId)) {
+                  gone = true;
+                  return t;
+                }
                 const next = updateBooking(t, editId, input);
                 change = linkedChange(t, next, editId);
                 return next;
@@ -278,7 +280,8 @@ export function BookingsView({
               return next;
             });
             // An expense logged from it followed the edit — say so, with undo.
-            if (editId) announceLinkedChange((fn) => updateTrip(trip.id, fn), change);
+            if (gone) showToast('Không lưu được — đặt chỗ này đã bị xóa');
+            else if (editId) announceLinkedChange((fn) => updateTrip(trip.id, fn), change);
             // One-tap expense logging (owner decision — see bookingExpense.ts): only on
             // ADD, only when a price was typed. Edit never re-offers: the money reality
             // of an existing booking is the user's own to track.
