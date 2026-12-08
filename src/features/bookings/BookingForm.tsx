@@ -115,18 +115,14 @@ export function BookingForm({
     <>
       <Dialog open onClose={onClose} title={initial ? 'Sửa đặt chỗ' : 'Thêm đặt chỗ'}>
         <div className="space-y-3 px-5 pt-1 pb-5">
-          <div
-            className="grid grid-cols-3 gap-1.5 sm:grid-cols-6"
-            role="group"
-            aria-label="Loại đặt chỗ"
-          >
+          <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Loại đặt chỗ">
             {BOOKING_TYPES.map((t) => (
               <button
                 key={t}
                 type="button"
                 onClick={() => set({ type: t })}
                 aria-pressed={v.type === t}
-                className={`min-h-11 text-sm ${pickerCls(v.type === t)}`}
+                className={`min-h-11 whitespace-nowrap px-2 text-sm ${pickerCls(v.type === t)}`}
               >
                 {BOOKING_TYPE_LABEL[t]}
               </button>

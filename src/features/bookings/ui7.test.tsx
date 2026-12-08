@@ -50,13 +50,14 @@ describe('F15 — booking form labels', () => {
     expect(screen.getByText('Địa điểm')).toBeDefined();
   });
 
-  it('type picker is roomy: 3 columns on phones, 6 from sm up, no sub-caption text', () => {
+  it('type picker: 3 equal columns at every width, labels never wrap, no sub-caption text', () => {
     render(<BookingForm trip={trip()} onSave={() => {}} onClose={() => {}} />);
     const group = screen.getByRole('group', { name: 'Loại đặt chỗ' });
     expect(group.className).toContain('grid-cols-3');
-    expect(group.className).toContain('sm:grid-cols-6');
+    expect(group.className).not.toContain('sm:grid-cols-6');
     for (const btn of within(group).getAllByRole('button')) {
       expect(btn.className).toContain('min-h-11');
+      expect(btn.className).toContain('whitespace-nowrap');
       expect(btn.className).not.toContain('text-xs');
     }
   });
