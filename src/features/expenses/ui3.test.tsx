@@ -401,23 +401,32 @@ describe('Chi tiêu tab', () => {
     expect(screen.getByText('Chưa đặt ngân sách')).toBeDefined();
   });
 
-  it('review UI-4: the bar keeps a budget-level cue and the percent is visible again', () => {
+  it('#68: the bar carries no status colour; the status is an icon + text line and the 100% mark is on the bar', () => {
     const ok = seed({ budget: 5_000_000, expenses });
     const { unmount } = render(<BudgetReport trip={ok} />);
     expect(screen.getByTestId('budget-percent').textContent).toBe('30%');
-    expect(screen.getByRole('progressbar').className).not.toMatch(/ring-(red|amber)/);
+    expect(screen.getByRole('progressbar').className).not.toMatch(/ring-/);
+    expect(screen.queryByTestId('budget-status')).toBeNull();
     unmount();
+    // 1.500.000 spent / 1.700.000 budget = 88%: near budget → text + icon, mark at 100%
+    const warn = seed({ budget: 1_700_000, expenses });
+    const warnRender = render(<BudgetReport trip={warn} />);
+    expect(screen.getByTestId('budget-status').textContent).toBe('Sắp chạm ngân sách');
+    warnRender.unmount();
+    // 1.500.000 / 1.000.000 = 150%: over → text + icon; the 100% mark sits at 1/1.5 of the bar
     const over = seed({ budget: 1_000_000, expenses });
     render(<BudgetReport trip={over} />);
     expect(screen.getByTestId('budget-percent').textContent).toBe('150%');
     expect(screen.getByTestId('budget-percent').className).toContain('text-red-600');
-    // Over budget is on the BAR itself, not only in the text line under it.
-    expect(screen.getByRole('progressbar').className).toContain('ring-red-500');
+    expect(screen.getByTestId('budget-status').textContent).toBe('Vượt ngân sách');
+    expect(screen.getByTestId('budget-tick').style.left).toMatch(/^66\.6/);
   });
 
   it('list labels imported entries "từ file"; the inline add lives at the END of the list', () => {
     const onAdd = vi.fn();
     render(<ExpensesView trip={seed({ expenses })} onAdd={onAdd} onEdit={() => {}} />);
+    // #69: days are folded outside the trip; open them to read the rows.
+    fireEvent.click(screen.getByRole('button', { name: 'Mở tất cả' }));
     expect(screen.getAllByText('từ file')).toHaveLength(1);
     // Review round 5 supersedes UI-6's no-inline rule: the add is back but at the bottom
     // of the list (the itinerary's bottom-of-day pattern) — never next to the numbers.
@@ -466,6 +475,7 @@ describe('Chi tiêu tab', () => {
     );
 
     // Press a category chip → only matching rows stay; all three expenses listed before.
+    fireEvent.click(screen.getByRole('button', { name: 'Mở tất cả' }));
     expect(screen.getAllByTestId('expense-title')).toHaveLength(3);
     fireEvent.click(within(catGroup).getByRole('button', { name: 'Lưu trú' }));
     expect(
@@ -540,10 +550,12 @@ describe('Chi tiêu tab', () => {
     it('an active date filter stays visible after its day loses every expense', () => {
       const trip = seed({ expenses: twoDays });
       const { rerender } = render(<ExpensesView trip={trip} onAdd={() => {}} onEdit={() => {}} />);
-      fireEvent.click(screen.getByRole('button', { name: /09\/08/ }));
+      const dateChip = () =>
+        within(screen.getByRole('group', { name: 'Ngày' })).getByRole('button', { name: /09\/08/ });
+      fireEvent.click(dateChip());
       const fewer = { ...trip, expenses: [twoDays[1]!] }; // only 08/08 left
       rerender(<ExpensesView trip={fewer} onAdd={() => {}} onEdit={() => {}} />);
-      const chip = screen.getByRole('button', { name: /09\/08/ });
+      const chip = dateChip();
       expect(chip.getAttribute('aria-pressed')).toBe('true'); // the reason is on screen…
       fireEvent.click(chip); // …and can be tapped off
       expect(screen.queryByText(/Không có khoản chi nào khớp bộ lọc/)).toBeNull();

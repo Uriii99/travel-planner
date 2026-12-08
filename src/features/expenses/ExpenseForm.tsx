@@ -25,6 +25,8 @@ import type { Expense, ExpenseCategory, PaymentMethod, Trip } from '../../types/
 export type ExpensePrefill = {
   activityId?: string;
   category?: ExpenseCategory;
+  /** Day a quick entry starts on (a day's own "+ Thêm chi tiêu"); default today. */
+  date?: string;
   edit?: Expense;
 };
 
@@ -57,7 +59,7 @@ export function ExpenseForm({
     editing?.category ?? prefill.category ?? 'food',
   );
   const [method, setMethod] = useState<PaymentMethod>(editing?.paymentMethod ?? rememberedMethod());
-  const [date, setDate] = useState(editing?.date ?? todayInVietnam());
+  const [date, setDate] = useState(editing?.date ?? prefill.date ?? todayInVietnam());
   const [note, setNote] = useState(editing?.note ?? '');
   // "Chia đều cho N ngày" (mockup booking-rental-split §2): one payment the report and
   // "Hôm nay" spread over N days from the entry's date. 1 = not spread (stored as absent).

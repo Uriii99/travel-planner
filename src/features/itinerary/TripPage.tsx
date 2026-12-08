@@ -33,9 +33,8 @@ import { SectionBoundary } from '../../components/SectionBoundary';
 import { Z } from '../../lib/z';
 import { LG_QUERY, useMediaQuery } from '../../lib/useMediaQuery';
 import { useSync } from '../../store/sync';
-import { NotFound } from '../../components/NotFound';
 import { formatDateRange, todayInVietnam } from '../../lib/dates';
-import { linkClick } from '../../lib/router';
+import { linkClick, navigate } from '../../lib/router';
 import {
   announceLinkedChange,
   bookingExpenseAction,
@@ -199,11 +198,15 @@ export function TripPage({ id }: { id: string }) {
     };
   }, [reveal]);
 
-  // A trip link opened on a new device during its first sync: the trip may simply not be
-  // here YET — show the loading shape, not a 404 that says it may have been deleted
-  // (review PR #55).
-  if (!trip)
-    return firstPull ? <StartSkeleton /> : <NotFound message="Không tìm thấy kế hoạch này." />;
+  // A trip the account does not have once the first sync is over (an old tab's URL after a
+  // sign-in switch, a deleted trip): nothing left to wait for, so go to the list instead of
+  // a dead end (#66). During the first sync the trip may simply not be here YET — loading shape.
+  useEffect(() => {
+    if (trip || firstPull) return;
+    showToast('Kế hoạch này không còn trên tài khoản của bạn');
+    navigate('/', { replace: true });
+  }, [trip, firstPull]);
+  if (!trip) return firstPull ? <StartSkeleton /> : null;
 
   const editedBooking = bookingEdit ? trip.bookings.find((b) => b.id === bookingEdit) : undefined;
 
@@ -308,7 +311,7 @@ export function TripPage({ id }: { id: string }) {
           <div className="mx-auto max-w-3xl">
             <ExpensesView
               trip={trip}
-              onAdd={() => setExpenseForm({})}
+              onAdd={(date) => setExpenseForm(date ? { date } : {})}
               onEdit={(e: Expense) => setExpenseForm({ edit: e })}
               reveal={reveal}
             />

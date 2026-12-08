@@ -1,5 +1,5 @@
 import { BudgetReport } from './BudgetReport';
-import { Pencil, Plus, Trash2, TriangleAlert, Wallet } from 'lucide-react';
+import { ChevronDown, Pencil, Plus, Trash2, TriangleAlert, Wallet } from 'lucide-react';
 import {
   CATEGORY_CHIP,
   EXPENSE_CATEGORIES,
@@ -8,10 +8,11 @@ import {
   PAYMENT_METHOD_LABEL,
   PAYMENT_METHODS,
 } from './categories';
-import { useEffect, useId, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import { Button } from '../../components/Button';
 import { Chip } from '../../components/Chip';
-import { formatDayMonth, weekdayVi } from '../../lib/dates';
+import { formatDayMonth, todayInVietnam, weekdayVi } from '../../lib/dates';
+import { getTripPhase } from '../../lib/tripPhase';
 import { formatVnd } from '../../lib/money';
 import { isOutsideTrip } from '../../lib/tripRange';
 import { sumExpenses } from '../../lib/todayLogic';
@@ -49,7 +50,8 @@ export function ExpensesView({
   reveal = null,
 }: {
   trip: Trip;
-  onAdd: () => void;
+  /** Optional date: a day's own "+ Thêm chi tiêu" pre-fills it. */
+  onAdd: (date?: string) => void;
   onEdit: (expense: Expense) => void;
   /** TripPage's pending "Xem" target — used only to lift filters that would hide it. */
   reveal?: { tab: string; id: string; auto?: boolean } | null;
@@ -59,6 +61,9 @@ export function ExpensesView({
   const [catFilter, setCatFilter] = useState<ExpenseCategory | ''>('');
   const [payFilter, setPayFilter] = useState<PaymentMethod | ''>('');
   const [dateFilter, setDateFilter] = useState('');
+  // #69: explicit open/closed choices; anything not set follows the trip-phase default.
+  const [toggled, setToggled] = useState<Record<string, boolean>>({});
+  const [outsideToggle, setOutsideToggle] = useState<boolean | undefined>(undefined);
 
   const filtering = Boolean(catFilter || payFilter || dateFilter);
   const sorted = filterExpenses(trip.expenses, {
@@ -171,6 +176,39 @@ export function ExpensesView({
     byDate.set(e.date, list);
   }
 
+  // #69: days fold by the trip phase — during the trip only today is open, before/after
+  // everything is folded. A tap overrides that; a filter or a "Xem" target opens the day
+  // holding the match. Days outside the trip range collect in one folded block at the bottom.
+  const today = todayInVietnam();
+  const during = getTripPhase(trip).phase === 'during';
+  const revealDate = reveal ? trip.expenses.find((e) => e.id === reveal.id)?.date : undefined;
+  const isOpen = (
+    date: string,
+    fallback = filtering || date === revealDate || (during && date === today),
+  ) => toggled[date] ?? fallback;
+  const entries = [...byDate.entries()];
+  const inRange = entries.filter(([d]) => !isOutsideTrip(trip, d));
+  const outside = entries.filter(([d]) => isOutsideTrip(trip, d));
+  // In the trip, today always has a group (even empty) so it can take a quick entry.
+  if (during && !filtering && trip.expenses.length > 0 && !byDate.has(today))
+    inRange.push([today, []]);
+  inRange.sort(([a], [b]) => b.localeCompare(a));
+  const outsideOpenNow =
+    outsideToggle ?? (filtering || (revealDate !== undefined && isOutsideTrip(trip, revealDate)));
+  const groupsToShow = [
+    ...inRange.map(([date, items]) => ({ date, items, out: false, open: isOpen(date) })),
+    ...outside.map(([date, items]) => ({ date, items, out: true, open: isOpen(date, true) })),
+  ];
+  const firstOut = groupsToShow.findIndex((g) => g.out);
+  const dayKeys = inRange.map(([d]) => d);
+  const allDaysOpen = dayKeys.every((d) => isOpen(d));
+  const setAllDays = (open: boolean) =>
+    setToggled(Object.fromEntries(dayKeys.map((d) => [d, open])));
+  const toggleDay = (date: string, open: boolean) => setToggled((t) => ({ ...t, [date]: open }));
+  const inTotal = inRange.reduce((s, [, items]) => s + sumExpenses(items), 0);
+  const outsideTotal = outside.reduce((s, [, items]) => s + sumExpenses(items), 0);
+  const outsideCount = outside.reduce((n, [, items]) => n + items.length, 0);
+
   return (
     <div className="space-y-4">
       {/* The speed dial ("+ Chi tiêu") owns quick-add on this tab (UI-6 — the old inline
@@ -260,6 +298,23 @@ export function ExpensesView({
         </div>
       )}
 
+      {dayKeys.length > 0 && (
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs text-slate-500 tabular-nums">
+            {outside.length > 0 &&
+              !filtering &&
+              `${formatVnd(inTotal)} trong chuyến · ${formatVnd(outsideTotal)} ngoài kế hoạch`}
+          </p>
+          <button
+            type="button"
+            onClick={() => setAllDays(!allDaysOpen)}
+            className="min-h-11 shrink-0 px-3 text-sm font-medium text-brand-700 outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
+          >
+            {allDaysOpen ? 'Thu gọn tất cả' : 'Mở tất cả'}
+          </button>
+        </div>
+      )}
+
       {sorted.length === 0 && filtering ? (
         <div className="rounded-card border-2 border-dashed border-slate-300 py-8 text-center text-sm text-slate-500">
           Không có khoản chi nào khớp bộ lọc.{' '}
@@ -274,97 +329,152 @@ export function ExpensesView({
           <p className="mt-1 text-sm text-slate-500">
             Bấm "+ Chi tiêu" để ghi khoản đầu tiên — mất chưa tới 10 giây.
           </p>
-          <Button onClick={onAdd} className="mt-4 min-h-11">
+          <Button onClick={() => onAdd()} className="mt-4 min-h-11">
             <Plus size={16} /> Ghi chi tiêu
           </Button>
         </div>
       ) : (
-        [...byDate.entries()].map(([date, items]) => (
-          <section key={date} className="overflow-hidden rounded-card border bg-white">
-            <header className="flex items-center justify-between border-b bg-slate-50 px-4 py-2.5">
-              <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
-                {weekdayVi(date)}, {formatDayMonth(date)}
-                {/* Issue #61: an entry dated outside the trip range says so on its group. */}
-                {isOutsideTrip(trip, date) && (
-                  <Chip tone="amber">
-                    <TriangleAlert size={12} aria-hidden="true" />
-                    Ngoài kế hoạch
-                  </Chip>
-                )}
-              </p>
-              <p className="text-sm font-semibold text-slate-700 tabular-nums">
-                {formatVnd(sumExpenses(items))}
-              </p>
-            </header>
-            <ul className="divide-y">
-              {items.map((e) => {
-                const Icon = EXPENSE_CATEGORY_ICON[e.category];
-                return (
-                  <li
-                    key={e.id}
-                    data-reveal-id={e.id}
-                    className="flex items-center gap-3 px-4 py-2.5"
+        groupsToShow.map(({ date, items, out, open }, i) => (
+          <Fragment key={date}>
+            {out && i === firstOut && (
+              <button
+                type="button"
+                aria-expanded={outsideOpenNow}
+                onClick={() => setOutsideToggle(!outsideOpenNow)}
+                className="flex min-h-11 w-full items-center justify-between gap-2 rounded-card border bg-white px-4 py-2.5 text-left text-sm"
+              >
+                <span className="flex flex-wrap items-center gap-2 font-medium">
+                  <ChevronDown
+                    size={14}
+                    aria-hidden="true"
+                    className={`transition-transform ${outsideOpenNow ? 'rotate-180' : ''}`}
+                  />
+                  Ngoài kế hoạch
+                  <span className="text-xs font-normal text-slate-500">{outsideCount} khoản</span>
+                </span>
+                <span className="font-semibold text-slate-700 tabular-nums">
+                  {formatVnd(outsideTotal)}
+                </span>
+              </button>
+            )}
+            {(!out || outsideOpenNow) && (
+              <section className="overflow-hidden rounded-card border bg-white">
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  aria-controls={`day-${date}`}
+                  onClick={() => toggleDay(date, !open)}
+                  className="flex w-full items-center justify-between gap-2 border-b bg-slate-50 px-4 py-2.5 text-left"
+                >
+                  <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                    <ChevronDown
+                      size={14}
+                      aria-hidden="true"
+                      className={`transition-transform ${open ? 'rotate-180' : ''}`}
+                    />
+                    {weekdayVi(date)}, {formatDayMonth(date)}
+                    <span className="text-xs font-normal text-slate-500">
+                      {items.length > 0 ? `${items.length} khoản` : 'Chưa có khoản chi'}
+                    </span>
+                    {/* Issue #61: an entry dated outside the trip range says so on its group. */}
+                    {out && (
+                      <Chip tone="amber">
+                        <TriangleAlert size={12} aria-hidden="true" />
+                        Ngoài kế hoạch
+                      </Chip>
+                    )}
+                  </span>
+                  <span className="text-sm font-semibold text-slate-700 tabular-nums">
+                    {formatVnd(sumExpenses(items))}
+                  </span>
+                </button>
+                {open && items.length === 0 && (
+                  <div
+                    id={`day-${date}`}
+                    className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm text-slate-500"
                   >
-                    {/* Category icon cell (UI-6 mockup): one tinted square per row — scannable
+                    Chưa có khoản chi hôm nay
+                    <Button onClick={() => onAdd(date)} className="min-h-11">
+                      <Plus size={16} /> Thêm chi tiêu
+                    </Button>
+                  </div>
+                )}
+                {open && items.length > 0 && (
+                  <ul id={`day-${date}`} className="divide-y">
+                    {items.map((e) => {
+                      const Icon = EXPENSE_CATEGORY_ICON[e.category];
+                      return (
+                        <li
+                          key={e.id}
+                          data-reveal-id={e.id}
+                          className="flex items-center gap-3 px-4 py-2.5"
+                        >
+                          {/* Category icon cell (UI-6 mockup): one tinted square per row — scannable
                       at a glance, and it replaces both responsive text chips (the B19 squeeze
                       is gone with them). The category still appears as TEXT in the meta line
                       whenever the title is a note — an icon alone is not self-explanatory. */}
-                    <span
-                      aria-hidden="true"
-                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${CATEGORY_CHIP[e.category]}`}
-                    >
-                      <Icon size={16} />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p
-                        data-testid="expense-title"
-                        className="line-clamp-3 text-sm font-medium break-words sm:line-clamp-2"
-                        title={e.note || undefined}
-                      >
-                        {e.note || EXPENSE_CATEGORY_LABEL[e.category]}
-                      </p>
-                      <p className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
-                        {e.note && `${EXPENSE_CATEGORY_LABEL[e.category]} · `}
-                        {PAYMENT_METHOD_LABEL[e.paymentMethod]}
-                        {e.source === 'import' && (
-                          <Chip tone="slate" className="px-1.5 py-0 text-caption">
-                            từ file
-                          </Chip>
-                        )}
-                        {/* Paid once, used over several days (mockup booking-rental-split
+                          <span
+                            aria-hidden="true"
+                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${CATEGORY_CHIP[e.category]}`}
+                          >
+                            <Icon size={16} />
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <p
+                              data-testid="expense-title"
+                              className="line-clamp-3 text-sm font-medium break-words sm:line-clamp-2"
+                              title={e.note || undefined}
+                            >
+                              {e.note || EXPENSE_CATEGORY_LABEL[e.category]}
+                            </p>
+                            <p className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                              {e.note && `${EXPENSE_CATEGORY_LABEL[e.category]} · `}
+                              {PAYMENT_METHOD_LABEL[e.paymentMethod]}
+                              {e.source === 'import' && (
+                                <Chip tone="slate" className="px-1.5 py-0 text-caption">
+                                  từ file
+                                </Chip>
+                              )}
+                              {/* Paid once, used over several days (mockup booking-rental-split
                             §3, list option A): the row stays the payment, the chip says how
                             the report and "Hôm nay" spread it. */}
-                        {e.spreadDays !== undefined && e.spreadDays > 1 && (
-                          <Chip tone="brand" className="px-1.5 py-0 text-caption tabular-nums">
-                            Chia {e.spreadDays} {unitOf(e)} ·{' '}
-                            {perDayText(e.amount, e.spreadDays, unitOf(e))}
-                          </Chip>
-                        )}
-                      </p>
-                    </div>
-                    <span className="shrink-0 text-sm font-semibold whitespace-nowrap tabular-nums">
-                      {formatVnd(e.amount)}
-                    </span>
-                    <button
-                      onClick={() => onEdit(e)}
-                      aria-label="Sửa khoản chi"
-                      // 36 px targets (were 27): thumb-sized without crowding the amount.
-                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-chip text-slate-500 hover:bg-slate-100 hover:text-slate-600"
-                    >
-                      <Pencil size={15} />
-                    </button>
-                    <button
-                      onClick={() => removeExpense(e)}
-                      aria-label="Xóa khoản chi"
-                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-chip text-slate-500 hover:bg-red-50 hover:text-red-600"
-                    >
-                      <Trash2 size={15} />
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
+                              {e.spreadDays !== undefined && e.spreadDays > 1 && (
+                                <Chip
+                                  tone="brand"
+                                  className="px-1.5 py-0 text-caption tabular-nums"
+                                >
+                                  Chia {e.spreadDays} {unitOf(e)} ·{' '}
+                                  {perDayText(e.amount, e.spreadDays, unitOf(e))}
+                                </Chip>
+                              )}
+                            </p>
+                          </div>
+                          <span className="shrink-0 text-sm font-semibold whitespace-nowrap tabular-nums">
+                            {formatVnd(e.amount)}
+                          </span>
+                          <button
+                            onClick={() => onEdit(e)}
+                            aria-label="Sửa khoản chi"
+                            // 36 px targets (were 27): thumb-sized without crowding the amount.
+                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-chip text-slate-500 hover:bg-slate-100 hover:text-slate-600"
+                          >
+                            <Pencil size={15} />
+                          </button>
+                          <button
+                            onClick={() => removeExpense(e)}
+                            aria-label="Xóa khoản chi"
+                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-chip text-slate-500 hover:bg-red-50 hover:text-red-600"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </section>
+            )}
+          </Fragment>
         ))
       )}
 
@@ -376,7 +486,7 @@ export function ExpensesView({
         <button
           type="button"
           data-add-expense=""
-          onClick={onAdd}
+          onClick={() => onAdd()}
           className="inline-flex w-full items-center justify-center gap-1.5 rounded-btn border-2 border-dashed border-field py-3 text-sm font-medium text-slate-500 hover:border-brand-400 hover:text-brand-700"
         >
           <Plus size={16} />

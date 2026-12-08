@@ -285,7 +285,20 @@ describe('review PR #55', () => {
     cleanup();
     useSync.setState({ pulling: false });
     render(<TripPage id="not-here-yet" />);
-    expect(screen.getByText('Không tìm thấy kế hoạch này.')).toBeDefined();
+    expect(screen.queryByText('Không tìm thấy kế hoạch này.')).toBeNull();
+  });
+
+  it('a trip link that is not on this account once the first sync is done goes to the list (#66)', () => {
+    window.history.replaceState(null, '', '/trip/not-here-yet');
+    useTrips.setState({ trips: [], hydrated: true });
+    useSync.setState({ pulling: false });
+    render(<TripPage id="not-here-yet" />);
+    expect(window.location.pathname).toBe('/');
+    expect(screen.queryByText('Không tìm thấy kế hoạch này.')).toBeNull();
+    expect(useToast.getState().toast?.message).toBe(
+      'Kế hoạch này không còn trên tài khoản của bạn',
+    );
+    window.history.replaceState(null, '', '/');
   });
 
   it('import steps tell screen readers the step number and which are done', () => {

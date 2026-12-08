@@ -1,4 +1,4 @@
-import { ChevronDown, Copy, Download, Pencil } from 'lucide-react';
+import { ChevronDown, Copy, Download, Pencil, TriangleAlert } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { btnPrimary, btnSecondary, CARD_CLS, INPUT_CLS } from '../../components/ui';
 import { Dialog } from '../../components/Dialog';
@@ -27,16 +27,10 @@ import type { Expense, ExpenseCategory, PaymentMethod, Trip } from '../../types/
 import { CATEGORY_FILL, EXPENSE_CATEGORY_LABEL, PAYMENT_METHOD_LABEL } from './categories';
 
 /**
- * The bar's segments are category colours, so how close the budget is lives on the bar's
- * OUTLINE and on the visible percent (review UI-4: an over-budget bar looked like a 99 %
- * one). Ring = box-shadow, not clipped by the bar's overflow-hidden.
+ * #68: the bar's segments are category colours, so the budget level is NOT drawn as a
+ * colour on the bar. It is an icon + text line above the bar (never colour alone), and the
+ * bar is scaled to max(budget, spent) with a 100% mark, so an overspend is visibly longer.
  */
-const LEVEL_RING: Record<BudgetLevel, string> = {
-  none: '',
-  ok: '',
-  warn: 'ring-2 ring-amber-400 ring-offset-1',
-  over: 'ring-2 ring-red-500 ring-offset-1',
-};
 const LEVEL_TEXT: Record<BudgetLevel, string> = {
   none: 'text-slate-500',
   ok: 'text-slate-500',
@@ -101,6 +95,8 @@ export function BudgetReport({ trip }: { trip: Trip }) {
   const remaining = stats.remaining ?? 0;
   const level = budgetLevel(stats.total, trip.budget);
   const hasBudget = trip.budget !== undefined && trip.budget > 0;
+  // #68: the bar spans max(budget, spent) so an overspend stays visible past the 100% mark.
+  const barScale = Math.max(trip.budget ?? 0, stats.total, 1);
   // Today's share, spread entries included (owner decision, mockup booking-rental-split
   // §3): night 2 of a 3-night stay counts today — the list still shows the payment on the
   // day it was made, so the line under it names where the spread part comes from.
@@ -183,8 +179,17 @@ export function BudgetReport({ trip }: { trip: Trip }) {
         )}
         {hasBudget && stats.percent !== null && (
           <div className="mt-3">
+            {(level === 'warn' || level === 'over') && (
+              <p
+                className={`mb-1.5 flex items-center gap-1 text-sm font-semibold ${LEVEL_TEXT[level]}`}
+                data-testid="budget-status"
+              >
+                <TriangleAlert size={14} aria-hidden="true" />
+                {level === 'over' ? 'Vượt ngân sách' : 'Sắp chạm ngân sách'}
+              </p>
+            )}
             <div
-              className={`flex h-2.5 overflow-hidden rounded-full bg-brand-100 ${LEVEL_RING[level]}`}
+              className="relative flex h-2.5 overflow-hidden rounded-full bg-brand-100"
               role="progressbar"
               aria-label="Đã dùng ngân sách"
               aria-valuemin={0}
@@ -199,11 +204,15 @@ export function BudgetReport({ trip }: { trip: Trip }) {
                     key={c}
                     aria-hidden="true"
                     className={`h-full transition-all ${CATEGORY_FILL[c]}`}
-                    style={{
-                      width: `${Math.min(100, ((cats[c] ?? 0) / Math.max(1, trip.budget!)) * 100)}%`,
-                    }}
+                    style={{ width: `${((cats[c] ?? 0) / barScale) * 100}%` }}
                   />
                 ))}
+              <div
+                aria-hidden="true"
+                data-testid="budget-tick"
+                className="absolute inset-y-0 w-0.5 bg-slate-800"
+                style={{ left: `${Math.min(99.5, (trip.budget! / barScale) * 100)}%` }}
+              />
             </div>
             <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
               {(Object.keys(EXPENSE_CATEGORY_LABEL) as ExpenseCategory[])
@@ -223,9 +232,6 @@ export function BudgetReport({ trip }: { trip: Trip }) {
                   </span>
                 ))}
             </div>
-            {level === 'warn' && (
-              <p className="mt-1.5 text-xs font-semibold text-amber-700">Sắp chạm ngân sách.</p>
-            )}
           </div>
         )}
         {!hasBudget && (

@@ -430,6 +430,7 @@ describe('review PR #64 round 4', () => {
       expenses: [e('h', '2026-01-15', 600_000, { category: 'stay', spreadDays: 3 })],
     });
     render(<ExpensesView trip={trip} onAdd={() => {}} onEdit={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Mở tất cả' }));
     expect(screen.getByText(/Chia 3 đêm · 200k\/đêm/)).toBeDefined();
   });
 
@@ -458,6 +459,7 @@ describe('review PR #64 round 5', () => {
   it('a share under 1đ never reads "~0đ"', () => {
     const trip = seed({ expenses: [e('tiny', '2026-01-15', 5, { spreadDays: 10 })] });
     render(<ExpensesView trip={trip} onAdd={() => {}} onEdit={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Mở tất cả' }));
     expect(screen.getByText(/Chia 10 ngày · dưới 1đ\/ngày/)).toBeDefined();
   });
 });
@@ -466,6 +468,7 @@ describe('Chi tiêu tab — list option A + spread "Hôm nay"', () => {
   it('each payment stays one row on the day paid, with a "Chia N" chip', () => {
     const trip = seed();
     render(<ExpensesView trip={trip} onAdd={() => {}} onEdit={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Mở tất cả' }));
     const rows = screen.getAllByTestId('expense-title').map((t) => t.closest('li')!);
     expect(rows).toHaveLength(3);
     const meek = rows.find((r) => r.textContent!.includes('Meek House'))!;
