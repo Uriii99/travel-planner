@@ -346,16 +346,6 @@ input[type='password']::-ms-clear {
   display: none;
 }
 
-/* F17: over-planned bars in the per-day expense chart wear diagonal stripes, so "over"
-   is readable without perceiving the red hue (color is never the only channel). */
-.bar-stripes {
-  background-image: repeating-linear-gradient(
-    45deg,
-    rgba(255, 255, 255, 0.55) 0 2px,
-    transparent 2px 5px
-  );
-}
-
 /* Speed-dial action tints (owner-approved mockup): the app's chip recipe scaled up —
    solid PALE fill + deep same-hue icon, so colour differentiates without a rainbow of
    saturated fills (one solid accent per view stays on the main FAB). Hues are DERIVED

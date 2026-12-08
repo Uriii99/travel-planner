@@ -244,6 +244,60 @@ describe('Chi tiêu tab', () => {
     expect(more.getAttribute('aria-expanded')).toBe('true');
   });
 
+  it('code review: planned costs alone no longer offer an empty report', () => {
+    const trip = seed({
+      budget: 5_000_000,
+      bookings: [{ id: 'b1', type: 'bus', title: 'Xe', start: '2026-08-08T07:00', cost: 640_000 }],
+    });
+    render(<BudgetReport trip={trip} />);
+    expect(screen.queryByRole('button', { name: 'Xem báo cáo' })).toBeNull();
+  });
+
+  it('code review: the average re-labels when the day changes with the app left open', () => {
+    const trip = seed({ budget: 5_000_000, expenses });
+    vi.setSystemTime(new Date('2026-08-07T22:00:00+07:00')); // the evening before the trip
+    const { rerender } = render(<BudgetReport trip={trip} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' }));
+    const card = () => screen.getByRole('region', { name: 'Trung bình mỗi ngày' });
+    expect(card().textContent).toContain('Chưa tới ngày đi');
+    vi.setSystemTime(new Date('2026-08-11T09:00:00+07:00')); // same trip object, after the trip
+    rerender(<BudgetReport trip={trip} />);
+    expect(card().textContent).toContain('tổng chuyến ÷ 3 ngày');
+  });
+
+  it('code review: the divisor shown is the one used, even for a trip whose end is before its start', () => {
+    const trip = seed({ startDate: '2026-08-10', endDate: '2026-08-08', expenses });
+    vi.setSystemTime(new Date('2026-08-11T09:00:00+07:00'));
+    render(<BudgetReport trip={trip} />);
+    const card = screen.getByRole('region', { name: 'Trung bình mỗi ngày' });
+    expect(card.textContent).toContain('TB 1,5tr/ngày');
+    expect(card.textContent).toContain('tổng chuyến ÷ 1 ngày');
+  });
+
+  it('code review: future-dated days never push today (open) behind "Xem thêm"', () => {
+    const future = Array.from({ length: 6 }, (_, i) =>
+      exp({ id: `f${i}`, amount: 100_000, date: `2026-08-1${i}` }),
+    );
+    // NOW is 09/08: six later days sit above it in the newest-first list.
+    render(<BudgetReport trip={seed({ budget: 5_000_000, expenses: [...expenses, ...future] })} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' }));
+    const today = screen.getByRole('button', { name: /09\/08/ });
+    expect(today.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('button', { name: /Xem thêm 1 ngày/ })).toBeDefined();
+  });
+
+  it('code review: aria-controls only points at a panel that is in the DOM', () => {
+    render(<BudgetReport trip={seed({ budget: 5_000_000, expenses })} />);
+    const toggle = screen.getByRole('button', { name: 'Xem báo cáo' });
+    expect(toggle.hasAttribute('aria-controls')).toBe(false);
+    fireEvent.click(toggle);
+    expect(document.getElementById(toggle.getAttribute('aria-controls')!)).not.toBeNull();
+    const closed = screen.getByRole('button', { name: /08\/08/ });
+    expect(closed.hasAttribute('aria-controls')).toBe(false);
+    fireEvent.click(closed);
+    expect(document.getElementById(closed.getAttribute('aria-controls')!)).not.toBeNull();
+  });
+
   it('over budget shows "Đã vượt"; no budget shows a dash', () => {
     const over = seed({ budget: 1_000_000, expenses });
     const { unmount } = render(<BudgetReport trip={over} />);

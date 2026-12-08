@@ -31,7 +31,7 @@ Phạm vi: **dùng cá nhân, du lịch trong nước** (tiền tệ VND, múi g
 | Tìm địa điểm | Gợi ý khi gõ (Photon/OSM), hoặc dán link Google Maps để lấy tọa độ, hoặc chọn trực tiếp trên bản đồ. |
 | Bản đồ lộ trình | Marker đánh số theo thứ tự trong ngày, đường nối giữa các điểm, click đồng bộ giữa thẻ hoạt động và bản đồ. |
 | Đặt chỗ | Lưu vé xe/tàu/máy bay, khách sạn: giờ đi–đến (nhận–trả phòng), mã đặt chỗ (bấm để sao chép), địa điểm (mở Google Maps), giá gõ kiểu `1tr5`. Hiện đúng ngày trên lịch trình và màn Hôm nay. |
-| Ngân sách | Đặt ngân sách khi tạo/sửa chuyến (gõ `5tr`), xem tổng chi phí dự kiến (hoạt động + đặt chỗ) theo ngày và theo danh mục. |
+| Ngân sách | Đặt ngân sách khi tạo/sửa chuyến (gõ `5tr`), xem chi phí dự kiến của hoạt động trong từng ngày trên lịch trình. |
 | Checklist hành lý | Danh sách đồ mang theo, nhóm theo loại, tick đã chuẩn bị. **Mẫu** lưu theo tài khoản (dùng được trên mọi thiết bị); áp mẫu chỉ **thêm món còn thiếu**, không xóa món đã có. |
 | Nhân bản / sao lưu | Nhân bản chuyến cũ thành kế hoạch mới (trạng thái, nhật ký, chi tiêu được làm mới). Xuất chuyến đi ra file JSON và nhập lại (khôi phục đầy đủ, kể cả chi tiêu). |
 
@@ -48,8 +48,8 @@ Phạm vi: **dùng cá nhân, du lịch trong nước** (tiền tệ VND, múi g
 | :--- | :--- |
 | Nhập nhanh | Nút "+ Chi tiêu" ở mọi màn hình; gõ tiền kiểu Việt `50k`, `1tr2`, `1.5tr` → tự đổi thành số; chọn danh mục bằng nút bấm. |
 | Thông tin khoản chi | Số tiền, danh mục (Ăn uống, Di chuyển, Lưu trú, Vé tham quan, Mua sắm, Khác), hình thức thanh toán (Tiền mặt / Chuyển khoản / Thẻ), ngày, ghi chú, gắn với hoạt động (tùy chọn). |
-| Tổng kết | Tổng đã chi, còn lại so với ngân sách, trung bình/ngày, 5 khoản chi lớn nhất; chia theo danh mục, theo ngày, theo hình thức thanh toán; so sánh dự kiến vs thực tế theo ngày và theo danh mục. Lọc danh sách chi theo danh mục / hình thức / ngày. |
-| Biểu đồ | Thanh ngang theo danh mục, cột theo ngày (dự kiến cạnh thực tế), thanh tiến độ ngân sách: vàng từ 80%, đỏ khi vượt. Vẽ bằng CSS thuần — không thư viện biểu đồ, chạy cả khi offline. |
+| Tổng kết | Tổng đã chi, còn lại so với ngân sách, trung bình/ngày, 5 khoản chi lớn nhất; chia theo danh mục (cả chuyến và từng ngày), theo hình thức thanh toán. Lọc danh sách chi theo danh mục / hình thức / ngày. |
+| Biểu đồ | Thanh ngang theo danh mục (cả chuyến và từng ngày), thanh tiến độ ngân sách: vàng từ 80%, đỏ khi vượt. Vẽ bằng CSS thuần — không thư viện biểu đồ, chạy cả khi offline. |
 | Báo cáo cuối chuyến | Ở đầu tab Chi tiêu: sao chép tóm tắt dạng text để gửi Zalo/Messenger, xuất CSV (UTF-8 có BOM) mở bằng Excel. |
 | *(Sau)* Chia tiền nhóm | Ai trả, chia cho ai, cuối chuyến tính ai cần chuyển cho ai bao nhiêu. |
 

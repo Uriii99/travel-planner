@@ -15,7 +15,6 @@ import {
   categoryTotals,
   categoryTotalsByDay,
   byPaymentMethod,
-  plannedTotal,
   budgetLevel,
   topExpenses,
   type BudgetLevel,
@@ -71,20 +70,23 @@ export function BudgetReport({ trip }: { trip: Trip }) {
   };
   const [copied, setCopied] = useState<'ok' | 'fail' | null>(null);
   const [open, setOpen] = useState(() => getTripPhase(trip).phase === 'after');
+  // One "today" per render, also a memo dep: an app left open overnight re-labels the
+  // average (before → during → after the trip) instead of keeping the first day's state.
+  const today = todayInVietnam();
   const stats = useMemo(() => {
     const tripDays = daysBetween(trip.startDate, trip.endDate) + 1;
-    const elapsed = daysBetween(trip.startDate, todayInVietnam()) + 1;
+    const elapsed = daysBetween(trip.startDate, today) + 1;
     return budgetStats(trip.expenses, trip.budget, tripDays, elapsed);
-  }, [trip.expenses, trip.budget, trip.startDate, trip.endDate]);
+  }, [trip.expenses, trip.budget, trip.startDate, trip.endDate, today]);
   const cats = useMemo(() => byCategory(trip.expenses), [trip.expenses]);
   const pay = useMemo(() => byPaymentMethod(trip.expenses), [trip.expenses]);
-  const planned = useMemo(() => plannedTotal(trip), [trip]);
   const top = useMemo(() => topExpenses(trip.expenses, 5), [trip.expenses]);
   const catList = useMemo(() => categoryTotals(trip.expenses), [trip.expenses]);
   const days = useMemo(() => categoryTotalsByDay(trip.expenses), [trip.expenses]);
   const hasExpenses = trip.expenses.length > 0;
-  // Planned costs alone (before the trip) already make a report worth opening.
-  const hasReport = hasExpenses || planned.total > 0;
+  // Every report block is built from expenses (planned costs are no longer compared), so
+  // with none yet there is nothing to open.
+  const hasReport = hasExpenses;
 
   const copySummary = async () => {
     try {
@@ -99,7 +101,6 @@ export function BudgetReport({ trip }: { trip: Trip }) {
   const remaining = stats.remaining ?? 0;
   const level = budgetLevel(stats.total, trip.budget);
   const hasBudget = trip.budget !== undefined && trip.budget > 0;
-  const today = todayInVietnam();
   const spentToday = sumExpenses(expensesOn(trip.expenses, today));
   const inTrip = today >= trip.startDate && today <= trip.endDate;
 
@@ -226,7 +227,7 @@ export function BudgetReport({ trip }: { trip: Trip }) {
           type="button"
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
-          aria-controls="budget-report"
+          aria-controls={open ? 'budget-report' : undefined}
           className="flex min-h-11 w-full items-center justify-between rounded-btn border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
         >
           {open ? 'Thu gọn báo cáo' : 'Xem báo cáo'}
@@ -351,7 +352,7 @@ function SpendingCard({
   const avgNote = !stats.started
     ? 'Chưa tới ngày đi'
     : stats.ended
-      ? `tổng chuyến ÷ ${stats.tripDays} ngày`
+      ? `tổng chuyến ÷ ${stats.avgDays} ngày`
       : `đã chi ÷ ${stats.avgDays} ngày đã qua`;
   return (
     <section aria-labelledby="avg-title" className={`${CARD_CLS} p-4`}>
@@ -382,7 +383,8 @@ function SpendingCard({
       {days.length > 0 && (
         <div className="mt-3 border-t border-dashed border-slate-200 pt-3">
           <h4 className="mb-1 text-xs font-semibold text-slate-500">Theo danh mục · mỗi ngày</h4>
-          <DayBreakdown days={days} openDay={openDay} />
+          {/* key: a new day (app left open overnight) starts from the new today. */}
+          <DayBreakdown key={openDay ?? ''} days={days} openDay={openDay} />
         </div>
       )}
     </section>
@@ -465,7 +467,9 @@ function DayBreakdown({ days, openDay }: { days: DayCategories[]; openDay: strin
     () => new Set(openDay ? [openDay] : []),
   );
   const [showAll, setShowAll] = useState(false);
-  const shown = showAll ? days : days.slice(0, DAY_LIMIT);
+  // Future-dated expenses sit above today: never hide the row that starts open.
+  const limit = Math.max(DAY_LIMIT, days.findIndex((d) => d.date === openDay) + 1);
+  const shown = showAll ? days : days.slice(0, limit);
   const toggle = (date: string) =>
     setOpened((prev) => {
       const next = new Set(prev);
@@ -485,7 +489,7 @@ function DayBreakdown({ days, openDay }: { days: DayCategories[]; openDay: strin
                 type="button"
                 onClick={() => toggle(d.date)}
                 aria-expanded={isOpen}
-                aria-controls={panelId}
+                aria-controls={isOpen ? panelId : undefined}
                 className="grid min-h-11 w-full gap-1.5 rounded-chip py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
               >
                 <span className="flex items-baseline gap-2 text-sm">
@@ -525,14 +529,14 @@ function DayBreakdown({ days, openDay }: { days: DayCategories[]; openDay: strin
           );
         })}
       </ul>
-      {days.length > DAY_LIMIT && (
+      {days.length > limit && (
         <button
           type="button"
           onClick={() => setShowAll((v) => !v)}
           aria-expanded={showAll}
           className="mt-1 flex min-h-11 w-full items-center justify-center gap-1 rounded-btn border border-slate-200 bg-white text-sm font-semibold text-brand-700 outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
         >
-          {showAll ? 'Thu gọn' : `Xem thêm ${days.length - DAY_LIMIT} ngày`}
+          {showAll ? 'Thu gọn' : `Xem thêm ${days.length - limit} ngày`}
           <ChevronDown
             size={16}
             aria-hidden="true"
