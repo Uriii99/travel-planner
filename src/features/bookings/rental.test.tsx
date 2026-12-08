@@ -365,6 +365,84 @@ describe('review PR #64 round 3 — undo of a delete, spread past the trip', () 
   });
 });
 
+describe('review PR #64 round 4', () => {
+  const editRental = (patch: (dialog: HTMLElement) => void) => {
+    fireEvent.click(screen.getByRole('button', { name: 'Sửa Thuê xe AB' }));
+    const dialog = screen.getByRole('dialog', { name: 'Sửa đặt chỗ' });
+    patch(dialog);
+    act(() => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu thay đổi' }));
+    });
+  };
+
+  it('undo refuses once the booking was edited again, keeping that edit', () => {
+    seed();
+    render(<LiveBookings />);
+    editRental((d) =>
+      fireEvent.change(within(d).getByLabelText(/Giá thuê/), { target: { value: '520k' } }),
+    );
+    const undo = toast()!.undo!;
+    // a second edit that does not move the entry shows no new toast
+    editRental((d) =>
+      fireEvent.change(within(d).getByLabelText(/Mã hợp đồng/), { target: { value: 'HD-9' } }),
+    );
+    act(() => {
+      undo();
+    });
+    expect(stored().bookings.find((b) => b.id === 'car')).toMatchObject({
+      cost: 520_000,
+      code: 'HD-9',
+    });
+    expect(toast()!.message).toBe('Không hoàn tác được — đặt chỗ đã được sửa tiếp');
+  });
+
+  it('undo of a removed price relinks the entry even after a hand edit', () => {
+    seed();
+    render(<LiveBookings />);
+    editRental((d) =>
+      fireEvent.change(within(d).getByLabelText(/Giá thuê/), { target: { value: '' } }),
+    );
+    const undo = toast()!.undo!;
+    act(() => {
+      useTrips.setState({
+        trips: [
+          {
+            ...stored(),
+            expenses: stored().expenses.map((x) =>
+              x.id === 'x-car' ? { ...x, amount: 400_000 } : x,
+            ),
+          },
+        ],
+      });
+    });
+    act(() => {
+      undo();
+    });
+    expect(stored().bookings.find((b) => b.id === 'car')!.cost).toBe(390_000);
+    expect(stored().expenses.find((x) => x.id === 'x-car')).toMatchObject({
+      amount: 400_000,
+      bookingId: 'car',
+    });
+  });
+
+  it('a stay logged by hand reads "đêm" too', () => {
+    const trip = seed({
+      expenses: [e('h', '2026-01-15', 600_000, { category: 'stay', spreadDays: 3 })],
+    });
+    render(<ExpensesView trip={trip} onAdd={() => {}} onEdit={() => {}} />);
+    expect(screen.getByText(/Chia 3 đêm · 200k\/đêm/)).toBeDefined();
+  });
+
+  it('booking form: no spread hint when editing a booking that was never logged', () => {
+    const trip = seed({ expenses: [] });
+    render(<BookingForm trip={trip} initial={RENTAL} onSave={() => {}} onClose={() => {}} />);
+    expect(screen.queryByTestId('spread-hint')).toBeNull();
+    cleanup();
+    render(<BookingForm trip={seed()} initial={RENTAL} onSave={() => {}} onClose={() => {}} />);
+    expect(screen.getByTestId('spread-hint').textContent).toContain('Chia 3 ngày');
+  });
+});
+
 describe('Chi tiêu tab — list option A + spread "Hôm nay"', () => {
   it('each payment stays one row on the day paid, with a "Chia N" chip', () => {
     const trip = seed();

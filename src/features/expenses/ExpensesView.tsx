@@ -20,7 +20,7 @@ import { showToast, useToast } from '../../store/toast';
 import { useTrips } from '../../store/trips';
 import type { Expense, ExpenseCategory, PaymentMethod, Trip } from '../../types/trip';
 import { filterExpenses } from '../../lib/expenseStats';
-import { perDayText, spreadUnit } from '../bookings/bookingExpense';
+import { expenseSpreadUnit, perDayText } from '../bookings/bookingExpense';
 
 /**
  * Filter-chip look (F12): pill shape — distinct from form pickers (rounded-btn) so a
@@ -160,9 +160,9 @@ export function ExpensesView({
     );
   };
 
-  // "đêm" for an entry logged from a hotel booking, "ngày" otherwise.
-  const unitOf = (e: Expense) =>
-    spreadUnit(e.bookingId && trip.bookings.find((b) => b.id === e.bookingId)?.type);
+  // "đêm" for a stay ('Lưu trú' — a hotel's "Ghi chi" or logged by hand), "ngày"
+  // otherwise (review PR #64: an unlinked stay read "ngày").
+  const unitOf = (e: Expense) => expenseSpreadUnit(e.category);
 
   const byDate = new Map<string, Expense[]>();
   for (const e of sorted) {

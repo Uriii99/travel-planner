@@ -10,7 +10,7 @@ import { showToast } from '../../store/toast';
 import { addExpense, deleteExpense, roomFor, updateExpense } from '../../store/tripOps';
 import { isValidDate } from '../../types/tripSchema';
 import { LIMITS } from '../../types/limits';
-import { perDayText, spreadUnit } from '../bookings/bookingExpense';
+import { expenseSpreadUnit, perDayText } from '../bookings/bookingExpense';
 import {
   EXPENSE_CATEGORIES,
   EXPENSE_CATEGORY_ICON,
@@ -65,7 +65,8 @@ export function ExpenseForm({
   const linked = editing?.bookingId
     ? trip.bookings.find((b) => b.id === editing.bookingId)
     : undefined;
-  const unit = spreadUnit(linked?.type);
+  // "đêm" for a stay, linked or not (review PR #64), "ngày" otherwise.
+  const unit = expenseSpreadUnit(category);
 
   const { amount } = readMoney(raw);
   // Mirror the server schema exactly — a bad value here bricks sync for the whole trip

@@ -54,8 +54,13 @@ export function BookingForm({
   const error = validateBooking(v);
   const words = bookingWords(v.type);
   // A stay / rental's price will be spread over its nights / days once logged as an
-  // expense (mockup booking-rental-split §1): say how, under the price.
-  const spreadDays = bookingSpreadDays({ type: v.type, start: v.start, end: v.end || undefined });
+  // expense (mockup booking-rental-split §1): say how, under the price. Only where an
+  // expense is or can be involved — a new booking ("Ghi chi" is offered after saving) or
+  // one already logged; editing an unlogged one spreads nothing (review PR #64).
+  const logged = !initial || trip.expenses.some((e) => e.bookingId === initial.id);
+  const spreadDays = logged
+    ? bookingSpreadDays({ type: v.type, start: v.start, end: v.end || undefined })
+    : undefined;
   const costValue = v.cost.trim() ? readMoney(v.cost).amount : null;
   const spreadHint =
     spreadDays && costValue

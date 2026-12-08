@@ -104,7 +104,10 @@ export function BudgetReport({ trip }: { trip: Trip }) {
   // Today's share, spread entries included (owner decision, mockup booking-rental-split
   // §3): night 2 of a 3-night stay counts today — the list still shows the payment on the
   // day it was made, so the line under it names where the spread part comes from.
-  const todayParts = expensesOn(spreadAll(trip.expenses), today);
+  const todayParts = useMemo(
+    () => expensesOn(spreadAll(trip.expenses), today),
+    [trip.expenses, today],
+  );
   const spentToday = sumExpenses(todayParts);
   const spreadToday = todayParts.filter((e) => (e.spreadDays ?? 1) > 1);
   const inTrip = today >= trip.startDate && today <= trip.endDate;

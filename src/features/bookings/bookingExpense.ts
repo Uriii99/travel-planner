@@ -86,20 +86,27 @@ export function bookingExpenseAction(
 /** "đêm" for a stay, "ngày" otherwise — "chia 3 đêm", "130k/ngày". */
 export const spreadUnit = (type: string | undefined): string => (type === 'hotel' ? 'đêm' : 'ngày');
 
+/** An expense's unit by its category: a stay ('Lưu trú') counts nights, linked or not. */
+export const expenseSpreadUnit = (category: string): string =>
+  category === 'stay' ? 'đêm' : 'ngày';
+
 /** One day's share: "130k/ngày" — "~" when the split is not exact (remainder on the last day). */
 export const perDayText = (amount: number, days: number, unit: string): string =>
   `${amount % days ? '~' : ''}${formatVndShort(Math.round(amount / days))}/${unit}`;
 
 /** Same stored fields (an absent key and an undefined one count as equal). */
-function sameFields(a: Expense | undefined, b: Expense): boolean {
+function sameFields<T extends object>(a: T | undefined, b: T): boolean {
   if (!a) return false;
-  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof Expense>;
-  return [...keys].every((k) => a[k] === b[k]);
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof T>;
+  // By value: a sync pull hands back copies of nested objects (place).
+  return [...keys].every((k) => JSON.stringify(a[k]) === JSON.stringify(b[k]));
 }
 
 export type LinkedChange = {
   /** The booking as it was before the edit (what "Hoàn tác" puts back). */
   booking: Booking;
+  /** The booking right after the edit — undo only while it is still this. */
+  edited: Booking;
   /** Its type after the edit — names the spread unit. */
   type: Booking['type'];
   before: Expense;
@@ -110,10 +117,12 @@ export type LinkedChange = {
 export function linkedChange(prev: Trip, next: Trip, bookingId: string): LinkedChange | null {
   const booking = prev.bookings.find((b) => b.id === bookingId);
   const before = prev.expenses.find((e) => e.bookingId === bookingId);
-  if (!booking || !before) return null;
+  const edited = next.bookings.find((b) => b.id === bookingId);
+  if (!booking || !before || !edited) return null;
   return {
     booking,
-    type: next.bookings.find((b) => b.id === bookingId)?.type ?? booking.type,
+    edited,
+    type: edited.type,
     before,
     after: next.expenses.find((e) => e.id === before.id),
   };
@@ -130,13 +139,22 @@ export function announceLinkedChange(
   change: LinkedChange | null,
 ): void {
   if (!change?.after) return;
-  const { booking, type, before, after } = change;
+  const { booking, edited, type, before, after } = change;
   // "Hoàn tác": the booking as it was, and the entry as it was — but only while the entry
   // is still what this edit left (a hand edit made meanwhile is not thrown away; review
   // PR #64). Restoring the entry also restores its link after a removed price.
-  const undo = () =>
+  const undo = () => {
+    const out = { stale: false };
     update((t) => {
-      if (!t.bookings.some((b) => b.id === booking.id)) return t;
+      const current = t.bookings.find((b) => b.id === booking.id);
+      if (!current) return t;
+      // Edited again since (a second save that did not move the entry shows no new toast,
+      // so this one is still up): undoing would silently throw that edit away (review
+      // PR #64) — refuse and say so instead.
+      if (!sameFields(current, edited)) {
+        out.stale = true;
+        return t;
+      }
       const untouched = sameFields(
         t.expenses.find((e) => e.id === before.id),
         after,
@@ -146,10 +164,18 @@ export function announceLinkedChange(
       const next = updateBooking(t, booking.id, { ...blank, cost: undefined, ...booking });
       // Hand-edited meanwhile: put back only the booking — updateBooking would re-read the
       // entry from the old price / dates and lose that edit (review PR #64).
+      // A removed price is undone by relinking even a hand-edited entry (review PR #64).
       return untouched
         ? updateExpense(next, before.id, { spreadDays: undefined, ...before })
-        : { ...next, expenses: t.expenses };
+        : {
+            ...next,
+            expenses: t.expenses.map((e) =>
+              e.id === before.id && !after.bookingId ? { ...e, bookingId: before.bookingId } : e,
+            ),
+          };
     });
+    if (out.stale) showToast('Không hoàn tác được — đặt chỗ đã được sửa tiếp');
+  };
   if (!after.bookingId) {
     // A price cleared by mistake must not cut the link for good (review PR #64): undo
     // brings it back; "Xóa luôn" stays for a price that really is gone.
