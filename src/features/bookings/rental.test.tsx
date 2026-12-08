@@ -332,6 +332,8 @@ describe('review PR #64 round 3 — undo of a delete, spread past the trip', () 
       undo();
     });
     expect(toast()).toBeNull();
+    // …and its expense comes back with it (review PR #64 round 8).
+    expect(stored().expenses.some((x) => x.id === 'x-car')).toBe(true);
   });
 
   it('booking cap full: the message names the money that stays out too', () => {
@@ -611,5 +613,47 @@ describe('review PR #64 round 7', () => {
     render(<LiveBookings />);
     editRental((d) => typeDate(within(d).getByLabelText('Trả xe — ngày'), '18/01/2026'));
     expect(toast()!.message).toBe('Đã cập nhật khoản chi 390.000đ · chia 4 đêm');
+  });
+});
+
+describe('review PR #64 round 8', () => {
+  const legacy = () =>
+    EXPENSES.map((x) => (x.id === 'x-meek' ? { ...x, spreadDays: undefined } : x));
+
+  it('a hotel logged before spreading: the edit form shows the split', () => {
+    const trip = seed({ expenses: legacy() });
+    render(<BookingForm trip={trip} initial={HOTEL} onSave={() => {}} onClose={() => {}} />);
+    expect(screen.getByTestId('spread-hint').textContent).toContain('Chia 3 đêm');
+  });
+
+  it('…and moving its check-out spreads it, with the normal toast', () => {
+    seed({ expenses: legacy() });
+    render(<LiveBookings />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sửa Meek House' }));
+    const dialog = screen.getByRole('dialog', { name: 'Sửa đặt chỗ' });
+    typeDate(within(dialog).getByLabelText('Trả phòng — ngày'), '19/01/2026');
+    act(() => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu thay đổi' }));
+    });
+    expect(stored().expenses.find((x) => x.id === 'x-meek')!.spreadDays).toBe(4);
+    expect(toast()!.message).toBe('Đã cập nhật khoản chi 1.800.000đ · chia 4 đêm');
+  });
+
+  it('undo of a removed price relinks a duplicate too', () => {
+    seed({ expenses: [...EXPENSES, { ...EXPENSES[1]!, id: 'x-car-2' }] });
+    render(<LiveBookings />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sửa Thuê xe AB' }));
+    const dialog = screen.getByRole('dialog', { name: 'Sửa đặt chỗ' });
+    fireEvent.change(within(dialog).getByLabelText(/Giá thuê/), { target: { value: '' } });
+    act(() => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu thay đổi' }));
+    });
+    act(() => {
+      toast()!.undo!();
+    });
+    const ids = stored()
+      .expenses.filter((x) => x.bookingId === 'car')
+      .map((x) => x.id);
+    expect(ids).toEqual(['x-car', 'x-car-2']);
   });
 });

@@ -44,6 +44,19 @@ export function bookingExpenseFields(b: Booking) {
   };
 }
 
+export type BookingExpenseFields = ReturnType<typeof bookingExpenseFields>;
+
+/**
+ * Whether a linked entry's field still follows its booking — i.e. was not set by hand: it
+ * still holds the value the booking gave it (`was`). A missing spread counts as following:
+ * entries logged before spreading existed have none (review PR #64).
+ */
+export const followsBooking = (
+  e: Expense,
+  was: BookingExpenseFields,
+  k: keyof BookingExpenseFields,
+) => e[k] === was[k] || (k === 'spreadDays' && e.spreadDays === undefined);
+
 /**
  * One expense as its daily parts: amount ÷ N in whole đồng, the remainder on the last day
  * (1.000.000 ÷ 3 = 333.333 + 333.333 + 333.334), so the parts always add up exactly.

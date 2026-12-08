@@ -109,6 +109,8 @@ export type LinkedChange = {
   edited: Booking;
   before: Expense;
   after: Expense | undefined;
+  /** Entries this edit unlinked (a removed price unlinks duplicates too) — undo relinks them. */
+  unlinked: string[];
 };
 
 /** What a booking edit (prev → next trip) did to its linked expense — null when none. */
@@ -122,6 +124,10 @@ export function linkedChange(prev: Trip, next: Trip, bookingId: string): LinkedC
     edited,
     before,
     after: next.expenses.find((e) => e.id === before.id),
+    unlinked: prev.expenses
+      .filter((e) => e.bookingId === bookingId)
+      .filter((e) => next.expenses.some((x) => x.id === e.id && !x.bookingId))
+      .map((e) => e.id),
   };
 }
 
@@ -135,7 +141,7 @@ export function announceLinkedChange(
   change: LinkedChange | null,
 ): void {
   if (!change?.after) return;
-  const { booking, edited, before, after } = change;
+  const { booking, edited, before, after, unlinked } = change;
   // "Hoàn tác": the booking as it was, and the entry fields this edit moved — a hand edit
   // made meanwhile is not thrown away (review PR #64); a removed price is relinked.
   const undo = () => {
@@ -156,12 +162,13 @@ export function announceLinkedChange(
       // the edit left — a field set by hand meanwhile (amount, note, method…) is kept,
       // the others are not left behind at the edited values (review PR #64).
       const next = updateBooking(t, booking.id, { ...blank, cost: undefined, ...booking });
-      // A removed price is undone by relinking the entry, even a hand-edited one.
-      if (after.bookingId) return next;
+      // A removed price is undone by relinking every entry it unlinked, even a hand-edited
+      // one or a duplicate (review PR #64).
+      if (!unlinked.length) return next;
       return {
         ...next,
         expenses: next.expenses.map((e) =>
-          e.id === before.id && !e.bookingId ? { ...e, bookingId: before.bookingId } : e,
+          unlinked.includes(e.id) && !e.bookingId ? { ...e, bookingId: booking.id } : e,
         ),
       };
     });

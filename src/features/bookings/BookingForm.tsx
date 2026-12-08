@@ -12,6 +12,7 @@ import {
   BOOKING_EXPENSE_CATEGORY,
   bookingExpenseFields,
   bookingSpreadDays,
+  followsBooking,
   isStayLike,
 } from '../../lib/bookingSpread';
 import { addDays, daysBetween, formatDayMonth } from '../../lib/dates';
@@ -70,7 +71,7 @@ export function BookingForm({
   const kept = <K extends 'amount' | 'date' | 'category' | 'spreadDays'>(
     k: K,
     next: Expense[K],
-  ): Expense[K] => (linked && was && linked[k] !== was[k] ? linked[k] : next);
+  ): Expense[K] => (linked && was && !followsBooking(linked, was, k) ? linked[k] : next);
   const fromBooking = bookingSpreadDays({ type: v.type, start: v.start, end: v.end || undefined });
   const spreadDays = logged ? kept('spreadDays', fromBooking) : undefined;
   const typed = v.cost.trim() ? readMoney(v.cost).amount : null;

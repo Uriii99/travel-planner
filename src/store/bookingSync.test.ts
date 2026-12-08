@@ -95,6 +95,13 @@ it('a removed price unlinks a duplicate link too (review PR #64)', () => {
   expect(deleteBooking(t, 'bk1').expenses).toHaveLength(2);
 });
 
+it('a legacy entry without spreadDays gets it on a date change (review PR #64)', () => {
+  const t0 = trip();
+  t0.expenses[0] = { ...linked, spreadDays: undefined };
+  const t = updateBooking(t0, 'bk1', { end: '2026-01-18T18:00' });
+  expect(t.expenses[0]!.spreadDays).toBe(4);
+});
+
 describe('deleteBooking / restoreBooking', () => {
   it('delete takes the linked expense with it, others stay', () => {
     const t = deleteBooking(trip(), 'bk1');
@@ -107,6 +114,13 @@ describe('deleteBooking / restoreBooking', () => {
     expect(t.bookings).toEqual([rental]);
     expect(t.expenses.map((e) => e.id).sort()).toEqual(['e1', 'e2']);
     expect(restoreBooking(t, rental, [linked])).toBe(t);
+  });
+
+  it('booking already back (sync) — its missing expense still comes back', () => {
+    const t0 = deleteBooking(trip(), 'bk1');
+    const t = restoreBooking({ ...t0, bookings: [rental] }, rental, [linked]);
+    expect(t.bookings).toEqual([rental]);
+    expect(t.expenses.map((e) => e.id).sort()).toEqual(['e1', 'e2']);
   });
 });
 

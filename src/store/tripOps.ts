@@ -1,4 +1,4 @@
-import { bookingExpenseFields } from '../lib/bookingSpread';
+import { bookingExpenseFields, followsBooking } from '../lib/bookingSpread';
 import { datesInRange } from '../lib/dates';
 import type { Activity, Booking, ChecklistItem, Day, Expense, Trip } from '../types/trip';
 import { insertionIndex } from '../lib/todayLogic';
@@ -313,7 +313,7 @@ export function updateBooking(trip: Trip, bookingId: string, input: Partial<Book
     // is never overwritten (review PR #64). The rename rule for the note is the same.
     const patch: Partial<Expense> = Object.fromEntries(
       (Object.keys(after) as (keyof typeof after)[])
-        .filter((k) => before[k] !== after[k] && e[k] === before[k])
+        .filter((k) => before[k] !== after[k] && followsBooking(e, before, k))
         .map((k) => [k, after[k]]),
     );
     if (e.note === prev.title && booking.title !== prev.title) patch.note = booking.title;
@@ -334,17 +334,20 @@ export function deleteBooking(trip: Trip, bookingId: string): Trip {
 /**
  * Undo of deleteBooking (the card's "Xóa" toast): insert the booking back — the list
  * stays sorted by start, so the old index is meaningless and the sort places it — and
- * the expenses deleted with it. No-op if the id is back already.
+ * the expenses deleted with it (also when the booking itself is back already).
  */
 export function restoreBooking(trip: Trip, booking: Booking, expenses: Expense[] = []): Trip {
-  if (trip.bookings.some((b) => b.id === booking.id)) return trip;
-  if (roomFor.bookings(trip) === 0) return trip; // cap — see restoreExpense
+  // Already back (sync, another tab) — its expenses may not be: still bring those back
+  // (review PR #64).
+  const there = trip.bookings.some((b) => b.id === booking.id);
+  if (!there && roomFor.bookings(trip) === 0) return trip; // cap — see restoreExpense
   const back = expenses
     .filter((e) => !trip.expenses.some((x) => x.id === e.id))
     .slice(0, roomFor.expenses(trip));
+  if (there && !back.length) return trip;
   return touch({
     ...trip,
-    bookings: [...trip.bookings, booking].sort(byStart),
+    bookings: there ? trip.bookings : [...trip.bookings, booking].sort(byStart),
     expenses: [...trip.expenses, ...back],
   });
 }

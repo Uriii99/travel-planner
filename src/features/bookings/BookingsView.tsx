@@ -152,17 +152,16 @@ export function BookingsView({
         let next = t;
         for (const it of items) {
           const r = restoreBooking(next, it.b, it.expenses);
-          const paid = it.expenses.reduce((s, e) => s + e.amount, 0);
-          if (r !== next) {
-            // Back in — but the expense list may have filled up meanwhile: say which money
-            // did not come back instead of dropping it silently (review PR #64).
-            for (const e of it.expenses)
-              if (!r.expenses.some((x) => x.id === e.id)) lostPaid += e.amount;
-          } else if (!next.bookings.some((x) => x.id === it.b.id)) {
+          if (!r.bookings.some((x) => x.id === it.b.id)) {
             // Booking cap full: its expenses stay out too.
             lost += 1;
-            lostPaid += paid;
-          } // else already back (sync, another tab): nothing was lost.
+            lostPaid += it.expenses.reduce((s, e) => s + e.amount, 0);
+          } else {
+            // Back in (or already back via sync) — but the expense list may have filled up
+            // meanwhile: say which money did not come back (review PR #64).
+            for (const e of it.expenses)
+              if (!r.expenses.some((x) => x.id === e.id)) lostPaid += e.amount;
+          }
           next = r;
         }
         return next;
