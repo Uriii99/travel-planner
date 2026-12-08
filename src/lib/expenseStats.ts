@@ -1,3 +1,4 @@
+import { daysBetween } from './dates';
 import type { Activity, Expense, ExpenseCategory, PaymentMethod } from '../types/trip';
 
 /** Pure statistics over a trip's expenses/bookings/planned costs — the numbers behind the
@@ -66,42 +67,78 @@ export function categoryTotalsByDay(expenses: Expense[]): DayCategories[] {
     }));
 }
 
+export type TripPhase = 'before' | 'during' | 'after';
+
 export type BudgetStats = {
   total: number;
   remaining: number | null; // null when no budget set
   percent: number | null; // 0..100+, null when no budget
-  avgPerDay: number; // total ÷ avgDays
-  /** The days the average divides by: days elapsed so far, never more than the trip. */
-  avgDays: number;
+  phase: TripPhase;
+  /** Trip length in days, never below 1 (an end date before the start counts as one day). */
   tripDays: number;
-  /** Today is on or after the trip's first day. */
-  started: boolean;
-  /** Today is after the trip's last day: the average is the whole trip's. */
-  ended: boolean;
-  largest: Expense | null;
+  /** During the trip: which day today is (1..tripDays); 0 before, tripDays after. */
+  dayIndex: number;
+  /** The average's divisor: trip days that have ENDED before today (after the trip: all). */
+  daysDone: number;
+  /**
+   * During: spend dated before today ÷ daysDone — today never counts, so the number holds
+   * still all day (it does not drop at midnight or jump on the day's first entry).
+   * After: every expense ÷ tripDays. null when no day has ended yet.
+   */
+  avgPerDay: number | null;
+  /** During: spend dated after today — left out of the average (that day has not come). */
+  futureTotal: number;
+  /** budget ÷ tripDays, null without a budget. */
+  budgetPerDay: number | null;
+  /** During: days left including today. */
+  daysLeft: number;
+  /** During, with budget left: remaining (all spend, future-dated too) ÷ daysLeft. */
+  perDayLeft: number | null;
 };
 
+/**
+ * The report's numbers (spec §5.4, mockup v9). All math in whole đồng; rounding happens
+ * only for display. `today` is YYYY-MM-DD in Vietnam time.
+ */
 export function budgetStats(
   expenses: Expense[],
   budget: number | undefined,
-  tripDays: number,
-  daysElapsed: number,
+  startDate: string,
+  endDate: string,
+  today: string,
 ): BudgetStats {
   const total = totalSpent(expenses);
-  const avgDays = Math.max(1, Math.min(tripDays, Math.max(1, daysElapsed)));
-  const largest = expenses.length
-    ? expenses.reduce((max, e) => (e.amount > max.amount ? e : max), expenses[0]!)
-    : null;
+  const tripDays = Math.max(1, daysBetween(startDate, endDate) + 1);
+  const phase: TripPhase = today < startDate ? 'before' : today > endDate ? 'after' : 'during';
+  const dayIndex =
+    phase === 'before' ? 0 : phase === 'after' ? tripDays : daysBetween(startDate, today) + 1;
+  const daysDone = phase === 'during' ? dayIndex - 1 : dayIndex;
+  const remaining = budget !== undefined ? budget - total : null;
+  const daysLeft = phase === 'during' ? tripDays - dayIndex + 1 : 0;
+  let avgPerDay: number | null = null;
+  let futureTotal = 0;
+  if (phase === 'after') avgPerDay = Math.round(total / tripDays);
+  else if (phase === 'during') {
+    futureTotal = totalSpent(expenses.filter((e) => e.date > today));
+    if (daysDone > 0)
+      avgPerDay = Math.round(totalSpent(expenses.filter((e) => e.date < today)) / daysDone);
+  }
   return {
     total,
-    remaining: budget !== undefined ? budget - total : null,
+    remaining,
     percent: budget ? Math.round((total / budget) * 100) : null,
-    avgPerDay: Math.round(total / avgDays),
-    avgDays,
+    phase,
     tripDays,
-    started: daysElapsed >= 1,
-    ended: daysElapsed > tripDays,
-    largest,
+    dayIndex,
+    daysDone,
+    avgPerDay,
+    futureTotal,
+    budgetPerDay: budget ? Math.round(budget / tripDays) : null,
+    daysLeft,
+    perDayLeft:
+      phase === 'during' && remaining !== null && remaining > 0
+        ? Math.round(remaining / daysLeft)
+        : null,
   };
 }
 

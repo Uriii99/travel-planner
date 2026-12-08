@@ -4,7 +4,7 @@ import { btnPrimary, btnSecondary, CARD_CLS, INPUT_CLS } from '../../components/
 import { Dialog } from '../../components/Dialog';
 import { setTripBudget } from '../../store/tripOps';
 import { useTrips } from '../../store/trips';
-import { daysBetween, formatDayMonth, todayInVietnam, weekdayVi } from '../../lib/dates';
+import { formatDayMonth, todayInVietnam, weekdayVi } from '../../lib/dates';
 import { getTripPhase } from '../../lib/tripPhase';
 import { expensesOn, sumExpenses } from '../../lib/todayLogic';
 import { downloadText, safeFilename } from '../../lib/download';
@@ -73,11 +73,10 @@ export function BudgetReport({ trip }: { trip: Trip }) {
   // One "today" per render, also a memo dep: an app left open overnight re-labels the
   // average (before → during → after the trip) instead of keeping the first day's state.
   const today = todayInVietnam();
-  const stats = useMemo(() => {
-    const tripDays = daysBetween(trip.startDate, trip.endDate) + 1;
-    const elapsed = daysBetween(trip.startDate, today) + 1;
-    return budgetStats(trip.expenses, trip.budget, tripDays, elapsed);
-  }, [trip.expenses, trip.budget, trip.startDate, trip.endDate, today]);
+  const stats = useMemo(
+    () => budgetStats(trip.expenses, trip.budget, trip.startDate, trip.endDate, today),
+    [trip.expenses, trip.budget, trip.startDate, trip.endDate, today],
+  );
   const cats = useMemo(() => byCategory(trip.expenses), [trip.expenses]);
   const pay = useMemo(() => byPaymentMethod(trip.expenses), [trip.expenses]);
   const top = useMemo(() => topExpenses(trip.expenses, 5), [trip.expenses]);
@@ -272,6 +271,8 @@ export function BudgetReport({ trip }: { trip: Trip }) {
               </div>
               <SpendingCard
                 stats={stats}
+                startDate={trip.startDate}
+                endDate={trip.endDate}
                 categories={catList}
                 days={days}
                 openDay={inTrip ? today : null}
@@ -333,46 +334,130 @@ export function BudgetReport({ trip }: { trip: Trip }) {
 /** Days shown in "Theo danh mục · mỗi ngày" before "Xem thêm" — keeps a long trip's card short. */
 const DAY_LIMIT = 5;
 
+type Tone = 'accent' | 'plain' | 'over' | 'warn';
+type Pill = { label: string; value: string; unit?: string; note: string; tone: Tone };
+
+const short = formatVndShort;
+/** "~" marks an estimated allocation (budget per day, spendable per day); real spend has none. */
+const approx = (n: number) => `~${short(n)}`;
+
+/** Left pill: how the spending has gone so far (mockup v9 §1.2–1.3). */
+function averagePill(s: BudgetStats): Pill {
+  const label = s.phase === 'after' ? 'Trung bình cả chuyến' : 'Trung bình mỗi ngày';
+  if (s.avgPerDay === null) {
+    const note =
+      s.phase === 'before'
+        ? 'có từ ngày 2 của chuyến'
+        : s.tripDays === 1
+          ? 'có khi chuyến kết thúc'
+          : 'có từ mai (cần 1 ngày đã qua)';
+    return { label, value: '—', note, tone: 'accent' };
+  }
+  const value = short(s.avgPerDay);
+  if (s.phase === 'after')
+    return {
+      label,
+      value,
+      unit: '/ngày',
+      note: `${short(s.total)} ÷ ${s.tripDays} ngày`,
+      tone: 'accent',
+    };
+  const extra =
+    s.futureTotal > 0
+      ? ` · chưa tính ${short(s.futureTotal)} ghi cho ngày sau`
+      : s.budgetPerDay !== null
+        ? ` · ngân sách ${approx(s.budgetPerDay)}/ngày`
+        : '';
+  return { label, value, unit: '/ngày', note: `${s.daysDone} ngày đã qua${extra}`, tone: 'accent' };
+}
+
+/** Right pill: what is left to spend (during), the plan (before), the verdict (after). */
+function pacePill(s: BudgetStats, startDate: string, endDate: string): Pill {
+  const hasBudget = s.budgetPerDay !== null;
+  if (s.phase === 'before')
+    return hasBudget
+      ? {
+          label: 'Ngân sách mỗi ngày',
+          value: approx(s.budgetPerDay!),
+          note: `chuyến ${s.tripDays} ngày · từ ${formatDayMonth(startDate)}`,
+          tone: 'plain',
+        }
+      : {
+          label: 'Chưa đi',
+          value: String(s.tripDays),
+          unit: ' ngày',
+          note: `bắt đầu ${formatDayMonth(startDate)}`,
+          tone: 'plain',
+        };
+  if (s.phase === 'after') {
+    if (!hasBudget)
+      return {
+        label: 'Chuyến',
+        value: String(s.tripDays),
+        unit: ' ngày',
+        note: `${formatDayMonth(startDate)} – ${formatDayMonth(endDate)}`,
+        tone: 'plain',
+      };
+    const diff = s.avgPerDay! - s.budgetPerDay!;
+    return {
+      label: 'So với ngân sách',
+      value: approx(s.budgetPerDay!),
+      unit: '/ngày',
+      note:
+        diff === 0
+          ? 'đúng bằng ngân sách'
+          : `${diff > 0 ? 'cao hơn' : 'thấp hơn'} ${approx(Math.abs(diff))} mỗi ngày`,
+      tone: diff > 0 ? 'over' : 'plain',
+    };
+  }
+  const day = `Ngày ${s.dayIndex}/${s.tripDays}`;
+  const left = s.daysLeft === 1 ? 'ngày cuối' : `còn ${s.daysLeft} ngày, tính cả hôm nay`;
+  if (!hasBudget) return { label: 'Tiến độ chuyến', value: day, note: left, tone: 'plain' };
+  const label = s.daysLeft === 1 ? 'Hôm nay còn được tiêu' : 'Từ nay mỗi ngày được tiêu';
+  const remaining = s.remaining!;
+  // Never a negative per-day number: plain words, like "Đã vượt Xđ" on the hero (F13).
+  if (remaining < 0)
+    return {
+      label,
+      value: 'Đã vượt',
+      note: `vượt ngân sách ${short(-remaining)} · ${day}`,
+      tone: 'over',
+    };
+  if (remaining === 0)
+    return { label, value: '0đ', note: `đã dùng hết ngân sách · ${day}`, tone: 'warn' };
+  return s.daysLeft === 1
+    ? { label, value: approx(remaining), note: `${day} · ngày cuối`, tone: 'plain' }
+    : { label, value: approx(s.perDayLeft!), note: `${day} · ${left}`, tone: 'plain' };
+}
+
 /**
- * The report's summary card: average per day + largest expense on top, then category totals
- * for the whole trip, then the same per day (newest first, one compact row each, tap to open).
- * The average waits for the trip to start; after the trip it divides by every trip day.
+ * The report's summary card (mockup v9): average so far + what is left to spend on top,
+ * then category totals for the whole trip, then the same per day (newest first, one
+ * compact row each, tap to open).
  */
 function SpendingCard({
   stats,
+  startDate,
+  endDate,
   categories,
   days,
   openDay,
 }: {
   stats: BudgetStats;
+  startDate: string;
+  endDate: string;
   categories: { category: ExpenseCategory; amount: number }[];
   days: DayCategories[];
   openDay: string | null;
 }) {
-  const avgNote = !stats.started
-    ? 'Chưa tới ngày đi'
-    : stats.ended
-      ? `tổng chuyến ÷ ${stats.avgDays} ngày`
-      : `đã chi ÷ ${stats.avgDays} ngày đã qua`;
   return (
     <section aria-labelledby="avg-title" className={`${CARD_CLS} p-4`}>
       <h3 id="avg-title" className="text-xs font-semibold text-slate-500">
-        Trung bình mỗi ngày
+        Tổng quan chi tiêu
       </h3>
       <div className="mt-2.5 grid grid-cols-1 gap-2 min-[360px]:grid-cols-2">
-        <StatPill
-          label="Trung bình 1 ngày"
-          value={stats.started ? `TB ${formatVndShort(stats.avgPerDay)}/ngày` : '—'}
-          note={avgNote}
-          accent
-        />
-        {stats.largest && (
-          <StatPill
-            label="Khoản chi cao nhất"
-            value={`Lớn nhất ${formatVndShort(stats.largest.amount)}`}
-            note={stats.largest.note || EXPENSE_CATEGORY_LABEL[stats.largest.category]}
-          />
-        )}
+        <StatPill {...averagePill(stats)} />
+        <StatPill {...pacePill(stats, startDate, endDate)} />
       </div>
       {categories.length > 0 && (
         <div className="mt-3 border-t border-dashed border-slate-200 pt-3">
@@ -391,28 +476,28 @@ function SpendingCard({
   );
 }
 
-function StatPill({
-  label,
-  value,
-  note,
-  accent,
-}: {
-  label: string;
-  value: string;
-  note: string;
-  accent?: boolean;
-}) {
+const VALUE_TONE: Record<Tone, string> = {
+  accent: 'text-brand-700',
+  plain: 'text-slate-900',
+  over: 'text-red-700',
+  warn: 'text-amber-700',
+};
+const NOTE_TONE: Record<Tone, string> = {
+  accent: 'text-slate-500',
+  plain: 'text-slate-500',
+  over: 'font-semibold text-red-700',
+  warn: 'font-semibold text-amber-700',
+};
+
+function StatPill({ label, value, unit, note, tone }: Pill) {
   return (
     <div className="min-w-0 rounded-chip border border-slate-200 bg-slate-50 px-3 py-2.5">
       <p className="text-caption text-slate-500">{label}</p>
-      <p
-        className={`mt-0.5 text-base font-bold tabular-nums ${accent ? 'text-brand-700' : 'text-slate-900'}`}
-      >
+      <p className={`mt-0.5 text-lg font-bold tabular-nums ${VALUE_TONE[tone]}`}>
         {value}
+        {unit && <span className="text-sm font-medium text-slate-500">{unit}</span>}
       </p>
-      <p className="mt-0.5 truncate text-caption text-slate-500" title={note}>
-        {note}
-      </p>
+      <p className={`mt-0.5 text-caption leading-snug ${NOTE_TONE[tone]}`}>{note}</p>
     </div>
   );
 }

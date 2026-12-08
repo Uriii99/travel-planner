@@ -153,10 +153,14 @@ describe('Chi tiêu tab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' }));
     expect(screen.getByRole('button', { name: 'Thu gọn báo cáo' })).toBeDefined();
     // Same numbers as the GĐ4 functions.
-    const s = budgetStats(trip.expenses, trip.budget, 3, 2);
-    const card = screen.getByRole('region', { name: 'Trung bình mỗi ngày' });
-    expect(card.textContent).toContain(`TB ${Math.round(s.avgPerDay / 1000)}k/ngày`);
-    expect(card.textContent).toContain('đã chi ÷ 2 ngày đã qua'); // day 2 of the trip
+    const s = budgetStats(trip.expenses, trip.budget, trip.startDate, trip.endDate, '2026-08-09');
+    const card = screen.getByRole('region', { name: 'Tổng quan chi tiêu' });
+    // Day 2: only day 1 (08/08: 1,3tr) has ended — today's 200k is not in the average.
+    expect(s.avgPerDay).toBe(1_300_000);
+    expect(card.textContent).toContain('Trung bình mỗi ngày1,3tr/ngày');
+    expect(card.textContent).toContain('1 ngày đã qua · ngân sách ~1,7tr/ngày');
+    expect(card.textContent).toContain('Từ nay mỗi ngày được tiêu~1,8tr');
+    expect(card.textContent).toContain('Ngày 2/3 · còn 2 ngày, tính cả hôm nay');
     const pay = byPaymentMethod(trip.expenses);
     const block = screen.getByText('Theo hình thức thanh toán').parentElement!;
     expect(within(block).getByText('Chuyển khoản').nextSibling!.textContent).toBe(
@@ -179,29 +183,106 @@ describe('Chi tiêu tab', () => {
     expect(screen.getByTestId('budget-left').textContent).toBe('Còn lại 3.500.000đ');
   });
 
-  it('average per day: whole trip ÷ trip days after it, days so far during it, a dash before it', () => {
+  it('average per day: whole trip ÷ trip days after it, a dash before it', () => {
     const trip = seed({ budget: 5_000_000, expenses });
     vi.setSystemTime(new Date('2026-08-11T09:00:00+07:00')); // the trip (08–10/08) is over
     const { unmount } = render(<BudgetReport trip={trip} />);
-    let card = screen.getByRole('region', { name: 'Trung bình mỗi ngày' });
-    expect(card.textContent).toContain('TB 500k/ngày');
-    expect(card.textContent).toContain('tổng chuyến ÷ 3 ngày');
-    expect(card.textContent).toContain('Lớn nhất 1tr');
-    // No equation tiles any more (owner: "tại sao lại có hiện thị phép chia").
-    expect(card.textContent).not.toContain('Tổng đã chi');
+    let card = screen.getByRole('region', { name: 'Tổng quan chi tiêu' });
+    expect(card.textContent).toContain('Trung bình cả chuyến500k/ngày');
+    expect(card.textContent).toContain('1,5tr ÷ 3 ngày');
+    expect(card.textContent).toContain('So với ngân sách~1,7tr/ngày');
+    expect(card.textContent).toContain('thấp hơn ~1,2tr mỗi ngày');
+    // Gone: the equation tiles, the "TB"/"Lớn nhất" prefixes, the largest-expense pill
+    // (the top-5 list below already has it).
+    expect(card.textContent).not.toMatch(/Tổng đã chi|TB |Lớn nhất|Khoản chi cao nhất/);
     unmount();
     vi.setSystemTime(new Date('2026-08-01T09:00:00+07:00')); // before the trip
     render(<BudgetReport trip={trip} />);
     fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' })); // folded before the trip
-    card = screen.getByRole('region', { name: 'Trung bình mỗi ngày' });
-    expect(card.textContent).not.toContain('/ngày');
-    expect(card.textContent).toContain('Chưa tới ngày đi');
+    card = screen.getByRole('region', { name: 'Tổng quan chi tiêu' });
+    expect(card.textContent).toContain('Trung bình mỗi ngày—có từ ngày 2 của chuyến');
+    expect(card.textContent).toContain('Ngân sách mỗi ngày~1,7tr');
+    expect(card.textContent).toContain('chuyến 3 ngày · từ 08/08');
+  });
+
+  // Mockup v9 §7.3: every branch of the right pill, plus the future-dated note.
+  it.each([
+    [
+      'B5 over budget: words, never a negative per-day',
+      '2026-08-09T09:00:00+07:00',
+      1_000_000,
+      [exp({ id: 'x', amount: 1_200_000, date: '2026-08-08' })],
+      ['Từ nay mỗi ngày được tiêuĐã vượt', 'vượt ngân sách 200k · Ngày 2/3'],
+    ],
+    [
+      'B6 used up exactly',
+      '2026-08-09T09:00:00+07:00',
+      1_000_000,
+      [exp({ id: 'x', amount: 1_000_000, date: '2026-08-08' })],
+      ['Từ nay mỗi ngày được tiêu0đ', 'đã dùng hết ngân sách · Ngày 2/3'],
+    ],
+    [
+      'B7 last day: today, no /ngày',
+      '2026-08-10T09:00:00+07:00',
+      5_000_000,
+      [exp({ id: 'x', amount: 700_000, date: '2026-08-08' })],
+      ['Hôm nay còn được tiêu~4,3tr', 'Ngày 3/3 · ngày cuối'],
+    ],
+    [
+      'B4 future-dated: out of the average, noted',
+      '2026-08-09T09:00:00+07:00',
+      5_000_000,
+      [
+        exp({ id: 'x', amount: 600_000, date: '2026-08-08' }),
+        exp({ id: 'y', amount: 500_000, date: '2026-08-10' }),
+      ],
+      ['600k/ngày', '1 ngày đã qua · chưa tính 500k ghi cho ngày sau', '~2tr'],
+    ],
+    [
+      'B1 day 1: no average yet',
+      '2026-08-08T21:00:00+07:00',
+      5_000_000,
+      [exp({ id: 'x', amount: 600_000, date: '2026-08-08' })],
+      [
+        'Trung bình mỗi ngày—có từ mai (cần 1 ngày đã qua)',
+        'Ngày 1/3 · còn 3 ngày, tính cả hôm nay',
+      ],
+    ],
+    [
+      'B8 no budget: progress only',
+      '2026-08-09T09:00:00+07:00',
+      undefined,
+      [exp({ id: 'x', amount: 600_000, date: '2026-08-08' })],
+      ['1 ngày đã qua', 'Tiến độ chuyếnNgày 2/3', 'còn 2 ngày, tính cả hôm nay'],
+    ],
+    [
+      'C2 after, over budget: "cao hơn" in words',
+      '2026-08-11T09:00:00+07:00',
+      3_000_000,
+      [exp({ id: 'x', amount: 3_600_000, date: '2026-08-08' })],
+      ['Trung bình cả chuyến1,2tr/ngày', 'cao hơn ~200k mỗi ngày'],
+    ],
+    [
+      'C3 after, no budget: trip length',
+      '2026-08-11T09:00:00+07:00',
+      undefined,
+      [exp({ id: 'x', amount: 600_000, date: '2026-08-08' })],
+      ['Chuyến3 ngày', '08/08 – 10/08'],
+    ],
+  ] as const)('%s', (_name, now, budget, list, texts) => {
+    vi.setSystemTime(new Date(now));
+    render(<BudgetReport trip={seed({ budget, expenses: [...list] })} />);
+    if (!screen.queryByRole('region', { name: 'Tổng quan chi tiêu' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' }));
+    const card = screen.getByRole('region', { name: 'Tổng quan chi tiêu' });
+    for (const t of texts) expect(card.textContent).toContain(t);
+    expect(card.textContent).not.toMatch(/-\d/); // no negative number anywhere
   });
 
   it('categories: whole-trip totals, then per day (newest first, today open, tap to open others)', () => {
     render(<BudgetReport trip={seed({ budget: 5_000_000, expenses })} />);
     fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' }));
-    const card = screen.getByRole('region', { name: 'Trung bình mỗi ngày' });
+    const card = screen.getByRole('region', { name: 'Tổng quan chi tiêu' });
     const whole = within(card).getByRole('heading', {
       name: 'Theo danh mục · cả chuyến',
     }).parentElement!;
@@ -258,20 +339,20 @@ describe('Chi tiêu tab', () => {
     vi.setSystemTime(new Date('2026-08-07T22:00:00+07:00')); // the evening before the trip
     const { rerender } = render(<BudgetReport trip={trip} />);
     fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' }));
-    const card = () => screen.getByRole('region', { name: 'Trung bình mỗi ngày' });
-    expect(card().textContent).toContain('Chưa tới ngày đi');
+    const card = () => screen.getByRole('region', { name: 'Tổng quan chi tiêu' });
+    expect(card().textContent).toContain('có từ ngày 2 của chuyến');
     vi.setSystemTime(new Date('2026-08-11T09:00:00+07:00')); // same trip object, after the trip
     rerender(<BudgetReport trip={trip} />);
-    expect(card().textContent).toContain('tổng chuyến ÷ 3 ngày');
+    expect(card().textContent).toContain('1,5tr ÷ 3 ngày');
   });
 
   it('code review: the divisor shown is the one used, even for a trip whose end is before its start', () => {
     const trip = seed({ startDate: '2026-08-10', endDate: '2026-08-08', expenses });
     vi.setSystemTime(new Date('2026-08-11T09:00:00+07:00'));
     render(<BudgetReport trip={trip} />);
-    const card = screen.getByRole('region', { name: 'Trung bình mỗi ngày' });
-    expect(card.textContent).toContain('TB 1,5tr/ngày');
-    expect(card.textContent).toContain('tổng chuyến ÷ 1 ngày');
+    const card = screen.getByRole('region', { name: 'Tổng quan chi tiêu' });
+    expect(card.textContent).toContain('Trung bình cả chuyến1,5tr/ngày');
+    expect(card.textContent).toContain('1,5tr ÷ 1 ngày');
   });
 
   it('code review: future-dated days never push today (open) behind "Xem thêm"', () => {

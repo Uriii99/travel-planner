@@ -37,65 +37,171 @@ describe('expense aggregation', () => {
     ]);
   });
 
-  it('budgetStats: remaining/percent/avg/largest', () => {
-    const s = budgetStats(expenses, 500000, 3, 2);
+  // Trip 03-10..03-12; today 03-11 (day 2).
+  const stats = (budget?: number, list = expenses) =>
+    budgetStats(list, budget, '2026-03-10', '2026-03-12', '2026-03-11');
+
+  it('budgetStats: remaining/percent', () => {
+    const s = stats(500000);
     expect(s.total).toBe(200000);
     expect(s.remaining).toBe(300000);
     expect(s.percent).toBe(40);
-    expect(s.avgPerDay).toBe(100000);
-    expect(s.largest?.amount).toBe(120000);
   });
 
   it('budgetStats without budget: nulls, no NaN', () => {
-    const s = budgetStats(expenses, undefined, 3, 2);
+    const s = stats(undefined);
     expect(s.remaining).toBeNull();
     expect(s.percent).toBeNull();
+    expect(s.budgetPerDay).toBeNull();
+    expect(s.perDayLeft).toBeNull();
   });
 
   it('budgetStats over budget: negative remaining, percent > 100', () => {
-    const s = budgetStats(expenses, 150000, 3, 3);
+    const s = stats(150000);
     expect(s.remaining).toBe(-50000);
     expect(s.percent).toBe(133);
   });
 
   it('empty expenses: zeroes, no crash', () => {
-    const s = budgetStats([], 100000, 3, 1);
+    const s = stats(100000, []);
     expect(s.total).toBe(0);
-    expect(s.largest).toBeNull();
-    expect(s.avgPerDay).toBe(0);
+    expect(s.avgPerDay).toBe(0); // day 1 ended with nothing spent
   });
 });
 
-describe('average per day (TB / Trung bình)', () => {
-  const pay = (amount: number): Expense =>
-    ({
-      id: `e${amount}`,
-      amount,
-      date: '2026-08-08',
-      category: 'food',
-      paymentMethod: 'cash',
-    }) as Expense;
+/**
+ * Mockup v9 (spec §5.4): trip 01/12–07/12, budget 12tr, one entry per day. The average
+ * counts only days that ENDED before today (today never in the divisor); "per day left"
+ * spreads what is left over the days left, today included.
+ */
+describe('budgetStats — mockup v9 scenarios', () => {
+  const START = '2026-12-01';
+  const END = '2026-12-07';
+  const B = 12_000_000;
+  const DAILY = [2_570_000, 900_000, 1_240_000, 980_000, 860_000, 1_150_000, 340_000];
+  const e = (date: string, amount: number): Expense =>
+    ({ id: `${date}-${amount}`, date, amount, category: 'food', paymentMethod: 'cash' }) as Expense;
+  /** The first n days' entries (day k dated 2026-12-0k). */
+  const upTo = (n: number) => DAILY.slice(0, n).map((a, i) => e(`2026-12-0${i + 1}`, a));
 
-  it('after the trip: whole total ÷ trip length — 4 days, 10tr → 2.5tr', () => {
-    const s = budgetStats([pay(10_000_000)], undefined, 4, 9);
-    expect(s.ended).toBe(true);
-    expect(s.started).toBe(true);
-    expect(s.avgDays).toBe(4);
-    expect(s.tripDays).toBe(4);
-    expect(s.avgPerDay).toBe(2_500_000);
+  it.each([
+    // [name, expenses, budget, today, expected subset]
+    [
+      'A1 before, deposit',
+      [e('2026-11-25', 900_000)],
+      B,
+      '2026-11-25',
+      { phase: 'before', daysDone: 0, avgPerDay: null, budgetPerDay: 1_714_286, perDayLeft: null },
+    ],
+    [
+      'B1 day 1 evening',
+      upTo(1),
+      B,
+      '2026-12-01',
+      {
+        phase: 'during',
+        dayIndex: 1,
+        daysDone: 0,
+        avgPerDay: null,
+        daysLeft: 7,
+        perDayLeft: 1_347_143,
+      },
+    ],
+    [
+      'B2 day 3 morning',
+      upTo(2),
+      B,
+      '2026-12-03',
+      { dayIndex: 3, daysDone: 2, avgPerDay: 1_735_000, daysLeft: 5, perDayLeft: 1_706_000 },
+    ],
+    [
+      'B3 day 3 evening — the average does not move',
+      upTo(3),
+      B,
+      '2026-12-03',
+      { daysDone: 2, avgPerDay: 1_735_000, perDayLeft: 1_458_000 },
+    ],
+    [
+      'B4 future-dated ticket',
+      [...upTo(3), e('2026-12-05', 500_000)],
+      B,
+      '2026-12-03',
+      { avgPerDay: 1_735_000, futureTotal: 500_000, perDayLeft: 1_358_000 },
+    ],
+    [
+      'B5 over budget',
+      [...upTo(4), e('2026-12-04', 6_710_000), e('2026-12-05', 600_000)],
+      B,
+      '2026-12-05',
+      { daysDone: 4, avgPerDay: 3_100_000, remaining: -1_000_000, perDayLeft: null },
+    ],
+    [
+      'B6 budget used up',
+      [e('2026-12-01', 11_600_000), e('2026-12-06', 400_000)],
+      B,
+      '2026-12-06',
+      { daysDone: 5, avgPerDay: 2_320_000, remaining: 0, perDayLeft: null },
+    ],
+    [
+      'B7 last day morning',
+      upTo(6),
+      B,
+      '2026-12-07',
+      {
+        dayIndex: 7,
+        daysDone: 6,
+        avgPerDay: 1_283_333,
+        daysLeft: 1,
+        remaining: 4_300_000,
+        perDayLeft: 4_300_000,
+      },
+    ],
+    [
+      'B8 no budget',
+      upTo(3),
+      undefined,
+      '2026-12-03',
+      { avgPerDay: 1_735_000, budgetPerDay: null, perDayLeft: null, daysLeft: 5 },
+    ],
+    [
+      'C1 after, under budget',
+      upTo(7),
+      B,
+      '2026-12-08',
+      { phase: 'after', daysDone: 7, avgPerDay: 1_148_571, budgetPerDay: 1_714_286 },
+    ],
+    [
+      'C1b after — a taxi dated after the trip still counts',
+      [...upTo(7), e('2026-12-08', 70_000)],
+      B,
+      '2026-12-09',
+      { phase: 'after', avgPerDay: 1_158_571 },
+    ],
+    [
+      'A pre-trip deposit is spread into the average during the trip',
+      [e('2026-11-25', 900_000), ...upTo(1)],
+      B,
+      '2026-12-02',
+      { daysDone: 1, avgPerDay: 3_470_000 },
+    ],
+  ] as const)('%s', (_name, list, budget, today, expected) => {
+    expect(budgetStats([...list], budget, START, END, today)).toMatchObject(expected);
   });
 
-  it('during the trip: divides by the days elapsed so far', () => {
-    const s = budgetStats([pay(10_000_000)], undefined, 4, 2);
-    expect(s.ended).toBe(false);
-    expect(s.avgDays).toBe(2);
-    expect(s.avgPerDay).toBe(5_000_000);
+  it('B9 one-day trip: no average while it runs, ÷1 after', () => {
+    const list = [e('2026-12-01', 800_000)];
+    expect(budgetStats(list, 2_000_000, START, START, '2026-12-01')).toMatchObject({
+      avgPerDay: null,
+      daysLeft: 1,
+      perDayLeft: 1_200_000,
+    });
+    expect(budgetStats(list, 2_000_000, START, START, '2026-12-02').avgPerDay).toBe(800_000);
   });
 
-  it('before the trip: not started — no per-day number is meant to be shown', () => {
-    const s = budgetStats([pay(3_000_000)], undefined, 4, -5);
-    expect(s.started).toBe(false);
-    expect(s.ended).toBe(false);
+  it('an end date before the start counts as one day (no ÷0, no negative days)', () => {
+    const s = budgetStats([e('2026-12-01', 900_000)], B, '2026-12-10', '2026-12-08', '2026-12-11');
+    expect(s.tripDays).toBe(1);
+    expect(s.avgPerDay).toBe(900_000);
   });
 });
 
