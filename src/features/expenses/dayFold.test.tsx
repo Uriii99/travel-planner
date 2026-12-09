@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTrip } from '../../store/tripOps';
 import { useTrips } from '../../store/trips';
@@ -119,11 +119,11 @@ describe('#69: today and out-of-plan entries', () => {
     expect(onAdd).toHaveBeenCalledWith('2026-12-24');
   });
 
-  it('entries outside the trip range sit in one folded "Ngoài kế hoạch" section with its total', () => {
+  it('entries outside the trip range sit in one folded "Ngoài ngày chuyến đi" section with its total', () => {
     setToday('2026-12-08');
     render(<ExpensesView trip={trip(EXPENSES)} onAdd={() => {}} onEdit={() => {}} />);
-    // Not the "Nhóm" filter chip of the same name: the section counts its entries.
-    const section = screen.getByRole('button', { name: /Ngoài kế hoạch.*khoản/ });
+    // Named apart from the "Ngoài kế hoạch" group, which leaves fixed costs out (review PR #70).
+    const section = screen.getByRole('button', { name: /^Ngoài ngày chuyến đi.*khoản/ });
     expect(section.getAttribute('aria-expanded')).toBe('false');
     expect(within(section).getByText('1 khoản')).toBeDefined();
     expect(within(section).getByText('1.500.000đ')).toBeDefined();
@@ -136,6 +136,79 @@ describe('#69: today and out-of-plan entries', () => {
     setToday('2026-12-08');
     render(<ExpensesView trip={trip(EXPENSES)} onAdd={() => {}} onEdit={() => {}} />);
     expect(screen.getByText(/500\.000đ trong chuyến/)).toBeDefined();
-    expect(screen.getByText(/1\.500\.000đ ngoài kế hoạch/)).toBeDefined();
+    expect(screen.getByText(/1\.500\.000đ ngoài ngày chuyến đi/)).toBeDefined();
   });
+});
+
+// Review PR #70: "Xem" must find its row even in a day / block the user folded.
+describe('"Xem" into a folded day', () => {
+  const flushTimers = () => act(async () => await new Promise((r) => setTimeout(r, 0)));
+  const row = (id: string) => document.querySelector(`[data-reveal-id="${id}"]`);
+
+  it('a day the user folded opens again for the reveal (once)', async () => {
+    setToday('2026-12-23');
+    const t = trip(EXPENSES);
+    const view = render(<ExpensesView trip={t} onAdd={() => {}} onEdit={() => {}} />);
+    fireEvent.click(dayHeader('2026-12-23')); // folds today, a user choice
+    expect(row('b')).toBeNull();
+    const reveal = { tab: 'expenses', id: 'b' };
+    view.rerender(<ExpensesView trip={t} onAdd={() => {}} onEdit={() => {}} reveal={reveal} />);
+    await flushTimers();
+    expect(row('b')).not.toBeNull();
+    // Folded again by hand while the same reveal is still set: stays folded.
+    fireEvent.click(dayHeader('2026-12-23'));
+    await flushTimers();
+    expect(row('b')).toBeNull();
+  });
+
+  it('the "Ngoài ngày chuyến đi" block the user closed opens again for the reveal', async () => {
+    setToday('2026-12-23');
+    const t = trip(EXPENSES);
+    const view = render(<ExpensesView trip={t} onAdd={() => {}} onEdit={() => {}} />);
+    const block = () => screen.getByRole('button', { name: /^Ngoài ngày chuyến đi.*khoản/ });
+    fireEvent.click(block()); // open
+    fireEvent.click(block()); // closed again: a user choice
+    expect(screen.queryByText('Cọc cruise')).toBeNull();
+    view.rerender(
+      <ExpensesView
+        trip={t}
+        onAdd={() => {}}
+        onEdit={() => {}}
+        reveal={{ tab: 'expenses', id: 'c' }}
+      />,
+    );
+    await flushTimers();
+    expect(screen.getByText('Cọc cruise')).toBeDefined();
+  });
+
+  it('an auto reveal leaves the fold alone', async () => {
+    setToday('2026-12-23');
+    const t = trip(EXPENSES);
+    const view = render(<ExpensesView trip={t} onAdd={() => {}} onEdit={() => {}} />);
+    fireEvent.click(dayHeader('2026-12-23'));
+    view.rerender(
+      <ExpensesView
+        trip={t}
+        onAdd={() => {}}
+        onEdit={() => {}}
+        reveal={{ tab: 'expenses', id: 'b', auto: true }}
+      />,
+    );
+    await flushTimers();
+    expect(row('b')).toBeNull();
+  });
+});
+
+// Review PR #70: like the report, the list follows the clock with the tab left open.
+it('past midnight the open day moves to the new today without any other render', () => {
+  setToday('2026-12-22');
+  render(<ExpensesView trip={trip(EXPENSES)} onAdd={() => {}} onEdit={() => {}} />);
+  expect(dayHeader('2026-12-22').getAttribute('aria-expanded')).toBe('true');
+  expect(dayHeader('2026-12-23').getAttribute('aria-expanded')).toBe('false');
+  vi.setSystemTime(new Date('2026-12-23T00:05:00+07:00'));
+  act(() => {
+    window.dispatchEvent(new Event('focus'));
+  });
+  expect(dayHeader('2026-12-23').getAttribute('aria-expanded')).toBe('true');
+  expect(dayHeader('2026-12-22').getAttribute('aria-expanded')).toBe('false');
 });

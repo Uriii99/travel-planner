@@ -630,15 +630,15 @@ describe('review PR #64 round 6', () => {
     });
   });
 
-  it('report: a day after the trip (spread past the return) is flagged "Ngoài kế hoạch"', () => {
+  it('report: a day after the trip (spread past the return) is flagged "Ngoài ngày chuyến đi"', () => {
     const trip = seed({
       expenses: [e('late', '2026-01-17', 400_000, { category: 'transport', spreadDays: 4 })],
     });
     render(<BudgetReport trip={trip} />);
     fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' }));
     const day = (label: string) => screen.getByText(label).closest('button')!;
-    expect(day('Thứ 3, 20/01').textContent).toContain('Ngoài kế hoạch');
-    expect(day('Thứ 7, 17/01').textContent).not.toContain('Ngoài kế hoạch');
+    expect(day('Thứ 3, 20/01').textContent).toContain('Ngoài ngày chuyến đi');
+    expect(day('Thứ 7, 17/01').textContent).not.toContain('Ngoài ngày chuyến đi');
   });
 });
 
@@ -705,6 +705,28 @@ describe('review PR #64 round 8', () => {
     });
     expect(stored().expenses.find((x) => x.id === 'x-meek')!.spreadDays).toBe(4);
     expect(toast()!.message).toBe('Đã cập nhật khoản chi 1.800.000đ · chia 4 đêm');
+  });
+
+  it('a split set to 1 in the expense form is kept when the stay moves (review PR #70)', () => {
+    const trip = seed();
+    const view = render(
+      <ExpenseForm trip={trip} prefill={{ edit: trip.expenses[0] }} onClose={() => {}} />,
+    );
+    fireEvent.change(screen.getByLabelText('Chia đều cho'), { target: { value: '1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
+    view.unmount();
+    expect(stored().expenses.find((x) => x.id === 'x-meek')!.spreadDays).toBeUndefined();
+    render(<LiveBookings />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sửa Meek House' }));
+    const dialog = screen.getByRole('dialog', { name: 'Sửa đặt chỗ' });
+    // The form's hint reads what will really be saved: no split.
+    expect(within(dialog).queryByTestId('spread-hint')).toBeNull();
+    typeDate(within(dialog).getByLabelText('Trả phòng — ngày'), '19/01/2026');
+    act(() => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu thay đổi' }));
+    });
+    expect(stored().expenses.find((x) => x.id === 'x-meek')!.spreadDays).toBeUndefined();
+    expect(toast()!.message).toBe('Khoản chi 1.800.000đ giữ nguyên phần bạn đã tự sửa');
   });
 
   it('undo of a removed price relinks a duplicate too', () => {

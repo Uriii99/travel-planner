@@ -64,14 +64,16 @@ export type BookingExpenseFields = ReturnType<typeof bookingExpenseFields>;
 
 /**
  * Whether a linked entry's field still follows its booking — i.e. was not set by hand: it
- * still holds the value the booking gave it (`was`). A missing spread counts as following:
- * entries logged before spreading existed have none (review PR #64).
+ * still holds the value the booking gave it (`was`). A missing spread counts as following
+ * only on a legacy entry — logged before spreading existed (review PR #64) and never saved
+ * since: "Ghi chi" and the expense form both store `fixed`, so an entry that has the flag
+ * and no spread had its split turned off by hand, and keeps that (review PR #70).
  */
 export const followsBooking = (
   e: Expense,
   was: BookingExpenseFields,
   k: keyof BookingExpenseFields,
-) => e[k] === was[k] || (k === 'spreadDays' && e.spreadDays === undefined);
+) => e[k] === was[k] || (k === 'spreadDays' && e.spreadDays === undefined && e.fixed === undefined);
 
 /**
  * One expense as its daily parts: amount ÷ N in whole đồng, the remainder on the last day

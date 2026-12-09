@@ -104,6 +104,19 @@ it('a legacy entry without spreadDays gets it on a date change (review PR #64)',
   expect(t.expenses[0]!.spreadDays).toBe(4);
 });
 
+// Review PR #70: "Chia đều cho 1" stores no spread; the flag the form saves tells it apart
+// from a legacy entry, so the hand choice is kept.
+it('a split turned off by hand stays off on a date change', () => {
+  const t0 = trip();
+  t0.expenses[0] = { ...linked, spreadDays: undefined, fixed: true };
+  const t = updateBooking(t0, 'bk1', { end: '2026-01-18T18:00' });
+  expect(t.expenses[0]!.spreadDays).toBeUndefined();
+  t0.expenses[0] = { ...linked, spreadDays: undefined, fixed: false };
+  expect(updateBooking(t0, 'bk1', { end: '2026-01-18T18:00' }).expenses[0]!.spreadDays).toBe(
+    undefined,
+  );
+});
+
 describe('deleteBooking / restoreBooking', () => {
   // Decision #6 C: the money may really be spent — the entry stays, unlinked, still fixed.
   it('delete keeps the linked expense, unlinked and fixed; others untouched', () => {

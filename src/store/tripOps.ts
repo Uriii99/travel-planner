@@ -284,11 +284,12 @@ export function addBooking(trip: Trip, input: BookingInput): Trip {
 /**
  * Edit a booking. An expense logged from it (bookingId link) follows (mockup
  * booking-rental-split §2) — but only when the edit changes what the entry is read from
- * (price, dates, type): then amount, date, category and spread days are re-read, a hand
- * edit of them included, and the caller's toast says so with undo. An edit of the title,
- * code, place or note leaves those alone (review PR #64). Price removed: the entry stays
- * (the money may really be spent) but loses its link. A rename carries over to the
- * entry's note while that note is still the old title.
+ * (price, dates, type), and field by field: amount, date, category and spread days are
+ * re-read only while the entry still holds the booking's old value (followsBooking) — a
+ * field set by hand is kept; the caller's toast says what moved, with undo. An edit of the
+ * title, code, place or note leaves those alone (review PR #64). Price removed: the entry
+ * stays (the money may really be spent) but loses its link, still fixed. A rename carries
+ * over to the entry's note while that note is still the old title.
  */
 export function updateBooking(trip: Trip, bookingId: string, input: Partial<BookingInput>): Trip {
   const prev = trip.bookings.find((b) => b.id === bookingId);

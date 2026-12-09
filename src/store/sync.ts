@@ -47,6 +47,10 @@ type SyncState = {
    *  as soon as the pull is applied (not after the push), and mirrored to follower tabs
    *  over a BroadcastChannel (review PR #55). */
   pulling: boolean;
+  /** This account's first pull has been applied (by this tab, or by the leader for a
+   *  follower tab). Until then a trip missing from the store may just not be here yet —
+   *  TripPage only treats it as gone after this (review PR #70). */
+  pulled: boolean;
   indicator: SyncIndicator;
   /** Last time this tab finished a round with nothing left to push (ms epoch, not persisted). */
   lastSyncedAt?: number;
@@ -61,6 +65,7 @@ export const useSync = create<SyncState>()(() => ({
   conflicts: {},
   started: false,
   pulling: false,
+  pulled: false,
   indicator: 'saved',
 }));
 
@@ -328,7 +333,7 @@ async function drainQueue() {
 
 /** Set once this tab has applied a pull — later pulls show no first-sync skeleton. */
 let pulledOnce = false;
-type PullMsg = { type: 'pull'; on: boolean } | { type: 'ask' };
+type PullMsg = { type: 'pull'; on: boolean } | { type: 'pulled' } | { type: 'ask' };
 let pullChannel: BroadcastChannel | null = null;
 /** The leader's first-pull flag, also told to follower tabs (they never pull themselves). */
 function setFirstPull(on: boolean) {
@@ -342,8 +347,12 @@ function listenForPull() {
   pullChannel.onmessage = (e: MessageEvent<PullMsg>) => {
     if (e.data.type === 'pull') {
       if (!isLeader) useSync.setState({ pulling: e.data.on });
-    } else if (isLeader && useSync.getState().pulling) {
-      pullChannel?.postMessage({ type: 'pull', on: true } satisfies PullMsg);
+    } else if (e.data.type === 'pulled') {
+      if (!isLeader) useSync.setState({ pulled: true });
+    } else if (isLeader) {
+      if (useSync.getState().pulling)
+        pullChannel?.postMessage({ type: 'pull', on: true } satisfies PullMsg);
+      if (pulledOnce) pullChannel?.postMessage({ type: 'pulled' } satisfies PullMsg);
     }
   };
   pullChannel.postMessage({ type: 'ask' } satisfies PullMsg);
@@ -383,6 +392,8 @@ async function initialSync() {
       }
       useSync.setState({ lastError: false });
       pulledOnce = true;
+      useSync.setState({ pulled: true });
+      pullChannel?.postMessage({ type: 'pulled' } satisfies PullMsg);
       // The list is in — drop the skeleton now; the push below can take a while.
       if (first) setFirstPull(false);
     } catch (err) {
@@ -535,6 +546,7 @@ export function startSync() {
   useAuth.subscribe((state, prev) => {
     if (state.status === 'authed' && prev.status !== 'authed') {
       pulledOnce = false; // a (re)login's first pull may be another account's first sync
+      useSync.setState({ pulled: false });
       // The channel name carries the uid: a different account logged in without a reload
       // must talk to ITS tabs, not the previous account's (review PR #55).
       if (pullChannel && pullChannel.name !== storageKey('travel-planner:sync-pull')) {
@@ -561,6 +573,7 @@ export function _resetSyncForTests() {
     conflicts: {},
     started: false,
     pulling: false,
+    pulled: false,
     indicator: 'saved',
   });
 }

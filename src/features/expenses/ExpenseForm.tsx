@@ -277,8 +277,9 @@ export function ExpenseForm({
           </span>
         </label>
 
-        {/* Review PR #64: a hand edit here is overwritten by the next price / date edit of
-            the booking — say so before the user relies on it. */}
+        {/* Review PR #64: the next price / date / type edit of the booking moves the fields
+            here that still hold the booking's value; a field edited by hand is kept
+            (followsBooking) — say so before the user relies on it. */}
         {linked && (
           <p className="mt-3 rounded-btn bg-slate-50 px-3 py-2 text-xs text-slate-600">
             Khoản này đi theo đặt chỗ “{linked.title}”: sửa giá, ngày hoặc loại của đặt chỗ sẽ cập

@@ -810,7 +810,7 @@ function DayBreakdown({
                     {isOutsideTrip(trip, d.date) && (
                       <Chip tone="amber">
                         <TriangleAlert size={12} aria-hidden="true" />
-                        Ngoài kế hoạch
+                        Ngoài ngày chuyến đi
                       </Chip>
                     )}
                   </span>

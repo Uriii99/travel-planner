@@ -15,6 +15,7 @@ import { formatDayMonth, todayInVietnam, weekdayVi } from '../../lib/dates';
 import { getTripPhase } from '../../lib/tripPhase';
 import { formatVnd } from '../../lib/money';
 import { isOutsideTrip } from '../../lib/tripRange';
+import { useNow } from '../../lib/useNow';
 import { sumExpenses } from '../../lib/todayLogic';
 import { deleteExpense, restoreExpense } from '../../store/tripOps';
 import { showToast, useToast } from '../../store/toast';
@@ -191,8 +192,11 @@ export function ExpensesView({
   // #69: days fold by the trip phase — during the trip only today is open, before/after
   // everything is folded. A tap overrides that; a filter or a "Xem" target opens the day
   // holding the match. Days outside the trip range collect in one folded block at the bottom.
-  const today = todayInVietnam();
-  const during = getTripPhase(trip).phase === 'during';
+  // A ticking clock, like BudgetReport's: a tab left open past midnight moves the open day
+  // and the empty quick-add group to the new today (review PR #70).
+  const now = useNow(60_000);
+  const today = todayInVietnam(now);
+  const during = getTripPhase(trip, now).phase === 'during';
   const revealDate = reveal ? trip.expenses.find((e) => e.id === reveal.id)?.date : undefined;
   const isOpen = (
     date: string,
@@ -207,6 +211,31 @@ export function ExpensesView({
   inRange.sort(([a], [b]) => b.localeCompare(a));
   const outsideOpenNow =
     outsideToggle ?? (filtering || (revealDate !== undefined && isOutsideTrip(trip, revealDate)));
+  // Same for a fold: "Xem" on a row in a day (or the "Ngoài ngày chuyến đi" block) the user folded
+  // would scroll to nothing — drop that one fold choice once for the reveal (review PR #70).
+  // Auto reveals leave folds alone, like filters.
+  const handledFold = useRef<typeof reveal>(null);
+  const revealFolded = Boolean(
+    reveal &&
+    reveal.tab === 'expenses' &&
+    !reveal.auto &&
+    revealDate !== undefined &&
+    (toggled[revealDate] === false || (isOutsideTrip(trip, revealDate) && outsideToggle === false)),
+  );
+  useEffect(() => {
+    if (!revealFolded || handledFold.current === reveal || revealDate === undefined) return;
+    // Deferred like the filter lift above; the reveal poll keeps retrying for 600 ms.
+    const t = setTimeout(() => {
+      handledFold.current = reveal;
+      setToggled((t) => {
+        const rest = { ...t };
+        delete rest[revealDate];
+        return rest;
+      });
+      if (isOutsideTrip(trip, revealDate)) setOutsideToggle(undefined);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [reveal, revealFolded, revealDate, trip]);
   const groupsToShow = [
     ...inRange.map(([date, items]) => ({ date, items, out: false, open: isOpen(date) })),
     ...outside.map(([date, items]) => ({ date, items, out: true, open: isOpen(date, true) })),
@@ -339,7 +368,7 @@ export function ExpensesView({
           <p className="text-xs text-slate-500 tabular-nums">
             {outside.length > 0 &&
               !filtering &&
-              `${formatVnd(inTotal)} trong chuyến · ${formatVnd(outsideTotal)} ngoài kế hoạch`}
+              `${formatVnd(inTotal)} trong chuyến · ${formatVnd(outsideTotal)} ngoài ngày chuyến đi`}
           </p>
           <button
             type="button"
@@ -385,7 +414,9 @@ export function ExpensesView({
                     aria-hidden="true"
                     className={`transition-transform ${outsideOpenNow ? 'rotate-180' : ''}`}
                   />
-                  Ngoài kế hoạch
+                  {/* By DATE (#61) — not the "Ngoài kế hoạch" group, which leaves fixed costs
+                      out (review PR #70): a different name for a different set. */}
+                  Ngoài ngày chuyến đi
                   <span className="text-xs font-normal text-slate-500">{outsideCount} khoản</span>
                 </span>
                 <span className="font-semibold text-slate-700 tabular-nums">
@@ -416,7 +447,7 @@ export function ExpensesView({
                     {out && (
                       <Chip tone="amber">
                         <TriangleAlert size={12} aria-hidden="true" />
-                        Ngoài kế hoạch
+                        Ngoài ngày chuyến đi
                       </Chip>
                     )}
                   </span>

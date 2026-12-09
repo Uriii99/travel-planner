@@ -158,6 +158,37 @@ describe('first-sync skeleton flag (review PR #55)', () => {
     releaseList!();
     await flush();
     expect(heard).toContainEqual({ type: 'pull', on: false });
+    expect(heard).toContainEqual({ type: 'pulled' });
+    expect(s.sync.useSync.getState().pulled).toBe(true);
+
+    // A tab opened after the first pull learns it is done (review PR #70).
+    heard.length = 0;
+    tab.postMessage({ type: 'ask' });
+    await flush();
+    expect(heard).toEqual([{ type: 'pulled' }]);
+  });
+
+  it('"pulled" stays down until a pull really succeeds, and drops on a new login', async () => {
+    const s = await loadStores();
+    reset = s.sync._resetSyncForTests;
+    s.useTrips.setState({ trips: [], hydrated: true });
+    s.useAuth.setState({ status: 'authed', user: { id: 'u1', username: 'alice' } });
+    const api = (await import('../lib/api')).api;
+    vi.mocked(api.listTrips).mockRejectedValueOnce(new Error('500'));
+    s.sync.startSync();
+    await flush();
+    expect(s.sync.useSync.getState().pulled).toBe(false);
+    window.dispatchEvent(new Event('online')); // retried
+    await flush();
+    expect(s.sync.useSync.getState().pulled).toBe(true);
+    s.useAuth.setState({ status: 'guest', user: null });
+    hangList = true;
+    s.useAuth.setState({ status: 'authed', user: { id: 'u1', username: 'alice' } });
+    await flush();
+    expect(s.sync.useSync.getState().pulled).toBe(false);
+    releaseList!();
+    await flush();
+    expect(s.sync.useSync.getState().pulled).toBe(true);
   });
 
   it('a follower tab mirrors the leader’s flag', async () => {
@@ -179,6 +210,10 @@ describe('first-sync skeleton flag (review PR #55)', () => {
     leader.postMessage({ type: 'pull', on: false });
     await flush();
     expect(s.sync.useSync.getState().pulling).toBe(false);
+    expect(s.sync.useSync.getState().pulled).toBe(false);
+    leader.postMessage({ type: 'pulled' });
+    await flush();
+    expect(s.sync.useSync.getState().pulled).toBe(true);
   });
 
   it('another account logging in without a reload moves to ITS tabs’ channel', async () => {

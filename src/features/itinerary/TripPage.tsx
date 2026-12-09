@@ -33,6 +33,7 @@ import { SectionBoundary } from '../../components/SectionBoundary';
 import { Z } from '../../lib/z';
 import { LG_QUERY, useMediaQuery } from '../../lib/useMediaQuery';
 import { useSync } from '../../store/sync';
+import { NotFound } from '../../components/NotFound';
 import { formatDateRange, todayInVietnam } from '../../lib/dates';
 import { linkClick, navigate } from '../../lib/router';
 import {
@@ -132,7 +133,11 @@ export function TripPage({ id }: { id: string }) {
   // Sync conflicts demand a decision at the bottom of the screen — the FAB must not sit
   // on top of them or "Dùng bản server" becomes untappable on phones (review phase-3 1.2).
   const hasConflicts = useSync((st) => Object.keys(st.conflicts).length > 0);
-  const firstPull = useSync((st) => st.pulling);
+  // Review PR #70: only a FINISHED first pull says a missing trip is really gone. Before it
+  // (sync not started yet, a follower tab not told yet, the pull in flight) the trip may
+  // still come; a failed pull or no network says so instead of claiming it was deleted.
+  const pulled = useSync((st) => st.pulled);
+  const cannotPull = useSync((st) => !st.online || st.lastError);
 
   // "Xem" drives THIS page's tab/reveal state; the toast lives in App and can outlast the
   // page (back to the trips list within 5 s), where Xem would silently do nothing. Drop the
@@ -200,13 +205,21 @@ export function TripPage({ id }: { id: string }) {
 
   // A trip the account does not have once the first sync is over (an old tab's URL after a
   // sign-in switch, a deleted trip): nothing left to wait for, so go to the list instead of
-  // a dead end (#66). During the first sync the trip may simply not be here YET — loading shape.
+  // a dead end (#66). Until then the trip may simply not be here YET — loading shape.
   useEffect(() => {
-    if (trip || firstPull) return;
+    if (trip || !pulled) return;
     showToast('Kế hoạch này không còn trên tài khoản của bạn');
     navigate('/', { replace: true });
-  }, [trip, firstPull]);
-  if (!trip) return firstPull ? <StartSkeleton /> : null;
+  }, [trip, pulled]);
+  if (!trip) {
+    if (pulled) return null;
+    // Retried by sync on reconnect / "Đồng bộ ngay": the trip appears or the redirect runs.
+    return cannotPull ? (
+      <NotFound message="Chưa tải được kế hoạch này — kiểm tra kết nối mạng rồi thử lại." />
+    ) : (
+      <StartSkeleton />
+    );
+  }
 
   const editedBooking = bookingEdit ? trip.bookings.find((b) => b.id === bookingEdit) : undefined;
 

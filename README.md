@@ -144,7 +144,7 @@ type Place = {
 
 type Booking = {
   id: string;
-  type: 'flight' | 'train' | 'bus' | 'hotel' | 'other';
+  type: 'flight' | 'train' | 'bus' | 'hotel' | 'rental' | 'other';  // rental = thuê xe
   title: string;
   start: string;              // ISO datetime
   end?: string;
@@ -163,6 +163,9 @@ type Expense = {
   note?: string;
   activityId?: string;
   source?: 'import';          // khoản tạo từ nhập lịch trình ("đã thanh toán") — nhãn "từ file"
+  bookingId?: string;         // ghi từ đặt chỗ ("Ghi chi") — đi theo giá / ngày / loại của đặt chỗ
+  spreadDays?: number;        // 2–60: một lần trả, báo cáo chia đều cho N ngày / đêm
+  fixed?: boolean;            // khoản cố định; không có = cố định khi còn bookingId
   createdAt: string;
 };
 
