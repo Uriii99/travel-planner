@@ -753,6 +753,37 @@ describe('review PR #70 round 3', () => {
   });
 });
 
+describe('review PR #70 round 4', () => {
+  const editRental = (patch: (dialog: HTMLElement) => void) => {
+    fireEvent.click(screen.getByRole('button', { name: 'Sửa Thuê xe AB' }));
+    const dialog = screen.getByRole('dialog', { name: 'Sửa đặt chỗ' });
+    patch(dialog);
+    act(() => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu thay đổi' }));
+    });
+  };
+
+  it('"Xóa luôn" after a price removal deletes every unlinked entry; Hoàn tác brings all back', () => {
+    const dup = { ...EXPENSES[1]!, id: 'x-car2', amount: 100_000 };
+    seed({ expenses: [...EXPENSES, dup] });
+    render(<LiveBookings />);
+    editRental((d) =>
+      fireEvent.change(within(d).getByLabelText(/Giá thuê/), { target: { value: '' } }),
+    );
+    expect(toast()!.message).toBe('Đã bỏ giá. 2 khoản chi 490.000đ vẫn giữ');
+    act(() => {
+      toast()!.action!.onClick();
+    });
+    expect(stored().expenses.map((x) => x.id)).toEqual(['x-meek', 'x-lunch']);
+    expect(toast()!.message).toBe('Đã bỏ giá và xóa khoản chi 490.000đ');
+    act(() => {
+      toast()!.undo!();
+    });
+    expect(stored().bookings.find((b) => b.id === 'car')!.cost).toBe(390_000);
+    expect(stored().expenses).toEqual([...EXPENSES, dup]);
+  });
+});
+
 describe('review PR #64 round 8', () => {
   const legacy = () =>
     EXPENSES.map((x) => (x.id === 'x-meek' ? { ...x, spreadDays: undefined } : x));

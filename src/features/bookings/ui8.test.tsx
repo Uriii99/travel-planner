@@ -71,6 +71,7 @@ afterEach(() => {
     pulling: false,
     pulled: false,
     pullFailed: false,
+    unfetched: [],
     online: true,
     lastError: false,
   });
@@ -347,6 +348,18 @@ describe('review PR #55', () => {
     expect(screen.getByText(/Chưa tải được kế hoạch này/)).toBeDefined();
     expect(useToast.getState().toast).toBeNull();
     useSync.setState({ lastError: false });
+    window.history.replaceState(null, '', '/');
+  });
+
+  // Review PR #70 round 4: the server listed it, only fetching it failed — not gone.
+  it('a trip the pull could not fetch says it could not load, no redirect', () => {
+    window.history.replaceState(null, '', '/trip/not-here-yet');
+    useTrips.setState({ trips: [], hydrated: true });
+    useSync.setState({ pulling: false, pulled: true, unfetched: ['not-here-yet'] });
+    render(<TripPage id="not-here-yet" />);
+    expect(window.location.pathname).toBe('/trip/not-here-yet');
+    expect(screen.getByText(/Chưa tải được kế hoạch này/)).toBeDefined();
+    expect(useToast.getState().toast).toBeNull();
     window.history.replaceState(null, '', '/');
   });
 

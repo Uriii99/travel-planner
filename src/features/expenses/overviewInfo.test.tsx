@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTrip } from '../../store/tripOps';
 import { useTrips } from '../../store/trips';
@@ -167,5 +167,25 @@ describe('#overview info (i): closed by default, inline box, state-specific text
     fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' }));
     expect(info().getAttribute('aria-expanded')).toBe('false');
     expect(box()).toBeNull();
+  });
+});
+
+// Review PR #70 round 4: the report opens itself once the trip is over — also on a page
+// left open past the last day — and a tap by the user wins from then on.
+describe('report open by default after the trip, following the clock', () => {
+  it('a page left open past the last day opens the report; the user can still close it', () => {
+    setToday('2026-12-23'); // last day of the trip
+    render(
+      <BudgetReport trip={trip({ budget: 1_000_000, expenses: [exp({ date: '2026-12-20' })] })} />,
+    );
+    expect(screen.getByRole('button', { name: 'Xem báo cáo' })).toBeDefined();
+    vi.setSystemTime(new Date('2026-12-24T09:00:00+07:00'));
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    const toggle = screen.getByRole('button', { name: 'Thu gọn báo cáo' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(toggle);
+    expect(screen.getByRole('button', { name: 'Xem báo cáo' })).toBeDefined();
   });
 });

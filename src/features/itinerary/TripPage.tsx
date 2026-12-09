@@ -136,8 +136,10 @@ export function TripPage({ id }: { id: string }) {
   // Review PR #70: only a FINISHED first pull says a missing trip is really gone. Before it
   // (sync not started yet, a follower tab not told yet, the pull in flight) the trip may
   // still come; a failed pull or no network says so instead of claiming it was deleted.
-  const pulled = useSync((st) => st.pulled);
-  const cannotPull = useSync((st) => !st.online || st.lastError || st.pullFailed);
+  // A trip the pull listed but could not fetch is not gone either (review PR #70).
+  const unfetched = useSync((st) => st.unfetched.includes(id));
+  const pulled = useSync((st) => st.pulled) && !unfetched;
+  const cannotPull = useSync((st) => !st.online || st.lastError || st.pullFailed) || unfetched;
 
   // "Xem" drives THIS page's tab/reveal state; the toast lives in App and can outlast the
   // page (back to the trips list within 5 s), where Xem would silently do nothing. Drop the

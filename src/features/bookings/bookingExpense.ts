@@ -206,26 +206,34 @@ export function announceLinkedChange(
   if (!after.bookingId) {
     // A price cleared by mistake must not cut the link for good (review PR #64): undo
     // brings it back; "Xóa luôn" stays for a price that really is gone.
-    showToast(`Đã bỏ giá. Khoản chi ${formatVnd(before.amount)} vẫn giữ`, undo, {
+    // Every entry the removed price unlinked (duplicates too), not just the first —
+    // "Xóa luôn" deletes them all and the toasts sum them (review PR #70).
+    const paid = unlinked.reduce((sum, e) => sum + e.amount, 0);
+    const many = unlinked.length > 1 ? `${unlinked.length} khoản chi` : 'Khoản chi';
+    showToast(`Đã bỏ giá. ${many} ${formatVnd(paid)} vẫn giữ`, undo, {
       label: 'Xóa luôn',
       keep: true,
-      // Reversible like every delete (review PR #70): "Hoàn tác" puts the entry back where
-      // it was, then undoes the price removal (price back, entry relinked).
+      // Reversible like every delete (review PR #70): "Hoàn tác" puts the entries back where
+      // they were, then undoes the price removal (price back, entries relinked).
       onClick: () => {
-        const out: { gone?: { index: number; e: Expense } } = {};
+        const ids = new Set(unlinked.map((e) => e.id));
+        const out: { gone: { index: number; e: Expense }[] } = { gone: [] };
         update((t) => {
-          const index = t.expenses.findIndex((e) => e.id === before.id);
-          if (index < 0) return t;
-          out.gone = { index, e: t.expenses[index]! };
-          return deleteExpense(t, before.id);
+          // Only entries still unlinked — one relinked or re-logged meanwhile is not touched.
+          out.gone = t.expenses.flatMap((e, index) =>
+            ids.has(e.id) && !e.bookingId ? [{ index, e }] : [],
+          );
+          return out.gone.reduce((next, g) => deleteExpense(next, g.e.id), t);
         });
         const gone = out.gone;
-        if (!gone) return;
-        showToast(`Đã bỏ giá và xóa khoản chi ${formatVnd(gone.e.amount)}`, () => {
+        if (!gone.length) return;
+        const total = gone.reduce((sum, g) => sum + g.e.amount, 0);
+        showToast(`Đã bỏ giá và xóa khoản chi ${formatVnd(total)}`, () => {
           const back = { lost: false };
           update((t) => {
-            const r = restoreExpense(t, gone.index, gone.e);
-            back.lost = !r.expenses.some((e) => e.id === gone.e.id);
+            // Ascending original index: each one goes back exactly where it was.
+            const r = gone.reduce((next, g) => restoreExpense(next, g.index, g.e), t);
+            back.lost = gone.some((g) => !r.expenses.some((e) => e.id === g.e.id));
             return r;
           });
           undo();

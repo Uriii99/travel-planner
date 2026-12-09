@@ -6,7 +6,6 @@ import { Dialog } from '../../components/Dialog';
 import { setTripBudget } from '../../store/tripOps';
 import { useTrips } from '../../store/trips';
 import { formatDayMonth, todayInVietnam, weekdayVi } from '../../lib/dates';
-import { getTripPhase } from '../../lib/tripPhase';
 import { isOutsideTrip } from '../../lib/tripRange';
 import { useNow } from '../../lib/useNow';
 import { expensesOn, sumExpenses } from '../../lib/todayLogic';
@@ -77,7 +76,6 @@ export function BudgetReport({
     setBudgetEdit(false);
   };
   const [copied, setCopied] = useState<'ok' | 'fail' | null>(null);
-  const [open, setOpen] = useState(() => getTripPhase(trip).phase === 'after');
   // A ticking clock (once a minute, and on returning to the app), "today" a memo dep: an
   // app left open overnight re-labels the average (before → during → after the trip) and
   // "Hôm nay" instead of keeping the first day's state (review PR #64).
@@ -87,6 +85,10 @@ export function BudgetReport({
     () => budgetStats(trip.expenses, trip.budget, trip.startDate, trip.endDate, today),
     [trip.expenses, trip.budget, trip.startDate, trip.endDate, today],
   );
+  // Open by default once the trip is over — following the ticking clock, so a page left
+  // open past the last day opens it too; a tap by the user wins from then on (review PR #70).
+  const [openSet, setOpenSet] = useState<boolean | null>(null);
+  const open = openSet ?? stats.phase === 'after';
   const cats = useMemo(() => byCategory(trip.expenses), [trip.expenses]);
   const pay = useMemo(() => byPaymentMethod(trip.expenses), [trip.expenses]);
   const top = useMemo(() => topExpenses(trip.expenses, 5), [trip.expenses]);
@@ -262,7 +264,7 @@ export function BudgetReport({
       {hasReport && (
         <button
           type="button"
-          onClick={() => setOpen((v) => !v)}
+          onClick={() => setOpenSet(!open)}
           aria-expanded={open}
           aria-controls={open ? 'budget-report' : undefined}
           className="flex min-h-11 w-full items-center justify-between rounded-btn border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 outline-none focus-visible:ring-2 focus-visible:ring-brand-700"

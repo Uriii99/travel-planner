@@ -73,6 +73,12 @@ async function loadStores() {
   ]);
   return { useTrips: trips.useTrips, sync, useAuth: auth.useAuth };
 }
+/** Another tab holds the leader lock (never granted here); the storage write lock is
+ *  free, as in a real browser — a follower still reads and writes its stored trips. */
+const followerLocks = {
+  request: (name: string, job: () => Promise<void>) =>
+    name.endsWith(':write') ? job() : new Promise(() => {}),
+};
 const flush = (ms = 30) => new Promise((r) => setTimeout(r, ms));
 const CHANNEL = 'travel-planner:sync-pull:u1';
 
@@ -158,14 +164,14 @@ describe('first-sync skeleton flag (review PR #55)', () => {
     releaseList!();
     await flush();
     expect(heard).toContainEqual({ type: 'pull', on: false });
-    expect(heard).toContainEqual({ type: 'pulled' });
+    expect(heard).toContainEqual({ type: 'pulled', unfetched: [] });
     expect(s.sync.useSync.getState().pulled).toBe(true);
 
     // A tab opened after the first pull learns it is done (review PR #70).
     heard.length = 0;
     tab.postMessage({ type: 'ask' });
     await flush();
-    expect(heard).toEqual([{ type: 'pulled' }]);
+    expect(heard).toEqual([{ type: 'pulled', unfetched: [] }]);
   });
 
   it('"pulled" stays down until a pull really succeeds, and drops on a new login', async () => {
@@ -196,7 +202,7 @@ describe('first-sync skeleton flag (review PR #55)', () => {
     vi.stubGlobal('navigator', {
       ...navigator,
       onLine: true,
-      locks: { request: () => new Promise(() => {}) },
+      locks: followerLocks,
     });
     const s = await loadStores();
     reset = s.sync._resetSyncForTests;
@@ -214,9 +220,59 @@ describe('first-sync skeleton flag (review PR #55)', () => {
     leader.postMessage({ type: 'pullFailed' });
     await flush();
     expect(s.sync.useSync.getState().pullFailed).toBe(true);
-    leader.postMessage({ type: 'pulled' });
+    leader.postMessage({ type: 'pulled', unfetched: [] });
     await flush();
     expect(s.sync.useSync.getState()).toMatchObject({ pulled: true, pullFailed: false });
+  });
+
+  // Review PR #70 round 4: a trip the server listed but whose fetch failed is not gone.
+  it('a trip whose fetch failed is recorded as unfetched, also for other tabs', async () => {
+    const s = await loadStores();
+    reset = s.sync._resetSyncForTests;
+    s.useTrips.setState({ trips: [], hydrated: true });
+    s.useAuth.setState({ status: 'authed', user: { id: 'u1', username: 'alice' } });
+    const api = (await import('../lib/api')).api;
+    vi.mocked(api.listTrips).mockResolvedValueOnce({
+      trips: [{ id: 't2', name: 'x', version: 1, updatedAt: '2026-01-01T00:00:00.000Z' }],
+    } as Awaited<ReturnType<typeof api.listTrips>>);
+    vi.mocked(api.getTrip).mockRejectedValueOnce(new Error('503'));
+    const heard: unknown[] = [];
+    const tab = otherTab();
+    tab.onmessage = (e) => heard.push(e.data);
+    s.sync.startSync();
+    await flush();
+    expect(s.sync.useSync.getState()).toMatchObject({ pulled: true, unfetched: ['t2'] });
+    expect(heard).toContainEqual({ type: 'pulled', unfetched: ['t2'] });
+  });
+
+  // Review PR #70 round 4: "pulled" must not reach a follower before the trips do.
+  it('a follower reads the stored trips before it says the pull is done', async () => {
+    vi.stubGlobal('navigator', {
+      ...navigator,
+      onLine: true,
+      locks: followerLocks,
+    });
+    const s = await loadStores();
+    reset = s.sync._resetSyncForTests;
+    s.useTrips.setState({ trips: [], hydrated: true });
+    s.useAuth.setState({ status: 'authed', user: { id: 'u1', username: 'alice' } });
+    s.sync.startSync();
+    await flush();
+    // What the leader stored — this tab has not read it yet.
+    const idb = await import('idb-keyval');
+    await idb.set(
+      'travel-planner:trips:u1',
+      JSON.stringify({ state: { trips: [localTrip('t9')] }, version: 1 }),
+    );
+    const seen: string[][] = [];
+    const unsub = s.sync.useSync.subscribe((st, prev) => {
+      if (st.pulled && !prev.pulled) seen.push(s.useTrips.getState().trips.map((t) => t.id));
+    });
+    otherTab().postMessage({ type: 'pulled', unfetched: ['t3'] });
+    await flush();
+    unsub();
+    expect(seen).toEqual([['t9']]);
+    expect(s.sync.useSync.getState().unfetched).toEqual(['t3']);
   });
 
   // Review PR #70: a follower never sees the leader's lastError — the failure is told.
@@ -247,7 +303,7 @@ describe('first-sync skeleton flag (review PR #55)', () => {
     vi.stubGlobal('navigator', {
       ...navigator,
       onLine: true,
-      locks: { request: () => new Promise(() => {}) }, // follower: never the leader
+      locks: followerLocks, // follower: never the leader
     });
     const s = await loadStores();
     reset = s.sync._resetSyncForTests;
