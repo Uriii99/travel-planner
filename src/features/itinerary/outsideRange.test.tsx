@@ -215,7 +215,8 @@ describe('persistent marks', () => {
       expenses: [exp({ id: 'a', date: '2026-12-08' }), exp({ id: 'b', date: '2026-11-30' })],
     });
     render(<ExpensesView trip={trip} onAdd={() => {}} onEdit={() => {}} />);
-    expect(screen.getAllByText(CHIP)).toHaveLength(1);
+    // Expenses name it by date, apart from the "Ngoài kế hoạch" group (review PR #70).
+    expect(screen.getAllByText('Ngoài ngày chuyến đi')).toHaveLength(1);
   });
 });
 

@@ -20,7 +20,7 @@ import {
   type SyncIndicator,
   type TripSyncMeta,
 } from './syncLogic';
-import { useTrips } from './trips';
+import { syncTripsFromStorage, tripsSaved, useTrips } from './trips';
 
 // Namespaced per user, same reasoning as the trips store (lib/userKey.ts).
 const META_KEY = storageKey('travel-planner:syncmeta');
@@ -47,6 +47,18 @@ type SyncState = {
    *  as soon as the pull is applied (not after the push), and mirrored to follower tabs
    *  over a BroadcastChannel (review PR #55). */
   pulling: boolean;
+  /** This account's first pull has been applied (by this tab, or by the leader for a
+   *  follower tab). Until then a trip missing from the store may just not be here yet —
+   *  TripPage only treats it as gone after this (review PR #70). */
+  pulled: boolean;
+  /** The first pull failed (server error / unreachable) and none has succeeded since —
+   *  also told to follower tabs, which never pull nor see the leader's `lastError`, so a
+   *  missing trip says it could not load instead of a skeleton forever (review PR #70). */
+  pullFailed: boolean;
+  /** Trips the last pull listed on the server but could not fetch (a 5xx / timeout on
+   *  that one trip): not "gone" — TripPage must not redirect away from them (review
+   *  PR #70). Told to follower tabs with `pulled`. */
+  unfetched: string[];
   indicator: SyncIndicator;
   /** Last time this tab finished a round with nothing left to push (ms epoch, not persisted). */
   lastSyncedAt?: number;
@@ -61,6 +73,9 @@ export const useSync = create<SyncState>()(() => ({
   conflicts: {},
   started: false,
   pulling: false,
+  pulled: false,
+  pullFailed: false,
+  unfetched: [],
   indicator: 'saved',
 }));
 
@@ -328,12 +343,26 @@ async function drainQueue() {
 
 /** Set once this tab has applied a pull — later pulls show no first-sync skeleton. */
 let pulledOnce = false;
-type PullMsg = { type: 'pull'; on: boolean } | { type: 'ask' };
+type PullMsg =
+  | { type: 'pull'; on: boolean }
+  | { type: 'pulled'; unfetched: string[] }
+  | { type: 'pullFailed' }
+  | { type: 'ask' };
 let pullChannel: BroadcastChannel | null = null;
 /** The leader's first-pull flag, also told to follower tabs (they never pull themselves). */
 function setFirstPull(on: boolean) {
   useSync.setState({ pulling: on });
   pullChannel?.postMessage({ type: 'pull', on } satisfies PullMsg);
+}
+/** Tell follower tabs a pull is applied — once this tab's storage write has landed, so
+ *  they can read the trips it brought. */
+function postPulled() {
+  void tripsSaved().then(() =>
+    pullChannel?.postMessage({
+      type: 'pulled',
+      unfetched: useSync.getState().unfetched,
+    } satisfies PullMsg),
+  );
 }
 /** Follower tabs mirror the leader's first-pull flag; a tab opened mid-pull asks for it. */
 function listenForPull() {
@@ -342,8 +371,22 @@ function listenForPull() {
   pullChannel.onmessage = (e: MessageEvent<PullMsg>) => {
     if (e.data.type === 'pull') {
       if (!isLeader) useSync.setState({ pulling: e.data.on });
-    } else if (isLeader && useSync.getState().pulling) {
-      pullChannel?.postMessage({ type: 'pull', on: true } satisfies PullMsg);
+    } else if (e.data.type === 'pulled') {
+      // Read the trips the leader just stored before saying the pull is done: otherwise
+      // a trip page here sees "pulled" before the trip arrives and leaves (review PR #70).
+      const unfetched = e.data.unfetched ?? [];
+      if (!isLeader)
+        void syncTripsFromStorage().then(() =>
+          useSync.setState({ pulled: true, pullFailed: false, unfetched }),
+        );
+    } else if (e.data.type === 'pullFailed') {
+      if (!isLeader) useSync.setState({ pullFailed: true });
+    } else if (isLeader) {
+      if (useSync.getState().pulling)
+        pullChannel?.postMessage({ type: 'pull', on: true } satisfies PullMsg);
+      if (pulledOnce) postPulled();
+      else if (useSync.getState().pullFailed)
+        pullChannel?.postMessage({ type: 'pullFailed' } satisfies PullMsg);
     }
   };
   pullChannel.postMessage({ type: 'ask' } satisfies PullMsg);
@@ -364,6 +407,7 @@ async function initialSync() {
       const { trips: serverList } = await api.listTrips();
       const local = useTrips.getState().trips.map((t) => ({ id: t.id, version: t.version }));
       const actions = reconcilePull(local, useSync.getState().meta, serverList);
+      const unfetched: string[] = [];
       for (const action of actions) {
         if (action.type === 'remove-local') {
           removeTripFromStore(action.id);
@@ -378,17 +422,28 @@ async function initialSync() {
           replaceTripInStore(trip);
           setMeta(action.id, onServerCopy(m ?? cleanMeta(trip.version), trip.version));
         } catch {
-          // A single fetch failing shouldn't stop the rest.
+          // A single fetch failing shouldn't stop the rest — but that trip is not "gone".
+          unfetched.push(action.id);
         }
       }
       useSync.setState({ lastError: false });
       pulledOnce = true;
+      useSync.setState({ pulled: true, pullFailed: false, unfetched });
+      postPulled();
       // The list is in — drop the skeleton now; the push below can take a while.
       if (first) setFirstPull(false);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401)
         void useAuth.getState().expireUnlessRotated(); // see drainQueue
-      else useSync.setState({ lastError: true });
+      else {
+        useSync.setState({ lastError: true });
+        // `unfetched` is kept on purpose: those trips are not in the store, and clearing the
+        // list would let TripPage read the trip as gone while the server still has it.
+        if (!pulledOnce) {
+          useSync.setState({ pullFailed: true });
+          pullChannel?.postMessage({ type: 'pullFailed' } satisfies PullMsg);
+        }
+      }
       return;
     }
     persistMeta();
@@ -404,9 +459,9 @@ async function initialSync() {
  * "Đồng bộ ngay" from the status sheet: pull + push now instead of waiting for the
  * debounce / the next online event. No-op in a non-leader tab or when offline.
  */
-export function syncNow(): void {
-  if (!useSync.getState().online) return;
-  void initialSync();
+export function syncNow(): Promise<void> {
+  if (!useSync.getState().online) return Promise.resolve();
+  return initialSync();
 }
 
 // ---------- Conflict resolution ----------
@@ -535,6 +590,7 @@ export function startSync() {
   useAuth.subscribe((state, prev) => {
     if (state.status === 'authed' && prev.status !== 'authed') {
       pulledOnce = false; // a (re)login's first pull may be another account's first sync
+      useSync.setState({ pulled: false, pullFailed: false, unfetched: [] });
       // The channel name carries the uid: a different account logged in without a reload
       // must talk to ITS tabs, not the previous account's (review PR #55).
       if (pullChannel && pullChannel.name !== storageKey('travel-planner:sync-pull')) {
@@ -561,6 +617,9 @@ export function _resetSyncForTests() {
     conflicts: {},
     started: false,
     pulling: false,
+    pulled: false,
+    pullFailed: false,
+    unfetched: [],
     indicator: 'saved',
   });
 }

@@ -1,4 +1,4 @@
-import { bookingExpenseFields } from '../lib/bookingSpread';
+import { bookingExpenseFields, followsBooking } from '../lib/bookingSpread';
 import { datesInRange } from '../lib/dates';
 import type { Activity, Booking, ChecklistItem, Day, Expense, Trip } from '../types/trip';
 import { insertionIndex } from '../lib/todayLogic';
@@ -284,13 +284,21 @@ export function addBooking(trip: Trip, input: BookingInput): Trip {
 /**
  * Edit a booking. An expense logged from it (bookingId link) follows (mockup
  * booking-rental-split §2) — but only when the edit changes what the entry is read from
- * (price, dates, type): then amount, date, category and spread days are re-read, a hand
- * edit of them included, and the caller's toast says so with undo. An edit of the title,
- * code, place or note leaves those alone (review PR #64). Price removed: the entry stays
- * (the money may really be spent) but loses its link. A rename carries over to the
- * entry's note while that note is still the old title.
+ * (price, dates, type), and field by field: amount, date, category and spread days are
+ * re-read only while the entry still holds the booking's old value (followsBooking) — a
+ * field set by hand is kept; the caller's toast says what moved, with undo. An edit of the
+ * title, code, place or note leaves those alone (review PR #64). Price removed: the entry
+ * stays (the money may really be spent) but loses its link, still fixed. A rename carries
+ * over to the entry's note while that note is still the old title.
  */
-export function updateBooking(trip: Trip, bookingId: string, input: Partial<BookingInput>): Trip {
+export function updateBooking(
+  trip: Trip,
+  bookingId: string,
+  input: Partial<BookingInput>,
+  /** Undo of an earlier edit: putting back a booking that had no price is not a price
+   *  removal — its entries were linked before that edit, so they stay (review PR #70). */
+  opts: { undo?: boolean } = {},
+): Trip {
   const prev = trip.bookings.find((b) => b.id === bookingId);
   const bookings = trip.bookings
     .map((b) => (b.id === bookingId ? { ...b, ...input } : b))
@@ -303,40 +311,85 @@ export function updateBooking(trip: Trip, bookingId: string, input: Partial<Book
   if (!prev || !booking || !linkedId) return touch({ ...trip, bookings });
   const before = bookingExpenseFields(prev);
   const after = bookingExpenseFields(booking);
-  const moved = (Object.keys(after) as (keyof typeof after)[]).some((k) => before[k] !== after[k]);
   const expenses = trip.expenses.map((e) => {
+    // A removed price unlinks every entry of the booking, a duplicate too — otherwise the
+    // duplicate alone would still be deleted with the booking later (review PR #64).
+    // It stays a fixed cost (lib/expenseGroups): a legacy entry without the flag gets it.
+    // Only when THIS edit removed the price: a booking already without one (cleared by an
+    // older client that kept the link) is not unlinked by a title / note edit (review PR #70).
+    if (!opts.undo && prev.cost && !booking.cost)
+      return e.bookingId === bookingId ? { ...e, bookingId: undefined, fixed: e.fixed ?? true } : e;
     if (e.id !== linkedId) return e;
-    if (!booking.cost) return { ...e, bookingId: undefined };
-    const note = e.note === prev.title ? booking.title : e.note;
-    return moved ? { ...e, ...after, note } : note === e.note ? e : { ...e, note };
+    // Field by field, and only while the entry still holds the booking's old value: an
+    // amount / date / category / spread set by hand (a discount, the price really paid)
+    // is never overwritten (review PR #64). The rename rule for the note is the same.
+    const patch: Partial<Expense> = Object.fromEntries(
+      (Object.keys(after) as (keyof typeof after)[])
+        .filter((k) => before[k] !== after[k] && followsBooking(e, before, k))
+        .map((k) => [k, after[k]]),
+    );
+    if (e.note === prev.title && booking.title !== prev.title) patch.note = booking.title;
+    return Object.keys(patch).length ? { ...e, ...patch } : e;
   });
   return touch({ ...trip, bookings, expenses });
 }
 
-/** Delete a booking together with the expense logged from it (restoreBooking brings both back). */
+/**
+ * Delete a booking. The expenses logged from it stay — the money may really be spent —
+ * unlinked but still fixed (decision #6 C); the toast offers "Xóa luôn" for them and
+ * restoreBooking relinks them.
+ */
 export function deleteBooking(trip: Trip, bookingId: string): Trip {
   return touch({
     ...trip,
     bookings: trip.bookings.filter((b) => b.id !== bookingId),
-    expenses: trip.expenses.filter((e) => e.bookingId !== bookingId),
+    expenses: trip.expenses.map((e) =>
+      e.bookingId === bookingId ? { ...e, bookingId: undefined, fixed: e.fixed ?? true } : e,
+    ),
   });
 }
 
 /**
+ * An unlinked entry linked back to its booking. The `fixed: true` that unlinking added to
+ * an entry without a flag goes again (`was` = the entry before it was unlinked): such an
+ * entry is fixed by its link, and without the flag its missing spread still follows the
+ * booking (followsBooking). A flag the user set meanwhile (false) is kept.
+ */
+export function relinked(e: Expense, bookingId: string, was: Pick<Expense, 'fixed'>): Expense {
+  const back = { ...e, bookingId };
+  if (was.fixed === undefined && e.fixed === true) delete back.fixed;
+  return back;
+}
+
+/**
  * Undo of deleteBooking (the card's "Xóa" toast): insert the booking back — the list
- * stays sorted by start, so the old index is meaningless and the sort places it — and
- * the expenses deleted with it. No-op if the id is back already.
+ * stays sorted by start, so the old index is meaningless and the sort places it — relink
+ * the expenses it had (`expenses`, as they were before the delete) that are still here and
+ * unlinked, and bring back those deleted meanwhile ("Xóa luôn"). Also when the booking
+ * itself is back already.
  */
 export function restoreBooking(trip: Trip, booking: Booking, expenses: Expense[] = []): Trip {
-  if (trip.bookings.some((b) => b.id === booking.id)) return trip;
-  if (roomFor.bookings(trip) === 0) return trip; // cap — see restoreExpense
+  // Already back (sync, another tab) — its expenses may not be: still bring those back
+  // (review PR #64).
+  const there = trip.bookings.some((b) => b.id === booking.id);
+  if (!there && roomFor.bookings(trip) === 0) return trip; // cap — see restoreExpense
+  const snap = new Map(expenses.map((e) => [e.id, e]));
+  const relink = trip.expenses.some((e) => snap.has(e.id) && !e.bookingId);
   const back = expenses
     .filter((e) => !trip.expenses.some((x) => x.id === e.id))
     .slice(0, roomFor.expenses(trip));
+  if (there && !back.length && !relink) return trip;
   return touch({
     ...trip,
-    bookings: [...trip.bookings, booking].sort(byStart),
-    expenses: [...trip.expenses, ...back],
+    bookings: there ? trip.bookings : [...trip.bookings, booking].sort(byStart),
+    expenses: [
+      // A field edited by hand meanwhile is kept; only the link comes back — and the
+      // flag deleteBooking added, so a legacy entry follows its booking again (review PR #70).
+      ...trip.expenses.map((e) =>
+        snap.has(e.id) && !e.bookingId ? relinked(e, booking.id, snap.get(e.id)!) : e,
+      ),
+      ...back,
+    ],
   });
 }
 
@@ -455,13 +508,19 @@ export function rekeyTrip(trip: Trip): Trip {
       bookingIds.set(b.id, id);
       return { ...b, id };
     }),
-    expenses: trip.expenses.map((e) => ({
-      ...e,
-      id: newId(),
-      activityId: e.activityId ? actIds.get(e.activityId) : undefined,
+    expenses: trip.expenses.map((e) => {
       // The "Ghi chi" duplicate guard rides on this link — remap it too (review PR #55).
-      bookingId: e.bookingId ? bookingIds.get(e.bookingId) : undefined,
-    })),
+      const bookingId = e.bookingId ? bookingIds.get(e.bookingId) : undefined;
+      return {
+        ...e,
+        id: newId(),
+        activityId: e.activityId ? actIds.get(e.activityId) : undefined,
+        bookingId,
+        // A link to a booking that is gone (deleted before deletes kept the entry) is
+        // dropped — the entry stays fixed, as it counted while linked (review PR #70).
+        ...(e.bookingId && !bookingId ? { fixed: e.fixed ?? true } : {}),
+      };
+    }),
     checklist: trip.checklist.map((c) => ({ ...c, id: newId() })),
     version: 1,
     updatedAt: now(),

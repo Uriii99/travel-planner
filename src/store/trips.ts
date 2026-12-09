@@ -292,3 +292,9 @@ if (typeof window !== 'undefined')
   });
 
 export const useTrip = (id: string) => useTrips((s) => s.trips.find((t) => t.id === id));
+
+/** Resolves once every storage write queued so far in this tab has landed (or failed). */
+export const tripsSaved = (): Promise<void> => queue.catch(() => {});
+
+/** Read storage now (another tab's writes included) and show it here. */
+export const syncTripsFromStorage = (): Promise<void> => syncWithStorage();

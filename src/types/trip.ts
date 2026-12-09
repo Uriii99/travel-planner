@@ -74,6 +74,9 @@ export type Expense = {
    *  "Hôm nay" spread the amount evenly over this many days from `date`. Absent = one day.
    *  The entry itself stays ONE payment (list, totals, CSV). */
   spreadDays?: number;
+  /** A fixed cost — settled ahead (a booking's "Ghi chi", or ticked by hand): left out of
+   *  "Phát sinh mỗi ngày". Absent = fixed only while linked to a booking (lib/expenseGroups). */
+  fixed?: boolean;
   createdAt: string;
 };
 

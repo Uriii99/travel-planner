@@ -98,6 +98,8 @@ const expense = z.object({
   source: z.literal('import').optional(),
   // Additive + optional too: 1 day is stored as absent, so the floor is 2.
   spreadDays: z.number().int().min(2).max(LIMITS.spreadDays).optional(),
+  // Additive + optional too (no migration): absent on every entry stored before it.
+  fixed: z.boolean().optional(),
   createdAt: z.string().max(50),
 });
 

@@ -30,7 +30,7 @@ Phạm vi: **dùng cá nhân, du lịch trong nước** (tiền tệ VND, múi g
 | Link Google Maps | Mỗi hoạt động có nút mở Google Maps (trên điện thoại mở thẳng app); nút "Mở lộ trình cả ngày" chứa toàn bộ điểm theo thứ tự. Miễn phí, không cần API key. |
 | Tìm địa điểm | Gợi ý khi gõ (Photon/OSM), hoặc dán link Google Maps để lấy tọa độ, hoặc chọn trực tiếp trên bản đồ. |
 | Bản đồ lộ trình | Marker đánh số theo thứ tự trong ngày, đường nối giữa các điểm, click đồng bộ giữa thẻ hoạt động và bản đồ. |
-| Đặt chỗ | Lưu vé xe/tàu/máy bay, khách sạn, thuê xe: giờ đi–đến (nhận–trả phòng, nhận–trả xe), mã đặt chỗ (bấm để sao chép), địa điểm (mở Google Maps), giá gõ kiểu `1tr5`. Hiện đúng ngày trên lịch trình và màn Hôm nay. Giá khách sạn / thuê xe khi ghi chi được chia theo từng đêm / ngày trong báo cáo; sửa hay xóa đặt chỗ thì khoản chi đi theo. |
+| Đặt chỗ | Lưu vé xe/tàu/máy bay, khách sạn, thuê xe: giờ đi–đến (nhận–trả phòng, nhận–trả xe), mã đặt chỗ (bấm để sao chép), địa điểm (mở Google Maps), giá gõ kiểu `1tr5`. Hiện đúng ngày trên lịch trình và màn Hôm nay. Giá khách sạn / thuê xe khi ghi chi được chia theo từng đêm / ngày trong báo cáo (thuê xe có giờ nhận–trả: đếm theo khối 24 giờ); sửa đặt chỗ thì khoản chi đi theo; xóa đặt chỗ thì khoản chi vẫn giữ (có "Xóa luôn"). |
 | Ngân sách | Đặt ngân sách khi tạo/sửa chuyến (gõ `5tr`), xem chi phí dự kiến của hoạt động trong từng ngày trên lịch trình. |
 | Checklist hành lý | Danh sách đồ mang theo, nhóm theo loại, tick đã chuẩn bị. **Mẫu** lưu theo tài khoản (dùng được trên mọi thiết bị); áp mẫu chỉ **thêm món còn thiếu**, không xóa món đã có. |
 | Nhân bản / sao lưu | Nhân bản chuyến cũ thành kế hoạch mới (trạng thái, nhật ký, chi tiêu được làm mới). Xuất chuyến đi ra file JSON và nhập lại (khôi phục đầy đủ, kể cả chi tiêu). |
@@ -50,7 +50,7 @@ Phạm vi: **dùng cá nhân, du lịch trong nước** (tiền tệ VND, múi g
 | Thông tin khoản chi | Số tiền, danh mục (Ăn uống, Di chuyển, Lưu trú, Vé tham quan, Mua sắm, Khác), hình thức thanh toán (Tiền mặt / Chuyển khoản / Thẻ), ngày, ghi chú, gắn với hoạt động (tùy chọn). |
 | Tổng kết | Tổng đã chi, còn lại so với ngân sách, trung bình/ngày, 5 khoản chi lớn nhất; chia theo danh mục (cả chuyến và từng ngày), theo hình thức thanh toán. Lọc danh sách chi theo danh mục / hình thức / ngày. |
 | Biểu đồ | Thanh ngang theo danh mục (cả chuyến và từng ngày), thanh tiến độ ngân sách: vàng từ 80%, đỏ khi vượt. Vẽ bằng CSS thuần — không thư viện biểu đồ, chạy cả khi offline. |
-| Báo cáo cuối chuyến | Ở đầu tab Chi tiêu: sao chép tóm tắt dạng text để gửi Zalo/Messenger, xuất CSV (UTF-8 có BOM) mở bằng Excel. |
+| Báo cáo cuối chuyến | Ở đầu tab Chi tiêu: sao chép tóm tắt dạng text để gửi Zalo/Messenger, xuất CSV (UTF-8 có BOM) mở bằng Excel — có cột "Nhóm" và phần "TỔNG KẾT" cuối file. Chi tiêu chia 3 nhóm: **Cố định** (từ Đặt chỗ hoặc tick "Khoản cố định"), **Phát sinh**, **Ngoài kế hoạch**; "Phát sinh mỗi ngày" chỉ tính nhóm Phát sinh. |
 | *(Sau)* Chia tiền nhóm | Ai trả, chia cho ai, cuối chuyến tính ai cần chuyển cho ai bao nhiêu. |
 
 ### Nhập lịch trình *(Giai đoạn 5)*
@@ -144,7 +144,7 @@ type Place = {
 
 type Booking = {
   id: string;
-  type: 'flight' | 'train' | 'bus' | 'hotel' | 'other';
+  type: 'flight' | 'train' | 'bus' | 'hotel' | 'rental' | 'other';  // rental = thuê xe
   title: string;
   start: string;              // ISO datetime
   end?: string;
@@ -163,6 +163,9 @@ type Expense = {
   note?: string;
   activityId?: string;
   source?: 'import';          // khoản tạo từ nhập lịch trình ("đã thanh toán") — nhãn "từ file"
+  bookingId?: string;         // ghi từ đặt chỗ ("Ghi chi") — đi theo giá / ngày / loại của đặt chỗ
+  spreadDays?: number;        // 2–60: một lần trả, báo cáo chia đều cho N ngày / đêm
+  fixed?: boolean;            // khoản cố định; không có = cố định khi còn bookingId
   createdAt: string;
 };
 

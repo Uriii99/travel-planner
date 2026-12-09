@@ -2,7 +2,13 @@ import { rememberedMethod } from '../expenses/paymentMemory';
 import { bookingExpenseFields } from '../../lib/bookingSpread';
 import { formatVnd, formatVndShort } from '../../lib/money';
 import { showToast } from '../../store/toast';
-import { addExpense, deleteExpense, updateBooking, updateExpense } from '../../store/tripOps';
+import {
+  addExpense,
+  deleteExpense,
+  relinked,
+  restoreExpense,
+  updateBooking,
+} from '../../store/tripOps';
 import type { Booking, Expense, Trip } from '../../types/trip';
 
 /**
@@ -19,6 +25,8 @@ export function logBookingExpenseOnce(trip: Trip, booking: Booking): Trip {
   if (trip.expenses.some((e) => e.bookingId === booking.id)) return trip;
   return addExpense(trip, {
     ...bookingExpenseFields(booking),
+    // A booking's cost is settled ahead: fixed, left out of "Phát sinh mỗi ngày".
+    fixed: true,
     paymentMethod: rememberedMethod(),
     note: booking.title,
     bookingId: booking.id,
@@ -83,12 +91,24 @@ export function bookingExpenseAction(
   };
 }
 
-/** "đêm" for a stay, "ngày" otherwise — "chia 3 đêm", "130k/ngày". */
-export const spreadUnit = (type: string | undefined): string => (type === 'hotel' ? 'đêm' : 'ngày');
-
-/** An expense's unit by its category: a stay ('Lưu trú') counts nights, linked or not. */
+/** An unlinked expense's unit by its category: a stay ('Lưu trú') counts nights. */
 export const expenseSpreadUnit = (category: string): string =>
   category === 'stay' ? 'đêm' : 'ngày';
+
+/** A booking's unit: a hotel counts nights, anything else days (decision #8). */
+export const bookingSpreadUnit = (type: string): string => (type === 'hotel' ? 'đêm' : 'ngày');
+
+/**
+ * An expense's unit everywhere it is shown (list chip, toast, forms — decision #8): by its
+ * booking's type while linked, else by its category.
+ */
+export function spreadUnitOf(
+  e: Pick<Expense, 'category' | 'bookingId'>,
+  bookings: Pick<Booking, 'id' | 'type'>[],
+): string {
+  const b = e.bookingId ? bookings.find((x) => x.id === e.bookingId) : undefined;
+  return b ? bookingSpreadUnit(b.type) : expenseSpreadUnit(e.category);
+}
 
 /** One day's share: "130k/ngày" — "~" when the split is not exact (remainder on the last day). */
 export const perDayText = (amount: number, days: number, unit: string): string =>
@@ -101,8 +121,15 @@ export const perDayText = (amount: number, days: number, unit: string): string =
 function sameFields<T extends object>(a: T | undefined, b: T): boolean {
   if (!a) return false;
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof T>;
-  // By value: a sync pull hands back copies of nested objects (place).
-  return [...keys].every((k) => JSON.stringify(a[k]) === JSON.stringify(b[k]));
+  // By value: a sync pull hands back copies of nested objects (place). Keys are sorted
+  // first — the same value with keys in another order is not an edit (review PR #70).
+  const canon = (v: unknown) =>
+    JSON.stringify(v, (_, x: unknown) =>
+      x && typeof x === 'object' && !Array.isArray(x)
+        ? Object.fromEntries(Object.entries(x).sort(([p], [q]) => (p < q ? -1 : p > q ? 1 : 0)))
+        : x,
+    );
+  return [...keys].every((k) => canon(a[k]) === canon(b[k]));
 }
 
 export type LinkedChange = {
@@ -110,10 +137,11 @@ export type LinkedChange = {
   booking: Booking;
   /** The booking right after the edit — undo only while it is still this. */
   edited: Booking;
-  /** Its type after the edit — names the spread unit. */
-  type: Booking['type'];
   before: Expense;
   after: Expense | undefined;
+  /** Entries this edit unlinked (a removed price unlinks duplicates too), as they were
+   *  before it — undo relinks them. */
+  unlinked: Expense[];
 };
 
 /** What a booking edit (prev → next trip) did to its linked expense — null when none. */
@@ -125,27 +153,27 @@ export function linkedChange(prev: Trip, next: Trip, bookingId: string): LinkedC
   return {
     booking,
     edited,
-    type: edited.type,
     before,
     after: next.expenses.find((e) => e.id === before.id),
+    unlinked: prev.expenses
+      .filter((e) => e.bookingId === bookingId)
+      .filter((e) => next.expenses.some((x) => x.id === e.id && !x.bookingId)),
   };
 }
 
 /**
  * Toast for a booking edit that moved its linked expense (mockup booking-rental-split §2).
- * Silent when the entry did not change. "Hoàn tác" puts back the booking AND the entry as
- * they were (a hand-edited amount included); a removed price keeps the entry, unlinked,
- * and offers "Xóa luôn".
+ * Silent when the entry did not change. "Hoàn tác" puts back the booking AND the entry
+ * fields the edit moved; a removed price keeps the entry, unlinked, and offers "Xóa luôn".
  */
 export function announceLinkedChange(
   update: (fn: (t: Trip) => Trip) => void,
   change: LinkedChange | null,
 ): void {
   if (!change?.after) return;
-  const { booking, edited, type, before, after } = change;
-  // "Hoàn tác": the booking as it was, and the entry as it was — but only while the entry
-  // is still what this edit left (a hand edit made meanwhile is not thrown away; review
-  // PR #64). Restoring the entry also restores its link after a removed price.
+  const { booking, edited, before, after, unlinked } = change;
+  // "Hoàn tác": the booking as it was, and the entry fields this edit moved — a hand edit
+  // made meanwhile is not thrown away (review PR #64); a removed price is relinked.
   const undo = () => {
     const out = { stale: false };
     update((t) => {
@@ -158,43 +186,84 @@ export function announceLinkedChange(
         out.stale = true;
         return t;
       }
-      const untouched = sameFields(
-        t.expenses.find((e) => e.id === before.id),
-        after,
-      );
       // Optional keys spelled out first: a field the edit ADDED must go away again.
       const blank = { end: undefined, code: undefined, place: undefined, note: undefined };
-      const next = updateBooking(t, booking.id, { ...blank, cost: undefined, ...booking });
-      // Hand-edited meanwhile: put back only the booking — updateBooking would re-read the
-      // entry from the old price / dates and lose that edit (review PR #64).
-      // A removed price is undone by relinking even a hand-edited entry (review PR #64).
-      return untouched
-        ? updateExpense(next, before.id, { spreadDays: undefined, ...before })
-        : {
-            ...next,
-            expenses: t.expenses.map((e) =>
-              e.id === before.id && !after.bookingId ? { ...e, bookingId: before.bookingId } : e,
-            ),
-          };
+      // updateBooking moves back each entry field the edit moved and that is still what
+      // the edit left — a field set by hand meanwhile (amount, note, method…) is kept,
+      // the others are not left behind at the edited values (review PR #64).
+      const next = updateBooking(
+        t,
+        booking.id,
+        { ...blank, cost: undefined, ...booking },
+        { undo: true },
+      );
+      // A removed price is undone by relinking every entry it unlinked, even a hand-edited
+      // one or a duplicate (review PR #64).
+      if (!unlinked.length) return next;
+      return {
+        ...next,
+        expenses: next.expenses.map((e) => {
+          const was = unlinked.find((u) => u.id === e.id);
+          return was && !e.bookingId ? relinked(e, booking.id, was) : e;
+        }),
+      };
     });
     if (out.stale) showToast('Không hoàn tác được — đặt chỗ đã được sửa tiếp');
   };
   if (!after.bookingId) {
     // A price cleared by mistake must not cut the link for good (review PR #64): undo
     // brings it back; "Xóa luôn" stays for a price that really is gone.
-    showToast(`Đã bỏ giá. Khoản chi ${formatVnd(before.amount)} vẫn giữ`, undo, {
+    // Every entry the removed price unlinked (duplicates too), not just the first —
+    // "Xóa luôn" deletes them all and the toasts sum them (review PR #70).
+    const paid = unlinked.reduce((sum, e) => sum + e.amount, 0);
+    const many = unlinked.length > 1 ? `${unlinked.length} khoản chi` : 'Khoản chi';
+    showToast(`Đã bỏ giá. ${many} ${formatVnd(paid)} vẫn giữ`, undo, {
       label: 'Xóa luôn',
       keep: true,
-      onClick: () =>
-        update((t) =>
-          t.expenses.some((e) => e.id === before.id) ? deleteExpense(t, before.id) : t,
-        ),
+      // Reversible like every delete (review PR #70): "Hoàn tác" puts the entries back where
+      // they were, then undoes the price removal (price back, entries relinked).
+      onClick: () => {
+        const ids = new Set(unlinked.map((e) => e.id));
+        const out: { gone: { index: number; e: Expense }[] } = { gone: [] };
+        update((t) => {
+          // Only entries still unlinked — one relinked or re-logged meanwhile is not touched.
+          out.gone = t.expenses.flatMap((e, index) =>
+            ids.has(e.id) && !e.bookingId ? [{ index, e }] : [],
+          );
+          return out.gone.reduce((next, g) => deleteExpense(next, g.e.id), t);
+        });
+        const gone = out.gone;
+        if (!gone.length) return;
+        const total = gone.reduce((sum, g) => sum + g.e.amount, 0);
+        showToast(`Đã bỏ giá và xóa khoản chi ${formatVnd(total)}`, () => {
+          const back = { lost: false };
+          update((t) => {
+            // Ascending original index: each one goes back exactly where it was.
+            const r = gone.reduce((next, g) => restoreExpense(next, g.index, g.e), t);
+            back.lost = gone.some((g) => !r.expenses.some((e) => e.id === g.e.id));
+            return r;
+          });
+          undo();
+          if (back.lost) showToast('Không khôi phục được khoản chi — đã đủ số khoản chi tối đa');
+        });
+      },
     });
     return;
   }
   const keys = ['amount', 'date', 'category', 'spreadDays'] as const;
-  if (keys.every((k) => before[k] === after[k])) return;
-  const spread = after.spreadDays ? ` · chia ${after.spreadDays} ${spreadUnit(type)}` : '';
+  if (keys.every((k) => before[k] === after[k])) {
+    // The booking's price / dates / type changed, but the entry kept what was set by hand
+    // (updateBooking): say so, or the report differs from the booking silently (review PR #64).
+    const was = bookingExpenseFields(booking);
+    const now = bookingExpenseFields(edited);
+    if (keys.some((k) => was[k] !== now[k]))
+      showToast(`Khoản chi ${formatVnd(after.amount)} giữ nguyên phần bạn đã tự sửa`);
+    return;
+  }
+  // Unit by the booking's type, like the list's chip (decision #8).
+  const spread = after.spreadDays
+    ? ` · chia ${after.spreadDays} ${bookingSpreadUnit(edited.type)}`
+    : '';
   const amount =
     before.amount === after.amount
       ? formatVnd(after.amount)
