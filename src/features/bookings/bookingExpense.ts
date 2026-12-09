@@ -121,8 +121,15 @@ export const perDayText = (amount: number, days: number, unit: string): string =
 function sameFields<T extends object>(a: T | undefined, b: T): boolean {
   if (!a) return false;
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof T>;
-  // By value: a sync pull hands back copies of nested objects (place).
-  return [...keys].every((k) => JSON.stringify(a[k]) === JSON.stringify(b[k]));
+  // By value: a sync pull hands back copies of nested objects (place). Keys are sorted
+  // first — the same value with keys in another order is not an edit (review PR #70).
+  const canon = (v: unknown) =>
+    JSON.stringify(v, (_, x: unknown) =>
+      x && typeof x === 'object' && !Array.isArray(x)
+        ? Object.fromEntries(Object.entries(x).sort(([p], [q]) => (p < q ? -1 : p > q ? 1 : 0)))
+        : x,
+    );
+  return [...keys].every((k) => canon(a[k]) === canon(b[k]));
 }
 
 export type LinkedChange = {

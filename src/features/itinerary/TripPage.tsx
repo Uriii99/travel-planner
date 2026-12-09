@@ -210,7 +210,8 @@ export function TripPage({ id }: { id: string }) {
   // a dead end (#66). Until then the trip may simply not be here YET — loading shape.
   useEffect(() => {
     if (trip || !pulled) return;
-    showToast('Kế hoạch này không còn trên tài khoản của bạn');
+    // Also the answer for a mistyped link to a trip that never existed (review PR #70).
+    showToast('Không tìm thấy kế hoạch này trên tài khoản của bạn');
     navigate('/', { replace: true });
   }, [trip, pulled]);
   if (!trip) {

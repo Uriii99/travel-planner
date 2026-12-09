@@ -784,6 +784,42 @@ describe('review PR #70 round 4', () => {
   });
 });
 
+describe('review PR #70 round 5', () => {
+  const editRental = (patch: (dialog: HTMLElement) => void) => {
+    fireEvent.click(screen.getByRole('button', { name: 'Sửa Thuê xe AB' }));
+    const dialog = screen.getByRole('dialog', { name: 'Sửa đặt chỗ' });
+    patch(dialog);
+    act(() => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu thay đổi' }));
+    });
+  };
+
+  it('undo still works after a sync pull re-delivers the place with its keys in another order', () => {
+    seed({ bookings: [HOTEL, { ...RENTAL, place: { name: 'Bến xe', lat: 11.9, lng: 108.4 } }] });
+    render(<LiveBookings />);
+    editRental((d) => {
+      fireEvent.change(within(d).getByLabelText(/Giá thuê/), { target: { value: '520k' } });
+    });
+    expect(toast()!.undo).toBeDefined();
+    // The same booking, copied back by a pull: equal values, keys in server order.
+    act(() => {
+      useTrips.setState((st) => ({
+        trips: st.trips.map((t) => ({
+          ...t,
+          bookings: t.bookings.map((b) =>
+            b.id === 'car' ? { ...b, place: { lng: 108.4, lat: 11.9, name: 'Bến xe' } } : b,
+          ),
+        })),
+      }));
+    });
+    act(() => {
+      toast()!.undo!();
+    });
+    expect(stored().bookings.find((b) => b.id === 'car')!.cost).toBe(390_000);
+    expect(toast()!.message).not.toContain('đã được sửa tiếp');
+  });
+});
+
 describe('review PR #64 round 8', () => {
   const legacy = () =>
     EXPENSES.map((x) => (x.id === 'x-meek' ? { ...x, spreadDays: undefined } : x));

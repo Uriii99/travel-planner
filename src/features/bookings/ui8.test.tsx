@@ -371,7 +371,7 @@ describe('review PR #55', () => {
     expect(window.location.pathname).toBe('/');
     expect(screen.queryByText('Không tìm thấy kế hoạch này.')).toBeNull();
     expect(useToast.getState().toast?.message).toBe(
-      'Kế hoạch này không còn trên tài khoản của bạn',
+      'Không tìm thấy kế hoạch này trên tài khoản của bạn',
     );
     window.history.replaceState(null, '', '/');
   });
