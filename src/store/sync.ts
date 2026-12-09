@@ -40,6 +40,9 @@ type SyncState = {
    * `null` means the trip was deleted on the server (410) — the choice is restore-or-discard.
    */
   conflicts: Record<string, Trip | null>;
+  /** The server refused this build (426): the data is newer than it can draw (issue #74).
+   *  Sync stops until the app is updated; local edits stay on the device. */
+  mustUpdate: boolean;
   started: boolean;
   /** First-sync pull in flight — TripsPage shows skeleton cards instead of the empty
    *  state while a new device fetches its trips for the first time (sau phase-8). Only
@@ -71,6 +74,7 @@ export const useSync = create<SyncState>()(() => ({
   lastError: false,
   invalidTrips: {},
   conflicts: {},
+  mustUpdate: false,
   started: false,
   pulling: false,
   pulled: false,
@@ -216,7 +220,7 @@ function schedulePush() {
 async function drainQueue() {
   if (!isLeader) return;
   if (draining) return;
-  if (!useSync.getState().online) return;
+  if (!useSync.getState().online || useSync.getState().mustUpdate) return;
   if (useAuth.getState().status !== 'authed') return;
   draining = true;
   useSync.setState({ saving: true });
@@ -269,6 +273,11 @@ async function drainQueue() {
         // Delete succeeded (or the trip no longer exists).
         dropMeta(id);
       } catch (err) {
+        if (err instanceof ApiError && err.status === 426) {
+          // An older build than the data: retrying cannot help. Stop; the app asks to update.
+          useSync.setState({ mustUpdate: true });
+          break;
+        }
         if (err instanceof ApiError && err.status === 401) {
           // Re-checked first: the cookie may just have been rotated by another tab (S1).
           void useAuth
@@ -334,7 +343,12 @@ async function drainQueue() {
     const remaining = Object.entries(useSync.getState().meta).some(
       ([id, m]) => (m.dirty || m.pendingDelete) && !m.conflict && !waiting.has(id),
     );
-    if (remaining && useSync.getState().online && useAuth.getState().status === 'authed')
+    if (
+      remaining &&
+      useSync.getState().online &&
+      !useSync.getState().mustUpdate &&
+      useAuth.getState().status === 'authed'
+    )
       schedulePush();
   }
 }
@@ -398,7 +412,7 @@ async function initialSync() {
   if (useAuth.getState().status !== 'authed') return;
   // Re-entrancy guard (review UI-1): "Đồng bộ ngay" tapped twice must not run two pulls
   // in parallel — harmless to data (drainQueue has its own guard) but doubles traffic.
-  if (pulling) return;
+  if (pulling || useSync.getState().mustUpdate) return;
   pulling = true;
   const first = !pulledOnce;
   if (first) setFirstPull(true);
@@ -433,6 +447,7 @@ async function initialSync() {
       // The list is in — drop the skeleton now; the push below can take a while.
       if (first) setFirstPull(false);
     } catch (err) {
+      if (err instanceof ApiError && err.status === 426) useSync.setState({ mustUpdate: true });
       if (err instanceof ApiError && err.status === 401)
         void useAuth.getState().expireUnlessRotated(); // see drainQueue
       else {

@@ -29,6 +29,7 @@ async function authFor(env: ReturnType<typeof testEnv>, userId: string, username
     'content-type': 'application/json',
     origin: 'http://localhost',
     host: 'localhost',
+    'x-data-version': '1',
   };
 }
 

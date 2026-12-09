@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { DATA_VERSION } from '../src/types/dataVersion';
 import { collectConsoleErrors, uniq } from './support';
 
 /**
@@ -48,12 +49,17 @@ test('create a trip, add an activity, log an expense — and it reaches the serv
   await expect
     .poll(
       async () => {
-        const list = (await (await page.request.get('/api/trips')).json()) as {
+        const dataHeaders = { 'x-data-version': String(DATA_VERSION) };
+        const list = (await (
+          await page.request.get('/api/trips', { headers: dataHeaders })
+        ).json()) as {
           trips: { id: string; name: string }[];
         };
         const meta = list.trips.find((t) => t.name === tripName);
         if (!meta) return 'trip not on the server yet';
-        const { trip } = (await (await page.request.get(`/api/trips/${meta.id}`)).json()) as {
+        const { trip } = (await (
+          await page.request.get(`/api/trips/${meta.id}`, { headers: dataHeaders })
+        ).json()) as {
           trip: {
             days: { activities: { title: string }[] }[];
             expenses: { amount: number }[];

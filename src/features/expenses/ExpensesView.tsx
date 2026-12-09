@@ -5,6 +5,7 @@ import {
   EXPENSE_CATEGORIES,
   EXPENSE_CATEGORY_ICON,
   EXPENSE_CATEGORY_LABEL,
+  knownCategory,
   PAYMENT_METHOD_LABEL,
   PAYMENT_METHODS,
 } from './categories';
@@ -482,7 +483,8 @@ export function ExpensesView({
                 {open && items.length > 0 && (
                   <ul id={`day-${date}`} className="divide-y">
                     {items.map((e) => {
-                      const Icon = EXPENSE_CATEGORY_ICON[e.category];
+                      const category = knownCategory(e.category);
+                      const Icon = EXPENSE_CATEGORY_ICON[category];
                       return (
                         <li
                           key={e.id}
@@ -495,7 +497,7 @@ export function ExpensesView({
                       whenever the title is a note — an icon alone is not self-explanatory. */}
                           <span
                             aria-hidden="true"
-                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${CATEGORY_CHIP[e.category]}`}
+                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${CATEGORY_CHIP[category]}`}
                           >
                             <Icon size={16} />
                           </span>

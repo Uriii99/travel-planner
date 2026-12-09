@@ -1,8 +1,9 @@
 import { RefreshCw } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { reloadPage } from '../lib/reload';
 import { Z } from '../lib/z';
+import { useSync } from '../store/sync';
 import { Button } from './Button';
 
 /** How often a long-open PWA asks the server for a newer sw.js (browsers alone check
@@ -42,46 +43,69 @@ function checkForUpdate(registration: ServiceWorkerRegistration, force = false) 
  */
 export function UpdatePrompt() {
   const [reloading, setReloading] = useState(false);
+  const registration = useRef<ServiceWorkerRegistration | undefined>(undefined);
+  const mustUpdate = useSync((s) => s.mustUpdate);
   const {
     needRefresh: [needRefresh, setNeedRefresh],
     updateServiceWorker,
   } = useRegisterSW({
-    onRegisteredSW(_url, registration) {
-      if (!registration || checkTimer) return;
+    onRegisteredSW(_url, reg) {
+      registration.current = reg;
+      if (!reg || checkTimer) return;
       // Registering came with a navigation, which already checked.
       lastCheck = Date.now();
-      checkTimer = setInterval(() => checkForUpdate(registration, true), CHECK_EVERY_MS);
+      checkTimer = setInterval(() => checkForUpdate(reg, true), CHECK_EVERY_MS);
       document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') checkForUpdate(registration);
+        if (document.visibilityState === 'visible') checkForUpdate(reg);
       });
-      window.addEventListener('online', () => checkForUpdate(registration));
+      window.addEventListener('online', () => checkForUpdate(reg));
     },
   });
 
-  if (!needRefresh) return null;
+  if (!needRefresh && !mustUpdate) return null;
+  const refreshNow = async () => {
+    await registration.current?.update().catch(() => {});
+    if (registration.current?.waiting) void updateServiceWorker(true);
+    else reloadPage();
+  };
   return (
     <div
       role="status"
-      aria-label="Có bản mới"
+      aria-label={mustUpdate ? 'Cần cập nhật để đồng bộ' : 'Có bản mới'}
       style={{ zIndex: Z.updatePrompt }}
-      className="fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] mx-auto flex max-w-md items-center gap-2 rounded-card border border-brand-200 bg-white px-3 py-2 shadow-lg lg:bottom-6"
+      className={`fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] mx-auto flex max-w-md items-center gap-2 rounded-card border px-3 py-2 shadow-lg lg:bottom-6 ${mustUpdate ? 'border-amber-300 bg-amber-50' : 'border-brand-200 bg-white'}`}
     >
-      <RefreshCw size={18} className="shrink-0 text-brand-700" aria-hidden="true" />
-      <p className="min-w-0 flex-1 text-sm font-medium text-slate-800">Có bản mới.</p>
-      <Button variant="ghost" className="min-h-11 px-3" onClick={() => setNeedRefresh(false)}>
-        Để sau
-      </Button>
+      <RefreshCw
+        size={18}
+        className={`shrink-0 ${mustUpdate ? 'text-amber-700' : 'text-brand-700'}`}
+        aria-hidden="true"
+      />
+      {mustUpdate ? (
+        <p className="min-w-0 flex-1 text-sm font-medium text-slate-800">
+          Cần cập nhật để đồng bộ
+          <span className="block text-xs font-normal text-slate-600">
+            Dữ liệu trên máy vẫn giữ, chưa gửi đi.
+          </span>
+        </p>
+      ) : (
+        <>
+          <p className="min-w-0 flex-1 text-sm font-medium text-slate-800">Có bản mới.</p>
+          <Button variant="ghost" className="min-h-11 px-3" onClick={() => setNeedRefresh(false)}>
+            Để sau
+          </Button>
+        </>
+      )}
       <Button
         className="min-h-11 px-3"
         loading={reloading}
         onClick={() => {
           setReloading(true);
-          // Activates the waiting worker; the page reloads when it takes control.
-          void updateServiceWorker(true);
+          if (needRefresh) void updateServiceWorker(true);
+          else void refreshNow();
           setTimeout(reloadPage, RELOAD_FALLBACK_MS);
         }}
       >
-        Tải lại
+        {mustUpdate ? 'Cập nhật' : 'Tải lại'}
       </Button>
     </div>
   );

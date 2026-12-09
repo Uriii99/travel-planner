@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useEffect, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { reloadPage } from '../lib/reload';
+import { useSync } from '../store/sync';
 import { Z } from '../lib/z';
 import { UpdatePrompt } from './UpdatePrompt';
 
@@ -134,6 +135,22 @@ describe('<UpdatePrompt>', () => {
     render(<UpdatePrompt />);
     fireEvent.click(screen.getByRole('button', { name: 'Để sau' }));
     expect(screen.queryByText('Có bản mới.')).toBeNull();
+    expect(sw.updateServiceWorker).not.toHaveBeenCalled();
+  });
+});
+
+describe('<UpdatePrompt> when the server refuses this build (#74)', () => {
+  afterEach(() => useSync.setState({ mustUpdate: false }));
+
+  it('shows an amber bar with no "Để sau", and "Cập nhật" checks for a new worker', async () => {
+    useSync.setState({ mustUpdate: true });
+    render(<UpdatePrompt />);
+    const bar = screen.getByRole('status', { name: 'Cần cập nhật để đồng bộ' });
+    expect(bar.className).toContain('bg-amber-50');
+    expect(screen.getByText('Dữ liệu trên máy vẫn giữ, chưa gửi đi.')).toBeDefined();
+    expect(screen.queryByText('Để sau')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Cập nhật' }));
+    await vi.waitFor(() => expect(sw.registration.update).toHaveBeenCalled());
     expect(sw.updateServiceWorker).not.toHaveBeenCalled();
   });
 });

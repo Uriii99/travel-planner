@@ -476,3 +476,42 @@ describe('API hardening', () => {
     expect(res.headers.get('access-control-allow-origin')).toBeNull();
   });
 });
+
+describe('#74 · trip calls from a build older than the data (426)', () => {
+  it('GET /api/trips without x-data-version is refused with upgrade', async () => {
+    const res = await app.request(
+      '/api/trips',
+      { headers: { cookie: await authCookie() } },
+      okEnv(),
+    );
+    expect(res.status).toBe(426);
+    expect(await res.json()).toEqual({ error: 'upgrade' });
+  });
+
+  it('a build below the minimum is refused, one at or above it is not', async () => {
+    const old = await app.request(
+      '/api/trips',
+      { headers: { cookie: await authCookie(), 'x-data-version': '0' } },
+      okEnv(),
+    );
+    expect(old.status).toBe(426);
+    const now = await app.request(
+      '/api/trips',
+      { headers: { cookie: await authCookie(), 'x-data-version': '1' } },
+      okEnv(),
+    );
+    expect(now.status).not.toBe(426);
+  });
+
+  it('an expired session still gets 401 on trip calls (so the app logs out), not 426', async () => {
+    const res = await app.request('/api/trips', {}, okEnv());
+    expect(res.status).toBe(401);
+  });
+
+  it('auth and /api/me are not gated', async () => {
+    const me = await app.request('/api/me', { headers: { cookie: await authCookie() } }, okEnv());
+    expect(me.status).not.toBe(426);
+    const login = await app.request('/api/auth/login', { method: 'POST' }, okEnv());
+    expect(login.status).not.toBe(426);
+  });
+});
