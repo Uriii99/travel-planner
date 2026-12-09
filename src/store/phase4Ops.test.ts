@@ -118,6 +118,62 @@ describe('duplicateTrip (GĐ4)', () => {
     const copy = duplicateTrip(base(), 'Bản nhập từ file');
     expect(copy.name).toBe('Bản nhập từ file');
   });
+
+  const withMoney = () => {
+    let t = addBooking(base(), {
+      type: 'hotel',
+      title: 'Meek House',
+      start: '2026-06-01T14:00',
+      end: '2026-06-03T12:00',
+      cost: 1800000,
+      code: 'MH-7781',
+    });
+    const bk = t.bookings[0]!.id;
+    t = addExpense(t, {
+      date: '2026-06-01',
+      amount: 1800000,
+      category: 'stay',
+      paymentMethod: 'card',
+      bookingId: bk,
+      spreadDays: 2,
+    });
+    t = addExpense(t, {
+      date: '2026-06-02',
+      amount: 120000,
+      category: 'food',
+      paymentMethod: 'cash',
+    });
+    return t;
+  };
+
+  it('#72 default: booking codes are never copied, prices stay, no expenses', () => {
+    const t = withMoney();
+    const copy = duplicateTrip(t);
+    expect(copy.expenses).toHaveLength(0);
+    expect(copy.bookings[0]!.cost).toBe(1800000);
+    expect(copy.bookings[0]!.code).toBeUndefined();
+  });
+
+  it('#72 keep: only expenses logged from a booking are copied, linked to the copied booking', () => {
+    const t = withMoney();
+    const copy = duplicateTrip(t, undefined, { keepBookingExpenses: true });
+    expect(copy.expenses).toHaveLength(1);
+    expect(copy.expenses[0]!.amount).toBe(1800000);
+    expect(copy.expenses[0]!.bookingId).toBe(copy.bookings[0]!.id);
+    expect(copy.expenses[0]!.bookingId).not.toBe(t.bookings[0]!.id);
+    expect(copy.bookings[0]!.code).toBeUndefined();
+  });
+
+  it('#72 the original trip keeps its expenses and booking codes', () => {
+    const t = withMoney();
+    duplicateTrip(t, undefined, { keepBookingExpenses: true });
+    expect(t.expenses).toHaveLength(2);
+    expect(t.bookings[0]!.code).toBe('MH-7781');
+  });
+
+  it('#72 backup restore (rekeyTrip) still keeps booking codes', () => {
+    expect(rekeyTrip(withMoney()).bookings[0]!.code).toBe('MH-7781');
+  });
 });
 
 describe('rekeyTrip (JSON import)', () => {

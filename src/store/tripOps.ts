@@ -527,11 +527,6 @@ export function rekeyTrip(trip: Trip): Trip {
   };
 }
 
-/**
- * Reuse a trip as a new PLAN: fresh ids (via rekeyTrip), statuses back to planned,
- * journals cleared, checklist unticked, expenses dropped — copying money already spent
- * into a new trip would corrupt its budget stats.
- */
 /** "<name> (bản sao)" within the trip form's MAX_NAME_LENGTH — the base name is cut,
  * never the suffix, so the copy can still be edited and saved. */
 export function copyName(name: string): string {
@@ -542,7 +537,24 @@ export function copyName(name: string): string {
     .trimEnd()}${suffix}`;
 }
 
-export function duplicateTrip(trip: Trip, name?: string): Trip {
+/** Expenses logged from a booking's price ("Ghi chi") — the only ones a copy may keep. */
+export function bookingLinkedExpenses(trip: Trip): Expense[] {
+  const ids = new Set(trip.bookings.map((b) => b.id));
+  return trip.expenses.filter((e) => e.bookingId && ids.has(e.bookingId));
+}
+
+/**
+ * Reuse a trip as a new PLAN: fresh ids (via rekeyTrip), statuses back to planned,
+ * journals cleared, checklist unticked. Booking codes are dropped — they belong to the
+ * real reservation, not to the new plan. Expenses are dropped too, copying money already
+ * spent into a new trip would corrupt its budget stats; only with keepBookingExpenses are
+ * the ones logged from a booking kept, following their (copied) booking.
+ */
+export function duplicateTrip(
+  trip: Trip,
+  name?: string,
+  { keepBookingExpenses = false } = {},
+): Trip {
   const copy = rekeyTrip(trip);
   return {
     ...copy,
@@ -555,7 +567,12 @@ export function duplicateTrip(trip: Trip, name?: string): Trip {
         return plan;
       }),
     })),
-    expenses: [],
+    bookings: copy.bookings.map((b) => {
+      const plan: Booking = { ...b };
+      delete plan.code;
+      return plan;
+    }),
+    expenses: keepBookingExpenses ? bookingLinkedExpenses(copy) : [],
     checklist: copy.checklist.map((c) => ({ ...c, checked: false })),
   };
 }

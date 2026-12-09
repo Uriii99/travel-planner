@@ -1,0 +1,106 @@
+// @vitest-environment jsdom
+/**
+ * #72: "Nhân bản" asks only when the trip has money logged from its bookings; the copy
+ * never carries booking codes. A priced booking shows "Ghi chi" or "Đã ghi chi".
+ */
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BookingsView } from '../bookings/BookingsView';
+import { useAuth } from '../../store/auth';
+import { addBooking, addExpense, createTrip } from '../../store/tripOps';
+import { useTrips } from '../../store/trips';
+import { stubDialog, stubMatchMedia } from '../../test/jsdom';
+import type { Trip } from '../../types/trip';
+import { TripsPage } from './TripsPage';
+
+beforeEach(() => {
+  stubMatchMedia(false);
+  stubDialog();
+  useAuth.setState({ user: { id: 'u1', username: 'an' } } as never);
+});
+afterEach(cleanup);
+
+function withHotel(linked: boolean): Trip {
+  let t = createTrip({ name: 'Hà Nội', startDate: '2099-03-01', endDate: '2099-03-03' });
+  t = addBooking(t, {
+    type: 'hotel',
+    title: 'Meek House',
+    start: '2099-03-01T14:00',
+    end: '2099-03-03T12:00',
+    cost: 1800000,
+    code: 'MH-7781',
+  });
+  if (linked)
+    t = addExpense(t, {
+      date: '2099-03-01',
+      amount: 1800000,
+      category: 'stay',
+      paymentMethod: 'card',
+      bookingId: t.bookings[0]!.id,
+      spreadDays: 2,
+    });
+  return t;
+}
+
+describe('#72 · "Nhân bản" asks only when booking money would be copied', () => {
+  it('no booking-linked expense: duplicates at once, no dialog', () => {
+    useTrips.setState({ trips: [withHotel(false)], hydrated: true });
+    render(<TripsPage />);
+    fireEvent.click(screen.getByRole('button', { name: /Thao tác với “Hà Nội”/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Nhân bản/ }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(useTrips.getState().trips).toHaveLength(2);
+  });
+
+  it('with a booking-linked expense: default keeps no money; the other choice keeps it', () => {
+    useTrips.setState({ trips: [withHotel(true)], hydrated: true });
+    render(<TripsPage />);
+    fireEvent.click(screen.getByRole('button', { name: /Thao tác với “Hà Nội”/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Nhân bản/ }));
+    const dlg = screen.getByRole('dialog');
+    expect(within(dlg).getByRole('radio', { name: /Chỉ lấy làm mẫu/ })).toHaveProperty(
+      'checked',
+      true,
+    );
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Nhân bản' }));
+    const [, copy] = useTrips.getState().trips;
+    expect(copy!.expenses).toHaveLength(0);
+    expect(copy!.bookings[0]!.code).toBeUndefined();
+    expect(useTrips.getState().trips[0]!.expenses).toHaveLength(1);
+  });
+
+  it('choosing "Giữ các khoản đã ghi chi" copies only the booking-linked expense', () => {
+    useTrips.setState({ trips: [withHotel(true)], hydrated: true });
+    render(<TripsPage />);
+    fireEvent.click(screen.getByRole('button', { name: /Thao tác với “Hà Nội”/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Nhân bản/ }));
+    const dlg = screen.getByRole('dialog');
+    fireEvent.click(within(dlg).getByRole('radio', { name: /Giữ các khoản đã ghi chi/ }));
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Nhân bản' }));
+    const [, copy] = useTrips.getState().trips;
+    expect(copy!.expenses).toHaveLength(1);
+    expect(copy!.expenses[0]!.bookingId).toBe(copy!.bookings[0]!.id);
+  });
+});
+
+describe('#72 · a priced booking shows its expense state', () => {
+  it('no expense yet: "Chưa ghi chi" and "Ghi chi" logs it, linked to the booking', () => {
+    const t = withHotel(false);
+    useTrips.setState({ trips: [t], hydrated: true });
+    render(<BookingsView trip={useTrips.getState().trips[0]!} />);
+    expect(screen.getByText('Chưa ghi chi')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Ghi chi' }));
+    const after = useTrips.getState().trips[0]!;
+    expect(after.expenses).toHaveLength(1);
+    expect(after.expenses[0]!.bookingId).toBe(after.bookings[0]!.id);
+  });
+
+  it('with an expense: "Đã ghi chi" opens that expense', () => {
+    const onOpenExpense = vi.fn();
+    const t = withHotel(true);
+    render(<BookingsView trip={t} onOpenExpense={onOpenExpense} />);
+    expect(screen.queryByRole('button', { name: 'Ghi chi' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Đã ghi chi/ }));
+    expect(onOpenExpense).toHaveBeenCalledWith(t.expenses[0]!.id);
+  });
+});

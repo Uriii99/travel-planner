@@ -32,10 +32,16 @@ import { downloadText, safeFilename } from '../../lib/download';
 import { exportTripJson } from '../../lib/tripBackup';
 import { Z } from '../../lib/z';
 import { showToast } from '../../store/toast';
-import { duplicateTrip, shiftTripDates, updateTripInfo } from '../../store/tripOps';
+import {
+  bookingLinkedExpenses,
+  duplicateTrip,
+  shiftTripDates,
+  updateTripInfo,
+} from '../../store/tripOps';
 import { useSync } from '../../store/sync';
 import { useTrips } from '../../store/trips';
 import type { Activity, Trip } from '../../types/trip';
+import { DuplicateTripDialog } from './DuplicateTripDialog';
 import { TripFormDialog } from './TripFormDialog';
 import { AccountMenu } from '../../components/AccountMenu';
 
@@ -82,6 +88,7 @@ export function TripsPage() {
   const [importing, setImporting] = useState(false);
   const [editing, setEditing] = useState<Editing>(null);
   const [deleting, setDeleting] = useState<Trip | null>(null);
+  const [duplicating, setDuplicating] = useState<Trip | null>(null);
   const [showPast, setShowPast] = useState(false);
   const today = todayInVietnam();
   const sorted = sortTrips(trips, today);
@@ -90,11 +97,16 @@ export function TripsPage() {
 
   // GĐ4 utilities. Both insert a trip with brand-new ids (version 1), so it syncs as a
   // creation and can never overwrite or collide with the original.
-  const duplicateOne = (trip: Trip) => {
-    const copy = duplicateTrip(trip);
+  const duplicateOne = (trip: Trip, keep = false) => {
+    const copy = duplicateTrip(trip, undefined, { keepBookingExpenses: keep });
     insertTrip(copy);
-    showToast(`Đã nhân bản “${trip.name}”.`, () => deleteTrip(copy.id));
+    const kept = keep ? bookingLinkedExpenses(trip).length : 0;
+    showToast(`Đã nhân bản “${trip.name}”${kept ? ` (giữ ${kept} khoản ghi chi)` : ''}.`, () =>
+      deleteTrip(copy.id),
+    );
   };
+  const askDuplicate = (trip: Trip) =>
+    bookingLinkedExpenses(trip).length > 0 ? setDuplicating(trip) : duplicateOne(trip);
   const exportOne = (trip: Trip) =>
     downloadText(`${safeFilename(trip.name)}.json`, exportTripJson(trip), 'application/json');
 
@@ -102,7 +114,7 @@ export function TripsPage() {
     trip,
     onEdit: () => setEditing({ mode: 'edit', trip }),
     onDelete: () => setDeleting(trip),
-    onDuplicate: () => duplicateOne(trip),
+    onDuplicate: () => askDuplicate(trip),
     onExport: () => exportOne(trip),
   });
 
@@ -253,6 +265,18 @@ export function TripsPage() {
               void navigator.storage?.persist?.().catch(() => {});
               navigate(tripPath(addTrip(values).id));
             }
+          }}
+        />
+      )}
+
+      {duplicating && (
+        <DuplicateTripDialog
+          key={duplicating.id}
+          trip={duplicating}
+          onClose={() => setDuplicating(null)}
+          onConfirm={(keep) => {
+            duplicateOne(duplicating, keep);
+            setDuplicating(null);
           }}
         />
       )}
