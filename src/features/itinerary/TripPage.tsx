@@ -324,7 +324,14 @@ export function TripPage({ id }: { id: string }) {
           ))}
         {screen === 'bookings' && (
           <div className="mx-auto max-w-3xl">
-            <BookingsView trip={trip} reveal={reveal} />
+            <BookingsView
+              trip={trip}
+              reveal={reveal}
+              onOpenExpense={(expenseId) => {
+                setScreen('expenses');
+                setReveal({ tab: 'expenses', id: expenseId });
+              }}
+            />
           </div>
         )}
         {screen === 'checklist' && (

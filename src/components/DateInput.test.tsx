@@ -420,3 +420,71 @@ describe('<DateInput> calendar on iOS (issue #57)', () => {
     expect(screen.getByLabelText<HTMLInputElement>('Ngày').value).toBe('15/01/2027');
   });
 });
+
+describe('<DateInput> says why a typed date is refused (#71)', () => {
+  const field = () => screen.getByLabelText<HTMLInputElement>('Ngày');
+
+  it('a text that is not a date shows the format and points the field at it', () => {
+    const onValidityChange = vi.fn();
+    render(
+      <DateInput
+        id="d"
+        aria-label="Ngày"
+        value="2026-08-08"
+        onChange={() => {}}
+        onValidityChange={onValidityChange}
+      />,
+    );
+    fireEvent.change(field(), { target: { value: 'ss' } });
+    fireEvent.blur(field());
+    const msg = screen.getByText('Ngày dạng dd/mm/yyyy (vd 14/12/2026)');
+    expect(field().getAttribute('aria-invalid')).toBe('true');
+    expect(field().getAttribute('aria-describedby')).toBe(msg.id);
+    expect(onValidityChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it('a date before min says so, with the same wording as the picker note', () => {
+    render(<DateInput aria-label="Ngày" value="2026-08-10" min="2026-08-09" onChange={() => {}} />);
+    fireEvent.change(field(), { target: { value: '01/08/2026' } });
+    fireEvent.blur(field());
+    expect(screen.getByText('Ngày phải từ 09/08/2026 trở đi')).toBeDefined();
+  });
+
+  it('typing again hides the message; a valid date releases the guard and saves', () => {
+    const onChange = vi.fn();
+    const onValidityChange = vi.fn();
+    render(
+      <DateInput
+        aria-label="Ngày"
+        value="2026-08-08"
+        onChange={onChange}
+        onValidityChange={onValidityChange}
+      />,
+    );
+    fireEvent.change(field(), { target: { value: 'ss' } });
+    fireEvent.blur(field());
+    fireEvent.change(field(), { target: { value: 'sss' } });
+    expect(screen.queryByText(/Ngày dạng dd\/mm\/yyyy/)).toBeNull();
+    fireEvent.change(field(), { target: { value: '14/12/2026' } });
+    fireEvent.blur(field());
+    expect(onChange).toHaveBeenLastCalledWith('2026-12-14');
+    expect(onValidityChange).toHaveBeenLastCalledWith(true);
+    expect(field().hasAttribute('aria-describedby')).toBe(false);
+  });
+
+  it('clearing an optional date is valid', () => {
+    const onValidityChange = vi.fn();
+    render(
+      <DateInput
+        aria-label="Ngày"
+        value="2026-08-08"
+        allowEmpty
+        onChange={() => {}}
+        onValidityChange={onValidityChange}
+      />,
+    );
+    fireEvent.change(field(), { target: { value: '' } });
+    fireEvent.blur(field());
+    expect(onValidityChange).toHaveBeenLastCalledWith(true);
+  });
+});

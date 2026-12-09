@@ -174,6 +174,7 @@ export function BookingForm({
                   id="bk-start"
                   aria-label={`${words.start} — ngày`}
                   value={v.start.slice(0, 10)}
+                  onValidityChange={times.track('bk-start')}
                   onChange={(d) => set({ start: joinDateTime(d, v.start.slice(11, 16)) })}
                   showWeekday
                   className={INPUT_CLS}
@@ -207,6 +208,7 @@ export function BookingForm({
                   value={v.end.slice(0, 10)}
                   min={v.start.slice(0, 10) || undefined}
                   allowEmpty
+                  onValidityChange={times.track('bk-end')}
                   onChange={(d) => set({ end: joinDateTime(d, v.end.slice(11, 16)) })}
                   showWeekday
                   className={INPUT_CLS}

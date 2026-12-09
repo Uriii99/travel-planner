@@ -6,6 +6,7 @@ import { DateInput } from '../../components/DateInput';
 import { MoneyInput } from '../../components/MoneyInput';
 import { addDays, formatDayMonth, todayInVietnam, weekdayVi } from '../../lib/dates';
 import { parseVnd } from '../../lib/money';
+import { useTimeFields } from '../../lib/useTimeFields';
 import { MAX_NAME_LENGTH, validateTripInput, type TripFormValues } from '../../lib/tripValidation';
 import { daysLostByRange, daysLostByShift } from '../../store/tripOps';
 import type { Trip } from '../../types/trip';
@@ -68,10 +69,11 @@ export function TripFormDialog({ trip, onClose, onSubmit }: Props) {
     setConfirmLoss(false);
   };
 
+  const times = useTimeFields();
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setTouched(true);
-    if (error) return;
+    if (times.blockSave() || error) return;
     if (lost.length > 0 && !confirmLoss) {
       setConfirmLoss(true);
       return;
@@ -106,6 +108,7 @@ export function TripFormDialog({ trip, onClose, onSubmit }: Props) {
             <DateInput
               id="trip-start"
               value={values.startDate}
+              onValidityChange={times.track('trip-start')}
               onChange={(v) => set({ startDate: v })}
               className={INPUT_CLS}
             />
@@ -118,6 +121,7 @@ export function TripFormDialog({ trip, onClose, onSubmit }: Props) {
               id="trip-end"
               value={values.endDate}
               min={values.startDate}
+              onValidityChange={times.track('trip-end')}
               onChange={(v) => set({ endDate: v })}
               className={INPUT_CLS}
             />

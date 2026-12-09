@@ -1,6 +1,8 @@
 import { CalendarDays } from 'lucide-react';
-import { type MouseEvent, useRef, useState } from 'react';
+import { type MouseEvent, useEffect, useId, useRef, useState } from 'react';
 import { autoSlash, formatDateVi, isValidDate, parseDateVi, weekdayVi } from '../lib/dates';
+
+const FORMAT_HINT = 'Ngày dạng dd/mm/yyyy (vd 14/12/2026)';
 
 type Props = {
   /** ISO "YYYY-MM-DD" or "" (no date). */
@@ -14,6 +16,13 @@ type Props = {
   showWeekday?: boolean;
   /** Allow clearing the field (the value becomes ""). */
   allowEmpty?: boolean;
+  /**
+   * Told whether the field holds a date that can be saved: false after leaving it with a
+   * text that is not a date (or a date before `min`), true once it is valid again. The form
+   * must not save meanwhile — otherwise the OLD value is saved and the message vanishes
+   * with the dialog (#71). Use `useTimeFields` (lib/useTimeFields.ts), as for TimeInput.
+   */
+  onValidityChange?: (valid: boolean) => void;
 };
 
 /**
@@ -53,10 +62,13 @@ export function DateInput({
   min,
   showWeekday,
   allowEmpty,
+  onValidityChange,
   ...rest
 }: Props) {
   const [draft, setDraft] = useState(formatDateVi(value));
   const [bad, setBad] = useState(false);
+  const [err, setErr] = useState('');
+  const errorId = useId();
   const [seen, setSeen] = useState(value);
   // The draft as autoSlash built it from digits typed one by one (a phone's keypad), or
   // null. Only while the draft is exactly that text may a pre-1900 day-first reading be
@@ -69,21 +81,31 @@ export function DateInput({
     setSeen(value);
     setDraft(formatDateVi(value));
     setBad(false);
+    setErr('');
   }
+  // A new value (picker, "Gán ngày", a date dragged by another field) is a valid one.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => onValidityChange?.(true), [value]);
 
   const commit = () => {
     if (!draft.trim()) {
       if (allowEmpty) onChange('');
       else setDraft(formatDateVi(value));
       setBad(false);
+      setErr('');
+      onValidityChange?.(true);
       return;
     }
     const iso = parseDateVi(draft, autoText.current === draft);
     if (!iso || (min && iso < min)) {
       setBad(true);
+      setErr(iso ? `Ngày phải từ ${formatDateVi(min ?? '')} trở đi` : FORMAT_HINT);
+      onValidityChange?.(false);
       return;
     }
     setBad(false);
+    setErr('');
+    onValidityChange?.(true);
     setDraft(formatDateVi(iso));
     if (iso !== value) onChange(iso);
   };
@@ -134,11 +156,13 @@ export function DateInput({
           placeholder="dd/mm/yyyy"
           aria-label={rest['aria-label']}
           aria-invalid={bad || undefined}
+          aria-describedby={bad && err ? errorId : undefined}
           value={draft}
           onChange={(e) => {
             const el = e.target;
             rejectedPick.current = false; // typing now: the text is the user's own
             setMinNote(false);
+            setErr('');
             const raw = el.value;
             const atEnd = el.selectionStart === raw.length;
             const next = autoSlash(draft, raw, atEnd);
@@ -227,6 +251,11 @@ export function DateInput({
       {minNote && min && (
         <span role="alert" className="basis-full text-xs text-red-600">
           Ngày phải từ {formatDateVi(min)} trở đi
+        </span>
+      )}
+      {bad && err && (
+        <span id={errorId} className="basis-full text-xs font-medium text-red-600">
+          {err}
         </span>
       )}
     </span>
