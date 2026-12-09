@@ -260,6 +260,17 @@ describe('budgetStats — mockup v9 scenarios', () => {
       expect(s.perDayLeft).toBeNull();
     });
 
+    // Review PR #70: after the trip, parts spread past the return are not trip days.
+    it('after: a variable spread past the return counts only its trip-day parts', () => {
+      const rent = x('2026-01-18', 900_000, { note: 'rent', spreadDays: 3 }); // 18–20/01
+      const s = budgetStats([rent], undefined, S, E, '2026-01-25');
+      expect(s.avgBase).toBe(300_000);
+      expect(s.avgPerDay).toBe(75_000); // 300k ÷ 4
+      expect(s.futureTotal).toBe(600_000);
+      // On the last trip day it counted 0 (today never counts) — no jump past the trip.
+      expect(budgetStats([rent], undefined, S, E, '2026-01-18').futureTotal).toBe(600_000);
+    });
+
     it('an unticked linked entry is variable; a ticked hand entry is fixed', () => {
       const s = budgetStats(
         [

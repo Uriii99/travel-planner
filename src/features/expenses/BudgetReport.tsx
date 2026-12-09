@@ -403,7 +403,9 @@ function averagePill(s: BudgetStats): Pill {
       label,
       value,
       unit: '/ngày',
-      note: `${short(s.groups.variable)} ÷ ${s.tripDays} ngày`,
+      note: `${short(s.avgBase)} ÷ ${s.tripDays} ngày${
+        s.futureTotal > 0 ? ` · không tính ${short(s.futureTotal)} chia sau ngày về` : ''
+      }`,
       tone: 'accent',
     };
   // No "ngân sách ~X/ngày" any more: the budget includes fixed costs, so it does not

@@ -137,7 +137,7 @@ export function TripPage({ id }: { id: string }) {
   // (sync not started yet, a follower tab not told yet, the pull in flight) the trip may
   // still come; a failed pull or no network says so instead of claiming it was deleted.
   const pulled = useSync((st) => st.pulled);
-  const cannotPull = useSync((st) => !st.online || st.lastError);
+  const cannotPull = useSync((st) => !st.online || st.lastError || st.pullFailed);
 
   // "Xem" drives THIS page's tab/reveal state; the toast lives in App and can outlast the
   // page (back to the trips list within 5 s), where Xem would silently do nothing. Drop the

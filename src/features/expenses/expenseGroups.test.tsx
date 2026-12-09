@@ -217,6 +217,15 @@ describe('"Tổng quan chi tiêu": group buttons and pills', () => {
     expect(card.textContent).toContain('So với ngân sách0đ/ngày');
     expect(card.textContent).toContain('cố định và ngoài kế hoạch đã dùng hết ngân sách');
   });
+
+  it('after the trip: parts spread past the return are left out, and the note says so', () => {
+    vi.setSystemTime(new Date('2026-01-25T09:00:00+07:00'));
+    const rent = exp({ id: 'rent', amount: 900_000, date: '2026-01-18', spreadDays: 3 });
+    render(<BudgetReport trip={seed({ expenses: [rent] })} />);
+    const card = screen.getByRole('region', { name: 'Tổng quan chi tiêu' });
+    expect(card.textContent).toContain('Phát sinh mỗi ngày75k/ngày');
+    expect(card.textContent).toContain('300k ÷ 4 ngày · không tính 600k chia sau ngày về');
+  });
 });
 
 describe('ExpenseForm: "Khoản cố định"', () => {

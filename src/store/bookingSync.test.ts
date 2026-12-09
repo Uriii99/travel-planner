@@ -117,6 +117,15 @@ it('a split turned off by hand stays off on a date change', () => {
   );
 });
 
+// Review PR #70: a booking whose price was already gone (an older client kept the link)
+// is not unlinked by an edit of its title / note.
+it('an edit that does not remove the price never unlinks', () => {
+  const t0 = trip();
+  t0.bookings = [{ ...rental, cost: undefined }];
+  const t = updateBooking(t0, 'bk1', { note: 'cọc 0đ' });
+  expect(t.expenses[0]).toEqual(linked);
+});
+
 describe('deleteBooking / restoreBooking', () => {
   // Decision #6 C: the money may really be spent — the entry stays, unlinked, still fixed.
   it('delete keeps the linked expense, unlinked and fixed; others untouched', () => {
@@ -129,6 +138,19 @@ describe('deleteBooking / restoreBooking', () => {
     const t0 = trip();
     t0.expenses = [{ ...linked, fixed: false }];
     expect(deleteBooking(t0, 'bk1').expenses[0]!.fixed).toBe(false);
+  });
+
+  // Review PR #70: a legacy entry (no flag, no spread) relinked as it was, so its spread
+  // follows the booking again on the next date change.
+  it('restore drops the flag delete added; a flag set by hand stays', () => {
+    const legacy = { ...linked, spreadDays: undefined };
+    const t0 = { ...trip(), expenses: [legacy, other] };
+    const t = restoreBooking(deleteBooking(t0, 'bk1'), rental, [legacy]);
+    expect(t.expenses[0]).toEqual(legacy);
+    expect(updateBooking(t, 'bk1', { end: '2026-01-18T18:00' }).expenses[0]!.spreadDays).toBe(4);
+    const gone = deleteBooking(t0, 'bk1');
+    gone.expenses[0] = { ...gone.expenses[0]!, fixed: false };
+    expect(restoreBooking(gone, rental, [legacy]).expenses[0]!.fixed).toBe(false);
   });
 
   it('restore relinks the kept entry without undoing a hand edit made meanwhile', () => {

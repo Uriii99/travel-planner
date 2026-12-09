@@ -211,9 +211,36 @@ describe('first-sync skeleton flag (review PR #55)', () => {
     await flush();
     expect(s.sync.useSync.getState().pulling).toBe(false);
     expect(s.sync.useSync.getState().pulled).toBe(false);
+    leader.postMessage({ type: 'pullFailed' });
+    await flush();
+    expect(s.sync.useSync.getState().pullFailed).toBe(true);
     leader.postMessage({ type: 'pulled' });
     await flush();
-    expect(s.sync.useSync.getState().pulled).toBe(true);
+    expect(s.sync.useSync.getState()).toMatchObject({ pulled: true, pullFailed: false });
+  });
+
+  // Review PR #70: a follower never sees the leader's lastError — the failure is told.
+  it('a failed first pull is told to other tabs, also to one that asks later', async () => {
+    const s = await loadStores();
+    reset = s.sync._resetSyncForTests;
+    s.useTrips.setState({ trips: [], hydrated: true });
+    s.useAuth.setState({ status: 'authed', user: { id: 'u1', username: 'alice' } });
+    const api = (await import('../lib/api')).api;
+    vi.mocked(api.listTrips).mockRejectedValueOnce(new Error('500'));
+    const heard: unknown[] = [];
+    const tab = otherTab();
+    tab.onmessage = (e) => heard.push(e.data);
+    s.sync.startSync();
+    await flush();
+    expect(s.sync.useSync.getState().pullFailed).toBe(true);
+    expect(heard).toContainEqual({ type: 'pullFailed' });
+    heard.length = 0;
+    tab.postMessage({ type: 'ask' });
+    await flush();
+    expect(heard).toEqual([{ type: 'pullFailed' }]);
+    window.dispatchEvent(new Event('online')); // retried, now fine
+    await flush();
+    expect(s.sync.useSync.getState()).toMatchObject({ pulled: true, pullFailed: false });
   });
 
   it('another account logging in without a reload moves to ITS tabs’ channel', async () => {

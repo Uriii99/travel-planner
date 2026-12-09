@@ -308,7 +308,9 @@ export function updateBooking(trip: Trip, bookingId: string, input: Partial<Book
     // A removed price unlinks every entry of the booking, a duplicate too — otherwise the
     // duplicate alone would still be deleted with the booking later (review PR #64).
     // It stays a fixed cost (lib/expenseGroups): a legacy entry without the flag gets it.
-    if (!booking.cost)
+    // Only when THIS edit removed the price: a booking already without one (cleared by an
+    // older client that kept the link) is not unlinked by a title / note edit (review PR #70).
+    if (prev.cost && !booking.cost)
       return e.bookingId === bookingId ? { ...e, bookingId: undefined, fixed: e.fixed ?? true } : e;
     if (e.id !== linkedId) return e;
     // Field by field, and only while the entry still holds the booking's old value: an
@@ -341,6 +343,18 @@ export function deleteBooking(trip: Trip, bookingId: string): Trip {
 }
 
 /**
+ * An unlinked entry linked back to its booking. The `fixed: true` that unlinking added to
+ * an entry without a flag goes again (`was` = the entry before it was unlinked): such an
+ * entry is fixed by its link, and without the flag its missing spread still follows the
+ * booking (followsBooking). A flag the user set meanwhile (false) is kept.
+ */
+export function relinked(e: Expense, bookingId: string, was: Pick<Expense, 'fixed'>): Expense {
+  const back = { ...e, bookingId };
+  if (was.fixed === undefined && e.fixed === true) delete back.fixed;
+  return back;
+}
+
+/**
  * Undo of deleteBooking (the card's "Xóa" toast): insert the booking back — the list
  * stays sorted by start, so the old index is meaningless and the sort places it — relink
  * the expenses it had (`expenses`, as they were before the delete) that are still here and
@@ -352,8 +366,8 @@ export function restoreBooking(trip: Trip, booking: Booking, expenses: Expense[]
   // (review PR #64).
   const there = trip.bookings.some((b) => b.id === booking.id);
   if (!there && roomFor.bookings(trip) === 0) return trip; // cap — see restoreExpense
-  const ids = new Set(expenses.map((e) => e.id));
-  const relink = trip.expenses.some((e) => ids.has(e.id) && !e.bookingId);
+  const snap = new Map(expenses.map((e) => [e.id, e]));
+  const relink = trip.expenses.some((e) => snap.has(e.id) && !e.bookingId);
   const back = expenses
     .filter((e) => !trip.expenses.some((x) => x.id === e.id))
     .slice(0, roomFor.expenses(trip));
@@ -362,9 +376,10 @@ export function restoreBooking(trip: Trip, booking: Booking, expenses: Expense[]
     ...trip,
     bookings: there ? trip.bookings : [...trip.bookings, booking].sort(byStart),
     expenses: [
-      // A field edited by hand meanwhile is kept; only the link comes back.
+      // A field edited by hand meanwhile is kept; only the link comes back — and the
+      // flag deleteBooking added, so a legacy entry follows its booking again (review PR #70).
       ...trip.expenses.map((e) =>
-        ids.has(e.id) && !e.bookingId ? { ...e, bookingId: booking.id } : e,
+        snap.has(e.id) && !e.bookingId ? relinked(e, booking.id, snap.get(e.id)!) : e,
       ),
       ...back,
     ],

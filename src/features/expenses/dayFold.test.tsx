@@ -48,9 +48,9 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-// Day headers are found by their stable aria-controls id (the date chips carry the same text).
+// Day headers are found by their data-day (the date chips carry the same text).
 const dayHeader = (iso: string) =>
-  document.querySelector<HTMLElement>(`button[aria-controls="day-${iso}"]`)!;
+  document.querySelector<HTMLElement>(`button[data-day="${iso}"]`)!;
 
 describe('#69: expense list folds by trip phase', () => {
   it('during the trip only today is open; other days are folded to their header', () => {
@@ -104,7 +104,7 @@ describe('#69: expense list folds by trip phase', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Vé tham quan' }));
     expect(dayHeader('2026-12-23').getAttribute('aria-expanded')).toBe('true');
     expect(screen.getByText('Cáp treo')).toBeDefined();
-    expect(document.querySelector('button[aria-controls="day-2026-12-22"]')).toBeNull();
+    expect(dayHeader('2026-12-22')).toBeNull();
   });
 });
 
@@ -211,4 +211,24 @@ it('past midnight the open day moves to the new today without any other render',
   });
   expect(dayHeader('2026-12-23').getAttribute('aria-expanded')).toBe('true');
   expect(dayHeader('2026-12-22').getAttribute('aria-expanded')).toBe('false');
+});
+
+// Review PR #70.
+it('"Thu gọn tất cả" folds the outside days too and keeps no stale choice', () => {
+  setToday('2026-12-23');
+  render(<ExpensesView trip={trip(EXPENSES)} onAdd={() => {}} onEdit={() => {}} />);
+  fireEvent.click(screen.getByRole('button', { name: /^Ngoài ngày chuyến đi.*khoản/ }));
+  expect(dayHeader('2026-12-19').getAttribute('aria-expanded')).toBe('true');
+  fireEvent.click(screen.getByRole('button', { name: 'Mở tất cả' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Thu gọn tất cả' }));
+  for (const d of ['2026-12-19', '2026-12-22', '2026-12-23'])
+    expect(dayHeader(d).getAttribute('aria-expanded')).toBe('false');
+});
+
+it('a folded day header points at no panel; an open one at its rows', () => {
+  setToday('2026-12-23');
+  render(<ExpensesView trip={trip(EXPENSES)} onAdd={() => {}} onEdit={() => {}} />);
+  expect(dayHeader('2026-12-22').hasAttribute('aria-controls')).toBe(false);
+  const open = dayHeader('2026-12-23');
+  expect(document.getElementById(open.getAttribute('aria-controls')!)).not.toBeNull();
 });

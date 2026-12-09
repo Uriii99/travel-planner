@@ -210,11 +210,8 @@ describe('booking ↔ linked expense', () => {
         .bookings.map((b) => b.id)
         .sort(),
     ).toEqual(['car', 'meek']);
-    // Relinked; the flag set on unlinking keeps it in the same group.
-    expect(stored().expenses.find((x) => x.id === 'x-car')).toEqual({
-      ...EXPENSES[1],
-      fixed: true,
-    });
+    // Relinked exactly as it was: the flag unlinking added goes again (review PR #70).
+    expect(stored().expenses.find((x) => x.id === 'x-car')).toEqual(EXPENSES[1]);
   });
 
   it('"Xóa luôn" deletes the kept entry; undo still brings both back', () => {
@@ -325,11 +322,8 @@ describe('review PR #64 round 2 — undo and a booking deleted meanwhile', () =>
       toast()!.undo!();
     });
     expect(stored().bookings.find((b) => b.id === 'car')!.cost).toBe(390_000);
-    // Relinked; the flag set on unlinking keeps it in the same group.
-    expect(stored().expenses.find((x) => x.id === 'x-car')).toEqual({
-      ...EXPENSES[1],
-      fixed: true,
-    });
+    // Relinked exactly as it was: the flag unlinking added goes again (review PR #70).
+    expect(stored().expenses.find((x) => x.id === 'x-car')).toEqual(EXPENSES[1]);
   });
 
   it('undo keeps a hand edit of the entry made after the booking edit', () => {

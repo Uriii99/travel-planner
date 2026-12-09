@@ -243,8 +243,13 @@ export function ExpensesView({
   const firstOut = groupsToShow.findIndex((g) => g.out);
   const dayKeys = inRange.map(([d]) => d);
   const allDaysOpen = dayKeys.every((d) => isOpen(d));
+  // Every day, the ones in the "Ngoài ngày chuyến đi" block too, merged into the user's
+  // other choices (review PR #70). The label still follows the trip's own days.
   const setAllDays = (open: boolean) =>
-    setToggled(Object.fromEntries(dayKeys.map((d) => [d, open])));
+    setToggled((t) => ({
+      ...t,
+      ...Object.fromEntries([...inRange, ...outside].map(([d]) => [d, open])),
+    }));
   const toggleDay = (date: string, open: boolean) => setToggled((t) => ({ ...t, [date]: open }));
   const inTotal = inRange.reduce((s, [, items]) => s + sumExpenses(items), 0);
   const outsideTotal = outside.reduce((s, [, items]) => s + sumExpenses(items), 0);
@@ -429,7 +434,10 @@ export function ExpensesView({
                 <button
                   type="button"
                   aria-expanded={open}
-                  aria-controls={`day-${date}`}
+                  // Only while the day's rows are rendered: a folded day has no panel to
+                  // point at (review PR #70) — same as the report's day rows.
+                  aria-controls={open ? `day-${date}` : undefined}
+                  data-day={date}
                   onClick={() => toggleDay(date, !open)}
                   className="flex w-full items-center justify-between gap-2 border-b bg-slate-50 px-4 py-2.5 text-left"
                 >

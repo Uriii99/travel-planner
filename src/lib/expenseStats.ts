@@ -86,11 +86,14 @@ export type BudgetStats = {
   /**
    * "Phát sinh mỗi ngày" — the variable group only (lib/expenseGroups: no fixed costs, nothing
    * dated outside the trip). During: its parts dated before today ÷ daysDone — today never
-   * counts, so the number holds still all day. After: the whole group ÷ tripDays. null when
-   * no day has ended yet.
+   * counts, so the number holds still all day. After: its parts dated on the trip's days ÷
+   * tripDays. null when no day has ended yet.
    */
   avgPerDay: number | null;
-  /** During: variable spend dated after today — left out of the average (not come yet). */
+  /** What the average divides: the variable parts it counts (see avgPerDay). */
+  avgBase: number;
+  /** Variable parts left out of the average — during: dated after today (not come yet);
+   *  after: spread past the return day (not trip days, review PR #70). */
   futureTotal: number;
   /** budget ÷ tripDays, null without a budget. */
   budgetPerDay: number | null;
@@ -128,14 +131,17 @@ export function budgetStats(
   const range = { startDate, endDate };
   const groups = groupTotals(expenses, range);
   let avgPerDay: number | null = null;
+  let avgBase = 0;
   let futureTotal = 0;
-  if (phase === 'after') avgPerDay = Math.round(groups.variable / tripDays);
-  else if (phase === 'during') {
+  if (phase !== 'before') {
     // Day by day, a spread entry counts on each day it pays for — the total is the same.
     const parts = spreadAll(expenses.filter((e) => expenseGroup(e, range) === 'variable'));
-    futureTotal = totalSpent(parts.filter((e) => e.date > today));
-    if (daysDone > 0)
-      avgPerDay = Math.round(totalSpent(parts.filter((e) => e.date < today)) / daysDone);
+    // After the trip every trip day is done: the parts up to the return day count, the
+    // ones spread past it are left out the same way days after today are during it.
+    const last = phase === 'after' ? endDate : today;
+    futureTotal = totalSpent(parts.filter((e) => e.date > last));
+    avgBase = totalSpent(parts.filter((e) => (phase === 'after' ? e.date <= last : e.date < last)));
+    if (daysDone > 0) avgPerDay = Math.round(avgBase / daysDone);
   }
   return {
     total,
@@ -146,6 +152,7 @@ export function budgetStats(
     dayIndex,
     daysDone,
     avgPerDay,
+    avgBase,
     futureTotal,
     budgetPerDay: budget ? Math.round(budget / tripDays) : null,
     variableBudgetPerDay: budget

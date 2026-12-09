@@ -2,7 +2,7 @@ import { rememberedMethod } from '../expenses/paymentMemory';
 import { bookingExpenseFields } from '../../lib/bookingSpread';
 import { formatVnd, formatVndShort } from '../../lib/money';
 import { showToast } from '../../store/toast';
-import { addExpense, deleteExpense, updateBooking } from '../../store/tripOps';
+import { addExpense, deleteExpense, relinked, updateBooking } from '../../store/tripOps';
 import type { Booking, Expense, Trip } from '../../types/trip';
 
 /**
@@ -126,8 +126,9 @@ export type LinkedChange = {
   edited: Booking;
   before: Expense;
   after: Expense | undefined;
-  /** Entries this edit unlinked (a removed price unlinks duplicates too) — undo relinks them. */
-  unlinked: string[];
+  /** Entries this edit unlinked (a removed price unlinks duplicates too), as they were
+   *  before it — undo relinks them. */
+  unlinked: Expense[];
 };
 
 /** What a booking edit (prev → next trip) did to its linked expense — null when none. */
@@ -143,8 +144,7 @@ export function linkedChange(prev: Trip, next: Trip, bookingId: string): LinkedC
     after: next.expenses.find((e) => e.id === before.id),
     unlinked: prev.expenses
       .filter((e) => e.bookingId === bookingId)
-      .filter((e) => next.expenses.some((x) => x.id === e.id && !x.bookingId))
-      .map((e) => e.id),
+      .filter((e) => next.expenses.some((x) => x.id === e.id && !x.bookingId)),
   };
 }
 
@@ -184,9 +184,10 @@ export function announceLinkedChange(
       if (!unlinked.length) return next;
       return {
         ...next,
-        expenses: next.expenses.map((e) =>
-          unlinked.includes(e.id) && !e.bookingId ? { ...e, bookingId: booking.id } : e,
-        ),
+        expenses: next.expenses.map((e) => {
+          const was = unlinked.find((u) => u.id === e.id);
+          return was && !e.bookingId ? relinked(e, booking.id, was) : e;
+        }),
       };
     });
     if (out.stale) showToast('Không hoàn tác được — đặt chỗ đã được sửa tiếp');

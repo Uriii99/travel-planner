@@ -67,7 +67,13 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   dismissToast();
-  useSync.setState({ pulling: false, pulled: false, online: true, lastError: false });
+  useSync.setState({
+    pulling: false,
+    pulled: false,
+    pullFailed: false,
+    online: true,
+    lastError: false,
+  });
   vi.useRealTimers();
 });
 
@@ -293,7 +299,13 @@ describe('review PR #55', () => {
   it('a trip link before the first pull is done waits instead of leaving for the list', () => {
     window.history.replaceState(null, '', '/trip/not-here-yet');
     useTrips.setState({ trips: [], hydrated: true });
-    useSync.setState({ pulling: false, pulled: false, online: true, lastError: false });
+    useSync.setState({
+      pulling: false,
+      pulled: false,
+      pullFailed: false,
+      online: true,
+      lastError: false,
+    });
     render(<TripPage id="not-here-yet" />);
     expect(window.location.pathname).toBe('/trip/not-here-yet');
     expect(useToast.getState().toast).toBeNull();
@@ -326,6 +338,11 @@ describe('review PR #55', () => {
     ).toBeDefined();
     cleanup();
     useSync.setState({ online: true, lastError: true });
+    render(<TripPage id="not-here-yet" />);
+    expect(screen.getByText(/Chưa tải được kế hoạch này/)).toBeDefined();
+    cleanup();
+    // A follower tab: only told by the leader that its pull failed.
+    useSync.setState({ lastError: false, pullFailed: true });
     render(<TripPage id="not-here-yet" />);
     expect(screen.getByText(/Chưa tải được kế hoạch này/)).toBeDefined();
     expect(useToast.getState().toast).toBeNull();
