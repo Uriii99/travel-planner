@@ -5,7 +5,7 @@
  * first-sync skeleton on the trips list (skeleton cards while the initial pull runs, the
  * empty state only once the server has answered). All data invented.
  */
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dismissToast, useToast } from '../../store/toast';
 import { createTrip, restoreBooking, restoreExpense } from '../../store/tripOps';
@@ -363,12 +363,13 @@ describe('review PR #55', () => {
     window.history.replaceState(null, '', '/');
   });
 
-  it('a trip link that is not on this account once the first sync is done goes to the list (#66)', () => {
+  it('a trip link that is not on this account once the first sync is done goes to the list (#66)', async () => {
     window.history.replaceState(null, '', '/trip/not-here-yet');
     useTrips.setState({ trips: [], hydrated: true });
     useSync.setState({ pulling: false, pulled: true });
     render(<TripPage id="not-here-yet" />);
-    expect(window.location.pathname).toBe('/');
+    // A fresh pull runs first (review PR #70 round 6): the redirect comes after it.
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
     expect(screen.queryByText('Không tìm thấy kế hoạch này.')).toBeNull();
     expect(useToast.getState().toast?.message).toBe(
       'Không tìm thấy kế hoạch này trên tài khoản của bạn',

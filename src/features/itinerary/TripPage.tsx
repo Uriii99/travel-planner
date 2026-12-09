@@ -32,7 +32,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { SectionBoundary } from '../../components/SectionBoundary';
 import { Z } from '../../lib/z';
 import { LG_QUERY, useMediaQuery } from '../../lib/useMediaQuery';
-import { useSync } from '../../store/sync';
+import { syncNow, useSync } from '../../store/sync';
 import { NotFound } from '../../components/NotFound';
 import { formatDateRange, todayInVietnam } from '../../lib/dates';
 import { linkClick, navigate } from '../../lib/router';
@@ -210,10 +210,19 @@ export function TripPage({ id }: { id: string }) {
   // a dead end (#66). Until then the trip may simply not be here YET — loading shape.
   useEffect(() => {
     if (trip || !pulled) return;
-    // Also the answer for a mistyped link to a trip that never existed (review PR #70).
-    showToast('Không tìm thấy kế hoạch này trên tài khoản của bạn');
-    navigate('/', { replace: true });
-  }, [trip, pulled]);
+    // The trip may have been created on another device since the last pull: pull once more
+    // and say "not found" only if it is still missing (review PR #70 round 6).
+    let cancelled = false;
+    void syncNow().then(() => {
+      if (cancelled || useTrips.getState().trips.some((t) => t.id === id)) return;
+      // Also the answer for a mistyped link to a trip that never existed (review PR #70).
+      showToast('Không tìm thấy kế hoạch này trên tài khoản của bạn');
+      navigate('/', { replace: true });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [trip, pulled, id]);
   if (!trip) {
     if (pulled) return null;
     // Retried by sync on reconnect / "Đồng bộ ngay": the trip appears or the redirect runs.

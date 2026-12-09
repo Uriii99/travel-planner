@@ -437,6 +437,8 @@ async function initialSync() {
         void useAuth.getState().expireUnlessRotated(); // see drainQueue
       else {
         useSync.setState({ lastError: true });
+        // `unfetched` is kept on purpose: those trips are not in the store, and clearing the
+        // list would let TripPage read the trip as gone while the server still has it.
         if (!pulledOnce) {
           useSync.setState({ pullFailed: true });
           pullChannel?.postMessage({ type: 'pullFailed' } satisfies PullMsg);
@@ -457,9 +459,9 @@ async function initialSync() {
  * "Đồng bộ ngay" from the status sheet: pull + push now instead of waiting for the
  * debounce / the next online event. No-op in a non-leader tab or when offline.
  */
-export function syncNow(): void {
-  if (!useSync.getState().online) return;
-  void initialSync();
+export function syncNow(): Promise<void> {
+  if (!useSync.getState().online) return Promise.resolve();
+  return initialSync();
 }
 
 // ---------- Conflict resolution ----------
