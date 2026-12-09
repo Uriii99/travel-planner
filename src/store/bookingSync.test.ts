@@ -76,6 +76,8 @@ describe('updateBooking keeps the linked expense in step', () => {
     const t = updateBooking(trip(), 'bk1', { cost: undefined });
     expect(t.expenses).toHaveLength(2);
     expect(t.expenses[0]).toMatchObject({ id: 'e1', amount: 390_000, bookingId: undefined });
+    // Still a fixed cost once unlinked (lib/expenseGroups).
+    expect(t.expenses[0]!.fixed).toBe(true);
   });
 });
 
@@ -103,10 +105,28 @@ it('a legacy entry without spreadDays gets it on a date change (review PR #64)',
 });
 
 describe('deleteBooking / restoreBooking', () => {
-  it('delete takes the linked expense with it, others stay', () => {
+  // Decision #6 C: the money may really be spent — the entry stays, unlinked, still fixed.
+  it('delete keeps the linked expense, unlinked and fixed; others untouched', () => {
     const t = deleteBooking(trip(), 'bk1');
     expect(t.bookings).toEqual([]);
-    expect(t.expenses).toEqual([other]);
+    expect(t.expenses).toEqual([{ ...linked, bookingId: undefined, fixed: true }, other]);
+  });
+
+  it('delete keeps an unticked "Khoản cố định" unticked', () => {
+    const t0 = trip();
+    t0.expenses = [{ ...linked, fixed: false }];
+    expect(deleteBooking(t0, 'bk1').expenses[0]!.fixed).toBe(false);
+  });
+
+  it('restore relinks the kept entry without undoing a hand edit made meanwhile', () => {
+    const t0 = deleteBooking(trip(), 'bk1');
+    const edited = {
+      ...t0,
+      expenses: t0.expenses.map((e) => (e.id === 'e1' ? { ...e, amount: 1 } : e)),
+    };
+    const t = restoreBooking(edited, rental, [linked]);
+    expect(t.expenses.find((e) => e.id === 'e1')).toMatchObject({ bookingId: 'bk1', amount: 1 });
+    expect(t.expenses.find((e) => e.id === 'e2')!.bookingId).toBeUndefined();
   });
 
   it('restore brings both back, never duplicating', () => {

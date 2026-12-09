@@ -87,11 +87,18 @@ describe('budgetStats — mockup v9 scenarios', () => {
   it.each([
     // [name, expenses, budget, today, expected subset]
     [
-      'A1 before, deposit',
+      // Expense groups (mockup expense-groups §2): what is left ÷ trip days, not budget ÷ days.
+      'A1 before, deposit: what is left over the trip days',
       [e('2026-11-25', 900_000)],
       B,
       '2026-11-25',
-      { phase: 'before', daysDone: 0, avgPerDay: null, budgetPerDay: 1_714_286, perDayLeft: null },
+      {
+        phase: 'before',
+        daysDone: 0,
+        avgPerDay: null,
+        budgetPerDay: 1_714_286,
+        perDayLeft: 1_585_714,
+      },
     ],
     [
       'B1 day 1 evening',
@@ -171,18 +178,18 @@ describe('budgetStats — mockup v9 scenarios', () => {
       { phase: 'after', daysDone: 7, avgPerDay: 1_148_571, budgetPerDay: 1_714_286 },
     ],
     [
-      'C1b after — a taxi dated after the trip still counts',
+      'C1b after — a taxi dated after the trip is outside the plan, not in the average',
       [...upTo(7), e('2026-12-08', 70_000)],
       B,
       '2026-12-09',
-      { phase: 'after', avgPerDay: 1_158_571 },
+      { phase: 'after', avgPerDay: 1_148_571 },
     ],
     [
-      'A pre-trip deposit is spread into the average during the trip',
+      'A pre-trip deposit stays out of the average during the trip',
       [e('2026-11-25', 900_000), ...upTo(1)],
       B,
       '2026-12-02',
-      { daysDone: 1, avgPerDay: 3_470_000 },
+      { daysDone: 1, avgPerDay: 2_570_000 },
     ],
   ] as const)('%s', (_name, list, budget, today, expected) => {
     expect(budgetStats([...list], budget, START, END, today)).toMatchObject(expected);
@@ -201,7 +208,72 @@ describe('budgetStats — mockup v9 scenarios', () => {
   it('an end date before the start counts as one day (no ÷0, no negative days)', () => {
     const s = budgetStats([e('2026-12-01', 900_000)], B, '2026-12-10', '2026-12-08', '2026-12-11');
     expect(s.tripDays).toBe(1);
-    expect(s.avgPerDay).toBe(900_000);
+    // Dated outside that range: not variable spending, so the average is 0 (still no ÷0).
+    expect(s.avgPerDay).toBe(0);
+    expect(s.groups.outside).toBe(900_000);
+  });
+
+  // Mockup expense-groups §2 (Đà Lạt 15–18/01, budget 8,5tr).
+  describe('expense groups', () => {
+    const S = '2026-01-15';
+    const E = '2026-01-18';
+    const x = (date: string, amount: number, extra: Partial<Expense> = {}): Expense =>
+      ({ ...e(date, amount), id: `${date}-${amount}-${extra.note ?? ''}`, ...extra }) as Expense;
+    const list = [
+      x('2026-01-02', 3_000_000, { note: 'flight' }),
+      x('2026-01-15', 1_800_000, { fixed: true, spreadDays: 3 }),
+      x('2026-01-15', 390_000, { bookingId: 'b-rental', spreadDays: 3 }), // legacy: no flag
+      x('2026-01-15', 640_000, { fixed: true, note: 'bus out' }),
+      x('2026-01-15', 200_000, { note: 'bánh căn' }),
+      x('2026-01-15', 80_000, { note: 'grab' }),
+      x('2026-01-16', 250_000, { note: 'lunch' }),
+      x('2026-01-16', 120_000, { note: 'ticket' }),
+      x('2026-01-18', 640_000, { fixed: true, note: 'bus back' }),
+    ];
+
+    it('during: the average counts variable parts of past days only', () => {
+      const s = budgetStats(list, 8_500_000, S, E, '2026-01-16');
+      expect(s.groups).toMatchObject({ fixed: 3_470_000, variable: 650_000, outside: 3_000_000 });
+      expect(s.groups.outsideBefore).toBe(3_000_000);
+      expect(s.avgPerDay).toBe(280_000);
+      // The fixed bus back on 18/01 is not "of the days after".
+      expect(s.futureTotal).toBe(0);
+      expect(s.perDayLeft).toBe(460_000); // 1,38tr ÷ 3 days left
+    });
+
+    it('before: what is left ÷ trip days', () => {
+      const s = budgetStats([...list.slice(0, 4), list[8]!], 8_500_000, S, E, '2026-01-10');
+      expect(s.perDayLeft).toBe(507_500); // (8,5tr − 6,47tr) ÷ 4
+    });
+
+    it('after: variable ÷ trip days vs. the budget share for variable spending', () => {
+      const more = [
+        ...list,
+        x('2026-01-17', 300_000, { note: 'a' }),
+        x('2026-01-18', 150_000, { note: 'b' }),
+        x('2026-01-19', 150_000, { note: 'taxi home' }),
+      ];
+      const s = budgetStats(more, 8_500_000, S, E, '2026-01-20');
+      expect(s.avgPerDay).toBe(275_000); // 1,1tr ÷ 4
+      expect(s.groups.outsideAfter).toBe(150_000);
+      expect(s.variableBudgetPerDay).toBe(470_000); // (8,5tr − 3,47tr − 3,15tr) ÷ 4
+      expect(s.perDayLeft).toBeNull();
+    });
+
+    it('an unticked linked entry is variable; a ticked hand entry is fixed', () => {
+      const s = budgetStats(
+        [
+          x('2026-01-15', 100_000, { bookingId: 'b', fixed: false }),
+          x('2026-01-02', 50_000, { fixed: true }),
+        ],
+        undefined,
+        S,
+        E,
+        '2026-01-16',
+      );
+      expect(s.groups).toMatchObject({ fixed: 50_000, variable: 100_000, outside: 0 });
+      expect(s.variableBudgetPerDay).toBeNull();
+    });
   });
 });
 

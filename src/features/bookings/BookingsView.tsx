@@ -14,14 +14,15 @@ import { useEffect, useRef, useState } from 'react';
 import { Chip } from '../../components/Chip';
 import { EmptyState } from '../../components/EmptyState';
 import { btnPrimary, CARD_CLS } from '../../components/ui';
-import { daysBetween, formatDayMonth, nowInVietnamLocal, weekdayVi } from '../../lib/dates';
-import { isStayLike } from '../../lib/bookingSpread';
+import { formatDayMonth, nowInVietnamLocal, weekdayVi } from '../../lib/dates';
+import { bookingDays, isStayLike } from '../../lib/bookingSpread';
 import { googleMapsUrl } from '../../lib/maps';
 import { formatVnd } from '../../lib/money';
 import { bookingOutsideTrip } from '../../lib/tripRange';
 import {
   addBooking,
   deleteBooking,
+  deleteExpense,
   restoreBooking,
   roomFor,
   updateBooking,
@@ -124,8 +125,8 @@ export function BookingsView({
     const shown = [...upcoming, ...(pastOpen ? past : [])].map((x) => x.id);
     const neighbour: string | undefined =
       shown[shown.indexOf(b.id) + 1] ?? shown[shown.indexOf(b.id) - 1];
-    // The expense logged from it goes too (mockup booking-rental-split §2) — read from the
-    // store at delete time so the undo restores exactly what left.
+    // The expenses logged from it stay, unlinked (decision #6 C) — read from the store at
+    // delete time so the undo relinks exactly those.
     let expenses: Expense[] = [];
     updateTrip(trip.id, (t) => {
       expenses = t.expenses.filter((e) => e.bookingId === b.id);
@@ -178,10 +179,31 @@ export function BookingsView({
         );
     };
     undoBatch.current = { undo, items };
-    // Every linked expense the batch took with it, not just this delete's (review PR #64).
-    const paid = items.reduce((s, it) => s + it.expenses.reduce((a, e) => a + e.amount, 0), 0);
+    // Every expense the batch unlinked, not just this delete's (review PR #64).
+    const kept = items.flatMap((it) => it.expenses);
+    const paid = kept.reduce((s, e) => s + e.amount, 0);
     const what = items.length > 1 ? `${items.length} đặt chỗ` : `“${b.title}”`;
-    showToast(paid ? `Đã xóa ${what} và khoản chi ${formatVnd(paid)}` : `Đã xóa ${what}`, undo);
+    if (!kept.length) {
+      showToast(`Đã xóa ${what}`, undo);
+      return;
+    }
+    const ids = new Set(kept.map((e) => e.id));
+    showToast(
+      `Đã xóa ${what}. ${kept.length > 1 ? `${kept.length} khoản chi` : 'Khoản chi'} ${formatVnd(paid)} vẫn giữ`,
+      undo,
+      {
+        label: 'Xóa luôn',
+        // Touches only the store: still valid after leaving the trip page.
+        keep: true,
+        // Only entries still unlinked — one relinked or re-logged meanwhile is not touched.
+        onClick: () =>
+          updateTrip(trip.id, (t) =>
+            t.expenses
+              .filter((e) => ids.has(e.id) && !e.bookingId)
+              .reduce((next, e) => deleteExpense(next, e.id), t),
+          ),
+      },
+    );
   };
 
   const card = (b: Booking) => (
@@ -333,8 +355,8 @@ function TicketCard({
   };
   const startTime = timeOf(b.start);
   const endTime = b.end ? timeOf(b.end) : '';
-  const nights = b.end ? daysBetween(b.start.slice(0, 10), b.end.slice(0, 10)) : 0;
-  const span = b.type === 'rental' && b.end ? nights + 1 : nights;
+  // Same count as the expense's spread and the form's cap note (decision #7).
+  const span = bookingDays(b);
 
   return (
     <article aria-label={b.title} data-reveal-id={b.id} className={`overflow-hidden ${CARD_CLS}`}>

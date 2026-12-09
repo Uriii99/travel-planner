@@ -306,7 +306,9 @@ export function updateBooking(trip: Trip, bookingId: string, input: Partial<Book
   const expenses = trip.expenses.map((e) => {
     // A removed price unlinks every entry of the booking, a duplicate too — otherwise the
     // duplicate alone would still be deleted with the booking later (review PR #64).
-    if (!booking.cost) return e.bookingId === bookingId ? { ...e, bookingId: undefined } : e;
+    // It stays a fixed cost (lib/expenseGroups): a legacy entry without the flag gets it.
+    if (!booking.cost)
+      return e.bookingId === bookingId ? { ...e, bookingId: undefined, fixed: e.fixed ?? true } : e;
     if (e.id !== linkedId) return e;
     // Field by field, and only while the entry still holds the booking's old value: an
     // amount / date / category / spread set by hand (a discount, the price really paid)
@@ -322,33 +324,49 @@ export function updateBooking(trip: Trip, bookingId: string, input: Partial<Book
   return touch({ ...trip, bookings, expenses });
 }
 
-/** Delete a booking together with the expense logged from it (restoreBooking brings both back). */
+/**
+ * Delete a booking. The expenses logged from it stay — the money may really be spent —
+ * unlinked but still fixed (decision #6 C); the toast offers "Xóa luôn" for them and
+ * restoreBooking relinks them.
+ */
 export function deleteBooking(trip: Trip, bookingId: string): Trip {
   return touch({
     ...trip,
     bookings: trip.bookings.filter((b) => b.id !== bookingId),
-    expenses: trip.expenses.filter((e) => e.bookingId !== bookingId),
+    expenses: trip.expenses.map((e) =>
+      e.bookingId === bookingId ? { ...e, bookingId: undefined, fixed: e.fixed ?? true } : e,
+    ),
   });
 }
 
 /**
  * Undo of deleteBooking (the card's "Xóa" toast): insert the booking back — the list
- * stays sorted by start, so the old index is meaningless and the sort places it — and
- * the expenses deleted with it (also when the booking itself is back already).
+ * stays sorted by start, so the old index is meaningless and the sort places it — relink
+ * the expenses it had (`expenses`, as they were before the delete) that are still here and
+ * unlinked, and bring back those deleted meanwhile ("Xóa luôn"). Also when the booking
+ * itself is back already.
  */
 export function restoreBooking(trip: Trip, booking: Booking, expenses: Expense[] = []): Trip {
   // Already back (sync, another tab) — its expenses may not be: still bring those back
   // (review PR #64).
   const there = trip.bookings.some((b) => b.id === booking.id);
   if (!there && roomFor.bookings(trip) === 0) return trip; // cap — see restoreExpense
+  const ids = new Set(expenses.map((e) => e.id));
+  const relink = trip.expenses.some((e) => ids.has(e.id) && !e.bookingId);
   const back = expenses
     .filter((e) => !trip.expenses.some((x) => x.id === e.id))
     .slice(0, roomFor.expenses(trip));
-  if (there && !back.length) return trip;
+  if (there && !back.length && !relink) return trip;
   return touch({
     ...trip,
     bookings: there ? trip.bookings : [...trip.bookings, booking].sort(byStart),
-    expenses: [...trip.expenses, ...back],
+    expenses: [
+      // A field edited by hand meanwhile is kept; only the link comes back.
+      ...trip.expenses.map((e) =>
+        ids.has(e.id) && !e.bookingId ? { ...e, bookingId: booking.id } : e,
+      ),
+      ...back,
+    ],
   });
 }
 

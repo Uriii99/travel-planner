@@ -1,5 +1,5 @@
 import { BudgetReport } from './BudgetReport';
-import { ChevronDown, Pencil, Plus, Trash2, TriangleAlert, Wallet } from 'lucide-react';
+import { ChevronDown, Pencil, Pin, Plus, Trash2, TriangleAlert, Wallet } from 'lucide-react';
 import {
   CATEGORY_CHIP,
   EXPENSE_CATEGORIES,
@@ -21,7 +21,14 @@ import { showToast, useToast } from '../../store/toast';
 import { useTrips } from '../../store/trips';
 import type { Expense, ExpenseCategory, PaymentMethod, Trip } from '../../types/trip';
 import { filterExpenses } from '../../lib/expenseStats';
-import { expenseSpreadUnit, perDayText } from '../bookings/bookingExpense';
+import { perDayText, spreadUnitOf } from '../bookings/bookingExpense';
+import {
+  EXPENSE_GROUP_LABEL,
+  EXPENSE_GROUPS,
+  expenseGroup,
+  isFixed,
+  type ExpenseGroup,
+} from '../../lib/expenseGroups';
 
 /**
  * Filter-chip look (F12): pill shape — distinct from form pickers (rounded-btn) so a
@@ -61,18 +68,22 @@ export function ExpensesView({
   const [catFilter, setCatFilter] = useState<ExpenseCategory | ''>('');
   const [payFilter, setPayFilter] = useState<PaymentMethod | ''>('');
   const [dateFilter, setDateFilter] = useState('');
+  // "Nhóm" (mockup expense-groups §3): also set from the overview card's group buttons.
+  const [groupFilter, setGroupFilter] = useState<ExpenseGroup | ''>('');
   // #69: explicit open/closed choices; anything not set follows the trip-phase default.
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const [outsideToggle, setOutsideToggle] = useState<boolean | undefined>(undefined);
 
-  const filtering = Boolean(catFilter || payFilter || dateFilter);
+  const filtering = Boolean(catFilter || payFilter || dateFilter || groupFilter);
   const sorted = filterExpenses(trip.expenses, {
     category: catFilter || undefined,
     paymentMethod: payFilter || undefined,
     date: dateFilter || undefined,
-  }).sort((a, b) =>
-    a.date === b.date ? b.createdAt.localeCompare(a.createdAt) : b.date.localeCompare(a.date),
-  );
+  })
+    .filter((e) => !groupFilter || expenseGroup(e, trip) === groupFilter)
+    .sort((a, b) =>
+      a.date === b.date ? b.createdAt.localeCompare(a.createdAt) : b.date.localeCompare(a.date),
+    );
   const expenseDates = [...new Set(trip.expenses.map((e) => e.date))].sort();
   // An active date filter stays visible (and can be tapped off) even when its day no
   // longer has expenses — otherwise the group could vanish and leave an unexplained
@@ -85,6 +96,7 @@ export function ExpensesView({
     setCatFilter('');
     setPayFilter('');
     setDateFilter('');
+    setGroupFilter('');
   };
   // "Xem" on an expense the active filters hide would scroll to nothing — lift the
   // filters once for that reveal so the row renders and TripPage's poll finds it (review
@@ -108,6 +120,7 @@ export function ExpensesView({
       setCatFilter('');
       setPayFilter('');
       setDateFilter('');
+      setGroupFilter('');
     }, 0);
     return () => clearTimeout(t);
   }, [reveal, revealHidden]);
@@ -165,9 +178,8 @@ export function ExpensesView({
     );
   };
 
-  // "đêm" for a stay ('Lưu trú' — a hotel's "Ghi chi" or logged by hand), "ngày"
-  // otherwise (review PR #64: an unlinked stay read "ngày").
-  const unitOf = (e: Expense) => expenseSpreadUnit(e.category);
+  // "đêm" for a hotel booking's entry or an unlinked stay, "ngày" otherwise (decision #8).
+  const unitOf = (e: Expense) => spreadUnitOf(e, trip.bookings);
 
   const byDate = new Map<string, Expense[]>();
   for (const e of sorted) {
@@ -213,7 +225,11 @@ export function ExpensesView({
     <div className="space-y-4">
       {/* The speed dial ("+ Chi tiêu") owns quick-add on this tab (UI-6 — the old inline
           button under the numbers was its duplicate); only the empty state keeps its own. */}
-      <BudgetReport trip={trip} />
+      <BudgetReport
+        trip={trip}
+        group={groupFilter}
+        onGroup={(g) => setGroupFilter(groupFilter === g ? '' : g)}
+      />
 
       {/* Shown whenever there ARE expenses — keyed on the filtered list, a filter with no
           match used to hide the bar and its own "Xóa lọc" button (no way back). */}
@@ -260,6 +276,26 @@ export function ExpensesView({
                 className={filterChipCls(payFilter === m)}
               >
                 {PAYMENT_METHOD_LABEL[m]}
+              </button>
+            ))}
+          </div>
+          <div
+            className="flex flex-wrap items-center gap-1.5"
+            role="group"
+            aria-labelledby={`${fltId}-group`}
+          >
+            <span id={`${fltId}-group`} className="mr-0.5 text-caption font-medium text-slate-500">
+              Nhóm
+            </span>
+            {EXPENSE_GROUPS.map((g) => (
+              <button
+                key={g}
+                type="button"
+                aria-pressed={groupFilter === g}
+                onClick={() => setGroupFilter(groupFilter === g ? '' : g)}
+                className={filterChipCls(groupFilter === g)}
+              >
+                {EXPENSE_GROUP_LABEL[g]}
               </button>
             ))}
           </div>
@@ -430,6 +466,13 @@ export function ExpensesView({
                             <p className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
                               {e.note && `${EXPENSE_CATEGORY_LABEL[e.category]} · `}
                               {PAYMENT_METHOD_LABEL[e.paymentMethod]}
+                              {/* Settled ahead (mockup expense-groups §3): not in "Phát sinh mỗi ngày". */}
+                              {isFixed(e) && (
+                                <Chip tone="slate" className="px-1.5 py-0 text-caption">
+                                  <Pin size={11} aria-hidden="true" />
+                                  Cố định
+                                </Chip>
+                              )}
                               {e.source === 'import' && (
                                 <Chip tone="slate" className="px-1.5 py-0 text-caption">
                                   từ file

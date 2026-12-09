@@ -75,28 +75,34 @@ describe('#overview info (i): closed by default, inline box, state-specific text
     fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' }));
     fireEvent.click(info());
     const text = box()!.textContent!;
-    expect(text).toContain('chỉ tính các ngày đã qua');
+    expect(text).toContain('Phát sinh mỗi ngày: chỉ tính khoản phát sinh của các ngày đã qua');
     expect(text).toContain('không gồm hôm nay');
+    expect(text).toContain('đã trừ mọi khoản, kể cả cố định');
     expect(text).toContain('tính cả hôm nay');
+    // The old spread line is gone: fixed costs no longer reach the average.
     expect(text).not.toContain('nhiều đêm');
   });
 
-  it('during with a multi-day spread entry: adds the one-line note about allocated stays and car rentals', () => {
-    setToday('2026-12-22');
-    render(
-      <BudgetReport
-        trip={trip({
-          budget: 1_000_000,
-          expenses: [exp({ date: '2026-12-20', amount: 300_000, category: 'stay', spreadDays: 3 })],
-        })}
-      />,
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' }));
-    fireEvent.click(info());
-    expect(box()!.textContent).toContain(
-      'Tiền phòng nhiều đêm và thuê xe được tính theo phần phân bổ của từng ngày.',
-    );
-  });
+  // Mockup expense-groups §2: the three groups and the tip, in every phase.
+  it.each(['2026-12-08', '2026-12-22', '2027-01-05'])(
+    'explains the three groups and how to switch group (%s)',
+    (today) => {
+      setToday(today);
+      render(
+        <BudgetReport
+          trip={trip({ budget: 1_000_000, expenses: [exp({ date: '2026-12-20' })] })}
+        />,
+      );
+      if (screen.queryByRole('button', { name: 'Xem báo cáo' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' }));
+      fireEvent.click(info());
+      const text = box()!.textContent!;
+      expect(text).toContain('Cố định: khoản ghi từ Đặt chỗ');
+      expect(text).toContain('Phát sinh: chi trong các ngày của chuyến');
+      expect(text).toContain('Ngoài kế hoạch: khoản không cố định có ngày trước ngày đi');
+      expect(text).toContain('Bấm từng nhóm để xem các khoản của nhóm đó.');
+    },
+  );
 
   it('before the trip: daily budget is described in words, average says when it starts', () => {
     setToday('2026-12-08');
@@ -106,8 +112,10 @@ describe('#overview info (i): closed by default, inline box, state-specific text
     fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' }));
     fireEvent.click(info());
     const text = box()!.textContent!;
-    expect(text).toContain('chia đều tổng ngân sách cho toàn bộ số ngày của chuyến');
-    expect(text).toContain('sẽ bắt đầu hiện sau khi hết ngày đầu tiên');
+    expect(text).toContain(
+      'Mỗi ngày được tiêu: ngân sách còn lại (đã trừ các khoản đã ghi, kể cả cố định)',
+    );
+    expect(text).toContain('Phát sinh mỗi ngày: sẽ bắt đầu hiện sau khi hết ngày đầu tiên');
   });
 
   it('before the trip without a budget: the daily-budget line is left out', () => {
@@ -115,7 +123,7 @@ describe('#overview info (i): closed by default, inline box, state-specific text
     render(<BudgetReport trip={trip({ expenses: [exp({ date: '2026-12-20' })] })} />);
     fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' }));
     fireEvent.click(info());
-    expect(box()!.textContent).not.toContain('Ngân sách mỗi ngày');
+    expect(box()!.textContent).not.toContain('Mỗi ngày được tiêu');
   });
 
   it('a one-day trip before it starts says the average appears when the trip ends', () => {
@@ -129,7 +137,7 @@ describe('#overview info (i): closed by default, inline box, state-specific text
     expect(screen.getByText('Sẽ hiện khi chuyến đi kết thúc')).toBeDefined();
   });
 
-  it('after the trip: average covers every expense, including the pre-trip deposit and post-trip entries', () => {
+  it('after the trip: the average is variable spending only, compared with its budget share', () => {
     setToday('2027-01-05');
     render(
       <BudgetReport
@@ -141,7 +149,10 @@ describe('#overview info (i): closed by default, inline box, state-specific text
     );
     // after the trip the report is open by default
     fireEvent.click(info());
-    expect(box()!.textContent).toContain('cọc trước chuyến và khoản ghi sau ngày về');
+    const text = box()!.textContent!;
+    expect(text).toContain('Phát sinh trung bình cả chuyến: tổng khoản phát sinh');
+    expect(text).toContain('không gồm cố định và ngoài kế hoạch');
+    expect(text).toContain('So với ngân sách: phần ngân sách dành cho phát sinh');
   });
 
   it('closing and reopening the report resets the box to closed', () => {

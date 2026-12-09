@@ -5,12 +5,14 @@ import { MoneyInput } from '../../components/MoneyInput';
 import { OutsideRangeNote } from '../../components/OutsideRangeNote';
 import { pickerCls } from '../../components/ui';
 import { addDays, formatDayMonth, todayInVietnam } from '../../lib/dates';
+import { isOutsideTrip } from '../../lib/tripRange';
 import { formatVnd, readMoney } from '../../lib/money';
 import { showToast } from '../../store/toast';
 import { addExpense, deleteExpense, roomFor, updateExpense } from '../../store/tripOps';
 import { isValidDate } from '../../types/tripSchema';
 import { LIMITS } from '../../types/limits';
-import { expenseSpreadUnit, perDayText } from '../bookings/bookingExpense';
+import { perDayText, spreadUnitOf } from '../bookings/bookingExpense';
+import { isFixed } from '../../lib/expenseGroups';
 import {
   EXPENSE_CATEGORIES,
   EXPENSE_CATEGORY_ICON,
@@ -67,8 +69,11 @@ export function ExpenseForm({
   const linked = editing?.bookingId
     ? trip.bookings.find((b) => b.id === editing.bookingId)
     : undefined;
-  // "đêm" for a stay, linked or not (review PR #64), "ngày" otherwise.
-  const unit = expenseSpreadUnit(category);
+  // "đêm" for a hotel booking or an unlinked stay, "ngày" otherwise (decision #8).
+  const unit = spreadUnitOf({ category, bookingId: editing?.bookingId }, trip.bookings);
+  // "Khoản cố định" (mockup expense-groups §4): left out of "Phát sinh mỗi ngày". An entry
+  // logged from a booking comes ticked; a hand entry starts unticked.
+  const [fixed, setFixed] = useState(editing ? isFixed(editing) : false);
 
   const { amount } = readMoney(raw);
   // Mirror the server schema exactly — a bad value here bricks sync for the whole trip
@@ -95,6 +100,8 @@ export function ExpenseForm({
       note: note.trim() || undefined,
       activityId: editing?.activityId ?? prefill.activityId,
       spreadDays: spreadDays >= 2 ? spreadDays : undefined,
+      // Unticked on a linked entry must be stored: without a flag, the link reads as fixed.
+      fixed: fixed ? true : editing?.bookingId ? false : undefined,
     };
     if (editing) {
       updateTrip(trip.id, (t) => updateExpense(t, editing.id, input));
@@ -244,6 +251,31 @@ export function ExpenseForm({
                 : 'Trả một lần cho nhiều ngày (khách sạn, thuê xe) — báo cáo chia đều theo ngày.'}
           </p>
         </div>
+
+        <label className="mt-3 flex min-h-11 cursor-pointer items-start gap-3 rounded-btn py-1.5">
+          <input
+            type="checkbox"
+            checked={fixed}
+            onChange={(e) => setFixed(e.target.checked)}
+            aria-describedby="exp-fixed-hint"
+            className="mt-0.5 h-5 w-5 shrink-0 accent-brand-600"
+          />
+          <span>
+            <span className="block text-sm font-medium">Khoản cố định</span>
+            <span id="exp-fixed-hint" className="block text-xs text-slate-500">
+              Không tính vào “Phát sinh mỗi ngày”.{' '}
+              {fixed
+                ? editing?.bookingId
+                  ? 'Khoản ghi từ Đặt chỗ được tick sẵn.'
+                  : ''
+                : `Không tick: khoản này thuộc nhóm ${
+                    dateOk && isOutsideTrip(trip, date)
+                      ? `Ngoài kế hoạch vì ngày ${date < trip.startDate ? 'trước' : 'sau'} chuyến`
+                      : 'Phát sinh'
+                  }.`}
+            </span>
+          </span>
+        </label>
 
         {/* Review PR #64: a hand edit here is overwritten by the next price / date edit of
             the booking — say so before the user relies on it. */}

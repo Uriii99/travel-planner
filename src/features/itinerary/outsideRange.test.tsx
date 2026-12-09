@@ -215,7 +215,11 @@ describe('persistent marks', () => {
       expenses: [exp({ id: 'a', date: '2026-12-08' }), exp({ id: 'b', date: '2026-11-30' })],
     });
     render(<ExpensesView trip={trip} onAdd={() => {}} onEdit={() => {}} />);
-    expect(screen.getAllByText(CHIP)).toHaveLength(1);
+    // The "Nhóm" filter chip of the same name is not a day mark.
+    const marks = screen
+      .getAllByText(CHIP)
+      .filter((el) => !el.closest('[data-testid="expense-filters"]'));
+    expect(marks).toHaveLength(1);
   });
 });
 

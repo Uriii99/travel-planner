@@ -9,15 +9,15 @@ import { TimeInput } from '../../components/TimeInput';
 import { useTimeFields } from '../../lib/useTimeFields';
 import { joinDateTime } from '../../lib/time';
 import {
-  BOOKING_EXPENSE_CATEGORY,
+  bookingDays,
   bookingExpenseFields,
   bookingSpreadDays,
   followsBooking,
   isStayLike,
 } from '../../lib/bookingSpread';
-import { addDays, daysBetween, formatDayMonth } from '../../lib/dates';
+import { addDays, formatDayMonth } from '../../lib/dates';
 import { readMoney } from '../../lib/money';
-import { expenseSpreadUnit, perDayText } from './bookingExpense';
+import { bookingSpreadUnit, perDayText } from './bookingExpense';
 import type { Booking, Expense, Trip } from '../../types/trip';
 import { PlaceField } from '../itinerary/PlaceField';
 import {
@@ -77,8 +77,8 @@ export function BookingForm({
   const typed = v.cost.trim() ? readMoney(v.cost).amount : null;
   const costValue = typed ? kept('amount', typed) : null;
   const from = kept('date', v.start.slice(0, 10));
-  // Unit by category, like the expense list's chip.
-  const unit = expenseSpreadUnit(kept('category', BOOKING_EXPENSE_CATEGORY[v.type] ?? 'other'));
+  // Unit by the booking's type, like the expense list's chip (decision #8).
+  const unit = bookingSpreadUnit(v.type);
   const spreadHint =
     spreadDays && costValue
       ? // A new booking has no expense yet — "Ghi chi" is offered after saving (review PR #64).
@@ -87,9 +87,7 @@ export function BookingForm({
         )}) · ${perDayText(costValue, spreadDays, unit)}${
           // Longer than the cap: say so instead of capping silently (review PR #64).
           spreadDays === fromBooking &&
-          v.end &&
-          daysBetween(v.start.slice(0, 10), v.end.slice(0, 10)) + (v.type === 'rental' ? 1 : 0) >
-            spreadDays
+          bookingDays({ type: v.type, start: v.start, end: v.end || undefined }) > spreadDays
             ? ` · chỉ chia tối đa ${spreadDays} ${unit}`
             : ''
         }`

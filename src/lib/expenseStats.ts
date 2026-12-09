@@ -1,5 +1,6 @@
 import { spreadAll } from './bookingSpread';
 import { daysBetween } from './dates';
+import { expenseGroup, groupTotals, type GroupTotals } from './expenseGroups';
 import type { Activity, Expense, ExpenseCategory, PaymentMethod } from '../types/trip';
 
 /** Pure statistics over a trip's expenses/bookings/planned costs — the numbers behind the
@@ -83,19 +84,26 @@ export type BudgetStats = {
   /** The average's divisor: trip days that have ENDED before today (after the trip: all). */
   daysDone: number;
   /**
-   * During: spend dated before today ÷ daysDone — today never counts, so the number holds
-   * still all day (it does not drop at midnight or jump on the day's first entry).
-   * After: every expense ÷ tripDays. null when no day has ended yet.
+   * "Phát sinh mỗi ngày" — the variable group only (lib/expenseGroups: no fixed costs, nothing
+   * dated outside the trip). During: its parts dated before today ÷ daysDone — today never
+   * counts, so the number holds still all day. After: the whole group ÷ tripDays. null when
+   * no day has ended yet.
    */
   avgPerDay: number | null;
-  /** During: spend dated after today — left out of the average (that day has not come). */
+  /** During: variable spend dated after today — left out of the average (not come yet). */
   futureTotal: number;
   /** budget ÷ tripDays, null without a budget. */
   budgetPerDay: number | null;
+  /** The budget left for variable spend, per trip day: (budget − fixed − outside) ÷
+   *  tripDays — what the after-trip average is compared with. null without a budget. */
+  variableBudgetPerDay: number | null;
   /** During: days left including today. */
   daysLeft: number;
-  /** During, with budget left: remaining (all spend, future-dated too) ÷ daysLeft. */
+  /** With budget left — during: remaining ÷ daysLeft; before: remaining ÷ tripDays. Every
+   *  logged expense (fixed, outside, future-dated) is already out of "remaining". */
   perDayLeft: number | null;
+  /** Totals per expense group — they add up to `total`. */
+  groups: GroupTotals;
 };
 
 /**
@@ -117,13 +125,14 @@ export function budgetStats(
   const daysDone = phase === 'during' ? dayIndex - 1 : dayIndex;
   const remaining = budget !== undefined ? budget - total : null;
   const daysLeft = phase === 'during' ? tripDays - dayIndex + 1 : 0;
+  const range = { startDate, endDate };
+  const groups = groupTotals(expenses, range);
   let avgPerDay: number | null = null;
   let futureTotal = 0;
-  if (phase === 'after') avgPerDay = Math.round(total / tripDays);
+  if (phase === 'after') avgPerDay = Math.round(groups.variable / tripDays);
   else if (phase === 'during') {
-    // Day by day, a spread entry counts on each night / day it pays for (a 3-night stay
-    // is not all spent on day 1) — the total is the same either way.
-    const parts = spreadAll(expenses);
+    // Day by day, a spread entry counts on each day it pays for — the total is the same.
+    const parts = spreadAll(expenses.filter((e) => expenseGroup(e, range) === 'variable'));
     futureTotal = totalSpent(parts.filter((e) => e.date > today));
     if (daysDone > 0)
       avgPerDay = Math.round(totalSpent(parts.filter((e) => e.date < today)) / daysDone);
@@ -139,11 +148,15 @@ export function budgetStats(
     avgPerDay,
     futureTotal,
     budgetPerDay: budget ? Math.round(budget / tripDays) : null,
+    variableBudgetPerDay: budget
+      ? Math.round((budget - groups.fixed - groups.outside) / tripDays)
+      : null,
     daysLeft,
     perDayLeft:
-      phase === 'during' && remaining !== null && remaining > 0
-        ? Math.round(remaining / daysLeft)
+      remaining !== null && remaining > 0 && phase !== 'after'
+        ? Math.round(remaining / (phase === 'during' ? daysLeft : tripDays))
         : null,
+    groups,
   };
 }
 

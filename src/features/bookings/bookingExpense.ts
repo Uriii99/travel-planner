@@ -19,6 +19,8 @@ export function logBookingExpenseOnce(trip: Trip, booking: Booking): Trip {
   if (trip.expenses.some((e) => e.bookingId === booking.id)) return trip;
   return addExpense(trip, {
     ...bookingExpenseFields(booking),
+    // A booking's cost is settled ahead: fixed, left out of "Phát sinh mỗi ngày".
+    fixed: true,
     paymentMethod: rememberedMethod(),
     note: booking.title,
     bookingId: booking.id,
@@ -83,9 +85,24 @@ export function bookingExpenseAction(
   };
 }
 
-/** An expense's unit by its category: a stay ('Lưu trú') counts nights, linked or not. */
+/** An unlinked expense's unit by its category: a stay ('Lưu trú') counts nights. */
 export const expenseSpreadUnit = (category: string): string =>
   category === 'stay' ? 'đêm' : 'ngày';
+
+/** A booking's unit: a hotel counts nights, anything else days (decision #8). */
+export const bookingSpreadUnit = (type: string): string => (type === 'hotel' ? 'đêm' : 'ngày');
+
+/**
+ * An expense's unit everywhere it is shown (list chip, toast, forms — decision #8): by its
+ * booking's type while linked, else by its category.
+ */
+export function spreadUnitOf(
+  e: Pick<Expense, 'category' | 'bookingId'>,
+  bookings: Pick<Booking, 'id' | 'type'>[],
+): string {
+  const b = e.bookingId ? bookings.find((x) => x.id === e.bookingId) : undefined;
+  return b ? bookingSpreadUnit(b.type) : expenseSpreadUnit(e.category);
+}
 
 /** One day's share: "130k/ngày" — "~" when the split is not exact (remainder on the last day). */
 export const perDayText = (amount: number, days: number, unit: string): string =>
@@ -197,9 +214,9 @@ export function announceLinkedChange(
       showToast(`Khoản chi ${formatVnd(after.amount)} giữ nguyên phần bạn đã tự sửa`);
     return;
   }
-  // Unit by category, like the list's chip (review PR #64).
+  // Unit by the booking's type, like the list's chip (decision #8).
   const spread = after.spreadDays
-    ? ` · chia ${after.spreadDays} ${expenseSpreadUnit(after.category)}`
+    ? ` · chia ${after.spreadDays} ${bookingSpreadUnit(edited.type)}`
     : '';
   const amount =
     before.amount === after.amount

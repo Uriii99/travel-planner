@@ -122,7 +122,8 @@ describe('#69: today and out-of-plan entries', () => {
   it('entries outside the trip range sit in one folded "Ngoài kế hoạch" section with its total', () => {
     setToday('2026-12-08');
     render(<ExpensesView trip={trip(EXPENSES)} onAdd={() => {}} onEdit={() => {}} />);
-    const section = screen.getByRole('button', { name: /Ngoài kế hoạch/ });
+    // Not the "Nhóm" filter chip of the same name: the section counts its entries.
+    const section = screen.getByRole('button', { name: /Ngoài kế hoạch.*khoản/ });
     expect(section.getAttribute('aria-expanded')).toBe('false');
     expect(within(section).getByText('1 khoản')).toBeDefined();
     expect(within(section).getByText('1.500.000đ')).toBeDefined();

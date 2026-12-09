@@ -1,4 +1,4 @@
-import { ChevronDown, Copy, Download, Info, Pencil, TriangleAlert } from 'lucide-react';
+import { ChevronDown, Copy, Download, Info, Pencil, Pin, TriangleAlert } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Chip } from '../../components/Chip';
 import { btnPrimary, btnSecondary, CARD_CLS, INPUT_CLS } from '../../components/ui';
@@ -13,6 +13,7 @@ import { expensesOn, sumExpenses } from '../../lib/todayLogic';
 import { spreadAll } from '../../lib/bookingSpread';
 import { downloadText, safeFilename } from '../../lib/download';
 import { expensesCsv, summaryText } from '../../lib/expenseReport';
+import { EXPENSE_GROUP_LABEL, EXPENSE_GROUPS, type ExpenseGroup } from '../../lib/expenseGroups';
 import {
   budgetStats,
   byCategory,
@@ -48,7 +49,16 @@ const LEVEL_TEXT: Record<BudgetLevel, string> = {
  * trip is over, when the report is the point. Numbers come from the same expenseStats
  * functions as before. Charts are plain CSS bars (0 KB, renders offline).
  */
-export function BudgetReport({ trip }: { trip: Trip }) {
+export function BudgetReport({
+  trip,
+  group = '',
+  onGroup,
+}: {
+  trip: Trip;
+  /** The expense list's "Nhóm" filter — the overview card's group buttons toggle it. */
+  group?: ExpenseGroup | '';
+  onGroup?: (g: ExpenseGroup) => void;
+}) {
   const updateTrip = useTrips((s) => s.updateTrip);
   const [budgetEdit, setBudgetEdit] = useState(false);
   const [budgetRaw, setBudgetRaw] = useState('');
@@ -287,7 +297,7 @@ export function BudgetReport({ trip }: { trip: Trip }) {
                   onClick={() =>
                     downloadText(
                       `${safeFilename(trip.name)}-chi-tieu.csv`,
-                      expensesCsv(trip),
+                      expensesCsv(trip, today),
                       'text/csv;charset=utf-8',
                     )
                   }
@@ -304,7 +314,8 @@ export function BudgetReport({ trip }: { trip: Trip }) {
                 categories={catList}
                 days={days}
                 openDay={inTrip ? today : null}
-                hasSpread={trip.expenses.some((e) => (e.spreadDays ?? 1) > 1)}
+                group={group}
+                onGroup={onGroup}
               />
             </>
           )}
@@ -370,9 +381,12 @@ const short = formatVndShort;
 /** "~" marks an estimated allocation (budget per day, spendable per day); real spend has none. */
 const approx = (n: number) => `~${short(n)}`;
 
-/** Left pill: how the spending has gone so far (mockup v9 §1.2–1.3). */
+/**
+ * Left pill: variable spending ("Phát sinh") per day so far (mockup expense-groups §2) —
+ * fixed costs and spending outside the trip's days are left out.
+ */
 function averagePill(s: BudgetStats): Pill {
-  const label = s.phase === 'after' ? 'Trung bình cả chuyến' : 'Trung bình mỗi ngày';
+  const label = 'Phát sinh mỗi ngày';
   if (s.avgPerDay === null) {
     // A one-day trip has no day 2: its average only exists once it is over (review PR #64).
     const note =
@@ -389,36 +403,48 @@ function averagePill(s: BudgetStats): Pill {
       label,
       value,
       unit: '/ngày',
-      note: `${short(s.total)} ÷ ${s.tripDays} ngày`,
+      note: `${short(s.groups.variable)} ÷ ${s.tripDays} ngày`,
       tone: 'accent',
     };
-  const extra =
-    s.futureTotal > 0
-      ? ` · chưa tính ${short(s.futureTotal)} của các ngày sau`
-      : s.budgetPerDay !== null
-        ? ` · ngân sách ${approx(s.budgetPerDay)}/ngày`
-        : '';
+  // No "ngân sách ~X/ngày" any more: the budget includes fixed costs, so it does not
+  // compare with variable spending.
+  const extra = s.futureTotal > 0 ? ` · chưa tính ${short(s.futureTotal)} của các ngày sau` : '';
   return { label, value, unit: '/ngày', note: `${s.daysDone} ngày đã qua${extra}`, tone: 'accent' };
 }
 
 /** Right pill: what is left to spend (during), the plan (before), the verdict (after). */
 function pacePill(s: BudgetStats, startDate: string, endDate: string): Pill {
   const hasBudget = s.budgetPerDay !== null;
-  if (s.phase === 'before')
-    return hasBudget
-      ? {
-          label: 'Ngân sách mỗi ngày',
-          value: approx(s.budgetPerDay!),
-          note: `chuyến ${s.tripDays} ngày · từ ${formatDayMonth(startDate)}`,
-          tone: 'plain',
-        }
-      : {
-          label: 'Chưa đi',
-          value: String(s.tripDays),
-          unit: ' ngày',
-          note: `bắt đầu ${formatDayMonth(startDate)}`,
-          tone: 'plain',
-        };
+  if (s.phase === 'before') {
+    if (!hasBudget)
+      return {
+        label: 'Chưa đi',
+        value: String(s.tripDays),
+        unit: ' ngày',
+        note: `bắt đầu ${formatDayMonth(startDate)}`,
+        tone: 'plain',
+      };
+    // What is left after everything logged so far (deposits, tickets…), over the trip's
+    // days (mockup expense-groups §2) — not the whole budget ÷ days.
+    const label = 'Mỗi ngày được tiêu';
+    const from = `từ ${formatDayMonth(startDate)}`;
+    const remaining = s.remaining!;
+    if (remaining < 0)
+      return {
+        label,
+        value: 'Đã vượt',
+        note: `vượt ngân sách ${short(-remaining)} · ${from}`,
+        tone: 'over',
+      };
+    if (remaining === 0)
+      return { label, value: '0đ', note: `đã dùng hết ngân sách · ${from}`, tone: 'warn' };
+    return {
+      label,
+      value: approx(s.perDayLeft!),
+      note: `còn ${short(remaining)} ÷ ${s.tripDays} ngày · ${from}`,
+      tone: 'plain',
+    };
+  }
   if (s.phase === 'after') {
     if (!hasBudget)
       return {
@@ -428,10 +454,20 @@ function pacePill(s: BudgetStats, startDate: string, endDate: string): Pill {
         note: `${formatDayMonth(startDate)} – ${formatDayMonth(endDate)}`,
         tone: 'plain',
       };
-    const diff = s.avgPerDay! - s.budgetPerDay!;
+    // The budget's share for variable spending: budget − fixed − outside, per trip day.
+    const perDay = s.variableBudgetPerDay!;
+    if (perDay <= 0)
+      return {
+        label: 'So với ngân sách',
+        value: '0đ',
+        unit: '/ngày',
+        note: 'cố định và ngoài kế hoạch đã dùng hết ngân sách',
+        tone: 'over',
+      };
+    const diff = s.avgPerDay! - perDay;
     return {
       label: 'So với ngân sách',
-      value: approx(s.budgetPerDay!),
+      value: approx(perDay),
       unit: '/ngày',
       note:
         diff === 0
@@ -470,33 +506,52 @@ function pacePill(s: BudgetStats, startDate: string, endDate: string): Pill {
  * hover popover — there is no hover on phones). Closed by default; it lives inside the
  * folded report, so it resets whenever the report is closed and opened again.
  */
-function OverviewHelp({ stats, hasSpread }: { stats: BudgetStats; hasSpread: boolean }) {
+function OverviewHelp({ stats }: { stats: BudgetStats }) {
   const hasBudget = stats.budgetPerDay !== null;
-  const rows: [string, string][] = [];
+  // The three groups first, in every phase (mockup expense-groups §2).
+  const rows: [string, string][] = [
+    [
+      'Cố định',
+      'khoản ghi từ Đặt chỗ (phòng, vé xe, thuê xe…) hoặc khoản bạn tick “Khoản cố định”. Đã chốt từ trước nên không vào “Phát sinh mỗi ngày”.',
+    ],
+    [
+      'Phát sinh',
+      'chi trong các ngày của chuyến, không phải khoản cố định (ăn uống, Grab, vé tham quan…).',
+    ],
+    ['Ngoài kế hoạch', 'khoản không cố định có ngày trước ngày đi hoặc sau ngày về.'],
+  ];
   if (stats.phase === 'during') {
     rows.push([
-      'Trung bình mỗi ngày',
-      'chỉ tính các ngày đã qua, không gồm hôm nay và khoản ghi cho ngày sau, nên con số giữ nguyên suốt cả ngày.',
+      'Phát sinh mỗi ngày',
+      'chỉ tính khoản phát sinh của các ngày đã qua, không gồm hôm nay và khoản ghi cho ngày sau, nên con số giữ nguyên suốt cả ngày.',
     ]);
     if (hasBudget)
       rows.push([
         'Từ nay mỗi ngày được tiêu',
-        'lấy số ngân sách còn lại chia đều cho những ngày còn lại của chuyến, tính cả hôm nay.',
+        'ngân sách còn lại (đã trừ mọi khoản, kể cả cố định) chia đều cho những ngày còn lại của chuyến, tính cả hôm nay.',
       ]);
   } else if (stats.phase === 'before') {
     if (hasBudget)
-      rows.push(['Ngân sách mỗi ngày', 'chia đều tổng ngân sách cho toàn bộ số ngày của chuyến.']);
+      rows.push([
+        'Mỗi ngày được tiêu',
+        'ngân sách còn lại (đã trừ các khoản đã ghi, kể cả cố định) chia đều cho số ngày của chuyến.',
+      ]);
     rows.push([
-      'Trung bình mỗi ngày',
+      'Phát sinh mỗi ngày',
       stats.tripDays === 1
         ? 'sẽ hiện khi chuyến đi kết thúc.'
         : 'sẽ bắt đầu hiện sau khi hết ngày đầu tiên.',
     ]);
   } else {
     rows.push([
-      'Trung bình cả chuyến',
-      'tính trên toàn bộ các khoản đã chi trong chuyến, gồm cả cọc trước chuyến và khoản ghi sau ngày về, chia đều cho tổng số ngày đi.',
+      'Phát sinh trung bình cả chuyến',
+      'tổng khoản phát sinh chia đều cho số ngày đi (không gồm cố định và ngoài kế hoạch).',
     ]);
+    if (hasBudget)
+      rows.push([
+        'So với ngân sách',
+        'phần ngân sách dành cho phát sinh (ngân sách trừ cố định và ngoài kế hoạch) chia cho số ngày đi.',
+      ]);
   }
   return (
     <div className="space-y-1.5">
@@ -505,9 +560,63 @@ function OverviewHelp({ stats, hasSpread }: { stats: BudgetStats; hasSpread: boo
           <strong className="font-semibold text-slate-700">{term}:</strong> {text}
         </p>
       ))}
-      {stats.phase === 'during' && hasSpread && (
-        <p>Tiền phòng nhiều đêm và thuê xe được tính theo phần phân bổ của từng ngày.</p>
-      )}
+      <p className="text-slate-500">
+        Bấm từng nhóm để xem các khoản của nhóm đó. Đổi nhóm: sửa khoản chi, tick hoặc bỏ tick
+        “Khoản cố định”, hoặc đổi ngày.
+      </p>
+    </div>
+  );
+}
+
+/** Short visible labels so three fit one row at 320 px; the full name is read out. */
+const GROUP_BUTTON: Record<ExpenseGroup, { icon?: typeof Pin; text: string }> = {
+  fixed: { icon: Pin, text: 'Cố định' },
+  variable: { text: 'Phát sinh' },
+  outside: { icon: TriangleAlert, text: 'Ngoài KH' },
+};
+
+/**
+ * The three expense groups (mockup expense-groups §2): each a button that toggles the
+ * list's "Nhóm" filter. Their totals always add up to "Đã chi".
+ */
+function GroupButtons({
+  totals,
+  group,
+  onGroup,
+}: {
+  totals: BudgetStats['groups'];
+  group: ExpenseGroup | '';
+  onGroup?: (g: ExpenseGroup) => void;
+}) {
+  return (
+    <div role="group" aria-label="Nhóm chi tiêu" className="mt-2.5 grid grid-cols-3 gap-1.5">
+      {EXPENSE_GROUPS.map((g) => {
+        const { icon: Icon, text } = GROUP_BUTTON[g];
+        const on = group === g;
+        return (
+          <button
+            key={g}
+            type="button"
+            aria-pressed={on}
+            // The full group name and the amount, spelled out ("Ngoài KH" is short for it).
+            aria-label={`${EXPENSE_GROUP_LABEL[g]} ${formatVnd(totals[g])}`}
+            onClick={() => onGroup?.(g)}
+            className={`flex min-h-11 min-w-0 flex-col items-start justify-center rounded-chip border px-2.5 py-1.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand-700 ${
+              on
+                ? 'border-brand-500 bg-brand-50'
+                : 'border-slate-200 bg-white hover:bg-slate-50 active:bg-slate-100'
+            }`}
+          >
+            <span className="flex items-center gap-1 text-caption text-slate-600">
+              {Icon && <Icon size={11} aria-hidden="true" className="shrink-0" />}
+              <span className="truncate">{text}</span>
+            </span>
+            <span className="text-sm font-semibold text-slate-900 tabular-nums">
+              {short(totals[g])}
+            </span>
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -519,7 +628,8 @@ function SpendingCard({
   categories,
   days,
   openDay,
-  hasSpread,
+  group,
+  onGroup,
 }: {
   stats: BudgetStats;
   startDate: string;
@@ -527,7 +637,8 @@ function SpendingCard({
   categories: { category: ExpenseCategory; amount: number }[];
   days: DayCategories[];
   openDay: string | null;
-  hasSpread: boolean;
+  group: ExpenseGroup | '';
+  onGroup?: (g: ExpenseGroup) => void;
 }) {
   const [showInfo, setShowInfo] = useState(false);
   return (
@@ -552,10 +663,11 @@ function SpendingCard({
           id="avg-info"
           className="mt-2 rounded-[10px] border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs leading-normal text-slate-600"
         >
-          <OverviewHelp stats={stats} hasSpread={hasSpread} />
+          <OverviewHelp stats={stats} />
         </div>
       )}
-      <div className="mt-2.5 grid grid-cols-1 gap-2 min-[360px]:grid-cols-2">
+      <GroupButtons totals={stats.groups} group={group} onGroup={onGroup} />
+      <div className="mt-2 grid grid-cols-1 gap-2 min-[360px]:grid-cols-2">
         <StatPill {...averagePill(stats)} />
         <StatPill {...pacePill(stats, startDate, endDate)} />
       </div>
