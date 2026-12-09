@@ -13,6 +13,7 @@ import { isValidDate } from '../../types/tripSchema';
 import { LIMITS } from '../../types/limits';
 import { perDayText, spreadUnitOf } from '../bookings/bookingExpense';
 import { isFixed } from '../../lib/expenseGroups';
+import { bookingSpreadDays } from '../../lib/bookingSpread';
 import {
   EXPENSE_CATEGORIES,
   EXPENSE_CATEGORY_ICON,
@@ -63,12 +64,20 @@ export function ExpenseForm({
   const [method, setMethod] = useState<PaymentMethod>(editing?.paymentMethod ?? rememberedMethod());
   const [date, setDate] = useState(editing?.date ?? prefill.date ?? todayInVietnam());
   const [note, setNote] = useState(editing?.note ?? '');
-  // "Chia đều cho N ngày" (mockup booking-rental-split §2): one payment the report and
-  // "Hôm nay" spread over N days from the entry's date. 1 = not spread (stored as absent).
-  const [spread, setSpread] = useState(String(editing?.spreadDays ?? 1));
   const linked = editing?.bookingId
     ? trip.bookings.find((b) => b.id === editing.bookingId)
     : undefined;
+  // "Chia đều cho N ngày" (mockup booking-rental-split §2): one payment the report and
+  // "Hôm nay" spread over N days from the entry's date. 1 = not spread (stored as absent).
+  // A legacy linked entry (logged before spreading, no flag yet) starts at its booking's
+  // split — saving stores the flag, after which a missing spread means "off by hand"
+  // (followsBooking), so a plain note edit must not turn the split off (review PR #70).
+  const [spread, setSpread] = useState(() =>
+    String(
+      editing?.spreadDays ??
+        (linked && editing?.fixed === undefined ? (bookingSpreadDays(linked) ?? 1) : 1),
+    ),
+  );
   // "đêm" for a hotel booking or an unlinked stay, "ngày" otherwise (decision #8).
   const unit = spreadUnitOf({ category, bookingId: editing?.bookingId }, trip.bookings);
   // "Khoản cố định" (mockup expense-groups §4): left out of "Phát sinh mỗi ngày". An entry

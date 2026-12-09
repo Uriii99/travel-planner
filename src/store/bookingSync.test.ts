@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Booking, Expense, Trip } from '../types/trip';
 import { tripSchema } from '../types/tripSchema';
-import { createTrip, deleteBooking, restoreBooking, updateBooking } from './tripOps';
+import { createTrip, deleteBooking, rekeyTrip, restoreBooking, updateBooking } from './tripOps';
 
 /** Booking ↔ linked expense (mockup booking-rental-split §2/§5). Data invented. */
 const rental: Booking = {
@@ -189,4 +189,19 @@ describe('server schema', () => {
     t.expenses = [{ ...linked, spreadDays }];
     expect(tripSchema.safeParse(t).success).toBe(false);
   });
+});
+
+// Review PR #70: a backup restore drops a link to a booking that is gone (deletes before
+// this change kept it) — the entry keeps the group it had while linked.
+it('rekeyTrip keeps an entry with a dangling booking link fixed', () => {
+  const t0 = { ...trip(), bookings: [] }; // the booking was deleted, the link left behind
+  const r = rekeyTrip(t0);
+  const kept = r.expenses.find((e) => e.amount === linked.amount && e.spreadDays === 3)!;
+  expect(kept).toMatchObject({ bookingId: undefined, fixed: true });
+  // An entry whose booking is still there keeps the link (remapped) and gets no flag.
+  const live = rekeyTrip(trip()).expenses.find((e) => e.spreadDays === 3)!;
+  expect(live.bookingId).toBeDefined();
+  expect(live.fixed).toBeUndefined();
+  // Unlinked entries are untouched.
+  expect(r.expenses.find((e) => e.spreadDays === undefined)!.fixed).toBeUndefined();
 });

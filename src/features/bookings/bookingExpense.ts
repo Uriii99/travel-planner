@@ -2,7 +2,13 @@ import { rememberedMethod } from '../expenses/paymentMemory';
 import { bookingExpenseFields } from '../../lib/bookingSpread';
 import { formatVnd, formatVndShort } from '../../lib/money';
 import { showToast } from '../../store/toast';
-import { addExpense, deleteExpense, relinked, updateBooking } from '../../store/tripOps';
+import {
+  addExpense,
+  deleteExpense,
+  relinked,
+  restoreExpense,
+  updateBooking,
+} from '../../store/tripOps';
 import type { Booking, Expense, Trip } from '../../types/trip';
 
 /**
@@ -178,7 +184,12 @@ export function announceLinkedChange(
       // updateBooking moves back each entry field the edit moved and that is still what
       // the edit left — a field set by hand meanwhile (amount, note, method…) is kept,
       // the others are not left behind at the edited values (review PR #64).
-      const next = updateBooking(t, booking.id, { ...blank, cost: undefined, ...booking });
+      const next = updateBooking(
+        t,
+        booking.id,
+        { ...blank, cost: undefined, ...booking },
+        { undo: true },
+      );
       // A removed price is undone by relinking every entry it unlinked, even a hand-edited
       // one or a duplicate (review PR #64).
       if (!unlinked.length) return next;
@@ -198,10 +209,29 @@ export function announceLinkedChange(
     showToast(`Đã bỏ giá. Khoản chi ${formatVnd(before.amount)} vẫn giữ`, undo, {
       label: 'Xóa luôn',
       keep: true,
-      onClick: () =>
-        update((t) =>
-          t.expenses.some((e) => e.id === before.id) ? deleteExpense(t, before.id) : t,
-        ),
+      // Reversible like every delete (review PR #70): "Hoàn tác" puts the entry back where
+      // it was, then undoes the price removal (price back, entry relinked).
+      onClick: () => {
+        const out: { gone?: { index: number; e: Expense } } = {};
+        update((t) => {
+          const index = t.expenses.findIndex((e) => e.id === before.id);
+          if (index < 0) return t;
+          out.gone = { index, e: t.expenses[index]! };
+          return deleteExpense(t, before.id);
+        });
+        const gone = out.gone;
+        if (!gone) return;
+        showToast(`Đã bỏ giá và xóa khoản chi ${formatVnd(gone.e.amount)}`, () => {
+          const back = { lost: false };
+          update((t) => {
+            const r = restoreExpense(t, gone.index, gone.e);
+            back.lost = !r.expenses.some((e) => e.id === gone.e.id);
+            return r;
+          });
+          undo();
+          if (back.lost) showToast('Không khôi phục được khoản chi — đã đủ số khoản chi tối đa');
+        });
+      },
     });
     return;
   }

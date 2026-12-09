@@ -221,8 +221,13 @@ it('"Thu gọn tất cả" folds the outside days too and keeps no stale choice'
   expect(dayHeader('2026-12-19').getAttribute('aria-expanded')).toBe('true');
   fireEvent.click(screen.getByRole('button', { name: 'Mở tất cả' }));
   fireEvent.click(screen.getByRole('button', { name: 'Thu gọn tất cả' }));
-  for (const d of ['2026-12-19', '2026-12-22', '2026-12-23'])
+  for (const d of ['2026-12-22', '2026-12-23'])
     expect(dayHeader(d).getAttribute('aria-expanded')).toBe('false');
+  // The block closes too; opened again, its day is folded — no stale "open" choice left.
+  const block = screen.getByRole('button', { name: /^Ngoài ngày chuyến đi.*khoản/ });
+  expect(block.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(block);
+  expect(dayHeader('2026-12-19').getAttribute('aria-expanded')).toBe('false');
 });
 
 it('a folded day header points at no panel; an open one at its rows', () => {
@@ -231,4 +236,19 @@ it('a folded day header points at no panel; an open one at its rows', () => {
   expect(dayHeader('2026-12-22').hasAttribute('aria-controls')).toBe(false);
   const open = dayHeader('2026-12-23');
   expect(document.getElementById(open.getAttribute('aria-controls')!)).not.toBeNull();
+});
+
+// Review PR #70 round 3: "tất cả" includes the "Ngoài ngày chuyến đi" block itself.
+it('"Mở tất cả" opens the outside block too; shown even with only out-of-trip days', () => {
+  setToday('2026-12-23');
+  const view = render(<ExpensesView trip={trip(EXPENSES)} onAdd={() => {}} onEdit={() => {}} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Mở tất cả' }));
+  expect(screen.getByText('Cọc cruise')).toBeDefined();
+  fireEvent.click(screen.getByRole('button', { name: 'Thu gọn tất cả' }));
+  expect(screen.queryByText('Cọc cruise')).toBeNull();
+  view.unmount();
+  setToday('2026-12-10'); // before the trip, only a deposit dated before it
+  render(<ExpensesView trip={trip([EXPENSES[2]!])} onAdd={() => {}} onEdit={() => {}} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Mở tất cả' }));
+  expect(screen.getByText('Cọc cruise')).toBeDefined();
 });

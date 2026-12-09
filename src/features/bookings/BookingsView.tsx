@@ -196,12 +196,18 @@ export function BookingsView({
         // Touches only the store: still valid after leaving the trip page.
         keep: true,
         // Only entries still unlinked — one relinked or re-logged meanwhile is not touched.
-        onClick: () =>
-          updateTrip(trip.id, (t) =>
-            t.expenses
-              .filter((e) => ids.has(e.id) && !e.bookingId)
-              .reduce((next, e) => deleteExpense(next, e.id), t),
-          ),
+        // Money gone must stay reversible like every delete (review PR #70): a new toast
+        // says what left, and its "Hoàn tác" is the same one — restoreBooking brings the
+        // booking AND the deleted entries back.
+        onClick: () => {
+          const out = { gone: 0 };
+          updateTrip(trip.id, (t) => {
+            const gone = t.expenses.filter((e) => ids.has(e.id) && !e.bookingId);
+            out.gone = gone.reduce((s, e) => s + e.amount, 0);
+            return gone.reduce((next, e) => deleteExpense(next, e.id), t);
+          });
+          if (out.gone) showToast(`Đã xóa ${what} và khoản chi ${formatVnd(out.gone)}`, undo);
+        },
       },
     );
   };

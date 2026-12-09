@@ -242,14 +242,18 @@ export function ExpensesView({
   ];
   const firstOut = groupsToShow.findIndex((g) => g.out);
   const dayKeys = inRange.map(([d]) => d);
-  const allDaysOpen = dayKeys.every((d) => isOpen(d));
-  // Every day, the ones in the "Ngoài ngày chuyến đi" block too, merged into the user's
-  // other choices (review PR #70). The label still follows the trip's own days.
-  const setAllDays = (open: boolean) =>
+  // "Tất cả" = every day AND the "Ngoài ngày chuyến đi" block with its days, merged into
+  // the user's other choices (review PR #70).
+  const allDaysOpen =
+    dayKeys.every((d) => isOpen(d)) &&
+    (outside.length === 0 || (outsideOpenNow && outside.every(([d]) => isOpen(d, true))));
+  const setAllDays = (open: boolean) => {
     setToggled((t) => ({
       ...t,
       ...Object.fromEntries([...inRange, ...outside].map(([d]) => [d, open])),
     }));
+    if (outside.length) setOutsideToggle(open);
+  };
   const toggleDay = (date: string, open: boolean) => setToggled((t) => ({ ...t, [date]: open }));
   const inTotal = inRange.reduce((s, [, items]) => s + sumExpenses(items), 0);
   const outsideTotal = outside.reduce((s, [, items]) => s + sumExpenses(items), 0);
@@ -368,7 +372,8 @@ export function ExpensesView({
         </div>
       )}
 
-      {dayKeys.length > 0 && (
+      {/* Also with only out-of-trip days (deposits before the trip): the block needs it too. */}
+      {(dayKeys.length > 0 || outside.length > 0) && (
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs text-slate-500 tabular-nums">
             {outside.length > 0 &&

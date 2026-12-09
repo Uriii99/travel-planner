@@ -291,7 +291,14 @@ export function addBooking(trip: Trip, input: BookingInput): Trip {
  * stays (the money may really be spent) but loses its link, still fixed. A rename carries
  * over to the entry's note while that note is still the old title.
  */
-export function updateBooking(trip: Trip, bookingId: string, input: Partial<BookingInput>): Trip {
+export function updateBooking(
+  trip: Trip,
+  bookingId: string,
+  input: Partial<BookingInput>,
+  /** Undo of an earlier edit: putting back a booking that had no price is not a price
+   *  removal — its entries were linked before that edit, so they stay (review PR #70). */
+  opts: { undo?: boolean } = {},
+): Trip {
   const prev = trip.bookings.find((b) => b.id === bookingId);
   const bookings = trip.bookings
     .map((b) => (b.id === bookingId ? { ...b, ...input } : b))
@@ -310,7 +317,7 @@ export function updateBooking(trip: Trip, bookingId: string, input: Partial<Book
     // It stays a fixed cost (lib/expenseGroups): a legacy entry without the flag gets it.
     // Only when THIS edit removed the price: a booking already without one (cleared by an
     // older client that kept the link) is not unlinked by a title / note edit (review PR #70).
-    if (prev.cost && !booking.cost)
+    if (!opts.undo && prev.cost && !booking.cost)
       return e.bookingId === bookingId ? { ...e, bookingId: undefined, fixed: e.fixed ?? true } : e;
     if (e.id !== linkedId) return e;
     // Field by field, and only while the entry still holds the booking's old value: an
@@ -501,13 +508,19 @@ export function rekeyTrip(trip: Trip): Trip {
       bookingIds.set(b.id, id);
       return { ...b, id };
     }),
-    expenses: trip.expenses.map((e) => ({
-      ...e,
-      id: newId(),
-      activityId: e.activityId ? actIds.get(e.activityId) : undefined,
+    expenses: trip.expenses.map((e) => {
       // The "Ghi chi" duplicate guard rides on this link — remap it too (review PR #55).
-      bookingId: e.bookingId ? bookingIds.get(e.bookingId) : undefined,
-    })),
+      const bookingId = e.bookingId ? bookingIds.get(e.bookingId) : undefined;
+      return {
+        ...e,
+        id: newId(),
+        activityId: e.activityId ? actIds.get(e.activityId) : undefined,
+        bookingId,
+        // A link to a booking that is gone (deleted before deletes kept the entry) is
+        // dropped — the entry stays fixed, as it counted while linked (review PR #70).
+        ...(e.bookingId && !bookingId ? { fixed: e.fixed ?? true } : {}),
+      };
+    }),
     checklist: trip.checklist.map((c) => ({ ...c, id: newId() })),
     version: 1,
     updatedAt: now(),

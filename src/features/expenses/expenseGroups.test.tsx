@@ -176,7 +176,8 @@ describe('"Tổng quan chi tiêu": group buttons and pills', () => {
     // A filter opens the "Ngoài kế hoạch" block.
     expect(titles()).toEqual(['Vé máy bay']);
     fireEvent.click(screen.getByRole('button', { name: 'Xóa lọc' }));
-    expect(screen.getAllByTestId('expense-title')).toHaveLength(4);
+    // "Mở tất cả" opened the "Ngoài ngày chuyến đi" block too: every row is on screen.
+    expect(screen.getAllByTestId('expense-title')).toHaveLength(5);
   });
 
   it('"Cố định" chip with a pin on fixed rows only', () => {

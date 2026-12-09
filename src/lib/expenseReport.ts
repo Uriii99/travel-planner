@@ -96,7 +96,7 @@ export function expensesCsv(trip: Trip, today: string = todayInVietnam()): strin
   const g = s.groups;
   const sum: [string, number][] = [['Tổng đã chi', s.total]];
   if (s.remaining !== null) sum.push(['Ngân sách', trip.budget!], ['Còn lại', s.remaining]);
-  sum.push(['Cố định (đặt chỗ)', g.fixed], ['Phát sinh trong chuyến', g.variable]);
+  sum.push(['Cố định', g.fixed], ['Phát sinh trong chuyến', g.variable]);
   if (s.avgPerDay !== null)
     sum.push([
       `Phát sinh mỗi ngày (${s.phase === 'after' ? `÷ ${s.tripDays} ngày` : `${s.daysDone} ngày đã qua`})`,
