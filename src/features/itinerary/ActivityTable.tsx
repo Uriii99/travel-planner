@@ -248,7 +248,9 @@ export function ActivityTable({
           {activities.length === 0 && (
             <tr>
               <td colSpan={6} className="px-3 py-6 text-center text-slate-500">
-                Chưa có hoạt động nào trong ngày này.
+                {events.length > 0
+                  ? 'Chưa có hoạt động trong ngày này.'
+                  : 'Chưa có hoạt động nào trong ngày này.'}
               </td>
             </tr>
           )}

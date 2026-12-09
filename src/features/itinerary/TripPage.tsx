@@ -983,7 +983,23 @@ function Itinerary({
                 </div>
               </div>
             </SortableContext>
-            {day.activities.length === 0 && (
+            {day.activities.length === 0 && timeline.length > 0 && (
+              <div className="mt-3 flex flex-wrap items-center gap-2 rounded-card border border-dashed border-slate-300 bg-white/60 px-3 py-2.5">
+                <p className="mr-auto text-sm text-slate-500">Chưa có hoạt động trong ngày này.</p>
+                <button
+                  type="button"
+                  data-add-activity=""
+                  className={btnPrimary}
+                  onClick={() => setEditing({})}
+                >
+                  <Plus size={16} /> Thêm hoạt động
+                </button>
+                <button type="button" className={btnSecondary} onClick={() => setImporting(true)}>
+                  <FileUp size={16} /> Nhập vào ngày này
+                </button>
+              </div>
+            )}
+            {timeline.length === 0 && (
               <EmptyState
                 icon={CalendarPlus}
                 title="Chưa có hoạt động nào trong ngày này"
