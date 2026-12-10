@@ -1,6 +1,7 @@
 import { Loader2, LocateFixed } from 'lucide-react';
 import { useState } from 'react';
 import type { Map as MapLibreMap } from 'maplibre-gl';
+import { Z } from '../../lib/z';
 import { showToast } from '../../store/toast';
 import { locateOnce, showMyPosition, type LocateError } from './myLocation';
 
@@ -10,6 +11,10 @@ const MESSAGE: Record<LocateError, string> = {
   timeout: 'Chưa lấy được vị trí. Giữ nguyên khung bản đồ — thử lại sau ít phút.',
   unavailable: 'Thiết bị không lấy được vị trí.',
 };
+
+/** Position found, but the basemap is not loaded, so no dot could be drawn. */
+const CENTRED =
+  'Đã chuyển bản đồ tới vị trí của bạn. Nền bản đồ chưa tải nên chưa vẽ được chấm vị trí.';
 
 /**
  * "Vị trí của tôi": asks for the position only on a press, shows it on the map, and says why
@@ -27,10 +32,21 @@ export function MyLocationButton({ map }: { map: MapLibreMap | null }) {
         if (!map) return;
         setLocating(true);
         locateOnce()
-          .then((p) => showMyPosition(map, p))
-          .catch((e: LocateError) => showToast(MESSAGE[e] ?? MESSAGE.unavailable))
+          .then(
+            (p) => {
+              // A drawing problem is not the device's fault: only locate errors map to
+              // MESSAGE (review phase-9).
+              try {
+                if (showMyPosition(map, p) === 'centred') showToast(CENTRED);
+              } catch {
+                showToast(CENTRED);
+              }
+            },
+            (e: LocateError) => showToast(MESSAGE[e] ?? MESSAGE.unavailable),
+          )
           .finally(() => setLocating(false));
       }}
+      style={{ zIndex: Z.mapControl }}
       className="absolute right-3 top-3 inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-slate-200 bg-white text-brand-800 shadow-md hover:bg-slate-50 disabled:opacity-60"
     >
       {locating ? (

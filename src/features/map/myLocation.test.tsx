@@ -80,4 +80,16 @@ describe('MyLocationButton', () => {
       expect(useToast.getState().toast?.message).toMatch(/Giữ nguyên khung bản đồ/),
     );
   });
+
+  it('basemap not loaded: centres on the position and says why no dot, never blames the device (review phase-9)', async () => {
+    stubGeo((ok) => ok({ coords: { longitude: 107.5, latitude: 16.46, accuracy: 25 } }));
+    const easeTo = vi.fn();
+    const map = { isStyleLoaded: () => false, easeTo, getZoom: () => 12 } as never;
+    render(<MyLocationButton map={map} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Vị trí của tôi' }));
+    await waitFor(() =>
+      expect(useToast.getState().toast?.message).toMatch(/chưa vẽ được chấm vị trí/),
+    );
+    expect(easeTo).toHaveBeenCalledWith({ center: [107.5, 16.46], zoom: 15 });
+  });
 });

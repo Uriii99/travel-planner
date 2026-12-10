@@ -7,6 +7,8 @@ import {
   isGoogleMapsUrl,
   isShortMapsUrl,
   coordsFromPlaceHtml,
+  isMapsPageHost,
+  placeIdFromGoogleUrl,
   MAX_WAYPOINTS,
   parseGoogleMapsUrl,
   placeNameFromGoogleUrl,
@@ -140,6 +142,32 @@ describe('place page pin and place name (issue #2, Google link)', () => {
   it('reads the place pin embedded in the page', () => {
     const html = '<script>x=[[1,"!3d11.93801!4d108.45976"]]</script>';
     expect(coordsFromPlaceHtml(html)).toEqual({ lat: 11.93801, lng: 108.45976 });
+  });
+
+  it('several distinct pins (nearby places) and no anchor: no guess (review phase-9)', () => {
+    const html = '"!3d11.93801!4d108.45976" … "!3d11.95000!4d108.43000"';
+    expect(coordsFromPlaceHtml(html)).toBeNull();
+    // the same spot repeated is still one place
+    expect(coordsFromPlaceHtml('"!3d11.93801!4d108.45976" "!3d11.938012!4d108.459761"')).toEqual({
+      lat: 11.93801,
+      lng: 108.45976,
+    });
+  });
+
+  it("the pin right after the place's own id wins over pins listed before it", () => {
+    const id = '0x317112e1:0xabc123';
+    const html = `"!1s0xother:0x1!8m2!3d11.95!4d108.43" "!1s${id}!8m2!3d11.93801!4d108.45976"`;
+    expect(coordsFromPlaceHtml(html, id)).toEqual({ lat: 11.93801, lng: 108.45976 });
+    expect(placeIdFromGoogleUrl(`https://www.google.com/maps/place/X/data=!4m2!3m1!1s${id}`)).toBe(
+      id,
+    );
+  });
+
+  it('only Google Maps hosts may serve a place page', () => {
+    expect(isMapsPageHost('www.google.com')).toBe(true);
+    expect(isMapsPageHost('maps.app.goo.gl')).toBe(true);
+    expect(isMapsPageHost('google.com.xyz')).toBe(false);
+    expect(isMapsPageHost('evil.www.google.com')).toBe(false);
   });
 
   it('ignores the viewport centre and invalid or missing pins', () => {

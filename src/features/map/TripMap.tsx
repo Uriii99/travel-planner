@@ -4,6 +4,7 @@ import { EVENT_ICON, eventIconKey, type EventIconKey } from '../bookings/booking
 import { bookingEventLabel, bookingSelectId, type BookingEvent } from '../bookings/bookingTimeline';
 import { formatTimeRange } from '../../lib/dates';
 import { directionsUrl, googleMapsUrl } from '../../lib/maps';
+import { Z } from '../../lib/z';
 import type { Activity, Booking, Place } from '../../types/trip';
 import {
   bookingMarkerElement,
@@ -307,6 +308,7 @@ export default function TripMap({
       .setLngLat(entry.marker.getLngLat())
       .setDOMContent(entry.popup())
       .addTo(map);
+    popup.getElement().style.zIndex = String(Z.mapPopup);
     return () => {
       popup.remove();
     };
@@ -331,7 +333,9 @@ export default function TripMap({
   const skippedDrawn = points.length - onMap;
   return (
     <>
-      <div className="relative h-full w-full">
+      {/* `isolate`: the map's own stacking context, so the Z.map* values below never
+          compete with the page's header, nav or dialogs. */}
+      <div className="relative isolate h-full w-full">
         <div
           ref={container}
           role="region"
@@ -342,9 +346,12 @@ export default function TripMap({
         />
         <MyLocationButton map={map} />
         {basemap !== 'ready' && (
+          // A small centred chip that taps pass through: in the "failed" state it never goes
+          // away, and a pin in the bottom strip must stay tappable (review phase-9).
           <p
             role="status"
-            className="absolute bottom-3 left-3 right-3 rounded-chip bg-white/95 px-3 py-2 text-center text-xs text-slate-700 shadow"
+            style={{ zIndex: Z.mapControl }}
+            className="pointer-events-none absolute bottom-3 left-1/2 max-w-[calc(100%-1.5rem)] -translate-x-1/2 rounded-chip bg-white/95 px-3 py-1.5 text-center text-xs text-slate-700 shadow"
           >
             {basemap === 'failed'
               ? 'Không tải được nền bản đồ. Các điểm vẫn hiển thị.'

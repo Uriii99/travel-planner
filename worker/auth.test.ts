@@ -384,7 +384,7 @@ describe('review security fixes (P1/P2/P4)', () => {
     }
     // No global lockout exists anymore: alice logs in fine immediately after the noise.
     expect((await login(e, 'alice', PASSWORD)).status).toBe(200);
-  }, 20_000); // 21 password hashes: slow on a loaded machine (out-of-scope timeout change)
+  });
 
   it('P4: logout with a dead or garbage cookie still clears it (200 + Set-Cookie)', async () => {
     const e = env();

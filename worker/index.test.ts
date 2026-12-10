@@ -405,6 +405,51 @@ describe('GET /api/geo/resolve — link that only names the place (issue #2)', (
       expect(((await res.json()) as { place?: unknown }).place).toBeUndefined();
     });
 
+    it('a place named "name, address" keeps them apart (review phase-9)', async () => {
+      const url =
+        'https://www.google.com/maps/place/Ph%E1%BB%9F+Th%C3%ACn,+13+L%C3%B2+%C4%90%C3%BAc,+H%C3%A0+N%E1%BB%99i/data=!4m2';
+      network(() => [], '<html>"!3d21.0153!4d105.8566"</html>');
+      const body = (await resolve(url).then((r) => r.json())) as {
+        place?: Record<string, unknown>;
+      };
+      expect(body.place).toMatchObject({ name: 'Phở Thìn', address: '13 Lò Đúc, Hà Nội' });
+    });
+
+    it('a body that errors mid-read is a miss, not a 500: the request still answers (review phase-9)', async () => {
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+        const url = String(input instanceof Request ? input.url : input);
+        if (url === PLACE_URL) {
+          const body = new ReadableStream({
+            pull(ctl) {
+              ctl.error(new DOMException('timed out', 'AbortError'));
+            },
+          });
+          return new Response(body, { headers: { 'content-type': 'text/html' } });
+        }
+        if (url.startsWith('https://photon.komoot.io/api/')) return Response.json({ features: [] });
+        throw new Error(`unexpected fetch ${url}`);
+      });
+      const res = await resolve(PLACE_URL);
+      // Before: the read's AbortError escaped placeFromPage → onError → 500.
+      expect(res.status).toBe(200);
+      expect(((await res.json()) as { place?: unknown }).place).toBeUndefined();
+    });
+
+    it('a redirect to a look-alike host (google.com.xyz) is never fetched (review phase-9)', async () => {
+      const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+        const url = String(input instanceof Request ? input.url : input);
+        if (url === PLACE_URL)
+          return new Response(null, {
+            status: 302,
+            headers: { location: 'https://google.com.xyz/maps/place/X' },
+          });
+        if (url.startsWith('https://photon.komoot.io/api/')) return Response.json({ features: [] });
+        throw new Error(`unexpected fetch ${url}`);
+      });
+      await resolve(PLACE_URL);
+      expect(spy.mock.calls.some(([u]) => String(u).includes('google.com.xyz'))).toBe(false);
+    });
+
     it('a page without a pin falls back to the text search as before', async () => {
       network(() => [], '<html>no pin</html>');
       const res = await app.request(

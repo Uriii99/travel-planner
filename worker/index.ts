@@ -5,8 +5,10 @@ import { placesFromPhoton, photonSearchUrl } from '../src/lib/geo';
 import {
   coordsFromPlaceHtml,
   isGoogleMapsUrl,
+  isMapsPageHost,
   isShortMapsUrl,
   parseGoogleMapsUrl,
+  placeIdFromGoogleUrl,
   placeNameFromGoogleUrl,
 } from '../src/lib/maps';
 import {
@@ -696,8 +698,12 @@ async function followShortLink(start: string, deadline: Deadline): Promise<strin
   return null;
 }
 
-/** A place page is read only this far: a few seconds and half a megabyte at most. */
-const PLACE_PAGE_TIMEOUT_MS = 4000;
+/**
+ * A place page is read only this far: two seconds and half a megabyte at most. 2 s, not
+ * more: it shares RESOLVE_BUDGET_MS with the Photon fallback (3 calls × 2 s), which must
+ * still get all three queries when Google is slow (review phase-9).
+ */
+const PLACE_PAGE_TIMEOUT_MS = 2000;
 const PLACE_PAGE_MAX_BYTES = 512 * 1024;
 
 /** Read at most `max` bytes of a response body as text, then stop the download. */
@@ -713,7 +719,17 @@ async function readTextUpTo(res: Response, max: number): Promise<string> {
     total += value.byteLength;
   }
   await reader.cancel().catch(() => {});
-  return new TextDecoder().decode(Uint8Array.from(chunks.flatMap((c) => [...c])).slice(0, max));
+  // One copy into a preallocated buffer: spreading every byte into a JS array costs CPU
+  // time a Worker may not have (review phase-9).
+  const bytes = new Uint8Array(Math.min(total, max));
+  let at = 0;
+  for (const c of chunks) {
+    if (at >= bytes.length) break;
+    const part = c.subarray(0, bytes.length - at);
+    bytes.set(part, at);
+    at += part.length;
+  }
+  return new TextDecoder().decode(bytes);
 }
 
 /**
@@ -722,13 +738,12 @@ async function readTextUpTo(res: Response, max: number): Promise<string> {
  * Failure (timeout, not a page, no pin) is null: the caller falls back to the text search.
  * The HTML is never logged.
  */
-/** Hosts a place page may be read from: Google Maps and its short links, nothing else (SSRF guard). */
-const MAPS_PAGE_HOST =
-  /^(?:[a-z0-9-]+\.)*(?:google\.(?:com?\.)?[a-z]{2,3}|maps\.app\.goo\.gl|goo\.gl)$/i;
+/** A place page is read from Google Maps hosts only — the same list the app accepts as
+ *  Google Maps links (isMapsPageHost), never a wider pattern (SSRF guard, review phase-9). */
 const isMapsPageUrl = (u: string) => {
   try {
     const url = new URL(u);
-    return url.protocol === 'https:' && MAPS_PAGE_HOST.test(url.hostname);
+    return url.protocol === 'https:' && isMapsPageHost(url.hostname);
   } catch {
     return false;
   }
@@ -736,7 +751,7 @@ const isMapsPageUrl = (u: string) => {
 
 /**
  * GET a Google Maps page, following redirects by hand so every hop is checked against
- * MAPS_PAGE_HOST: a redirect to any other host is refused, never fetched.
+ * isMapsPageHost: a redirect to any other host is refused, never fetched.
  */
 async function fetchMapsPage(start: string, signal: AbortSignal): Promise<Response | null> {
   let url = start;
@@ -758,17 +773,30 @@ async function fetchMapsPage(start: string, signal: AbortSignal): Promise<Respon
 }
 
 async function placeFromPage(url: string, budget: Deadline): Promise<Place | null> {
-  const name = placeNameFromGoogleUrl(url);
+  const text = placeNameFromGoogleUrl(url);
   const signal = budget.signal(PLACE_PAGE_TIMEOUT_MS);
-  if (!name || !signal) return null;
+  if (!text || !signal) return null;
   const res = await fetchMapsPage(url, signal);
   if (!res) return null;
   if (!res.ok || !(res.headers.get('content-type') ?? '').includes('text/html')) {
     await res.body?.cancel();
     return null;
   }
-  const at = coordsFromPlaceHtml(await readTextUpTo(res, PLACE_PAGE_MAX_BYTES));
-  return at ? { name, lat: at.lat, lng: at.lng, mapsUrl: url } : null;
+  // The timeout can fire while the body streams in: that is a miss, not a 500 — the text
+  // search still runs (review phase-9).
+  const html = await readTextUpTo(res, PLACE_PAGE_MAX_BYTES).catch(() => null);
+  const at = html === null ? null : coordsFromPlaceHtml(html, placeIdFromGoogleUrl(url));
+  if (!at) return null;
+  // "Phở Thìn, 13 Lò Đúc, Hai Bà Trưng, Hà Nội": name and address apart, like the text
+  // search does (locateByText) — not the whole string as the name (review phase-9).
+  const q = splitMapsQuery(text);
+  return {
+    name: q.name,
+    lat: at.lat,
+    lng: at.lng,
+    ...(q.address ? { address: q.address } : {}),
+    mapsUrl: url,
+  };
 }
 
 /**
@@ -889,7 +917,8 @@ const RESOLVE_PARTIAL_TTL_S = 10 * 60;
  * kept 30 days, and an old — possibly wrong — "sure" place would otherwise keep coming
  * back after the fix is deployed (second review of PR #31).
  */
-const RESOLVE_CACHE_VERSION = 'v3';
+// v4: a place page's own pin now comes before the text guess (phase-9, issue #2).
+const RESOLVE_CACHE_VERSION = 'v4';
 const resolveCacheKey = (url: string) =>
   new Request(`https://geo-resolve.invalid/${RESOLVE_CACHE_VERSION}?u=${encodeURIComponent(url)}`);
 
