@@ -43,4 +43,26 @@ describe('Cài lên màn hình chính', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Cài lên màn hình chính' }));
     expect(screen.getByRole('dialog', { name: 'Cài lên màn hình chính' })).toBeDefined();
   });
+
+  it('says where the Share button is on iPhone and on iPad (review PR #82)', () => {
+    render(<InstallGuideDialog open onClose={() => {}} />);
+    expect(screen.getByText(/thanh dưới \(iPhone\) hoặc thanh trên \(iPad\)/)).toBeDefined();
+  });
+
+  it('the item is ruled off from "Xóa tài khoản…" right above it (review PR #82)', () => {
+    useAuth.setState({ status: 'authed', user: { id: 'u1', username: 'bob' } } as never);
+    render(<AccountMenu />);
+    fireEvent.click(screen.getByRole('button', { name: 'Tài khoản bob' }));
+    const item = screen.getByRole('menuitem', { name: 'Cài lên màn hình chính' });
+    expect(item.previousElementSibling?.getAttribute('role')).toBe('separator');
+  });
+
+  it('already running installed (standalone): no install item (review PR #82)', () => {
+    stubMatchMedia(true);
+    useAuth.setState({ status: 'authed', user: { id: 'u1', username: 'bob' } } as never);
+    render(<AccountMenu />);
+    fireEvent.click(screen.getByRole('button', { name: 'Tài khoản bob' }));
+    expect(screen.queryByRole('menuitem', { name: 'Cài lên màn hình chính' })).toBeNull();
+    expect(screen.getByRole('menuitem', { name: /Xóa tài khoản/ })).toBeDefined();
+  });
 });

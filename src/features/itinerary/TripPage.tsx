@@ -112,8 +112,20 @@ export function TripPage({ id }: { id: string }) {
       .getState()
       .trips.find((t) => t.id === id)
       ?.expenses.find((x) => x.id === expenseId);
+    // Deleted meanwhile (sync, another tab): say so instead of a tap that opens nothing.
     if (e) setExpenseForm({ edit: e });
+    else showToast('Không mở được — khoản chi này đã bị xóa');
   };
+  // The "Ghi chi" action outlives this page (keep: true), and the toast it then makes must
+  // not offer a "Sửa" bound to an unmounted page (review PR #82).
+  const live = useRef(true);
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
+  const expenseEditor = () => (live.current ? editExpense : undefined);
   // Speed-dial quick-adds open their form IN PLACE over whichever tab is showing (owner
   // decision — flow B of mockup/speeddial-inplace.html): the tab never jumps first, and
   // Hủy never navigates. After a successful save the user stays put and a toast confirms
@@ -349,7 +361,7 @@ export function TripPage({ id }: { id: string }) {
                 setScreen('expenses');
                 setReveal({ tab: 'expenses', id: expenseId });
               }}
-              onEditExpense={editExpense}
+              expenseEditor={expenseEditor}
             />
           </div>
         )}
@@ -532,7 +544,7 @@ export function TripPage({ id }: { id: string }) {
                   id,
                   input.cost,
                   input.title,
-                  editExpense,
+                  expenseEditor,
                 )
               : {
                   label: 'Xem',

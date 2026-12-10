@@ -7,6 +7,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAuth } from '../../store/auth';
+import { Toaster } from '../../components/Toaster';
 import { dismissToast, useToast } from '../../store/toast';
 import { addBooking, createTrip, updateBooking } from '../../store/tripOps';
 import { useTrips } from '../../store/trips';
@@ -122,5 +123,111 @@ describe('finding 5 · the method picker shows only for a price above 0', () => 
     expect(group()).toBeNull();
     fireEvent.change(price, { target: { value: '900k' } });
     expect(group()).toBeTruthy();
+  });
+});
+
+describe('review round 2', () => {
+  const openBookings = () => {
+    const nav = screen.getByRole('navigation', { name: 'Chế độ xem kế hoạch' });
+    act(() => {
+      fireEvent.click(within(nav).getByRole('button', { name: 'Đặt chỗ' }));
+    });
+  };
+
+  it('"Ghi chi" tapped after leaving the trip page: no "Sửa" bound to the gone page', () => {
+    useAuth.setState({ user: { id: 'u', username: 'an' }, status: 'authed' } as never);
+    const trip = base();
+    useTrips.setState({ trips: [trip], hydrated: true });
+    const page = render(<TripPage id={trip.id} />);
+    openBookings();
+    fireEvent.click(screen.getAllByRole('button', { name: /Thêm đặt chỗ/ })[0]!);
+    const dialog = screen.getByRole('dialog', { name: 'Thêm đặt chỗ' });
+    fireEvent.change(within(dialog).getByLabelText(/Tên/), { target: { value: 'Xe đón' } });
+    fireEvent.change(within(dialog).getByLabelText(/Giá/), { target: { value: '300k' } });
+    act(() => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Thêm' }));
+    });
+    const logAction = toast()!.action!;
+    expect(logAction.label).toMatch(/^Ghi chi/);
+    page.unmount();
+    act(() => {
+      logAction.onClick();
+    });
+    expect(toast()!.message).toMatch(/^Đã ghi chi 300\.000đ/);
+    expect(toast()!.action).toBeUndefined(); // no dead "Sửa"
+    expect(toast()!.undo).toBeDefined();
+  });
+
+  it('"Sửa" on an expense deleted meanwhile says so instead of opening nothing', () => {
+    useAuth.setState({ user: { id: 'u', username: 'an' }, status: 'authed' } as never);
+    const trip = addBooking(base(), RENTAL);
+    useTrips.setState({ trips: [trip], hydrated: true });
+    render(<TripPage id={trip.id} />);
+    openBookings();
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Ghi chi' }));
+    });
+    const edit = toast()!.action!;
+    act(() => {
+      useTrips.setState({ trips: [{ ...useTrips.getState().trips[0]!, expenses: [] }] });
+    });
+    act(() => {
+      edit.onClick();
+    });
+    expect(toast()!.message).toBe('Không mở được — khoản chi này đã bị xóa');
+    expect(screen.queryByText('Sửa khoản chi')).toBeNull();
+  });
+
+  it('a keyboard "Sửa" hands focus to "Hoàn tác" before the dialog records its opener', () => {
+    act(() => {
+      useToast.setState({
+        toast: {
+          id: 99,
+          message: 'Đã ghi chi',
+          undo: () => {},
+          action: { label: 'Sửa', onClick: () => {} },
+        },
+      });
+    });
+    render(<Toaster />);
+    const sua = screen.getByRole('button', { name: 'Sửa' });
+    sua.focus();
+    act(() => {
+      fireEvent.click(sua);
+    });
+    expect(screen.queryByRole('button', { name: 'Sửa' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Hoàn tác' }));
+  });
+
+  it('hand-edited fields AND a method not taken: the toast says both', () => {
+    const t = addBooking(base(), RENTAL);
+    const prev = logBookingExpenseOnce(t, t.bookings[0]!);
+    const byHand = {
+      ...prev,
+      expenses: prev.expenses.map((e) => ({ ...e, amount: 500_000 })),
+    };
+    const id = byHand.bookings[0]!.id;
+    const next = updateBooking(byHand, id, { cost: 1_000_000, payment: 'card' });
+    announceLinkedChange(() => {}, linkedChange(byHand, next, id));
+    expect(toast()!.message).toBe(
+      'Khoản chi 500.000đ giữ nguyên phần bạn đã tự sửa · vẫn ghi Tiền mặt',
+    );
+  });
+
+  it('the split hint stays right under the price; the method picker comes after it', () => {
+    const trip = base();
+    render(<BookingForm trip={trip} onSave={() => {}} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Thuê xe' }));
+    for (const [label, value] of [
+      ['Nhận xe — ngày', '08/08/2026'],
+      ['Trả xe — ngày', '10/08/2026'],
+    ] as const) {
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+      fireEvent.blur(screen.getByLabelText(label));
+    }
+    fireEvent.change(screen.getByLabelText(/Giá thuê/), { target: { value: '390k' } });
+    const hint = screen.getByTestId('spread-hint');
+    const group = screen.getByRole('group', { name: /Thanh toán bằng/ });
+    expect(hint.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

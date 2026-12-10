@@ -18,7 +18,7 @@ export function InstallGuideDialog({ open, onClose }: { open: boolean; onClose: 
           <ol className="mt-2 space-y-2">
             <li className="flex items-start gap-3">
               <Share size={18} aria-hidden="true" className="mt-0.5 shrink-0 text-brand-700" />
-              <span>Bấm nút Chia sẻ ở thanh dưới.</span>
+              <span>Bấm nút Chia sẻ ở thanh dưới (iPhone) hoặc thanh trên (iPad).</span>
             </li>
             <li className="flex items-start gap-3">
               <Plus size={18} aria-hidden="true" className="mt-0.5 shrink-0 text-brand-700" />

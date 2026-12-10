@@ -78,15 +78,16 @@ export function BookingsView({
   trip,
   reveal = null,
   onOpenExpense,
-  onEditExpense,
+  expenseEditor,
 }: {
   trip: Trip;
   /** TripPage's pending "Xem" target — used only to open "Đã qua" when it hides it. */
   reveal?: { tab: string; id: string; auto?: boolean } | null;
   /** The "Đã ghi chi" chip: open the expense it stands for in the expenses tab. */
   onOpenExpense?: (expenseId: string) => void;
-  /** Opens the edit form of a booking's expense (the "Sửa" action of the "Ghi chi" toast). */
-  onEditExpense?: (expenseId: string) => void;
+  /** The trip page's expense editor for the "Sửa" action of the "Ghi chi" toast — undefined
+   *  once that page is gone (see bookingExpenseAction). */
+  expenseEditor?: () => ((expenseId: string) => void) | undefined;
 }) {
   const updateTrip = useTrips((s) => s.updateTrip);
   const [form, setForm] = useState<{ edit?: Booking } | null>(null);
@@ -231,7 +232,7 @@ export function BookingsView({
           b.id,
           b.cost,
           b.title,
-          onEditExpense,
+          expenseEditor,
         ).onClick()
       }
       onOpenExpense={onOpenExpense}
@@ -346,7 +347,7 @@ export function BookingsView({
                       id,
                       input.cost,
                       input.title,
-                      onEditExpense,
+                      expenseEditor,
                     )
                   : undefined,
               );

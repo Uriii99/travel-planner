@@ -1,5 +1,6 @@
 import { LogOut, MonitorSmartphone, Smartphone, Trash2, UserX } from 'lucide-react';
 import { useCallback, useRef, useState } from 'react';
+import { isStandalone } from '../lib/standalone';
 import { APP_VERSION } from '../lib/version';
 import { Z } from '../lib/z';
 import { useAuth } from '../store/auth';
@@ -225,18 +226,26 @@ export function AccountMenu() {
                 <span className="block text-xs text-red-600">xóa vĩnh viễn trên máy chủ</span>
               </span>
             </button>
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                pick();
-                setInstalling(true);
-              }}
-              className={`${menuItemCls('default')} items-center font-medium text-slate-700`}
-            >
-              <Smartphone size={16} aria-hidden="true" />
-              Cài lên màn hình chính
-            </button>
+            {/* Already opened from the home-screen icon: the steps cannot apply (review
+                PR #82). Otherwise ruled off from "Xóa tài khoản…" above, so a slightly-off
+                tap on this everyday item never lands on the irreversible one. */}
+            {!isStandalone() && (
+              <>
+                <div className="my-1 border-t border-slate-100" role="separator" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    pick();
+                    setInstalling(true);
+                  }}
+                  className={`${menuItemCls('default')} items-center font-medium text-slate-700`}
+                >
+                  <Smartphone size={16} aria-hidden="true" />
+                  Cài lên màn hình chính
+                </button>
+              </>
+            )}
           </div>
           {/* Outside role="menu" (review PR #27): a menu owns menuitems only — plain text
               in it is flagged by a11y checkers and read as part of the menu. */}

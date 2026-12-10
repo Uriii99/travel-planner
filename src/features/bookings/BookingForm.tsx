@@ -270,10 +270,16 @@ export function BookingForm({
             </div>
           </div>
 
+          {spreadHint && (
+            <p className="-mt-2 text-xs text-slate-500 tabular-nums" data-testid="spread-hint">
+              {spreadHint}
+            </p>
+          )}
+
           {/* Same test as toBookingInput keeps the method by: a price that reads as more
               than 0 — "0" or an unreadable price would show a choice that is then dropped. */}
           {typed ? (
-            <div role="group" aria-labelledby="bk-pay-label" className="mt-3">
+            <div role="group" aria-labelledby="bk-pay-label">
               <p id="bk-pay-label" className={labelCls}>
                 Thanh toán bằng <span className="font-normal text-slate-500">(tuỳ chọn)</span>
               </p>
@@ -292,12 +298,6 @@ export function BookingForm({
               </div>
             </div>
           ) : null}
-
-          {spreadHint && (
-            <p className="-mt-2 text-xs text-slate-500 tabular-nums" data-testid="spread-hint">
-              {spreadHint}
-            </p>
-          )}
 
           <div>
             <span className={labelCls}>

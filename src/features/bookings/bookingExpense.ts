@@ -46,8 +46,10 @@ export function bookingExpenseAction(
   bookingId: string,
   cost: number,
   title: string,
-  /** Opens the expense's edit form on the trip page (plan #79). Absent: no Sửa button. */
-  onEdit?: (expenseId: string) => void,
+  /** The trip page's "open this expense's edit form" (plan #79), asked for when "Ghi chi"
+   *  is tapped: that can be after the page has gone (the action is `keep`), and then it
+   *  returns undefined — no "Sửa" that would open nothing (review PR #82). */
+  editor?: () => ((expenseId: string) => void) | undefined,
 ) {
   return {
     label: `Ghi chi ${formatVnd(cost)}`,
@@ -86,12 +88,13 @@ export function bookingExpenseAction(
       const r = out.result;
       if (r === 'ok') {
         const id = expenseId;
+        const edit = editor?.();
         const label = method ? ` · ${PAYMENT_METHOD_LABEL[method]}` : '';
         showToast(
           `Đã ghi chi ${formatVnd(amount)} cho “${title}”${label}`,
           () =>
             update((t) => (id && t.expenses.some((e) => e.id === id) ? deleteExpense(t, id) : t)),
-          id && onEdit ? { label: 'Sửa', onClick: () => onEdit(id) } : undefined,
+          id && edit ? { label: 'Sửa', onClick: () => edit(id) } : undefined,
         );
       } else if (r === 'full') showToast('Không ghi được — đã đủ số khoản chi tối đa');
       else if (r === 'linked') showToast('Khoản chi của đặt chỗ này đã được ghi rồi');
@@ -282,7 +285,9 @@ export function announceLinkedChange(
     const was = bookingExpenseFields(booking);
     const now = bookingExpenseFields(edited);
     if (keys.some((k) => was[k] !== now[k]))
-      showToast(`Khoản chi ${formatVnd(after.amount)} giữ nguyên phần bạn đã tự sửa`);
+      showToast(
+        `Khoản chi ${formatVnd(after.amount)} giữ nguyên phần bạn đã tự sửa${methodKept ? ` · ${keptText}` : ''}`,
+      );
     else if (methodKept) showToast(`Khoản chi ${formatVnd(after.amount)} ${keptText}`);
     return;
   }

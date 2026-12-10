@@ -1,4 +1,5 @@
 import { X } from 'lucide-react';
+import { useRef } from 'react';
 import { Z } from '../lib/z';
 import { dismissToast, useToast } from '../store/toast';
 
@@ -13,6 +14,7 @@ const TOAST_RAISED_DESKTOP = 'lg:bottom-24';
 export function Toaster() {
   const toast = useToast((s) => s.toast);
   const raised = useToast((s) => s.raised);
+  const undoRef = useRef<HTMLButtonElement>(null);
   if (!toast) return null;
   // Two actions (e.g. "Sửa" + "Hoàn tác") go on their own row: on a 320 px phone three
   // shrink-0 items would leave the message a 9 px column (#80). One action keeps the layout.
@@ -20,13 +22,19 @@ export function Toaster() {
   const actionButton = toast.action && (
     <button
       type="button"
-      onClick={() => {
+      onClick={(ev) => {
+        const hadFocus = document.activeElement === ev.currentTarget;
         toast.action?.onClick();
         // Keep the toast — only Xem goes: "Hoàn tác" must survive the jump to the item
         // (that is exactly when the user may spot a wrong add). It still auto-hides on
         // its usual timer (review UI-6 round 8).
-        if (useToast.getState().toast?.id === toast.id)
+        if (useToast.getState().toast?.id === toast.id) {
+          // The pressed button goes away: if it held focus, hand it to "Hoàn tác" (still
+          // mounted) before a dialog the action opens records its opener — or closing that
+          // dialog drops focus on <body> (review PR #82).
           useToast.setState({ toast: { ...toast, action: undefined } });
+          if (hadFocus) undoRef.current?.focus({ preventScroll: true });
+        }
       }}
       className="shrink-0 rounded-chip px-2 py-1 font-semibold text-brand-200 outline-none hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-brand-200"
     >
@@ -35,6 +43,7 @@ export function Toaster() {
   );
   const undoButton = toast.undo && (
     <button
+      ref={undoRef}
       type="button"
       onClick={() => {
         toast.undo?.();

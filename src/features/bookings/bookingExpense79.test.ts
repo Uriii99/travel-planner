@@ -28,10 +28,10 @@ function setup(): { get: () => Trip; update: (fn: (t: Trip) => Trip) => void; id
 }
 
 describe('#79 (a) · "Ghi chi" toast names the payment method and offers "Sửa"', () => {
-  it('the success toast says the method and carries a "Sửa" action when onEdit is given', () => {
+  it('the success toast says the method and carries a "Sửa" action while the page editor is there', () => {
     const s = setup();
     const onEdit = (expenseId: string) => expect(expenseId).toBeTruthy();
-    bookingExpenseAction(s.update, s.id, 900000, 'Thuê xe máy Phú Quốc', onEdit).onClick();
+    bookingExpenseAction(s.update, s.id, 900000, 'Thuê xe máy Phú Quốc', () => onEdit).onClick();
     const toast = useToast.getState().toast!;
     expect(toast.message).toBe('Đã ghi chi 900.000đ cho “Thuê xe máy Phú Quốc” · Tiền mặt');
     expect(toast.action?.label).toBe('Sửa');
