@@ -1004,9 +1004,10 @@ function Itinerary({
                 <p className="mr-auto text-sm text-slate-500">Chưa có hoạt động trong ngày này.</p>
                 {/* #77: one group, so a narrow row wraps both buttons together under the
                     text instead of splitting them. On a phone the tighter side padding fits
-                    both on one row from ~375 px; narrower, they stack on the left, so labels
-                    never squeeze to two lines and the floating "+" on the right stays clear. */}
-                <div className="flex flex-wrap gap-2">
+                    both on one row from ~375 px; narrower, they stack centred in the box, so
+                    labels never squeeze to two lines and the floating "+" on the right stays
+                    clear. */}
+                <div className="flex flex-wrap justify-center gap-2">
                   <button
                     type="button"
                     data-add-activity=""
