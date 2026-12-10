@@ -154,6 +154,32 @@ describe('<UpdatePrompt> when the server refuses this build (#74)', () => {
     expect(sw.updateServiceWorker).not.toHaveBeenCalled();
   });
 
+  // Review PR #75: with a service worker, a reload without a newer one waiting loads the
+  // same old build again — say so instead, and let the user try again.
+  it('"Cập nhật" with no newer worker found does not reload; it says so and can be tapped again', async () => {
+    useSync.setState({ mustUpdate: true });
+    render(<UpdatePrompt />);
+    const button = screen.getByRole('button', { name: 'Cập nhật' });
+    fireEvent.click(button);
+    await vi.waitFor(() => expect(screen.getByText(/Chưa tải được bản mới/)).toBeDefined());
+    expect(reloadPage).not.toHaveBeenCalled();
+    expect(sw.updateServiceWorker).not.toHaveBeenCalled();
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('"Cập nhật" with no service worker at all reloads (nothing caches the old build)', async () => {
+    const saved = sw.registration;
+    sw.registration = undefined as unknown as typeof sw.registration;
+    try {
+      useSync.setState({ mustUpdate: true });
+      render(<UpdatePrompt />);
+      fireEvent.click(screen.getByRole('button', { name: 'Cập nhật' }));
+      await vi.waitFor(() => expect(reloadPage).toHaveBeenCalled());
+    } finally {
+      sw.registration = saved;
+    }
+  });
+
   // Review PR #75: update() resolves while the new worker is still installing — reloading
   // then lands on the same old build and the bar comes back.
   it('"Cập nhật" waits for a new worker that is still installing, then activates it', async () => {

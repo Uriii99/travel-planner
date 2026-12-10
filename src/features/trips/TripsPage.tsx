@@ -89,7 +89,10 @@ export function TripsPage() {
   const [importing, setImporting] = useState(false);
   const [editing, setEditing] = useState<Editing>(null);
   const [deleting, setDeleting] = useState<Trip | null>(null);
-  const [duplicating, setDuplicating] = useState<Trip | null>(null);
+  // The id, not a copy: the dialog and the duplicate read the trip as it is NOW — a pull
+  // may change it while the dialog is open, and a deleted trip closes it (review PR #75).
+  const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
+  const duplicating = trips.find((t) => t.id === duplicatingId) ?? null;
   const [showPast, setShowPast] = useState(false);
   const today = todayInVietnam();
   const sorted = sortTrips(trips, today);
@@ -115,7 +118,7 @@ export function TripsPage() {
       deleteTrip(copy.id),
     );
   };
-  const askDuplicate = (trip: Trip) => setDuplicating(trip);
+  const askDuplicate = (trip: Trip) => setDuplicatingId(trip.id);
   const exportOne = (trip: Trip) =>
     downloadText(`${safeFilename(trip.name)}.json`, exportTripJson(trip), 'application/json');
 
@@ -282,10 +285,10 @@ export function TripsPage() {
         <DuplicateTripDialog
           key={duplicating.id}
           trip={duplicating}
-          onClose={() => setDuplicating(null)}
+          onClose={() => setDuplicatingId(null)}
           onConfirm={(keep, startDate, endDate, shift) => {
             duplicateOne(duplicating, keep, startDate, endDate, shift);
-            setDuplicating(null);
+            setDuplicatingId(null);
           }}
         />
       )}

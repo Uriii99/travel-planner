@@ -440,6 +440,8 @@ describe('<DateInput> says why a typed date is refused (#71)', () => {
     const msg = screen.getByText('Ngày dạng dd/mm/yyyy (vd 14/12/2026)');
     expect(field().getAttribute('aria-invalid')).toBe('true');
     expect(field().getAttribute('aria-describedby')).toBe(msg.id);
+    // Announced when it appears: focus has already left the field (review PR #75).
+    expect(msg.getAttribute('role')).toBe('alert');
     expect(onValidityChange).toHaveBeenLastCalledWith(false);
   });
 

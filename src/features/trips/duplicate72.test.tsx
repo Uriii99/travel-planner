@@ -4,7 +4,7 @@
  * money logged from its bookings; shift + warning step); the copy never carries booking
  * codes. A priced booking shows "Ghi chi" or "Đã ghi chi".
  */
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BookingsView } from '../bookings/BookingsView';
 import { useAuth } from '../../store/auth';
@@ -301,5 +301,39 @@ describe('review PR #75 · duplicate dialog', () => {
     useTrips.setState({ trips: [withHotel(false)], hydrated: true });
     const dlg = open();
     expect(within(dlg).queryByRole('group', { name: 'Chế độ nhân bản' })).toBeNull();
+  });
+
+  it('a kept expense spread past a shortened end is counted outside the range', () => {
+    // The kept hotel expense starts 01/03 and is spread over 2 nights (01–02/03).
+    useTrips.setState({ trips: [withHotel(true)], hydrated: true });
+    const dlg = open();
+    fireEvent.click(within(dlg).getByRole('radio', { name: /Giữ các khoản đã ghi chi/ }));
+    type(within(dlg).getByLabelText('Ngày kết thúc'), '01/03/2099');
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Nhân bản' }));
+    expect(within(dlg).getByRole('alert').textContent).toContain('1 khoản ghi chi');
+  });
+
+  it('confirming copies the trip as it is now, not as it was when the dialog opened', () => {
+    useTrips.setState({ trips: [withHotel(false)], hydrated: true });
+    const dlg = open();
+    // A pull brings in a booking added on another device while the dialog is open.
+    act(() => {
+      useTrips.setState((st) => ({
+        trips: st.trips.map((t) =>
+          addBooking(t, { type: 'bus', title: 'Xe khách', start: '2099-03-02T06:30' }),
+        ),
+      }));
+    });
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Nhân bản' }));
+    expect(useTrips.getState().trips[1]!.bookings.map((b) => b.title)).toContain('Xe khách');
+  });
+
+  it('closes when the trip is deleted while the dialog is open', () => {
+    useTrips.setState({ trips: [withHotel(false)], hydrated: true });
+    open();
+    act(() => {
+      useTrips.setState({ trips: [] });
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

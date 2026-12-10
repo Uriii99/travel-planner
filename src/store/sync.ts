@@ -275,7 +275,7 @@ async function drainQueue() {
       } catch (err) {
         if (err instanceof ApiError && err.status === 426) {
           // An older build than the data: retrying cannot help. Stop; the app asks to update.
-          useSync.setState({ mustUpdate: true });
+          markMustUpdate();
           break;
         }
         if (err instanceof ApiError && err.status === 401) {
@@ -361,8 +361,15 @@ type PullMsg =
   | { type: 'pull'; on: boolean }
   | { type: 'pulled'; unfetched: string[] }
   | { type: 'pullFailed' }
+  | { type: 'mustUpdate' }
   | { type: 'ask' };
 let pullChannel: BroadcastChannel | null = null;
+/** The server refused this build (426). Only the leader syncs, so the other tabs are told
+ *  too — each shows the update bar, not a network error (review PR #75). */
+function markMustUpdate() {
+  useSync.setState({ mustUpdate: true });
+  pullChannel?.postMessage({ type: 'mustUpdate' } satisfies PullMsg);
+}
 /** The leader's first-pull flag, also told to follower tabs (they never pull themselves). */
 function setFirstPull(on: boolean) {
   useSync.setState({ pulling: on });
@@ -395,7 +402,11 @@ function listenForPull() {
         );
     } else if (e.data.type === 'pullFailed') {
       if (!isLeader) useSync.setState({ pullFailed: true });
+    } else if (e.data.type === 'mustUpdate') {
+      if (!isLeader) useSync.setState({ mustUpdate: true });
     } else if (isLeader) {
+      if (useSync.getState().mustUpdate)
+        pullChannel?.postMessage({ type: 'mustUpdate' } satisfies PullMsg);
       if (useSync.getState().pulling)
         pullChannel?.postMessage({ type: 'pull', on: true } satisfies PullMsg);
       if (pulledOnce) postPulled();
@@ -448,7 +459,7 @@ async function initialSync() {
       if (first) setFirstPull(false);
     } catch (err) {
       const outdated = err instanceof ApiError && err.status === 426;
-      if (outdated) useSync.setState({ mustUpdate: true });
+      if (outdated) markMustUpdate();
       if (err instanceof ApiError && err.status === 401)
         void useAuth.getState().expireUnlessRotated(); // see drainQueue
       else {

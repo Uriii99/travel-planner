@@ -18,6 +18,9 @@ const MIN_CHECK_GAP_MS = 5 * 60 * 1000;
  *  (another tab already activated it, or the browser dropped the waiting worker), reload
  *  anyway after this long instead of spinning forever (review PR #23). */
 const RELOAD_FALLBACK_MS = 5000;
+/** "Cập nhật" waits this long for a new worker that is still installing (slow download),
+ *  then says it is not ready instead of spinning forever (review PR #75). */
+const INSTALL_WAIT_MS = 20_000;
 
 // One set of checks per page, even if registration runs twice (StrictMode in dev).
 let checkTimer: ReturnType<typeof setInterval> | undefined;
@@ -43,6 +46,8 @@ function checkForUpdate(registration: ServiceWorkerRegistration, force = false) 
  */
 export function UpdatePrompt() {
   const [reloading, setReloading] = useState(false);
+  // "Cập nhật" found no newer build ready: say so, and let the user try again later.
+  const [notReady, setNotReady] = useState(false);
   const registration = useRef<ServiceWorkerRegistration | undefined>(undefined);
   const mustUpdate = useSync((s) => s.mustUpdate);
   const {
@@ -63,24 +68,36 @@ export function UpdatePrompt() {
   });
 
   if (!needRefresh && !mustUpdate) return null;
-  const refreshNow = async () => {
+  /** True once the update is under way (a reload follows); false when no newer build is
+   *  ready — reloading then would load this same build from the service worker cache. */
+  const refreshNow = async (): Promise<boolean> => {
     const reg = registration.current;
-    await reg?.update().catch(() => {});
+    // No service worker: nothing caches the old build, a plain reload fetches the new one.
+    if (!reg) {
+      reloadPage();
+      return true;
+    }
+    await reg.update().catch(() => {});
     // update() resolves once the new sw.js is found, usually still installing. Reloading
     // then would land on the same old build again (review PR #75): wait until it is done.
-    const installing = reg?.installing;
+    const installing = reg.installing;
     if (installing)
       await new Promise<void>((done) => {
-        const check = () => {
-          if (installing.state === 'installing') return;
+        const finish = () => {
+          clearTimeout(timer);
           installing.removeEventListener('statechange', check);
           done();
         };
+        const check = () => {
+          if (installing.state !== 'installing') finish();
+        };
+        const timer = setTimeout(finish, INSTALL_WAIT_MS);
         installing.addEventListener('statechange', check);
         check();
       });
-    if (reg?.waiting) void updateServiceWorker(true);
-    else reloadPage();
+    if (!reg.waiting) return false;
+    void updateServiceWorker(true);
+    return true;
   };
   return (
     <div
@@ -98,7 +115,9 @@ export function UpdatePrompt() {
         <p className="min-w-0 flex-1 text-sm font-medium text-slate-800">
           Cần cập nhật để đồng bộ
           <span className="block text-xs font-normal text-slate-600">
-            Dữ liệu trên máy vẫn giữ, chưa gửi đi.
+            {notReady
+              ? 'Chưa tải được bản mới — kiểm tra mạng rồi thử lại sau ít phút.'
+              : 'Dữ liệu trên máy vẫn giữ, chưa gửi đi.'}
           </span>
         </p>
       ) : (
@@ -114,13 +133,19 @@ export function UpdatePrompt() {
         loading={reloading}
         onClick={() => {
           setReloading(true);
+          setNotReady(false);
           // The fallback reload starts once the new worker is asked to take over — not while
           // it is still installing, which would reload onto the old build (review PR #75).
           const fallback = () => setTimeout(reloadPage, RELOAD_FALLBACK_MS);
           if (needRefresh) {
             void updateServiceWorker(true);
             fallback();
-          } else void refreshNow().then(fallback);
+          } else
+            void refreshNow().then((started) => {
+              if (started) return fallback();
+              setReloading(false);
+              setNotReady(true);
+            });
         }}
       >
         {mustUpdate ? 'Cập nhật' : 'Tải lại'}

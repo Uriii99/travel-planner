@@ -293,6 +293,38 @@ describe('first-sync skeleton flag (review PR #55)', () => {
     });
   });
 
+  // Review PR #75: only the leader syncs, so "update the app" is told to the other tabs.
+  it('a 426 is told to other tabs, also to one that asks later', async () => {
+    const s = await loadStores();
+    reset = s.sync._resetSyncForTests;
+    s.useTrips.setState({ trips: [], hydrated: true });
+    s.useAuth.setState({ status: 'authed', user: { id: 'u1', username: 'alice' } });
+    const { api, ApiError } = await import('../lib/api');
+    vi.mocked(api.listTrips).mockRejectedValueOnce(new ApiError(426, 'upgrade'));
+    const heard: unknown[] = [];
+    const tab = otherTab();
+    tab.onmessage = (e) => heard.push(e.data);
+    s.sync.startSync();
+    await flush();
+    expect(heard).toContainEqual({ type: 'mustUpdate' });
+    heard.length = 0;
+    tab.postMessage({ type: 'ask' });
+    await flush();
+    expect(heard).toContainEqual({ type: 'mustUpdate' });
+  });
+
+  it('a follower tab asks to update when the leader is told so', async () => {
+    vi.stubGlobal('navigator', { ...navigator, onLine: true, locks: followerLocks });
+    const s = await loadStores();
+    reset = s.sync._resetSyncForTests;
+    s.useTrips.setState({ trips: [], hydrated: true });
+    s.useAuth.setState({ status: 'authed', user: { id: 'u1', username: 'alice' } });
+    s.sync.startSync();
+    otherTab().postMessage({ type: 'mustUpdate' });
+    await flush();
+    expect(s.sync.useSync.getState().mustUpdate).toBe(true);
+  });
+
   // Review PR #70: a follower never sees the leader's lastError — the failure is told.
   it('a failed first pull is told to other tabs, also to one that asks later', async () => {
     const s = await loadStores();

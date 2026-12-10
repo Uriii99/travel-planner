@@ -254,7 +254,9 @@ export function DateInput({
         </span>
       )}
       {bad && err && (
-        <span id={errorId} className="basis-full text-xs font-medium text-red-600">
+        // role="alert": shown on blur, when focus has already moved on — announce it then,
+        // like the min note above (review PR #75).
+        <span id={errorId} role="alert" className="basis-full text-xs font-medium text-red-600">
           {err}
         </span>
       )}

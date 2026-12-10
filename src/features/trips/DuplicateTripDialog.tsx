@@ -67,8 +67,10 @@ export function DuplicateTripDialog({
   ).length;
   const copiedMoney = keep ? linked : [];
   const outsideMoney = copiedMoney.filter((e) => {
-    const d = doShift ? addDays(e.date, offset) : e.date;
-    return d < start || d > end;
+    const first = doShift ? addDays(e.date, offset) : e.date;
+    // A spread entry (a hotel, per night) also covers its later days (review PR #75).
+    const last = addDays(first, (e.spreadDays ?? 1) - 1);
+    return first < start || last > end;
   }).length;
   const lost = moved ? daysLostByShift(trip, start, end) : [];
   // Without the shift, an activity named like a booking lands on the new date while the
