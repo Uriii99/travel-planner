@@ -4,15 +4,22 @@ import { Dialog } from '../../components/Dialog';
 import { MoneyInput } from '../../components/MoneyInput';
 import { OutsideRangeNote } from '../../components/OutsideRangeNote';
 import { pickerCls } from '../../components/ui';
-import { todayInVietnam } from '../../lib/dates';
+import { addDays, formatDayMonth, todayInVietnam } from '../../lib/dates';
+import { isOutsideTrip } from '../../lib/tripRange';
 import { formatVnd, readMoney } from '../../lib/money';
+import { useTimeFields } from '../../lib/useTimeFields';
 import { showToast } from '../../store/toast';
 import { addExpense, deleteExpense, roomFor, updateExpense } from '../../store/tripOps';
 import { isValidDate } from '../../types/tripSchema';
+import { LIMITS } from '../../types/limits';
+import { perDayText, spreadUnitOf } from '../bookings/bookingExpense';
+import { isFixed } from '../../lib/expenseGroups';
+import { bookingSpreadDays } from '../../lib/bookingSpread';
 import {
   EXPENSE_CATEGORIES,
   EXPENSE_CATEGORY_ICON,
   EXPENSE_CATEGORY_LABEL,
+  knownCategory,
   PAYMENT_METHODS,
   PAYMENT_METHOD_LABEL,
 } from './categories';
@@ -23,6 +30,8 @@ import type { Expense, ExpenseCategory, PaymentMethod, Trip } from '../../types/
 export type ExpensePrefill = {
   activityId?: string;
   category?: ExpenseCategory;
+  /** Day a quick entry starts on (a day's own "+ Thêm chi tiêu"); default today. */
+  date?: string;
   edit?: Expense;
 };
 
@@ -55,8 +64,27 @@ export function ExpenseForm({
     editing?.category ?? prefill.category ?? 'food',
   );
   const [method, setMethod] = useState<PaymentMethod>(editing?.paymentMethod ?? rememberedMethod());
-  const [date, setDate] = useState(editing?.date ?? todayInVietnam());
+  const [date, setDate] = useState(editing?.date ?? prefill.date ?? todayInVietnam());
   const [note, setNote] = useState(editing?.note ?? '');
+  const linked = editing?.bookingId
+    ? trip.bookings.find((b) => b.id === editing.bookingId)
+    : undefined;
+  // "Chia đều cho N ngày" (mockup booking-rental-split §2): one payment the report and
+  // "Hôm nay" spread over N days from the entry's date. 1 = not spread (stored as absent).
+  // A legacy linked entry (logged before spreading, no flag yet) starts at its booking's
+  // split — saving stores the flag, after which a missing spread means "off by hand"
+  // (followsBooking), so a plain note edit must not turn the split off (review PR #70).
+  const [spread, setSpread] = useState(() =>
+    String(
+      editing?.spreadDays ??
+        (linked && editing?.fixed === undefined ? (bookingSpreadDays(linked) ?? 1) : 1),
+    ),
+  );
+  // "đêm" for a hotel booking or an unlinked stay, "ngày" otherwise (decision #8).
+  const unit = spreadUnitOf({ category, bookingId: editing?.bookingId }, trip.bookings);
+  // "Khoản cố định" (mockup expense-groups §4): left out of "Phát sinh mỗi ngày". An entry
+  // logged from a booking comes ticked; a hand entry starts unticked.
+  const [fixed, setFixed] = useState(editing ? isFixed(editing) : false);
 
   const { amount } = readMoney(raw);
   // Mirror the server schema exactly — a bad value here bricks sync for the whole trip
@@ -64,10 +92,13 @@ export function ExpenseForm({
   const dateOk = isValidDate(date);
   // A new entry needs room under the schema cap (see roomFor); edits never grow the list.
   const full = !editing && roomFor.expenses(trip) === 0;
-  const canSave = amount !== null && amount > 0 && dateOk && !full;
+  const spreadDays = /^\d{1,2}$/.test(spread.trim()) ? Number(spread.trim()) : NaN;
+  const spreadOk = spreadDays >= 1 && spreadDays <= LIMITS.spreadDays;
+  const canSave = amount !== null && amount > 0 && dateOk && spreadOk && !full;
 
+  const times = useTimeFields();
   const save = () => {
-    if (!canSave) return;
+    if (!canSave || times.blockSave()) return;
     try {
       rememberMethod(method);
     } catch {
@@ -80,6 +111,9 @@ export function ExpenseForm({
       paymentMethod: method,
       note: note.trim() || undefined,
       activityId: editing?.activityId ?? prefill.activityId,
+      spreadDays: spreadDays >= 2 ? spreadDays : undefined,
+      // Unticked on a linked entry must be stored: without a flag, the link reads as fixed.
+      fixed: fixed ? true : editing?.bookingId ? false : undefined,
     };
     if (editing) {
       updateTrip(trip.id, (t) => updateExpense(t, editing.id, input));
@@ -134,9 +168,9 @@ export function ExpenseForm({
                 key={c}
                 type="button"
                 onClick={() => setCategory(c)}
-                aria-pressed={category === c}
+                aria-pressed={knownCategory(category) === c}
                 className={`flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs ${pickerCls(
-                  category === c,
+                  knownCategory(category) === c,
                 )}`}
               >
                 <Icon size={20} aria-hidden="true" />
@@ -171,6 +205,7 @@ export function ExpenseForm({
             <DateInput
               id="exp-date"
               value={date}
+              onValidityChange={times.track('exp-date')}
               onChange={setDate}
               className={`mt-1 w-full rounded-btn border px-3 py-2.5 text-sm outline-none focus:border-brand-500 ${dateOk ? 'border-field' : 'border-red-400'}`}
             />
@@ -193,6 +228,77 @@ export function ExpenseForm({
             />
           </div>
         </div>
+
+        <div className="mt-3">
+          <label className="text-sm font-medium" htmlFor="exp-spread">
+            Chia đều cho
+          </label>
+          <div className="mt-1 flex items-center gap-2">
+            <input
+              id="exp-spread"
+              inputMode="numeric"
+              value={spread}
+              maxLength={2}
+              onChange={(e) => setSpread(e.target.value)}
+              aria-describedby="exp-spread-hint"
+              aria-invalid={!spreadOk}
+              className={`w-20 rounded-btn border px-3 py-2.5 text-center text-sm tabular-nums outline-none focus:border-brand-500 ${spreadOk ? 'border-field' : 'border-red-400'}`}
+            />
+            <span className="text-sm text-slate-600">{unit}</span>
+          </div>
+          <p
+            id="exp-spread-hint"
+            className={`mt-0.5 text-xs ${spreadOk ? 'text-slate-500' : 'font-medium text-red-600'}`}
+          >
+            {!spreadOk
+              ? `Từ 1 đến ${LIMITS.spreadDays} ${unit}`
+              : spreadDays >= 2 && dateOk
+                ? `${formatDayMonth(date)}–${formatDayMonth(addDays(date, spreadDays - 1))}${
+                    amount ? ` · ${perDayText(amount, spreadDays, unit)}` : ''
+                  }${
+                    // Days past the return are outside the trip (review PR #64).
+                    addDays(date, spreadDays - 1) > trip.endDate
+                      ? ` · quá ngày về ${formatDayMonth(trip.endDate)}`
+                      : ''
+                  }`
+                : 'Trả một lần cho nhiều ngày (khách sạn, thuê xe) — báo cáo chia đều theo ngày.'}
+          </p>
+        </div>
+
+        <label className="mt-3 flex min-h-11 cursor-pointer items-start gap-3 rounded-btn py-1.5">
+          <input
+            type="checkbox"
+            checked={fixed}
+            onChange={(e) => setFixed(e.target.checked)}
+            aria-describedby="exp-fixed-hint"
+            className="mt-0.5 h-5 w-5 shrink-0 accent-brand-600"
+          />
+          <span>
+            <span className="block text-sm font-medium">Khoản cố định</span>
+            <span id="exp-fixed-hint" className="block text-xs text-slate-500">
+              Không tính vào “Phát sinh mỗi ngày”.{' '}
+              {fixed
+                ? editing?.bookingId
+                  ? 'Khoản ghi từ Đặt chỗ được tick sẵn.'
+                  : ''
+                : `Không tick: khoản này thuộc nhóm ${
+                    dateOk && isOutsideTrip(trip, date)
+                      ? `Ngoài kế hoạch vì ngày ${date < trip.startDate ? 'trước' : 'sau'} chuyến`
+                      : 'Phát sinh'
+                  }.`}
+            </span>
+          </span>
+        </label>
+
+        {/* Review PR #64: the next price / date / type edit of the booking moves the fields
+            here that still hold the booking's value; a field edited by hand is kept
+            (followsBooking) — say so before the user relies on it. */}
+        {linked && (
+          <p className="mt-3 rounded-btn bg-slate-50 px-3 py-2 text-xs text-slate-600">
+            Khoản này đi theo đặt chỗ “{linked.title}”: sửa giá, ngày hoặc loại của đặt chỗ sẽ cập
+            nhật lại số tiền, ngày, danh mục và số ngày chia ở đây — trừ ô bạn đã tự sửa.
+          </p>
+        )}
 
         {full && (
           <p role="alert" className="mt-3 text-sm font-medium text-red-600">

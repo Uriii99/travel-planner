@@ -7,8 +7,8 @@
  * "Hành lý" → "Chuẩn bị" rename on the user-facing spots not already covered elsewhere.
  * All data invented.
  */
-import { cleanup, render, screen, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stubDialog, stubMatchMedia } from '../../test/jsdom';
 import { createTrip } from '../../store/tripOps';
 import { useTrips } from '../../store/trips';
@@ -50,13 +50,14 @@ describe('F15 — booking form labels', () => {
     expect(screen.getByText('Địa điểm')).toBeDefined();
   });
 
-  it('type picker is roomy: 3 columns on phones, 5 from sm up, no sub-caption text', () => {
+  it('type picker: 3 equal columns at every width, labels never wrap, no sub-caption text', () => {
     render(<BookingForm trip={trip()} onSave={() => {}} onClose={() => {}} />);
     const group = screen.getByRole('group', { name: 'Loại đặt chỗ' });
     expect(group.className).toContain('grid-cols-3');
-    expect(group.className).toContain('sm:grid-cols-5');
+    expect(group.className).not.toContain('sm:grid-cols-6');
     for (const btn of within(group).getAllByRole('button')) {
       expect(btn.className).toContain('min-h-11');
+      expect(btn.className).toContain('whitespace-nowrap');
       expect(btn.className).not.toContain('text-xs');
     }
   });
@@ -94,5 +95,25 @@ describe('F22 — 404 page', () => {
     const home = screen.getByRole('link', { name: 'Về danh sách kế hoạch' });
     expect(home.getAttribute('href')).toBe('/');
     expect(home.className).toContain('bg-brand-400'); // a real button, not a bare text link
+  });
+});
+
+describe('#71 · a typed end date that is not a date blocks the save', () => {
+  it('"ss" in the hotel end date: nothing is saved and the message says the format', () => {
+    const onSave = vi.fn();
+    render(<BookingForm trip={trip()} onSave={onSave} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Khách sạn' }));
+    fireEvent.change(screen.getByLabelText('Tên (vd VN245 HN–Đà Nẵng)'), {
+      target: { value: 'Meek House' },
+    });
+    fireEvent.change(screen.getByLabelText('Nhận phòng — ngày'), {
+      target: { value: '14/12/2099' },
+    });
+    fireEvent.blur(screen.getByLabelText('Nhận phòng — ngày'));
+    fireEvent.change(screen.getByLabelText('Trả phòng — ngày'), { target: { value: 'ss' } });
+    fireEvent.blur(screen.getByLabelText('Trả phòng — ngày'));
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm' }));
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.getByText('Ngày dạng dd/mm/yyyy (vd 14/12/2026)')).toBeDefined();
   });
 });

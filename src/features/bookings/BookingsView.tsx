@@ -1,48 +1,44 @@
 import {
   ArrowRight,
-  Bus,
   Check,
   ChevronDown,
   Copy,
-  Hotel,
   MapPin,
   Pencil,
-  Plane,
   Plus,
   Ticket,
   TriangleAlert,
-  TrainFront,
   Trash2,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Chip } from '../../components/Chip';
 import { EmptyState } from '../../components/EmptyState';
 import { btnPrimary, CARD_CLS } from '../../components/ui';
-import { daysBetween, formatDayMonth, nowInVietnamLocal, weekdayVi } from '../../lib/dates';
+import { formatDayMonth, nowInVietnamLocal, weekdayVi } from '../../lib/dates';
+import { bookingDays, isStayLike } from '../../lib/bookingSpread';
 import { googleMapsUrl } from '../../lib/maps';
 import { formatVnd } from '../../lib/money';
 import { bookingOutsideTrip } from '../../lib/tripRange';
 import {
   addBooking,
   deleteBooking,
+  deleteExpense,
   restoreBooking,
   roomFor,
   updateBooking,
 } from '../../store/tripOps';
 import { showToast, useToast } from '../../store/toast';
 import { useTrips } from '../../store/trips';
-import type { Booking, BookingType, Trip } from '../../types/trip';
+import type { Booking, Expense, Trip } from '../../types/trip';
 import { BookingForm } from './BookingForm';
-import { bookingExpenseAction } from './bookingExpense';
-import { BOOKING_TYPE_LABEL, splitBookings, timeOf } from './bookingTypes';
-
-const TYPE_ICON: Record<BookingType, typeof Plane> = {
-  flight: Plane,
-  train: TrainFront,
-  bus: Bus,
-  hotel: Hotel,
-  other: Ticket,
-};
+import { BOOKING_TYPE_ICON } from './bookingIcons';
+import {
+  announceLinkedChange,
+  bookingExpenseAction,
+  linkedChange,
+  type LinkedChange,
+} from './bookingExpense';
+import { BOOKING_TYPE_LABEL, knownType, splitBookings, timeOf } from './bookingTypes';
 
 /** "Thứ 3 10/03" from a date or datetime-local string. */
 const dayOf = (value: string): string => {
@@ -81,10 +77,13 @@ async function copyText(text: string): Promise<boolean> {
 export function BookingsView({
   trip,
   reveal = null,
+  onOpenExpense,
 }: {
   trip: Trip;
   /** TripPage's pending "Xem" target — used only to open "Đã qua" when it hides it. */
   reveal?: { tab: string; id: string; auto?: boolean } | null;
+  /** The "Đã ghi chi" chip: open the expense it stands for in the expenses tab. */
+  onOpenExpense?: (expenseId: string) => void;
 }) {
   const updateTrip = useTrips((s) => s.updateTrip);
   const [form, setForm] = useState<{ edit?: Booking } | null>(null);
@@ -119,14 +118,23 @@ export function BookingsView({
    * same pattern as expenses and activities). Focus moves to the neighbour card's
    * delete button so it does not fall to <body> with the removed one.
    */
-  const undoBatch = useRef<{ undo: () => void; items: Booking[] } | null>(null);
+  const undoBatch = useRef<{
+    undo: () => void;
+    items: { b: Booking; expenses: Expense[] }[];
+  } | null>(null);
   const removeBooking = (b: Booking) => {
     if (!trip.bookings.some((x) => x.id === b.id)) return;
     // Only cards actually on screen: a collapsed "Đã qua" renders none (review PR #55).
     const shown = [...upcoming, ...(pastOpen ? past : [])].map((x) => x.id);
     const neighbour: string | undefined =
       shown[shown.indexOf(b.id) + 1] ?? shown[shown.indexOf(b.id) - 1];
-    updateTrip(trip.id, (t) => deleteBooking(t, b.id));
+    // The expenses logged from it stay, unlinked (decision #6 C) — read from the store at
+    // delete time so the undo relinks exactly those.
+    let expenses: Expense[] = [];
+    updateTrip(trip.id, (t) => {
+      expenses = t.expenses.filter((e) => e.bookingId === b.id);
+      return deleteBooking(t, b.id);
+    });
     setTimeout(() => {
       const btn =
         (neighbour
@@ -138,22 +146,73 @@ export function BookingsView({
     });
     // One undo for deletes made while the previous delete's toast is up (see ExpensesView).
     const prev = undoBatch.current;
-    const items = prev && useToast.getState().toast?.undo === prev.undo ? [...prev.items, b] : [b];
+    const item = { b, expenses };
+    const items =
+      prev && useToast.getState().toast?.undo === prev.undo ? [...prev.items, item] : [item];
     const undo = () => {
       let lost = 0;
+      let lostPaid = 0;
       updateTrip(trip.id, (t) => {
         let next = t;
         for (const it of items) {
-          const r = restoreBooking(next, it);
-          if (r === next && !next.bookings.some((x) => x.id === it.id)) lost += 1;
+          const r = restoreBooking(next, it.b, it.expenses);
+          if (!r.bookings.some((x) => x.id === it.b.id)) {
+            // Booking cap full: its expenses stay out too.
+            lost += 1;
+            lostPaid += it.expenses.reduce((s, e) => s + e.amount, 0);
+          } else {
+            // Back in (or already back via sync) — but the expense list may have filled up
+            // meanwhile: say which money did not come back (review PR #64).
+            for (const e of it.expenses)
+              if (!r.expenses.some((x) => x.id === e.id)) lostPaid += e.amount;
+          }
           next = r;
         }
         return next;
       });
-      if (lost) showToast('Không hoàn tác được — đã đủ số đặt chỗ tối đa');
+      if (lost)
+        showToast(
+          lostPaid
+            ? `Không hoàn tác được — đã đủ số đặt chỗ tối đa (khoản chi ${formatVnd(lostPaid)} cũng chưa khôi phục)`
+            : 'Không hoàn tác được — đã đủ số đặt chỗ tối đa',
+        );
+      else if (lostPaid)
+        showToast(
+          `Không khôi phục được khoản chi ${formatVnd(lostPaid)} — đã đủ số khoản chi tối đa`,
+        );
     };
     undoBatch.current = { undo, items };
-    showToast(items.length > 1 ? `Đã xóa ${items.length} đặt chỗ` : `Đã xóa “${b.title}”`, undo);
+    // Every expense the batch unlinked, not just this delete's (review PR #64).
+    const kept = items.flatMap((it) => it.expenses);
+    const paid = kept.reduce((s, e) => s + e.amount, 0);
+    const what = items.length > 1 ? `${items.length} đặt chỗ` : `“${b.title}”`;
+    if (!kept.length) {
+      showToast(`Đã xóa ${what}`, undo);
+      return;
+    }
+    const ids = new Set(kept.map((e) => e.id));
+    showToast(
+      `Đã xóa ${what}. ${kept.length > 1 ? `${kept.length} khoản chi` : 'Khoản chi'} ${formatVnd(paid)} vẫn giữ`,
+      undo,
+      {
+        label: 'Xóa luôn',
+        // Touches only the store: still valid after leaving the trip page.
+        keep: true,
+        // Only entries still unlinked — one relinked or re-logged meanwhile is not touched.
+        // Money gone must stay reversible like every delete (review PR #70): a new toast
+        // says what left, and its "Hoàn tác" is the same one — restoreBooking brings the
+        // booking AND the deleted entries back.
+        onClick: () => {
+          const out = { gone: 0 };
+          updateTrip(trip.id, (t) => {
+            const gone = t.expenses.filter((e) => ids.has(e.id) && !e.bookingId);
+            out.gone = gone.reduce((s, e) => s + e.amount, 0);
+            return gone.reduce((next, e) => deleteExpense(next, e.id), t);
+          });
+          if (out.gone) showToast(`Đã xóa ${what} và khoản chi ${formatVnd(out.gone)}`, undo);
+        },
+      },
+    );
   };
 
   const card = (b: Booking) => (
@@ -161,6 +220,12 @@ export function BookingsView({
       key={b.id}
       b={b}
       outside={bookingOutsideTrip(trip, b)}
+      expenseId={trip.expenses.find((e) => e.bookingId === b.id)?.id}
+      onLogExpense={() =>
+        b.cost &&
+        bookingExpenseAction((fn) => updateTrip(trip.id, fn), b.id, b.cost, b.title).onClick()
+      }
+      onOpenExpense={onOpenExpense}
       onEdit={() => setForm({ edit: b })}
       onDelete={removeBooking}
     />
@@ -190,7 +255,7 @@ export function BookingsView({
         <EmptyState
           icon={Ticket}
           title="Chưa có đặt chỗ nào"
-          hint="Lưu vé xe/tàu/máy bay, khách sạn ở đây để thấy đúng ngày ở Lịch trình và Hôm nay."
+          hint="Lưu vé xe/tàu/máy bay, khách sạn, thuê xe ở đây để thấy đúng ngày ở Lịch trình và Hôm nay."
         />
       )}
 
@@ -226,8 +291,20 @@ export function BookingsView({
           onSave={(input) => {
             const editId = form.edit?.id;
             let addedId: string | undefined;
+            let change: LinkedChange | null = null;
+            let gone = false;
             updateTrip(trip.id, (t) => {
-              if (editId) return updateBooking(t, editId, input);
+              if (editId) {
+                // Deleted elsewhere (sync, another tab) while the form was open: do not bump
+                // the trip for nothing — say why the edit went nowhere (same as TripPage).
+                if (!t.bookings.some((b) => b.id === editId)) {
+                  gone = true;
+                  return t;
+                }
+                const next = updateBooking(t, editId, input);
+                change = linkedChange(t, next, editId);
+                return next;
+              }
               // Diff against the store's current list, not the last render's (same race
               // as the speed-dial path in TripPage).
               const before = new Set(t.bookings.map((b) => b.id));
@@ -235,6 +312,9 @@ export function BookingsView({
               if (next !== t) addedId = next.bookings.find((b) => !before.has(b.id))?.id;
               return next;
             });
+            // An expense logged from it followed the edit — say so, with undo.
+            if (gone) showToast('Không lưu được — đặt chỗ này đã bị xóa');
+            else if (editId) announceLinkedChange((fn) => updateTrip(trip.id, fn), change);
             // One-tap expense logging (owner decision — see bookingExpense.ts): only on
             // ADD, only when a price was typed. Edit never re-offers: the money reality
             // of an existing booking is the user's own to track.
@@ -271,16 +351,23 @@ export function BookingsView({
 function TicketCard({
   b,
   outside,
+  expenseId,
+  onLogExpense,
+  onOpenExpense,
   onEdit,
   onDelete,
 }: {
   b: Booking;
   /** Issue #61: a date falls outside the trip range — say so on the card. */
   outside: boolean;
+  /** The expense logged from this booking's price, if any. */
+  expenseId?: string;
+  onLogExpense: () => void;
+  onOpenExpense?: (expenseId: string) => void;
   onEdit: () => void;
   onDelete: (b: Booking) => void;
 }) {
-  const Icon = TYPE_ICON[b.type];
+  const Icon = BOOKING_TYPE_ICON[knownType(b.type)];
   const [copied, setCopied] = useState<'ok' | 'fail' | null>(null);
   const copy = async () => {
     if (!b.code) return;
@@ -290,6 +377,8 @@ function TicketCard({
   };
   const startTime = timeOf(b.start);
   const endTime = b.end ? timeOf(b.end) : '';
+  // Same count as the expense's spread and the form's cap note (decision #7).
+  const span = bookingDays(b);
 
   return (
     <article aria-label={b.title} data-reveal-id={b.id} className={`overflow-hidden ${CARD_CLS}`}>
@@ -301,7 +390,7 @@ function TicketCard({
             </span>
             <div className="min-w-0">
               <p className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
-                {BOOKING_TYPE_LABEL[b.type]}
+                {BOOKING_TYPE_LABEL[knownType(b.type)]}
                 {outside && (
                   <Chip tone="amber">
                     <TriangleAlert size={12} aria-hidden="true" />
@@ -332,10 +421,13 @@ function TicketCard({
           </div>
         </div>
 
-        {b.type === 'hotel' ? (
+        {isStayLike(b.type) ? (
+          // A stay and a rental read alike (mockup booking-rental-split §1): nights for a
+          // stay, days of use (pick-up and return day both count) for a rental.
           <div className="mt-2">
             <p className="text-sm text-slate-700" data-testid="stay-times">
-              Nhận phòng <b className="tabular-nums">{startTime || '—'}</b>
+              {b.type === 'rental' ? 'Nhận xe' : 'Nhận phòng'}{' '}
+              <b className="tabular-nums">{startTime || '—'}</b>
               {b.end && (
                 <>
                   {' '}
@@ -346,9 +438,7 @@ function TicketCard({
             <p className="text-xs text-slate-500">
               {dayOf(b.start)}
               {b.end && ` → ${dayOf(b.end)}`}
-              {b.end &&
-                daysBetween(b.start.slice(0, 10), b.end.slice(0, 10)) > 0 &&
-                ` · ${daysBetween(b.start.slice(0, 10), b.end.slice(0, 10))} đêm`}
+              {span > 0 && ` · ${span} ${b.type === 'rental' ? 'ngày' : 'đêm'}`}
             </p>
           </div>
         ) : (
@@ -387,7 +477,37 @@ function TicketCard({
               </a>
             )}
             {b.cost != null && b.cost > 0 && (
-              <span className="text-xs text-slate-500 tabular-nums">{formatVnd(b.cost)}</span>
+              <>
+                <span className="text-xs text-slate-500 tabular-nums">{formatVnd(b.cost)}</span>
+                {expenseId ? (
+                  <span className="flex min-h-11 items-center">
+                    <button
+                      type="button"
+                      onClick={() => onOpenExpense?.(expenseId)}
+                      className="flex items-center gap-1 rounded-chip bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700"
+                    >
+                      <Check size={13} aria-hidden="true" />
+                      Đã ghi chi
+                    </button>
+                  </span>
+                ) : (
+                  <>
+                    <span className="rounded-chip bg-slate-100 px-2.5 py-1 text-xs text-slate-600">
+                      Chưa ghi chi
+                    </span>
+                    <span className="flex min-h-11 items-center">
+                      <button
+                        type="button"
+                        onClick={onLogExpense}
+                        className="flex items-center gap-1 rounded-chip border border-brand-200 bg-white px-2.5 py-1 text-xs font-medium text-brand-700 hover:bg-brand-50"
+                      >
+                        <Plus size={13} aria-hidden="true" />
+                        Ghi chi
+                      </button>
+                    </span>
+                  </>
+                )}
+              </>
             )}
           </div>
         )}

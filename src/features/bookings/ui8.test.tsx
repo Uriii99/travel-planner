@@ -5,7 +5,7 @@
  * first-sync skeleton on the trips list (skeleton cards while the initial pull runs, the
  * empty state only once the server has answered). All data invented.
  */
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dismissToast, useToast } from '../../store/toast';
 import { createTrip, restoreBooking, restoreExpense } from '../../store/tripOps';
@@ -67,7 +67,15 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   dismissToast();
-  useSync.setState({ pulling: false });
+  useSync.setState({
+    pulling: false,
+    pulled: false,
+    pullFailed: false,
+    unfetched: [],
+    mustUpdate: false,
+    online: true,
+    lastError: false,
+  });
   vi.useRealTimers();
 });
 
@@ -285,7 +293,115 @@ describe('review PR #55', () => {
     cleanup();
     useSync.setState({ pulling: false });
     render(<TripPage id="not-here-yet" />);
-    expect(screen.getByText('Không tìm thấy kế hoạch này.')).toBeDefined();
+    expect(screen.queryByText('Không tìm thấy kế hoạch này.')).toBeNull();
+  });
+
+  // Review PR #70: before the first pull has FINISHED (sync not started yet — a child's
+  // effect runs before App's startSync —, a follower tab not told yet) the link waits.
+  it('a trip link before the first pull is done waits instead of leaving for the list', () => {
+    window.history.replaceState(null, '', '/trip/not-here-yet');
+    useTrips.setState({ trips: [], hydrated: true });
+    useSync.setState({
+      pulling: false,
+      pulled: false,
+      pullFailed: false,
+      online: true,
+      lastError: false,
+    });
+    render(<TripPage id="not-here-yet" />);
+    expect(window.location.pathname).toBe('/trip/not-here-yet');
+    expect(useToast.getState().toast).toBeNull();
+    expect(screen.getByTestId('start-skeleton')).toBeDefined();
+    // The pull finishes and the trip is in: it opens, no redirect.
+    act(() => {
+      useTrips.setState({
+        trips: [
+          {
+            ...createTrip({ name: 'Đà Lạt', startDate: '2026-01-15', endDate: '2026-01-18' }),
+            id: 'not-here-yet',
+          },
+        ],
+      });
+      useSync.setState({ pulled: true });
+    });
+    expect(window.location.pathname).toBe('/trip/not-here-yet');
+    expect(screen.queryByTestId('start-skeleton')).toBeNull();
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('a failed first pull or no network says so, not that the trip is gone', () => {
+    window.history.replaceState(null, '', '/trip/not-here-yet');
+    useTrips.setState({ trips: [], hydrated: true });
+    useSync.setState({ pulling: false, pulled: false, online: false, lastError: false });
+    render(<TripPage id="not-here-yet" />);
+    expect(window.location.pathname).toBe('/trip/not-here-yet');
+    expect(
+      screen.getByText('Chưa tải được kế hoạch này — kiểm tra kết nối mạng rồi thử lại.'),
+    ).toBeDefined();
+    cleanup();
+    useSync.setState({ online: true, lastError: true });
+    render(<TripPage id="not-here-yet" />);
+    expect(screen.getByText(/Chưa tải được kế hoạch này/)).toBeDefined();
+    cleanup();
+    // A follower tab: only told by the leader that its pull failed.
+    useSync.setState({ lastError: false, pullFailed: true });
+    render(<TripPage id="not-here-yet" />);
+    expect(screen.getByText(/Chưa tải được kế hoạch này/)).toBeDefined();
+    expect(useToast.getState().toast).toBeNull();
+    useSync.setState({ lastError: false });
+    window.history.replaceState(null, '', '/');
+  });
+
+  // Review PR #75: the server refused this build (426) — say so, not "check the network".
+  it('a trip that could not load because the app is outdated says to update', () => {
+    window.history.replaceState(null, '', '/trip/not-here-yet');
+    useTrips.setState({ trips: [], hydrated: true });
+    useSync.setState({ pulling: false, pulled: false, pullFailed: true, mustUpdate: true });
+    render(<TripPage id="not-here-yet" />);
+    expect(screen.getByText(/Cần cập nhật ứng dụng để tải kế hoạch này/)).toBeDefined();
+    expect(screen.queryByText(/kiểm tra kết nối mạng/)).toBeNull();
+    window.history.replaceState(null, '', '/');
+  });
+
+  // Review PR #75: the first pull is done but a later push was refused (426): the trip may be
+  // on another device, so "not found" would hide the update. No toast, no redirect.
+  it('a trip link while the app is outdated shows the update message, no "not found" redirect', async () => {
+    window.history.replaceState(null, '', '/trip/not-here-yet');
+    useTrips.setState({ trips: [], hydrated: true });
+    useSync.setState({ pulling: false, pulled: true, mustUpdate: true });
+    render(<TripPage id="not-here-yet" />);
+    expect(screen.getByText(/Cần cập nhật ứng dụng để tải kế hoạch này/)).toBeDefined();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(window.location.pathname).toBe('/trip/not-here-yet');
+    expect(useToast.getState().toast).toBeNull();
+    useSync.setState({ mustUpdate: false });
+    window.history.replaceState(null, '', '/');
+  });
+
+  // Review PR #70 round 4: the server listed it, only fetching it failed — not gone.
+  it('a trip the pull could not fetch says it could not load, no redirect', () => {
+    window.history.replaceState(null, '', '/trip/not-here-yet');
+    useTrips.setState({ trips: [], hydrated: true });
+    useSync.setState({ pulling: false, pulled: true, unfetched: ['not-here-yet'] });
+    render(<TripPage id="not-here-yet" />);
+    expect(window.location.pathname).toBe('/trip/not-here-yet');
+    expect(screen.getByText(/Chưa tải được kế hoạch này/)).toBeDefined();
+    expect(useToast.getState().toast).toBeNull();
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('a trip link that is not on this account once the first sync is done goes to the list (#66)', async () => {
+    window.history.replaceState(null, '', '/trip/not-here-yet');
+    useTrips.setState({ trips: [], hydrated: true });
+    useSync.setState({ pulling: false, pulled: true });
+    render(<TripPage id="not-here-yet" />);
+    // A fresh pull runs first (review PR #70 round 6): the redirect comes after it.
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
+    expect(screen.queryByText('Không tìm thấy kế hoạch này.')).toBeNull();
+    expect(useToast.getState().toast?.message).toBe(
+      'Không tìm thấy kế hoạch này trên tài khoản của bạn',
+    );
+    window.history.replaceState(null, '', '/');
   });
 
   it('import steps tell screen readers the step number and which are done', () => {

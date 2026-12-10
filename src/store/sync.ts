@@ -20,7 +20,7 @@ import {
   type SyncIndicator,
   type TripSyncMeta,
 } from './syncLogic';
-import { useTrips } from './trips';
+import { syncTripsFromStorage, tripsSaved, useTrips } from './trips';
 
 // Namespaced per user, same reasoning as the trips store (lib/userKey.ts).
 const META_KEY = storageKey('travel-planner:syncmeta');
@@ -40,6 +40,9 @@ type SyncState = {
    * `null` means the trip was deleted on the server (410) — the choice is restore-or-discard.
    */
   conflicts: Record<string, Trip | null>;
+  /** The server refused this build (426): the data is newer than it can draw (issue #74).
+   *  Sync stops until the app is updated; local edits stay on the device. */
+  mustUpdate: boolean;
   started: boolean;
   /** First-sync pull in flight — TripsPage shows skeleton cards instead of the empty
    *  state while a new device fetches its trips for the first time (sau phase-8). Only
@@ -47,6 +50,18 @@ type SyncState = {
    *  as soon as the pull is applied (not after the push), and mirrored to follower tabs
    *  over a BroadcastChannel (review PR #55). */
   pulling: boolean;
+  /** This account's first pull has been applied (by this tab, or by the leader for a
+   *  follower tab). Until then a trip missing from the store may just not be here yet —
+   *  TripPage only treats it as gone after this (review PR #70). */
+  pulled: boolean;
+  /** The first pull failed (server error / unreachable) and none has succeeded since —
+   *  also told to follower tabs, which never pull nor see the leader's `lastError`, so a
+   *  missing trip says it could not load instead of a skeleton forever (review PR #70). */
+  pullFailed: boolean;
+  /** Trips the last pull listed on the server but could not fetch (a 5xx / timeout on
+   *  that one trip): not "gone" — TripPage must not redirect away from them (review
+   *  PR #70). Told to follower tabs with `pulled`. */
+  unfetched: string[];
   indicator: SyncIndicator;
   /** Last time this tab finished a round with nothing left to push (ms epoch, not persisted). */
   lastSyncedAt?: number;
@@ -59,8 +74,12 @@ export const useSync = create<SyncState>()(() => ({
   lastError: false,
   invalidTrips: {},
   conflicts: {},
+  mustUpdate: false,
   started: false,
   pulling: false,
+  pulled: false,
+  pullFailed: false,
+  unfetched: [],
   indicator: 'saved',
 }));
 
@@ -149,24 +168,53 @@ function removeTripFromStore(id: string) {
 
 // ---------- Edit detection ----------
 
+/**
+ * An outdated tab that stepped down records only the entry it changed. Its in-memory meta is
+ * frozen from before it stepped down, so writing the whole map would overwrite the new
+ * leader's meta in IndexedDB (review PR #75).
+ */
+function writeMetaEntry(id: string, meta: TripSyncMeta | undefined) {
+  useSync.setState((s) => {
+    const next = { ...s.meta };
+    if (meta) next[id] = meta;
+    else delete next[id];
+    return { meta: next };
+  });
+  if (localDataWiped()) return;
+  void get<Record<string, TripSyncMeta>>(META_KEY)
+    .then((stored) => {
+      const next = { ...(stored ?? {}) };
+      if (meta) next[id] = meta;
+      else delete next[id];
+      return set(META_KEY, next);
+    })
+    .catch(() => {});
+}
+
 function watchTrips(state: { trips: Trip[] }, prev: { trips: Trip[] }) {
-  if (applyingRemote || !isLeader) return;
+  // An outdated tab has stepped down but still records its own edits: the bar says they are
+  // kept and not sent yet, and they are pushed after the update (review PR #75).
+  if (applyingRemote) return;
+  const outdated = !isLeader;
+  if (outdated && !useSync.getState().mustUpdate) return;
+  const put = (id: string, next: TripSyncMeta) =>
+    outdated ? writeMetaEntry(id, next) : setMeta(id, next);
   const before = new Map(prev.trips.map((t) => [t.id, t]));
   let changed = false;
   for (const t of state.trips) {
     if (before.get(t.id) === t) continue;
-    const m = metaFor(t.id);
-    setMeta(t.id, onLocalEdit(m));
+    put(t.id, onLocalEdit(metaFor(t.id)));
     changed = true;
   }
   for (const t of prev.trips) {
     if (state.trips.some((x) => x.id === t.id)) continue;
-    const m = metaFor(t.id);
-    const next = onLocalDelete(m);
+    const next = onLocalDelete(metaFor(t.id));
     if (next.pendingDelete) {
-      setMeta(t.id, next);
-    } else {
+      put(t.id, next);
+    } else if (outdated) {
       // Never uploaded: nothing to push — drop the meta entirely.
+      writeMetaEntry(t.id, undefined);
+    } else {
       dropMeta(t.id);
     }
     changed = true;
@@ -201,7 +249,7 @@ function schedulePush() {
 async function drainQueue() {
   if (!isLeader) return;
   if (draining) return;
-  if (!useSync.getState().online) return;
+  if (!useSync.getState().online || useSync.getState().mustUpdate) return;
   if (useAuth.getState().status !== 'authed') return;
   draining = true;
   useSync.setState({ saving: true });
@@ -254,6 +302,11 @@ async function drainQueue() {
         // Delete succeeded (or the trip no longer exists).
         dropMeta(id);
       } catch (err) {
+        if (err instanceof ApiError && err.status === 426) {
+          // An older build than the data: retrying cannot help. Stop; the app asks to update.
+          markMustUpdate();
+          break;
+        }
         if (err instanceof ApiError && err.status === 401) {
           // Re-checked first: the cookie may just have been rotated by another tab (S1).
           void useAuth
@@ -319,7 +372,12 @@ async function drainQueue() {
     const remaining = Object.entries(useSync.getState().meta).some(
       ([id, m]) => (m.dirty || m.pendingDelete) && !m.conflict && !waiting.has(id),
     );
-    if (remaining && useSync.getState().online && useAuth.getState().status === 'authed')
+    if (
+      remaining &&
+      useSync.getState().online &&
+      !useSync.getState().mustUpdate &&
+      useAuth.getState().status === 'authed'
+    )
       schedulePush();
   }
 }
@@ -328,12 +386,33 @@ async function drainQueue() {
 
 /** Set once this tab has applied a pull — later pulls show no first-sync skeleton. */
 let pulledOnce = false;
-type PullMsg = { type: 'pull'; on: boolean } | { type: 'ask' };
+type PullMsg =
+  | { type: 'pull'; on: boolean }
+  | { type: 'pulled'; unfetched: string[] }
+  | { type: 'pullFailed' }
+  | { type: 'ask' };
 let pullChannel: BroadcastChannel | null = null;
+/** The server refused this build (426). Not broadcast: other tabs may already run the new
+ *  build. This tab steps down so a queued tab can lead; the others learn about the update
+ *  when they lead and get their own 426 (review PR #75). */
+function markMustUpdate() {
+  useSync.setState({ mustUpdate: true });
+  giveUpLeadership();
+}
 /** The leader's first-pull flag, also told to follower tabs (they never pull themselves). */
 function setFirstPull(on: boolean) {
   useSync.setState({ pulling: on });
   pullChannel?.postMessage({ type: 'pull', on } satisfies PullMsg);
+}
+/** Tell follower tabs a pull is applied — once this tab's storage write has landed, so
+ *  they can read the trips it brought. */
+function postPulled() {
+  void tripsSaved().then(() =>
+    pullChannel?.postMessage({
+      type: 'pulled',
+      unfetched: useSync.getState().unfetched,
+    } satisfies PullMsg),
+  );
 }
 /** Follower tabs mirror the leader's first-pull flag; a tab opened mid-pull asks for it. */
 function listenForPull() {
@@ -342,8 +421,22 @@ function listenForPull() {
   pullChannel.onmessage = (e: MessageEvent<PullMsg>) => {
     if (e.data.type === 'pull') {
       if (!isLeader) useSync.setState({ pulling: e.data.on });
-    } else if (isLeader && useSync.getState().pulling) {
-      pullChannel?.postMessage({ type: 'pull', on: true } satisfies PullMsg);
+    } else if (e.data.type === 'pulled') {
+      // Read the trips the leader just stored before saying the pull is done: otherwise
+      // a trip page here sees "pulled" before the trip arrives and leaves (review PR #70).
+      const unfetched = e.data.unfetched ?? [];
+      if (!isLeader)
+        void syncTripsFromStorage().then(() =>
+          useSync.setState({ pulled: true, pullFailed: false, unfetched }),
+        );
+    } else if (e.data.type === 'pullFailed') {
+      if (!isLeader) useSync.setState({ pullFailed: true });
+    } else if (isLeader) {
+      if (useSync.getState().pulling)
+        pullChannel?.postMessage({ type: 'pull', on: true } satisfies PullMsg);
+      if (pulledOnce) postPulled();
+      else if (useSync.getState().pullFailed)
+        pullChannel?.postMessage({ type: 'pullFailed' } satisfies PullMsg);
     }
   };
   pullChannel.postMessage({ type: 'ask' } satisfies PullMsg);
@@ -355,7 +448,7 @@ async function initialSync() {
   if (useAuth.getState().status !== 'authed') return;
   // Re-entrancy guard (review UI-1): "Đồng bộ ngay" tapped twice must not run two pulls
   // in parallel — harmless to data (drainQueue has its own guard) but doubles traffic.
-  if (pulling) return;
+  if (pulling || useSync.getState().mustUpdate) return;
   pulling = true;
   const first = !pulledOnce;
   if (first) setFirstPull(true);
@@ -364,6 +457,7 @@ async function initialSync() {
       const { trips: serverList } = await api.listTrips();
       const local = useTrips.getState().trips.map((t) => ({ id: t.id, version: t.version }));
       const actions = reconcilePull(local, useSync.getState().meta, serverList);
+      const unfetched: string[] = [];
       for (const action of actions) {
         if (action.type === 'remove-local') {
           removeTripFromStore(action.id);
@@ -377,18 +471,38 @@ async function initialSync() {
           if (m && (m.dirty || m.pendingDelete)) continue;
           replaceTripInStore(trip);
           setMeta(action.id, onServerCopy(m ?? cleanMeta(trip.version), trip.version));
-        } catch {
-          // A single fetch failing shouldn't stop the rest.
+        } catch (err) {
+          // An outdated build is not a per-trip failure: stop the pull (outer catch sets the flag).
+          if (err instanceof ApiError && err.status === 426) throw err;
+          // A single fetch failing shouldn't stop the rest — but that trip is not "gone".
+          unfetched.push(action.id);
         }
       }
       useSync.setState({ lastError: false });
       pulledOnce = true;
+      useSync.setState({ pulled: true, pullFailed: false, unfetched });
+      postPulled();
       // The list is in — drop the skeleton now; the push below can take a while.
       if (first) setFirstPull(false);
     } catch (err) {
+      const outdated = err instanceof ApiError && err.status === 426;
+      if (outdated) markMustUpdate();
       if (err instanceof ApiError && err.status === 401)
         void useAuth.getState().expireUnlessRotated(); // see drainQueue
-      else useSync.setState({ lastError: true });
+      else {
+        // 426 is not a sync error: this build is older than the data and UpdatePrompt asks
+        // to update. "pullFailed" is still told below, so a trip page stops waiting and says
+        // why (review PR #75).
+        if (!outdated) useSync.setState({ lastError: true });
+        // `unfetched` is kept on purpose: those trips are not in the store, and clearing the
+        // list would let TripPage read the trip as gone while the server still has it.
+        // A 426 is not told to followers: they show the network message otherwise. They keep
+        // waiting until they lead and get their own 426 (review PR #75).
+        if (!pulledOnce) {
+          useSync.setState({ pullFailed: true });
+          if (!outdated) pullChannel?.postMessage({ type: 'pullFailed' } satisfies PullMsg);
+        }
+      }
       return;
     }
     persistMeta();
@@ -404,9 +518,9 @@ async function initialSync() {
  * "Đồng bộ ngay" from the status sheet: pull + push now instead of waiting for the
  * debounce / the next online event. No-op in a non-leader tab or when offline.
  */
-export function syncNow(): void {
-  if (!useSync.getState().online) return;
-  void initialSync();
+export function syncNow(): Promise<void> {
+  if (!useSync.getState().online) return Promise.resolve();
+  return initialSync();
 }
 
 // ---------- Conflict resolution ----------
@@ -494,6 +608,15 @@ function assumeLeadership() {
   void bootLeaderState();
 }
 
+/** Ends the lock callback, so the lock passes to the next queued tab. */
+let releaseLeaderLock: (() => void) | undefined;
+function giveUpLeadership() {
+  if (!isLeader) return;
+  isLeader = false;
+  releaseLeaderLock?.();
+  releaseLeaderLock = undefined;
+}
+
 function electLeader() {
   type LocksAPI = { request: (name: string, cb: () => Promise<void>) => Promise<unknown> };
   const locks = (navigator as { locks?: LocksAPI }).locks;
@@ -501,12 +624,14 @@ function electLeader() {
     assumeLeadership();
     return;
   }
-  // Held for the tab's lifetime (the callback's promise never settles); the browser
-  // releases it when the tab closes and the next queued tab's request acquires it.
+  // Held until this tab closes or gives up (markMustUpdate); the browser then hands the lock
+  // to the next queued tab's request.
   void locks
     .request(LOCK_NAME, () => {
       assumeLeadership();
-      return new Promise<void>(() => {});
+      return new Promise<void>((release) => {
+        releaseLeaderLock = release;
+      });
     })
     .catch(() => {});
 }
@@ -535,6 +660,7 @@ export function startSync() {
   useAuth.subscribe((state, prev) => {
     if (state.status === 'authed' && prev.status !== 'authed') {
       pulledOnce = false; // a (re)login's first pull may be another account's first sync
+      useSync.setState({ pulled: false, pullFailed: false, unfetched: [] });
       // The channel name carries the uid: a different account logged in without a reload
       // must talk to ITS tabs, not the previous account's (review PR #55).
       if (pullChannel && pullChannel.name !== storageKey('travel-planner:sync-pull')) {
@@ -551,6 +677,7 @@ export function _resetSyncForTests() {
   clearTimeout(pushTimer);
   draining = false;
   isLeader = false;
+  releaseLeaderLock = undefined;
   pulledOnce = false;
   pullChannel?.close();
   pullChannel = null;
@@ -558,9 +685,13 @@ export function _resetSyncForTests() {
     meta: {},
     saving: false,
     lastError: false,
+    mustUpdate: false,
     conflicts: {},
     started: false,
     pulling: false,
+    pulled: false,
+    pullFailed: false,
+    unfetched: [],
     indicator: 'saved',
   });
 }

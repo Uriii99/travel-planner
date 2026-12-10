@@ -8,11 +8,22 @@ import { OutsideRangeNote } from '../../components/OutsideRangeNote';
 import { TimeInput } from '../../components/TimeInput';
 import { useTimeFields } from '../../lib/useTimeFields';
 import { joinDateTime } from '../../lib/time';
-import type { Booking, Trip } from '../../types/trip';
+import {
+  bookingDays,
+  bookingExpenseFields,
+  bookingSpreadDays,
+  followsBooking,
+  isStayLike,
+} from '../../lib/bookingSpread';
+import { addDays, formatDayMonth } from '../../lib/dates';
+import { readMoney } from '../../lib/money';
+import { bookingSpreadUnit, perDayText } from './bookingExpense';
+import type { Booking, Expense, Trip } from '../../types/trip';
 import { PlaceField } from '../itinerary/PlaceField';
 import {
   BOOKING_TYPES,
   BOOKING_TYPE_LABEL,
+  bookingWords,
   toBookingInput,
   validateBooking,
   type BookingFormValues,
@@ -47,6 +58,40 @@ export function BookingForm({
   const set = (patch: Partial<BookingFormValues>) => setV((prev) => ({ ...prev, ...patch }));
 
   const error = validateBooking(v);
+  const words = bookingWords(v.type);
+  // A stay / rental's price will be spread over its nights / days once logged as an
+  // expense (mockup booking-rental-split §1): say how, under the price. Only where an
+  // expense is or can be involved — a new booking ("Ghi chi" is offered after saving) or
+  // one already logged; editing an unlogged one spreads nothing (review PR #64).
+  const linked = initial && trip.expenses.find((e) => e.bookingId === initial.id);
+  const logged = !initial || !!linked;
+  // Editing a logged booking: an entry field set by hand stays as it is (updateBooking),
+  // so the hint reads what will really be saved, not the booking's own numbers (review PR #64).
+  const was = initial && bookingExpenseFields(initial);
+  const kept = <K extends 'amount' | 'date' | 'category' | 'spreadDays'>(
+    k: K,
+    next: Expense[K],
+  ): Expense[K] => (linked && was && !followsBooking(linked, was, k) ? linked[k] : next);
+  const fromBooking = bookingSpreadDays({ type: v.type, start: v.start, end: v.end || undefined });
+  const spreadDays = logged ? kept('spreadDays', fromBooking) : undefined;
+  const typed = v.cost.trim() ? readMoney(v.cost).amount : null;
+  const costValue = typed ? kept('amount', typed) : null;
+  const from = kept('date', v.start.slice(0, 10));
+  // Unit by the booking's type, like the expense list's chip (decision #8).
+  const unit = bookingSpreadUnit(v.type);
+  const spreadHint =
+    spreadDays && costValue
+      ? // A new booking has no expense yet — "Ghi chi" is offered after saving (review PR #64).
+        `${initial ? 'Chia' : 'Khi ghi chi, sẽ chia'} ${spreadDays} ${unit} (${formatDayMonth(from)}–${formatDayMonth(
+          addDays(from, spreadDays - 1),
+        )}) · ${perDayText(costValue, spreadDays, unit)}${
+          // Longer than the cap: say so instead of capping silently (review PR #64).
+          spreadDays === fromBooking &&
+          bookingDays({ type: v.type, start: v.start, end: v.end || undefined }) > spreadDays
+            ? ` · chỉ chia tối đa ${spreadDays} ${unit}`
+            : ''
+        }`
+      : '';
   const near =
     trip.days.flatMap((d) => d.activities).find((a) => a.place)?.place ??
     trip.bookings.find((b) => b.place)?.place ??
@@ -87,18 +132,14 @@ export function BookingForm({
     <>
       <Dialog open onClose={onClose} title={initial ? 'Sửa đặt chỗ' : 'Thêm đặt chỗ'}>
         <div className="space-y-3 px-5 pt-1 pb-5">
-          <div
-            className="grid grid-cols-3 gap-1.5 sm:grid-cols-5"
-            role="group"
-            aria-label="Loại đặt chỗ"
-          >
+          <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Loại đặt chỗ">
             {BOOKING_TYPES.map((t) => (
               <button
                 key={t}
                 type="button"
                 onClick={() => set({ type: t })}
                 aria-pressed={v.type === t}
-                className={`min-h-11 text-sm ${pickerCls(v.type === t)}`}
+                className={`min-h-11 whitespace-nowrap px-2 text-sm ${pickerCls(v.type === t)}`}
               >
                 {BOOKING_TYPE_LABEL[t]}
               </button>
@@ -125,14 +166,15 @@ export function BookingForm({
             an AM/PM slip costs the most. Stored value unchanged: "YYYY-MM-DDTHH:MM". */}
           <div>
             <span className={labelCls} id="bk-start-label">
-              {v.type === 'hotel' ? 'Nhận phòng' : 'Khởi hành'}
+              {words.start}
             </span>
             <div className="flex gap-2">
               <div className="min-w-0 flex-1">
                 <DateInput
                   id="bk-start"
-                  aria-label={`${v.type === 'hotel' ? 'Nhận phòng' : 'Khởi hành'} — ngày`}
+                  aria-label={`${words.start} — ngày`}
                   value={v.start.slice(0, 10)}
+                  onValidityChange={times.track('bk-start')}
                   onChange={(d) => set({ start: joinDateTime(d, v.start.slice(11, 16)) })}
                   showWeekday
                   className={INPUT_CLS}
@@ -142,8 +184,8 @@ export function BookingForm({
                 <TimeInput
                   id="bk-start-time"
                   onValidityChange={times.track('bk-start-time')}
-                  aria-label={`${v.type === 'hotel' ? 'Nhận phòng' : 'Khởi hành'} — giờ`}
-                  pickerTitle={v.type === 'hotel' ? 'Giờ nhận phòng' : 'Giờ khởi hành'}
+                  aria-label={`${words.start} — giờ`}
+                  pickerTitle={`Giờ ${words.start.toLowerCase()}`}
                   value={v.start.slice(11, 16)}
                   onChange={(t) =>
                     set({ start: joinDateTime(v.start.slice(0, 10) || trip.startDate, t) })
@@ -156,17 +198,17 @@ export function BookingForm({
           </div>
           <div>
             <span className={labelCls}>
-              {v.type === 'hotel' ? 'Trả phòng' : 'Đến nơi'}{' '}
-              <span className="font-normal text-slate-500">(tuỳ chọn)</span>
+              {words.end} <span className="font-normal text-slate-500">(tuỳ chọn)</span>
             </span>
             <div className="flex gap-2">
               <div className="min-w-0 flex-1">
                 <DateInput
                   id="bk-end"
-                  aria-label={`${v.type === 'hotel' ? 'Trả phòng' : 'Đến nơi'} — ngày`}
+                  aria-label={`${words.end} — ngày`}
                   value={v.end.slice(0, 10)}
                   min={v.start.slice(0, 10) || undefined}
                   allowEmpty
+                  onValidityChange={times.track('bk-end')}
                   onChange={(d) => set({ end: joinDateTime(d, v.end.slice(11, 16)) })}
                   showWeekday
                   className={INPUT_CLS}
@@ -176,8 +218,8 @@ export function BookingForm({
                 <TimeInput
                   id="bk-end-time"
                   onValidityChange={times.track('bk-end-time')}
-                  aria-label={`${v.type === 'hotel' ? 'Trả phòng' : 'Đến nơi'} — giờ`}
-                  pickerTitle={v.type === 'hotel' ? 'Giờ trả phòng' : 'Giờ đến nơi'}
+                  aria-label={`${words.end} — giờ`}
+                  pickerTitle={`Giờ ${words.end.toLowerCase()}`}
                   value={v.end.slice(11, 16)}
                   onChange={(t) =>
                     set({
@@ -191,14 +233,14 @@ export function BookingForm({
             </div>
             {/* A ride counts on its departure day only (bookingDates): an overnight flight
                 landing after the trip is not "outside" — so no note on its arrival (PR #60
-                review). A hotel's check-out day does count. */}
-            <OutsideRangeNote trip={trip} date={v.type === 'hotel' ? v.end.slice(0, 10) : ''} />
+                review). A hotel's check-out (a rental's return) day does count. */}
+            <OutsideRangeNote trip={trip} date={isStayLike(v.type) ? v.end.slice(0, 10) : ''} />
           </div>
 
           <div className="flex gap-2">
             <div className="min-w-0 flex-1">
               <label className={labelCls} htmlFor="bk-code">
-                Mã đặt chỗ <span className="font-normal text-slate-500">(tuỳ chọn)</span>
+                {words.code} <span className="font-normal text-slate-500">(tuỳ chọn)</span>
               </label>
               <input
                 id="bk-code"
@@ -212,7 +254,7 @@ export function BookingForm({
             </div>
             <div className="min-w-0 flex-1">
               <label className={labelCls} htmlFor="bk-cost">
-                Giá <span className="font-normal text-slate-500">(tuỳ chọn)</span>
+                {words.cost} <span className="font-normal text-slate-500">(tuỳ chọn)</span>
               </label>
               <MoneyInput
                 id="bk-cost"
@@ -225,10 +267,15 @@ export function BookingForm({
             </div>
           </div>
 
+          {spreadHint && (
+            <p className="-mt-2 text-xs text-slate-500 tabular-nums" data-testid="spread-hint">
+              {spreadHint}
+            </p>
+          )}
+
           <div>
             <span className={labelCls}>
-              {v.type === 'hotel' ? 'Địa chỉ khách sạn' : 'Địa điểm'}{' '}
-              <span className="font-normal text-slate-500">(tuỳ chọn)</span>
+              {words.place} <span className="font-normal text-slate-500">(tuỳ chọn)</span>
             </span>
             <PlaceField
               value={v.place}

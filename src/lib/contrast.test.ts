@@ -134,14 +134,46 @@ describe('form controls use the field border (F25, review PR #47)', () => {
   });
 });
 
-describe('"Theo ngày" chart labels fit their columns (review PR #47, UI-6)', () => {
-  it('a column is at least 48 px wide: dd/mm (~31 px) and the value label ("12,5tr" bold ≈ 40 px)', () => {
-    const src = readFileSync(
-      new URL('../features/expenses/BudgetReport.tsx', import.meta.url),
-      'utf8',
-    );
-    const chart = src.slice(src.indexOf('Theo ngày'));
-    expect(chart).toMatch(/min-w-12 flex-1 flex-col/);
-    expect(chart).not.toMatch(/min-w-(6|9) flex-1 flex-col/);
+/** sRGB hex → CIE Lab (D65), for "do two colours look different" (ΔE76). */
+const lab = (hex: string) => {
+  const [r, g, b] = [1, 3, 5]
+    .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  const xyz = [
+    (0.4124 * r! + 0.3576 * g! + 0.1805 * b!) / 0.95047,
+    0.2126 * r! + 0.7152 * g! + 0.0722 * b!,
+    (0.0193 * r! + 0.1192 * g! + 0.9505 * b!) / 1.08883,
+  ].map((t) => (t > 216 / 24389 ? Math.cbrt(t) : ((24389 / 27) * t + 16) / 116));
+  return [116 * xyz[1]! - 16, 500 * (xyz[0]! - xyz[1]!), 200 * (xyz[1]! - xyz[2]!)];
+};
+const deltaE = (a: string, b: string) => {
+  const [x, y] = [lab(a), lab(b)];
+  return Math.hypot(x[0]! - y[0]!, x[1]! - y[1]!, x[2]! - y[2]!);
+};
+
+describe('expense category colours', () => {
+  const CATS = ['food', 'transport', 'stay', 'ticket', 'shopping', 'other'];
+
+  it('every pair of bar fills looks different (ΔE ≥ 25) — shopping was the same grey as other', () => {
+    for (const [i, a] of CATS.entries())
+      for (const b of CATS.slice(i + 1)) {
+        const d = deltaE(token(`cat-${a}-fill`), token(`cat-${b}-fill`));
+        expect(d, `${a} vs ${b}`).toBeGreaterThanOrEqual(25);
+      }
+  });
+
+  // Ink is text on white (≥ 4.5:1) and the icon on its /15 icon-box tint (non-text, ≥ 3:1).
+  it('category ink is ≥ 4.5:1 on white and its icon ≥ 3:1 on its own /15 tint', () => {
+    const tint = (hex: string) =>
+      '#' +
+      [1, 3, 5]
+        .map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.15 + 255 * 0.85))
+        .map((v) => v.toString(16).padStart(2, '0'))
+        .join('');
+    for (const c of CATS.filter((x) => x !== 'other')) {
+      const ink = token(`cat-${c}`);
+      expect(contrast(ink, WHITE), `${c} on white`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(ink, tint(ink)), `${c} on its tint`).toBeGreaterThanOrEqual(3);
+    }
   });
 });

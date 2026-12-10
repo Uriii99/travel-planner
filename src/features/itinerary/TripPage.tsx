@@ -32,11 +32,16 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { SectionBoundary } from '../../components/SectionBoundary';
 import { Z } from '../../lib/z';
 import { LG_QUERY, useMediaQuery } from '../../lib/useMediaQuery';
-import { useSync } from '../../store/sync';
+import { syncNow, useSync } from '../../store/sync';
 import { NotFound } from '../../components/NotFound';
 import { formatDateRange, todayInVietnam } from '../../lib/dates';
-import { linkClick } from '../../lib/router';
-import { bookingExpenseAction } from '../bookings/bookingExpense';
+import { linkClick, navigate } from '../../lib/router';
+import {
+  announceLinkedChange,
+  bookingExpenseAction,
+  linkedChange,
+  type LinkedChange,
+} from '../bookings/bookingExpense';
 import {
   addActivity,
   addBooking,
@@ -128,7 +133,14 @@ export function TripPage({ id }: { id: string }) {
   // Sync conflicts demand a decision at the bottom of the screen — the FAB must not sit
   // on top of them or "Dùng bản server" becomes untappable on phones (review phase-3 1.2).
   const hasConflicts = useSync((st) => Object.keys(st.conflicts).length > 0);
-  const firstPull = useSync((st) => st.pulling);
+  // Review PR #70: only a FINISHED first pull says a missing trip is really gone. Before it
+  // (sync not started yet, a follower tab not told yet, the pull in flight) the trip may
+  // still come; a failed pull or no network says so instead of claiming it was deleted.
+  // A trip the pull listed but could not fetch is not gone either (review PR #70).
+  const unfetched = useSync((st) => st.unfetched.includes(id));
+  const pulled = useSync((st) => st.pulled) && !unfetched;
+  const mustUpdate = useSync((st) => st.mustUpdate);
+  const cannotPull = useSync((st) => !st.online || st.lastError || st.pullFailed) || unfetched;
 
   // "Xem" drives THIS page's tab/reveal state; the toast lives in App and can outlast the
   // page (back to the trips list within 5 s), where Xem would silently do nothing. Drop the
@@ -194,11 +206,41 @@ export function TripPage({ id }: { id: string }) {
     };
   }, [reveal]);
 
-  // A trip link opened on a new device during its first sync: the trip may simply not be
-  // here YET — show the loading shape, not a 404 that says it may have been deleted
-  // (review PR #55).
-  if (!trip)
-    return firstPull ? <StartSkeleton /> : <NotFound message="Không tìm thấy kế hoạch này." />;
+  // A trip the account does not have once the first sync is over (an old tab's URL after a
+  // sign-in switch, a deleted trip): nothing left to wait for, so go to the list instead of
+  // a dead end (#66). Until then the trip may simply not be here YET — loading shape.
+  useEffect(() => {
+    if (trip || !pulled) return;
+    // The trip may have been created on another device since the last pull: pull once more
+    // and say "not found" only if it is still missing (review PR #70 round 6).
+    let cancelled = false;
+    void syncNow().then(() => {
+      // An app update is needed: sync did not run, so "not found" would hide the real cause.
+      if (cancelled || useSync.getState().mustUpdate) return;
+      if (useTrips.getState().trips.some((t) => t.id === id)) return;
+      // Also the answer for a mistyped link to a trip that never existed (review PR #70).
+      showToast('Không tìm thấy kế hoạch này trên tài khoản của bạn');
+      navigate('/', { replace: true });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [trip, pulled, id]);
+  if (!trip) {
+    if (pulled && !mustUpdate) return null;
+    // Retried by sync on reconnect / "Đồng bộ ngay": the trip appears or the redirect runs.
+    return cannotPull || mustUpdate ? (
+      <NotFound
+        message={
+          mustUpdate
+            ? 'Cần cập nhật ứng dụng để tải kế hoạch này — bấm “Cập nhật” ở thanh bên dưới.'
+            : 'Chưa tải được kế hoạch này — kiểm tra kết nối mạng rồi thử lại.'
+        }
+      />
+    ) : (
+      <StartSkeleton />
+    );
+  }
 
   const editedBooking = bookingEdit ? trip.bookings.find((b) => b.id === bookingEdit) : undefined;
 
@@ -291,7 +333,14 @@ export function TripPage({ id }: { id: string }) {
           ))}
         {screen === 'bookings' && (
           <div className="mx-auto max-w-3xl">
-            <BookingsView trip={trip} reveal={reveal} />
+            <BookingsView
+              trip={trip}
+              reveal={reveal}
+              onOpenExpense={(expenseId) => {
+                setScreen('expenses');
+                setReveal({ tab: 'expenses', id: expenseId });
+              }}
+            />
           </div>
         )}
         {screen === 'checklist' && (
@@ -303,7 +352,7 @@ export function TripPage({ id }: { id: string }) {
           <div className="mx-auto max-w-3xl">
             <ExpensesView
               trip={trip}
-              onAdd={() => setExpenseForm({})}
+              onAdd={(date) => setExpenseForm(date ? { date } : {})}
               onEdit={(e: Expense) => setExpenseForm({ edit: e })}
               reveal={reveal}
             />
@@ -495,6 +544,7 @@ export function TripPage({ id }: { id: string }) {
           onSave={(input) => {
             const editId = editedBooking.id;
             let gone = false;
+            let change: LinkedChange | null = null;
             updateTrip(trip.id, (t) => {
               // Deleted elsewhere (sync, another tab) while the form was open: do not
               // bump the trip for nothing — say why the edit went nowhere.
@@ -502,9 +552,12 @@ export function TripPage({ id }: { id: string }) {
                 gone = true;
                 return t;
               }
-              return updateBooking(t, editId, input);
+              const next = updateBooking(t, editId, input);
+              change = linkedChange(t, next, editId);
+              return next;
             });
             if (gone) showToast('Không lưu được — đặt chỗ này đã bị xóa');
+            else announceLinkedChange((fn) => updateTrip(trip.id, fn), change);
           }}
         />
       )}
@@ -946,7 +999,23 @@ function Itinerary({
                 </div>
               </div>
             </SortableContext>
-            {day.activities.length === 0 && (
+            {day.activities.length === 0 && timeline.length > 0 && (
+              <div className="mt-3 flex flex-wrap items-center gap-2 rounded-card border border-dashed border-slate-300 bg-white/60 px-3 py-2.5">
+                <p className="mr-auto text-sm text-slate-500">Chưa có hoạt động trong ngày này.</p>
+                <button
+                  type="button"
+                  data-add-activity=""
+                  className={btnPrimary}
+                  onClick={() => setEditing({})}
+                >
+                  <Plus size={16} /> Thêm hoạt động
+                </button>
+                <button type="button" className={btnSecondary} onClick={() => setImporting(true)}>
+                  <FileUp size={16} /> Nhập vào ngày này
+                </button>
+              </div>
+            )}
+            {timeline.length === 0 && (
               <EmptyState
                 icon={CalendarPlus}
                 title="Chưa có hoạt động nào trong ngày này"

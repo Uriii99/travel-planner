@@ -12,6 +12,7 @@ import {
   splitMapsQuery,
 } from '../src/lib/mapsQuery';
 import type { GeoResolveResponse, HealthResponse } from '../src/types/api';
+import { MIN_CLIENT_DATA_VERSION } from '../src/types/dataVersion';
 import type { Place } from '../src/types/trip';
 import { tripSchema } from '../src/types/tripSchema';
 import { templateSchema } from '../src/types/templateSchema';
@@ -189,6 +190,20 @@ app.use(async (c, next) => {
       sessionCookie(fresh, user.rm !== false, Math.min(SESSION_TTL_MS, notAfter - now)),
     );
   }
+  await next();
+});
+
+// A build older than the data it can draw (a newer booking type or category) is refused
+// trip calls with 426; the app then asks for an update. Registered after the auth check so
+// an expired session still gets 401 (and logs out), and auth stays open so the old build
+// is not signed out by it.
+app.use(async (c, next) => {
+  if (!/^\/api\/trips(\/|$)/.test(c.req.path)) return next();
+  // A build sent before the header existed has no version: it counts as 1, so deploying this
+  // does not refuse the builds already open. A header that is present but not a number is refused.
+  const sent = c.req.header('x-data-version');
+  const version = sent === undefined ? 1 : Number(sent);
+  if (!(version >= MIN_CLIENT_DATA_VERSION)) return c.json({ error: 'upgrade' }, 426);
   await next();
 });
 

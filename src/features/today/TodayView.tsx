@@ -1,5 +1,4 @@
 import {
-  Bed,
   CalendarClock,
   Check,
   CheckCircle2,
@@ -9,15 +8,12 @@ import {
   ListChecks,
   MapPin,
   Navigation,
-  Plane,
   SkipForward,
-  Train,
-  Bus,
-  Hotel,
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { spreadAll } from '../../lib/bookingSpread';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatDayMonth, formatTimeRange, weekdayVi } from '../../lib/dates';
 import { HERO_AMBER_CLS, TAPE_CLS } from '../../components/ui';
 import { Dialog } from '../../components/Dialog';
@@ -48,9 +44,9 @@ import { safeHttpUrl } from '../../lib/url';
 import type { Activity, Booking, Trip } from '../../types/trip';
 import { CategoryChip } from '../itinerary/ActivityCard';
 import { BookingEventCard } from '../bookings/BookingEventCard';
+import { BOOKING_TYPE_ICON } from '../bookings/bookingIcons';
+import { knownType } from '../bookings/bookingTypes';
 import { bookingEventsOn, mergeTimeline } from '../bookings/bookingTimeline';
-
-const BOOKING_ICON = { flight: Plane, train: Train, bus: Bus, hotel: Hotel, other: Bed } as const;
 
 /**
  * The "Hôm nay" screen — designed for the trip itself: big one-thumb buttons, everything
@@ -170,7 +166,7 @@ function Before({ trip, daysUntil }: { trip: Trip; daysUntil: number }) {
 }
 
 function BookingRow({ booking: b }: { booking: Booking }) {
-  const Icon = BOOKING_ICON[b.type] ?? Bed;
+  const Icon = BOOKING_TYPE_ICON[knownType(b.type)];
   return (
     <li className="flex items-center gap-3 rounded-card bg-white/80 px-3 py-2.5">
       <Icon size={17} className="shrink-0 text-slate-500" />
@@ -227,7 +223,11 @@ function During({
   // Lookup by date, not array index — days can be sparse/reordered after edits (review 1.6).
   const day = trip.days.find((d) => d.date === date) ?? trip.days[dayIndex];
   const nowMin = vietnamMinutes(now);
-  const todaySpend = sumExpenses(expensesOn(trip.expenses, date));
+  // Spread entries count their share for the day, like the Chi tiêu tab's "Hôm nay".
+  const todaySpend = useMemo(
+    () => sumExpenses(expensesOn(spreadAll(trip.expenses), date)),
+    [trip.expenses, date],
+  );
   // Today's bookings join the remaining list by time (owner decision 2, mockup
   // booking-timeline.html) but never count toward progress, never become "Tiếp theo"
   // and never move to "Đã xong" — they have no tick.

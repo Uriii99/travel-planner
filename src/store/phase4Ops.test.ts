@@ -13,6 +13,8 @@ import {
   deleteBooking,
   deleteChecklistItem,
   duplicateTrip,
+  moveBookingsAndExpenses,
+  unlinkDroppedActivities,
   updateBooking,
   updateChecklistItem,
 } from './tripOps';
@@ -118,6 +120,62 @@ describe('duplicateTrip (GĐ4)', () => {
     const copy = duplicateTrip(base(), 'Bản nhập từ file');
     expect(copy.name).toBe('Bản nhập từ file');
   });
+
+  const withMoney = () => {
+    let t = addBooking(base(), {
+      type: 'hotel',
+      title: 'Meek House',
+      start: '2026-06-01T14:00',
+      end: '2026-06-03T12:00',
+      cost: 1800000,
+      code: 'MH-7781',
+    });
+    const bk = t.bookings[0]!.id;
+    t = addExpense(t, {
+      date: '2026-06-01',
+      amount: 1800000,
+      category: 'stay',
+      paymentMethod: 'card',
+      bookingId: bk,
+      spreadDays: 2,
+    });
+    t = addExpense(t, {
+      date: '2026-06-02',
+      amount: 120000,
+      category: 'food',
+      paymentMethod: 'cash',
+    });
+    return t;
+  };
+
+  it('#72 default: booking codes are never copied, prices stay, no expenses', () => {
+    const t = withMoney();
+    const copy = duplicateTrip(t);
+    expect(copy.expenses).toHaveLength(0);
+    expect(copy.bookings[0]!.cost).toBe(1800000);
+    expect(copy.bookings[0]!.code).toBeUndefined();
+  });
+
+  it('#72 keep: only expenses logged from a booking are copied, linked to the copied booking', () => {
+    const t = withMoney();
+    const copy = duplicateTrip(t, undefined, { keepBookingExpenses: true });
+    expect(copy.expenses).toHaveLength(1);
+    expect(copy.expenses[0]!.amount).toBe(1800000);
+    expect(copy.expenses[0]!.bookingId).toBe(copy.bookings[0]!.id);
+    expect(copy.expenses[0]!.bookingId).not.toBe(t.bookings[0]!.id);
+    expect(copy.bookings[0]!.code).toBeUndefined();
+  });
+
+  it('#72 the original trip keeps its expenses and booking codes', () => {
+    const t = withMoney();
+    duplicateTrip(t, undefined, { keepBookingExpenses: true });
+    expect(t.expenses).toHaveLength(2);
+    expect(t.bookings[0]!.code).toBe('MH-7781');
+  });
+
+  it('#72 backup restore (rekeyTrip) still keeps booking codes', () => {
+    expect(rekeyTrip(withMoney()).bookings[0]!.code).toBe('MH-7781');
+  });
 });
 
 describe('rekeyTrip (JSON import)', () => {
@@ -175,5 +233,57 @@ describe('duplicateTrip resets the plan', () => {
     expect(a.status).toBe('planned');
     expect('journal' in a).toBe(false);
     expect(t.days[0]!.activities[0]!.journal).toBe('mưa');
+  });
+});
+
+describe('unlinkDroppedActivities (#72)', () => {
+  it('an expense whose activity is gone loses the link; a live one keeps it', () => {
+    let t = base();
+    t = addActivity(t, t.days[0]!.id, { title: 'A', category: 'food' });
+    t = addActivity(t, t.days[1]!.id, { title: 'B', category: 'food' });
+    const [a, b] = [t.days[0]!.activities[0]!.id, t.days[1]!.activities[0]!.id];
+    t = addExpense(t, {
+      date: '2026-06-01',
+      amount: 1,
+      category: 'food',
+      paymentMethod: 'cash',
+      activityId: a,
+    });
+    t = addExpense(t, {
+      date: '2026-06-02',
+      amount: 1,
+      category: 'food',
+      paymentMethod: 'cash',
+      activityId: b,
+    });
+    const kept = t.expenses.map((e) => ({ ...e, activityId: e.activityId }));
+    const shorter = { ...t, days: t.days.slice(1) };
+    const out = unlinkDroppedActivities({ ...shorter, expenses: kept });
+    expect(out.expenses[0]!.activityId).toBeUndefined();
+    expect('activityId' in out.expenses[0]!).toBe(false);
+    expect(out.expenses[1]!.activityId).toBe(b);
+  });
+});
+
+describe('moveBookingsAndExpenses (#72 date shift)', () => {
+  it('moves dates by a signed offset, keeps clock times and a missing end', () => {
+    let t = addBooking(base(), { type: 'bus', title: 'Xe', start: '2026-06-02T06:30' });
+    t = addBooking(t, {
+      type: 'hotel',
+      title: 'KS',
+      start: '2026-06-02T14:00',
+      end: '2026-06-03T12:00',
+    });
+    t = addExpense(t, {
+      date: '2026-06-02',
+      amount: 100000,
+      category: 'transport',
+      paymentMethod: 'cash',
+    });
+    const back = moveBookingsAndExpenses(t, -1);
+    expect(back.bookings.find((b) => b.title === 'Xe')!.start).toBe('2026-06-01T06:30');
+    expect(back.bookings.find((b) => b.title === 'KS')!.end).toBe('2026-06-02T12:00');
+    expect(back.bookings.find((b) => b.title === 'Xe')!.end).toBeUndefined();
+    expect(back.expenses[0]!.date).toBe('2026-06-01');
   });
 });

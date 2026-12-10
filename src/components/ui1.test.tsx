@@ -13,7 +13,7 @@ import { useSync } from '../store/sync';
 import { dismissToast, showToast, TOAST_MS, useToast } from '../store/toast';
 import { createTrip } from '../store/tripOps';
 import { useTrips } from '../store/trips';
-import { stubMatchMedia } from '../test/jsdom';
+import { stubDialog, stubMatchMedia } from '../test/jsdom';
 import { InstallHint } from './InstallHint';
 import { OfflineBar, SyncStatus } from './SyncStatus';
 import { Toaster } from './Toaster';
@@ -122,9 +122,11 @@ describe('trips list grouped by phase', () => {
   });
 
   it('secondary actions are in the ⋯ menu; duplicating offers undo', () => {
+    stubDialog();
     render(<TripsPage />);
     fireEvent.click(screen.getByRole('button', { name: 'Thao tác với “Phú Yên”' }));
     fireEvent.click(screen.getByRole('menuitem', { name: /Nhân bản/ }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Nhân bản' }));
     expect(useTrips.getState().trips).toHaveLength(4);
     const t = useToast.getState().toast!;
     expect(t.message).toContain('Phú Yên');

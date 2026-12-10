@@ -153,8 +153,16 @@ describe('Chi tiêu tab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' }));
     expect(screen.getByRole('button', { name: 'Thu gọn báo cáo' })).toBeDefined();
     // Same numbers as the GĐ4 functions.
-    const s = budgetStats(trip.expenses, trip.budget, 3, 2);
-    expect(screen.getByText(/^TB/).textContent).toContain(`${Math.round(s.avgPerDay / 1000)}k`);
+    const s = budgetStats(trip.expenses, trip.budget, trip.startDate, trip.endDate, '2026-08-09');
+    const card = screen.getByRole('region', { name: 'Tổng quan chi tiêu' });
+    // Day 2: only day 1 (08/08: 1,3tr) has ended — today's 200k is not in the average.
+    expect(s.avgPerDay).toBe(1_300_000);
+    expect(card.textContent).toContain('Phát sinh mỗi ngày1,3tr/ngày');
+    // Mockup expense-groups §2: no "ngân sách ~X/ngày" — the budget includes fixed costs.
+    expect(card.textContent).toContain('1 ngày đã qua');
+    expect(card.textContent).not.toContain('ngân sách ~');
+    expect(card.textContent).toContain('Từ nay mỗi ngày được tiêu~1,8tr');
+    expect(card.textContent).toContain('Ngày 2/3 · còn 2 ngày, tính cả hôm nay');
     const pay = byPaymentMethod(trip.expenses);
     const block = screen.getByText('Theo hình thức thanh toán').parentElement!;
     expect(within(block).getByText('Chuyển khoản').nextSibling!.textContent).toBe(
@@ -177,6 +185,216 @@ describe('Chi tiêu tab', () => {
     expect(screen.getByTestId('budget-left').textContent).toBe('Còn lại 3.500.000đ');
   });
 
+  it('average per day: whole trip ÷ trip days after it, a dash before it', () => {
+    const trip = seed({ budget: 5_000_000, expenses });
+    vi.setSystemTime(new Date('2026-08-11T09:00:00+07:00')); // the trip (08–10/08) is over
+    const { unmount } = render(<BudgetReport trip={trip} />);
+    let card = screen.getByRole('region', { name: 'Tổng quan chi tiêu' });
+    expect(card.textContent).toContain('Phát sinh mỗi ngày500k/ngày');
+    expect(card.textContent).toContain('1,5tr ÷ 3 ngày');
+    expect(card.textContent).toContain('So với ngân sách~1,7tr/ngày');
+    expect(card.textContent).toContain('thấp hơn ~1,2tr mỗi ngày');
+    // Gone: the equation tiles, the "TB"/"Lớn nhất" prefixes, the largest-expense pill
+    // (the top-5 list below already has it).
+    expect(card.textContent).not.toMatch(/Tổng đã chi|TB |Lớn nhất|Khoản chi cao nhất/);
+    unmount();
+    vi.setSystemTime(new Date('2026-08-01T09:00:00+07:00')); // before the trip
+    render(<BudgetReport trip={trip} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' })); // folded before the trip
+    card = screen.getByRole('region', { name: 'Tổng quan chi tiêu' });
+    expect(card.textContent).toContain('Phát sinh mỗi ngày—có từ ngày 2 của chuyến');
+    // What is left after what is already logged, over the trip days (3,5tr ÷ 3).
+    expect(card.textContent).toContain('Mỗi ngày được tiêu~1,2tr');
+    expect(card.textContent).toContain('còn 3,5tr ÷ 3 ngày · từ 08/08');
+  });
+
+  // Mockup v9 §7.3: every branch of the right pill, plus the future-dated note.
+  it.each([
+    [
+      'B5 over budget: words, never a negative per-day',
+      '2026-08-09T09:00:00+07:00',
+      1_000_000,
+      [exp({ id: 'x', amount: 1_200_000, date: '2026-08-08' })],
+      ['Từ nay mỗi ngày được tiêuĐã vượt', 'vượt ngân sách 200k · Ngày 2/3'],
+    ],
+    [
+      'B6 used up exactly',
+      '2026-08-09T09:00:00+07:00',
+      1_000_000,
+      [exp({ id: 'x', amount: 1_000_000, date: '2026-08-08' })],
+      ['Từ nay mỗi ngày được tiêu0đ', 'đã dùng hết ngân sách · Ngày 2/3'],
+    ],
+    [
+      'B7 last day: today, no /ngày',
+      '2026-08-10T09:00:00+07:00',
+      5_000_000,
+      [exp({ id: 'x', amount: 700_000, date: '2026-08-08' })],
+      ['Hôm nay còn được tiêu~4,3tr', 'Ngày 3/3 · ngày cuối'],
+    ],
+    [
+      'B4 future-dated: out of the average, noted',
+      '2026-08-09T09:00:00+07:00',
+      5_000_000,
+      [
+        exp({ id: 'x', amount: 600_000, date: '2026-08-08' }),
+        exp({ id: 'y', amount: 500_000, date: '2026-08-10' }),
+      ],
+      ['600k/ngày', '1 ngày đã qua · chưa tính 500k của các ngày sau', '~2tr'],
+    ],
+    [
+      'B1 day 1: no average yet',
+      '2026-08-08T21:00:00+07:00',
+      5_000_000,
+      [exp({ id: 'x', amount: 600_000, date: '2026-08-08' })],
+      [
+        'Phát sinh mỗi ngày—có từ mai (cần 1 ngày đã qua)',
+        'Ngày 1/3 · còn 3 ngày, tính cả hôm nay',
+      ],
+    ],
+    [
+      'B8 no budget: progress only',
+      '2026-08-09T09:00:00+07:00',
+      undefined,
+      [exp({ id: 'x', amount: 600_000, date: '2026-08-08' })],
+      ['1 ngày đã qua', 'Tiến độ chuyếnNgày 2/3', 'còn 2 ngày, tính cả hôm nay'],
+    ],
+    [
+      'C2 after, over budget: "cao hơn" in words',
+      '2026-08-11T09:00:00+07:00',
+      3_000_000,
+      [exp({ id: 'x', amount: 3_600_000, date: '2026-08-08' })],
+      ['Phát sinh mỗi ngày1,2tr/ngày', 'cao hơn ~200k mỗi ngày'],
+    ],
+    [
+      'C3 after, no budget: trip length',
+      '2026-08-11T09:00:00+07:00',
+      undefined,
+      [exp({ id: 'x', amount: 600_000, date: '2026-08-08' })],
+      ['Chuyến3 ngày', '08/08 – 10/08'],
+    ],
+  ] as const)('%s', (_name, now, budget, list, texts) => {
+    vi.setSystemTime(new Date(now));
+    render(<BudgetReport trip={seed({ budget, expenses: [...list] })} />);
+    if (!screen.queryByRole('region', { name: 'Tổng quan chi tiêu' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' }));
+    const card = screen.getByRole('region', { name: 'Tổng quan chi tiêu' });
+    for (const t of texts) expect(card.textContent).toContain(t);
+    expect(card.textContent).not.toMatch(/-\d/); // no negative number anywhere
+  });
+
+  it('categories: whole-trip totals, then per day (newest first, today open, tap to open others)', () => {
+    render(<BudgetReport trip={seed({ budget: 5_000_000, expenses })} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' }));
+    const card = screen.getByRole('region', { name: 'Tổng quan chi tiêu' });
+    const whole = within(card).getByRole('heading', {
+      name: 'Theo danh mục · cả chuyến',
+    }).parentElement!;
+    expect(whole.textContent).toContain('Lưu trú1tr · 67%');
+    expect(whole.textContent).toContain('Ăn uống500k · 33%');
+
+    const days = within(card).getAllByRole('button', { name: /\/08/ });
+    expect(days.map((b) => b.textContent)).toEqual([
+      expect.stringContaining('09/08'),
+      expect.stringContaining('08/08'),
+    ]);
+    // NOW is 09/08 (in the trip): today starts open, the other day is one closed row.
+    expect(days[0].getAttribute('aria-expanded')).toBe('true');
+    expect(document.getElementById(days[0].getAttribute('aria-controls')!)!.textContent).toBe(
+      'Ăn uống200k · 100%',
+    );
+    expect(days[1].getAttribute('aria-expanded')).toBe('false');
+    expect(document.getElementById(days[1].getAttribute('aria-controls')!)).toBeNull();
+    fireEvent.click(days[1]);
+    expect(days[1].getAttribute('aria-expanded')).toBe('true');
+    const panel = document.getElementById(days[1].getAttribute('aria-controls')!)!;
+    expect(panel.textContent).toContain('Lưu trú1tr · 77%');
+    expect(panel.textContent).toContain('Ăn uống300k · 23%');
+  });
+
+  it('a long trip shows the newest 5 days, the rest behind "Xem thêm N ngày"', () => {
+    const many = Array.from({ length: 7 }, (_, i) =>
+      exp({ id: `d${i}`, amount: 100_000, date: `2026-08-0${i + 1}` }),
+    );
+    render(<BudgetReport trip={seed({ budget: 5_000_000, expenses: many })} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' }));
+    const dayRows = () => screen.queryAllByRole('button', { name: /\/08.*100\.000đ/ });
+    expect(dayRows()).toHaveLength(5);
+    expect(dayRows()[0].textContent).toContain('07/08');
+    const more = screen.getByRole('button', { name: /Xem thêm 2 ngày/ });
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(more);
+    expect(dayRows()).toHaveLength(7);
+    expect(more.textContent).toContain('Thu gọn');
+    expect(more.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('code review: planned costs alone no longer offer an empty report', () => {
+    const trip = seed({
+      budget: 5_000_000,
+      bookings: [{ id: 'b1', type: 'bus', title: 'Xe', start: '2026-08-08T07:00', cost: 640_000 }],
+    });
+    render(<BudgetReport trip={trip} />);
+    expect(screen.queryByRole('button', { name: 'Xem báo cáo' })).toBeNull();
+  });
+
+  it('code review: the average re-labels when the day changes with the app left open', () => {
+    const trip = seed({ budget: 5_000_000, expenses });
+    vi.setSystemTime(new Date('2026-08-07T22:00:00+07:00')); // the evening before the trip
+    render(<BudgetReport trip={trip} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' }));
+    const card = () => screen.getByRole('region', { name: 'Tổng quan chi tiêu' });
+    expect(card().textContent).toContain('có từ ngày 2 của chuyến');
+    vi.setSystemTime(new Date('2026-08-11T09:00:00+07:00')); // same trip object, after the trip
+    // No re-render from outside, no data change — the clock alone (review PR #64).
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    expect(card().textContent).toContain('1,5tr ÷ 3 ngày');
+  });
+
+  it('code review: a one-day trip before it starts does not promise a "day 2"', () => {
+    const trip = seed({ startDate: '2026-08-12', endDate: '2026-08-12', expenses });
+    render(<BudgetReport trip={trip} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' }));
+    const card = screen.getByRole('region', { name: 'Tổng quan chi tiêu' });
+    expect(card.textContent).toContain('Sẽ hiện khi chuyến đi kết thúc');
+    expect(card.textContent).not.toContain('ngày 2');
+  });
+
+  it('code review: the divisor shown is the one used, even for a trip whose end is before its start', () => {
+    const trip = seed({ startDate: '2026-08-10', endDate: '2026-08-08', expenses });
+    vi.setSystemTime(new Date('2026-08-11T09:00:00+07:00'));
+    render(<BudgetReport trip={trip} />);
+    const card = screen.getByRole('region', { name: 'Tổng quan chi tiêu' });
+    // Every date is outside such a range: nothing is variable spending, still no ÷0.
+    expect(card.textContent).toContain('Phát sinh mỗi ngày0đ/ngày');
+    expect(card.textContent).toContain('0đ ÷ 1 ngày');
+  });
+
+  it('code review: future-dated days never push today (open) behind "Xem thêm"', () => {
+    const future = Array.from({ length: 6 }, (_, i) =>
+      exp({ id: `f${i}`, amount: 100_000, date: `2026-08-1${i}` }),
+    );
+    // NOW is 09/08: six later days sit above it in the newest-first list.
+    render(<BudgetReport trip={seed({ budget: 5_000_000, expenses: [...expenses, ...future] })} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' }));
+    const today = screen.getByRole('button', { name: /09\/08/ });
+    expect(today.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('button', { name: /Xem thêm 1 ngày/ })).toBeDefined();
+  });
+
+  it('code review: aria-controls only points at a panel that is in the DOM', () => {
+    render(<BudgetReport trip={seed({ budget: 5_000_000, expenses })} />);
+    const toggle = screen.getByRole('button', { name: 'Xem báo cáo' });
+    expect(toggle.hasAttribute('aria-controls')).toBe(false);
+    fireEvent.click(toggle);
+    expect(document.getElementById(toggle.getAttribute('aria-controls')!)).not.toBeNull();
+    const closed = screen.getByRole('button', { name: /08\/08/ });
+    expect(closed.hasAttribute('aria-controls')).toBe(false);
+    fireEvent.click(closed);
+    expect(document.getElementById(closed.getAttribute('aria-controls')!)).not.toBeNull();
+  });
+
   it('over budget shows "Đã vượt"; no budget shows a dash', () => {
     const over = seed({ budget: 1_000_000, expenses });
     const { unmount } = render(<BudgetReport trip={over} />);
@@ -190,23 +408,32 @@ describe('Chi tiêu tab', () => {
     expect(screen.getByText('Chưa đặt ngân sách')).toBeDefined();
   });
 
-  it('review UI-4: the bar keeps a budget-level cue and the percent is visible again', () => {
+  it('#68: the bar carries no status colour; the status is an icon + text line and the 100% mark is on the bar', () => {
     const ok = seed({ budget: 5_000_000, expenses });
     const { unmount } = render(<BudgetReport trip={ok} />);
     expect(screen.getByTestId('budget-percent').textContent).toBe('30%');
-    expect(screen.getByRole('progressbar').className).not.toMatch(/ring-(red|amber)/);
+    expect(screen.getByRole('progressbar').className).not.toMatch(/ring-/);
+    expect(screen.queryByTestId('budget-status')).toBeNull();
     unmount();
+    // 1.500.000 spent / 1.700.000 budget = 88%: near budget → text + icon, mark at 100%
+    const warn = seed({ budget: 1_700_000, expenses });
+    const warnRender = render(<BudgetReport trip={warn} />);
+    expect(screen.getByTestId('budget-status').textContent).toBe('Sắp chạm ngân sách');
+    warnRender.unmount();
+    // 1.500.000 / 1.000.000 = 150%: over → text + icon; the 100% mark sits at 1/1.5 of the bar
     const over = seed({ budget: 1_000_000, expenses });
     render(<BudgetReport trip={over} />);
     expect(screen.getByTestId('budget-percent').textContent).toBe('150%');
     expect(screen.getByTestId('budget-percent').className).toContain('text-red-600');
-    // Over budget is on the BAR itself, not only in the text line under it.
-    expect(screen.getByRole('progressbar').className).toContain('ring-red-500');
+    expect(screen.getByTestId('budget-status').textContent).toBe('Vượt ngân sách');
+    expect(screen.getByTestId('budget-tick').style.left).toMatch(/^66\.6/);
   });
 
   it('list labels imported entries "từ file"; the inline add lives at the END of the list', () => {
     const onAdd = vi.fn();
     render(<ExpensesView trip={seed({ expenses })} onAdd={onAdd} onEdit={() => {}} />);
+    // #69: days are folded outside the trip; open them to read the rows.
+    fireEvent.click(screen.getByRole('button', { name: 'Mở tất cả' }));
     expect(screen.getAllByText('từ file')).toHaveLength(1);
     // Review round 5 supersedes UI-6's no-inline rule: the add is back but at the bottom
     // of the list (the itinerary's bottom-of-day pattern) — never next to the numbers.
@@ -255,6 +482,7 @@ describe('Chi tiêu tab', () => {
     );
 
     // Press a category chip → only matching rows stay; all three expenses listed before.
+    fireEvent.click(screen.getByRole('button', { name: 'Mở tất cả' }));
     expect(screen.getAllByTestId('expense-title')).toHaveLength(3);
     fireEvent.click(within(catGroup).getByRole('button', { name: 'Lưu trú' }));
     expect(
@@ -298,48 +526,6 @@ describe('Chi tiêu tab', () => {
     expect(hero.compareDocumentPosition(left) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('F17: day chart — direct value labels, striped+labelled overs, full text alternative', () => {
-    const days = [
-      exp({ id: 'd1', amount: 100_000, date: '2026-08-08' }), // no plan that day → plain bar
-      exp({ id: 'd2', amount: 900_000, date: '2026-08-09' }),
-    ];
-    const trip = seed({
-      budget: 5_000_000,
-      expenses: days,
-      days: [
-        { id: 'day1', date: '2026-08-08', activities: [] },
-        {
-          id: 'day2',
-          date: '2026-08-09',
-          activities: [
-            {
-              id: 'act1',
-              title: 'Vé',
-              category: 'sightseeing',
-              plannedCost: 300_000,
-              status: 'planned',
-            } as never,
-          ],
-        },
-        { id: 'day3', date: '2026-08-10', activities: [] },
-      ],
-    });
-    render(<BudgetReport trip={trip} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' }));
-    // Direct labels: the actual values are visible text — nothing hover-only.
-    const chartCard = screen.getByText('Theo ngày', { exact: false }).closest('div')!;
-    const label = within(chartCard).getByText('900k');
-    expect(label).toBeDefined();
-    expect(label.className).toContain('text-red-600');
-    expect(label.className).toContain('font-bold');
-    expect(document.querySelector('.bar-stripes')).not.toBeNull();
-    // Full keyboard/screen-reader alternative: every value in a text list.
-    const text = screen.getByTestId('day-chart-text');
-    expect(text.textContent).toContain('thực tế 900.000đ');
-    expect(text.textContent).toContain('vượt dự kiến');
-    expect(text.textContent).toContain('dự kiến 300.000đ');
-  });
-
   describe('review UI-6', () => {
     const twoDays = [
       exp({ id: 'a', amount: 200_000, date: '2026-08-09' }),
@@ -371,10 +557,12 @@ describe('Chi tiêu tab', () => {
     it('an active date filter stays visible after its day loses every expense', () => {
       const trip = seed({ expenses: twoDays });
       const { rerender } = render(<ExpensesView trip={trip} onAdd={() => {}} onEdit={() => {}} />);
-      fireEvent.click(screen.getByRole('button', { name: /09\/08/ }));
+      const dateChip = () =>
+        within(screen.getByRole('group', { name: 'Ngày' })).getByRole('button', { name: /09\/08/ });
+      fireEvent.click(dateChip());
       const fewer = { ...trip, expenses: [twoDays[1]!] }; // only 08/08 left
       rerender(<ExpensesView trip={fewer} onAdd={() => {}} onEdit={() => {}} />);
-      const chip = screen.getByRole('button', { name: /09\/08/ });
+      const chip = dateChip();
       expect(chip.getAttribute('aria-pressed')).toBe('true'); // the reason is on screen…
       fireEvent.click(chip); // …and can be tapped off
       expect(screen.queryByText(/Không có khoản chi nào khớp bộ lọc/)).toBeNull();
@@ -395,104 +583,6 @@ describe('Chi tiêu tab', () => {
       for (const g of groups)
         expect(g.contains(document.getElementById(g.getAttribute('aria-labelledby')!))).toBe(true);
     });
-
-    it('day chart: 48 px columns, nowrap labels, visible planned value, named focusable scroller', () => {
-      const trip = seed({
-        budget: 5_000_000,
-        expenses: [exp({ id: 'd2', amount: 12_500_000, date: '2026-08-09' })],
-        days: [
-          { id: 'day1', date: '2026-08-08', activities: [] },
-          {
-            id: 'day2',
-            date: '2026-08-09',
-            activities: [
-              {
-                id: 'act1',
-                title: 'Vé',
-                category: 'sightseeing',
-                plannedCost: 300_000,
-                status: 'planned',
-              } as never,
-            ],
-          },
-          { id: 'day3', date: '2026-08-10', activities: [] },
-        ],
-      });
-      render(<BudgetReport trip={trip} />);
-      fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' }));
-      const scroller = screen.getByRole('group', { name: /Biểu đồ chi theo ngày/ });
-      expect(scroller.getAttribute('aria-hidden')).toBeNull();
-      // jsdom has no layout → the row "fits": no Tab stop (review UI-6 round 2).
-      expect(scroller.getAttribute('tabindex')).toBeNull();
-      const col = scroller.firstElementChild!;
-      expect(col.getAttribute('aria-hidden')).toBe('true');
-      expect(col.className).toContain('min-w-12');
-      expect(within(scroller as HTMLElement).getByText('12,5tr').className).toContain(
-        'whitespace-nowrap',
-      );
-      // The plan is visible text, not hover-only.
-      expect(scroller.querySelector('[data-planned]')!.textContent).toBe('/300k');
-      expect(scroller.textContent).toContain('09/08');
-      expect(screen.getByText(/xám: dự kiến · xanh: thực tế · đỏ sọc: vượt dự kiến/)).toBeDefined();
-    });
-  });
-
-  it('review UI-6: the day chart is a Tab stop only while it overflows', () => {
-    const trip = seed({
-      budget: 5_000_000,
-      expenses: [exp({ id: 'x', amount: 100_000, date: '2026-08-09' })],
-    });
-    const proto = Element.prototype; // jsdom defines the metrics here
-    const sw = Object.getOwnPropertyDescriptor(proto, 'scrollWidth')!;
-    const cw = Object.getOwnPropertyDescriptor(proto, 'clientWidth')!;
-    Object.defineProperty(proto, 'scrollWidth', { configurable: true, get: () => 900 });
-    Object.defineProperty(proto, 'clientWidth', { configurable: true, get: () => 300 });
-    try {
-      render(<BudgetReport trip={trip} />);
-      fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' }));
-      const scroller = screen.getByRole('group', { name: /Biểu đồ chi theo ngày/ });
-      expect(scroller.getAttribute('tabindex')).toBe('0');
-    } finally {
-      Object.defineProperty(proto, 'scrollWidth', sw);
-      Object.defineProperty(proto, 'clientWidth', cw);
-    }
-  });
-
-  it('review UI-6 r3: the chart becomes a Tab stop when new days make it overflow', async () => {
-    let wide = 300;
-    const proto = Element.prototype;
-    const sw = Object.getOwnPropertyDescriptor(proto, 'scrollWidth')!;
-    const cw = Object.getOwnPropertyDescriptor(proto, 'clientWidth')!;
-    Object.defineProperty(proto, 'scrollWidth', { configurable: true, get: () => wide });
-    Object.defineProperty(proto, 'clientWidth', { configurable: true, get: () => 300 });
-    try {
-      const one = seed({
-        budget: 5_000_000,
-        expenses: [exp({ id: 'x', amount: 100_000, date: '2026-08-09' })],
-      });
-      const { rerender } = render(<BudgetReport trip={one} />);
-      fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' }));
-      const scroller = () => screen.getByRole('group', { name: /Biểu đồ chi theo ngày/ });
-      expect(scroller().getAttribute('tabindex')).toBeNull(); // fits
-      // More expense days while the report stays open: the row's box keeps its width.
-      wide = 900;
-      const more = {
-        ...one,
-        expenses: [
-          ...one.expenses,
-          exp({ id: 'y', amount: 200_000, date: '2026-08-08' }),
-          exp({ id: 'z', amount: 300_000, date: '2026-08-10' }),
-        ],
-      };
-      rerender(<BudgetReport trip={more} />);
-      await act(async () => {
-        await Promise.resolve(); // MutationObserver delivers in a microtask
-      });
-      expect(scroller().getAttribute('tabindex')).toBe('0');
-    } finally {
-      Object.defineProperty(proto, 'scrollWidth', sw);
-      Object.defineProperty(proto, 'clientWidth', cw);
-    }
   });
 
   it('quick form: amount focused, icon categories, save → toast with Hoàn tác', () => {

@@ -7,6 +7,7 @@ import {
   bookingEventLabel,
   type BookingEvent,
 } from './bookingTimeline';
+import { knownType } from './bookingTypes';
 
 /**
  * Booking marker: a ROUNDED SQUARE with the type icon — activities are numbered CIRCLES
@@ -52,7 +53,7 @@ export function BookingEventCard({
   showTime?: boolean;
 }) {
   const b = event.booking;
-  const TypeIcon = BOOKING_TYPE_ICON[b.type];
+  const TypeIcon = BOOKING_TYPE_ICON[knownType(b.type)];
   const cost = bookingEventCost(event);
   const other =
     event.kind === 'checkin' && b.end

@@ -114,14 +114,83 @@ describe('CSV export', () => {
       paymentMethod: 'transfer',
       activityId: 'act1',
     });
-    const csv = expensesCsv(t);
+    const csv = expensesCsv(t, '2026-06-01');
     expect(csv.startsWith('﻿')).toBe(true);
     const lines = csv.slice(1).split('\r\n');
-    expect(lines[0]).toBe('"Ngày","Danh mục","Thanh toán","Số tiền (VND)","Ghi chú","Hoạt động"');
-    expect(lines).toHaveLength(4);
+    expect(lines[0]).toBe(
+      '"Ngày","Danh mục","Thanh toán","Số tiền (VND)","Ghi chú","Hoạt động","Chia (ngày/đêm)","Nhóm"',
+    );
+    // The list, then one blank row before "TỔNG KẾT".
+    expect(lines.indexOf('')).toBe(4);
     expect(lines[1]).toContain('"Ăn uống","Tiền mặt","300000"');
     expect(lines[2]).toContain('"Chuyển khoản","50000","","Chợ đêm"');
     expect(lines[3]).toContain('"2026-06-02","Lưu trú","Thẻ","900000","KS"');
+    expect(lines[3]).toMatch(/,"Phát sinh"$/);
+  });
+
+  it('group column and a "TỔNG KẾT" block with totals in column D, no formulas', () => {
+    let t = tripWithSpend(); // 01–02/06, budget 1tr: 300k food 01/06, 900k stay 02/06
+    t = addExpense(t, {
+      date: '2026-05-20',
+      amount: 2_000_000,
+      category: 'transport',
+      paymentMethod: 'card',
+      note: 'Vé bay',
+    });
+    t = addExpense(t, {
+      date: '2026-05-21',
+      amount: 100_000,
+      category: 'other',
+      paymentMethod: 'cash',
+    });
+    t = addExpense(t, {
+      date: '2026-06-03',
+      amount: 40_000,
+      category: 'transport',
+      paymentMethod: 'cash',
+    });
+    t = {
+      ...t,
+      expenses: t.expenses.map((e) => (e.note === 'Vé bay' ? { ...e, fixed: true } : e)),
+    };
+    const lines = expensesCsv(t, '2026-06-02').slice(1).split('\r\n');
+    expect(lines.find((l) => l.includes('Vé bay'))).toMatch(/,"Cố định"$/);
+    expect(lines.find((l) => l.includes('"100000"'))).toMatch(/,"Ngoài kế hoạch"$/);
+    const tail = lines.slice(lines.indexOf('') + 1);
+    expect(tail).toEqual([
+      '"TỔNG KẾT (xuất 02/06/2026)"',
+      '"Tổng đã chi","","","3340000"',
+      '"Ngân sách","","","1000000"',
+      '"Còn lại","","","-2340000"',
+      '"Cố định","","","2000000"',
+      '"Phát sinh trong chuyến","","","1200000"',
+      '"Phát sinh mỗi ngày (1 ngày đã qua)","","","300000"',
+      '"Ngoài kế hoạch (trước / sau ngày đi)","","","140000"',
+      '"  · Trước chuyến","","","100000"',
+      '"  · Sau chuyến","","","40000"',
+      '"Theo danh mục: Ăn uống","","","300000"',
+      '"Theo danh mục: Di chuyển","","","2040000"',
+      '"Theo danh mục: Lưu trú","","","900000"',
+      '"Theo danh mục: Khác","","","100000"',
+      '"Theo thanh toán: Tiền mặt","","","440000"',
+      '"Theo thanh toán: Thẻ","","","2900000"',
+    ]);
+    // After the trip: the average is over all trip days.
+    expect(expensesCsv(t, '2026-06-10')).toContain(
+      '"Phát sinh mỗi ngày (÷ 2 ngày)","","","600000"',
+    );
+  });
+
+  it('a spread entry stays ONE row and says over how many days', () => {
+    let t = tripWithSpend();
+    t = {
+      ...t,
+      expenses: t.expenses.map((e) => ({ ...e, spreadDays: e.amount === 900_000 ? 3 : undefined })),
+    };
+    const lines = expensesCsv(t).slice(1).split('\r\n');
+    expect(lines.indexOf('')).toBe(1 + t.expenses.length);
+    expect(lines.find((l) => l.includes('"900000"'))).toMatch(/,"3","Phát sinh"$/);
+    expect(lines.find((l) => l.includes('"300000"'))).toMatch(/,"","Phát sinh"$/);
   });
 });
 
@@ -132,6 +201,7 @@ describe('summaryText (Zalo/Messenger)', () => {
     expect(text).toContain('đã dùng 120%, vượt 200.000đ');
     expect(text).toContain('Ăn uống 300k');
     expect(text).toContain('Thẻ 900k');
+    expect(text).toContain('Cố định 0đ · Phát sinh 1,2tr · Ngoài kế hoạch 0đ');
   });
 
   it('under budget says "còn"', () => {

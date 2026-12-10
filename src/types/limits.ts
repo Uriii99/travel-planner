@@ -10,4 +10,6 @@ export const LIMITS = {
   bookings: 500,
   expenses: 5000,
   checklist: 1000,
+  /** Days one expense may be spread over — the longest trip (MAX_TRIP_DAYS). */
+  spreadDays: 60,
 } as const;

@@ -73,7 +73,7 @@ const day = z.object({
 const booking = z
   .object({
     id,
-    type: z.enum(['flight', 'train', 'bus', 'hotel', 'other']),
+    type: z.enum(['flight', 'train', 'bus', 'hotel', 'rental', 'other']),
     title: z.string().min(1).max(500),
     start: bookingTime,
     end: bookingTime.optional(),
@@ -96,6 +96,10 @@ const expense = z.object({
   bookingId: id.optional(),
   // Additive + optional (UI-3): stored trips without it stay valid, no D1 migration.
   source: z.literal('import').optional(),
+  // Additive + optional too: 1 day is stored as absent, so the floor is 2.
+  spreadDays: z.number().int().min(2).max(LIMITS.spreadDays).optional(),
+  // Additive + optional too (no migration): absent on every entry stored before it.
+  fixed: z.boolean().optional(),
   createdAt: z.string().max(50),
 });
 

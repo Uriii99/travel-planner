@@ -39,7 +39,7 @@ export type Place = {
   mapsUrl?: string;
 };
 
-export type BookingType = 'flight' | 'train' | 'bus' | 'hotel' | 'other';
+export type BookingType = 'flight' | 'train' | 'bus' | 'hotel' | 'rental' | 'other';
 
 export type Booking = {
   id: string;
@@ -70,6 +70,13 @@ export type Expense = {
   /** Where the entry came from: 'import' = "đã thanh toán" rows of an itinerary import
    *  (GĐ 5). Absent on hand-logged entries and on all data written before UI-3. */
   source?: 'import';
+  /** Paid once, used over several days (a 3-night stay, a 3-day rental): the report and
+   *  "Hôm nay" spread the amount evenly over this many days from `date`. Absent = one day.
+   *  The entry itself stays ONE payment (list, totals, CSV). */
+  spreadDays?: number;
+  /** A fixed cost — settled ahead (a booking's "Ghi chi", or ticked by hand): left out of
+   *  "Phát sinh mỗi ngày". Absent = fixed only while linked to a booking (lib/expenseGroups). */
+  fixed?: boolean;
   createdAt: string;
 };
 
