@@ -3,7 +3,11 @@
 Tài liệu test tay cho toàn bộ tính năng, viết từ code thật tại commit:
 
 ```
-6199192929ddea5c534092d89e0ebd8fae58c49d — chore: rename Worker to app (#62) — 2026-12-07
+39324651e5fb95880e77a99a6df1a94eb6b6d273 — fix: booking-only day layout, invalid date guard, duplicate trip expenses, old-build update gate (#71 #72 #73 #74) (#75) — 2026-12-10
+```
+
+Bộ đã bổ sung 55 case cho thay đổi từ `6199192` tới `39324651` (issue #66, #68, #69, #71–#74, PR #75: nhân bản chuyến, ngày trống, ghi chi đặt chỗ, tổng quan chi tiêu, cập nhật bản cũ 426, phương thức/danh mục lạ) và 2 case hồi quy từ issue #57, #58.
+```
 ```
 
 ## Cách dùng
@@ -19,18 +23,18 @@ Tài liệu test tay cho toàn bộ tính năng, viết từ code thật tại c
 
 | Module | File | Số case | P0 | P1 | P2 | Đã automated (một phần) |
 |---|---|---|---|---|---|---|
-| Xác thực & tài khoản | [auth.md](auth.md) | 35 | 14 | 15 | 6 | 8 |
-| Chuyến & vòng đời | [trips.md](trips.md) | 30 | 7 | 17 | 6 | 13 |
-| Lịch trình | [itinerary.md](itinerary.md) | 36 | 14 | 15 | 7 | 15 |
-| Chi tiêu & báo cáo | [expenses.md](expenses.md) | 32 | 14 | 11 | 7 | 20 |
-| Đặt chỗ | [bookings.md](bookings.md) | 25 | 5 | 14 | 6 | 12 |
-| Chuẩn bị | [checklist.md](checklist.md) | 22 | 6 | 11 | 5 | 10 |
-| Bản đồ & địa điểm | [map-places.md](map-places.md) | 25 | 5 | 13 | 7 | 14 |
-| Nhập lịch trình | [import.md](import.md) | 27 | 7 | 14 | 6 | 19 |
-| Màn Hôm nay | [today.md](today.md) | 23 | 9 | 10 | 4 | 13 |
-| Đồng bộ & offline | [sync-offline.md](sync-offline.md) | 25 | 12 | 9 | 4 | 15 |
-| PWA & shell | [pwa-shell.md](pwa-shell.md) | 21 | 3 | 12 | 6 | 8 |
-| **Tổng** | | **301** | **96** | **141** | **64** | **147** |
+| Xác thực & tài khoản | [auth.md](auth.md) | 37 | 16 | 18 | 3 | 20 |
+| Chuyến & vòng đời | [trips.md](trips.md) | 42 | 11 | 25 | 6 | 31 |
+| Lịch trình | [itinerary.md](itinerary.md) | 42 | 17 | 17 | 8 | 27 |
+| Chi tiêu & báo cáo | [expenses.md](expenses.md) | 45 | 19 | 21 | 5 | 38 |
+| Đặt chỗ | [bookings.md](bookings.md) | 37 | 10 | 20 | 7 | 28 |
+| Chuẩn bị | [checklist.md](checklist.md) | 22 | 6 | 12 | 4 | 13 |
+| Bản đồ & địa điểm | [map-places.md](map-places.md) | 25 | 5 | 12 | 8 | 16 |
+| Nhập lịch trình | [import.md](import.md) | 27 | 7 | 15 | 5 | 23 |
+| Màn Hôm nay | [today.md](today.md) | 23 | 9 | 12 | 2 | 19 |
+| Đồng bộ & offline | [sync-offline.md](sync-offline.md) | 33 | 21 | 11 | 1 | 27 |
+| PWA & shell | [pwa-shell.md](pwa-shell.md) | 23 | 2 | 14 | 7 | 10 |
+| **Tổng** | | 356 | 123 | 177 | 56 | 252 |
 
 ("Đã automated" = số case có ít nhất một unit/E2E test cover phần cốt lõi — chi tiết ở cột Automated từng case.)
 
@@ -38,12 +42,12 @@ Tài liệu test tay cho toàn bộ tính năng, viết từ code thật tại c
 
 | Type | Số case |
 |---|---|
-| Positive | 105 |
-| Logic | 74 |
-| Negative | 46 |
-| Regression | 34 |
-| Boundary | 28 |
-| Security | 14 |
+| Positive | 111 |
+| Logic | 84 |
+| Negative | 50 |
+| Regression | 49 |
+| Boundary | 41 |
+| Security | 21 |
 
 ## Phân bố coverage tự động hiện có (đọc từ repo)
 

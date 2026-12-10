@@ -50,3 +50,10 @@ Quy tắc hệ thống đọc từ code (dùng làm expected):
 | TC-AUTH-035 | Sau đăng nhập lần đầu — skeleton đồng bộ | Tài khoản đã có dữ liệu trên server, máy chưa có | 1. Đăng nhập trên trình duyệt/profile mới 2. Quan sát màn danh sách chuyến | Thấy skeleton (thẻ xám) trong lúc kéo dữ liệu lần đầu; KHÔNG thấy trạng thái trống giả; sau đó danh sách chuyến hiện đủ | Regression | P1 | PR #55 skeleton | src/store/sync.firstPull.test.ts |
 
 Ghi chú thực thi: TC-AUTH-014/015/016/032 cần reset bảng `login_attempts` giữa các lần chạy (hoặc dùng username/IP mới mỗi lần) vì cửa sổ 15 phút không tự xóa ngay.
+
+## Bổ sung sau commit 39324651 (issue #66)
+
+| ID | Title | Preconditions | Steps | Expected | Type | Priority | Ref | Automated |
+|---|---|---|---|---|---|---|---|---|
+| TC-AUTH-036 | Tài khoản mới đăng nhập khi URL cũ là chuyến không thuộc tài khoản | Tab đang ở /trip/<id của tài khoản A>; tài khoản B mới, 0 chuyến | 1. Đăng xuất A 2. Đăng ký B 3. Quan sát | Về "/" (danh sách) với trạng thái trống "Chưa có kế hoạch nào"; có toast "Kế hoạch này không còn trên tài khoản của bạn" | Regression | P0 | #66 | src/features/bookings/ui8.test.tsx |
+| TC-AUTH-037 | Gõ URL chuyến không tồn tại khi đã đăng nhập — chuyển về danh sách | Đăng nhập; gõ /trip/abc-khong-ton-tai | 1. Mở URL | Sau lần đồng bộ đầu: chuyển về "/" với toast "Không tìm thấy kế hoạch này trên tài khoản của bạn" | Negative | P1 | #66 | src/features/bookings/ui8.test.tsx |

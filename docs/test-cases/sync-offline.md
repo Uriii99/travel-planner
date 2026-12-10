@@ -39,3 +39,17 @@ Quy tắc hệ thống đọc từ code (dùng làm expected):
 | TC-SYNC-025 | 2 tab sửa 2 trip KHÁC nhau — không conflict | 2 tab cùng mở danh sách | 1. Tab 1 sửa trip X 2. Tab 2 sửa trip Y | Cả hai thay đổi đều lên server; không banner nào — conflict chỉ theo từng trip id | Logic | P1 | tabMerge per-id | src/store/tabMerge.test.ts |
 
 Ghi chú thực thi: các case conflict/leader nên chạy trên 2 profile trình duyệt thật (hoặc 2 thiết bị); việc "ngắt mạng đúng lúc" có thể dùng DevTools → Network → Offline hoặc proxy chặn request. TC-SYNC-017 là case đặc biệt: mục tiêu là xác nhận hành vi thiết kế hiện tại có khớp mong đợi người dùng — nếu mất dữ liệu cần file bug.
+
+
+## Bổ sung sau commit 39324651 (issue #74; PR #75 review)
+
+| ID | Title | Preconditions | Steps | Expected | Type | Priority | Ref | Automated |
+|---|---|---|---|---|---|---|---|---|
+| TC-SYNC-026 | Server trả 426 — thanh vàng "Cần cập nhật để đồng bộ", không có "Để sau" | App bản cũ; server đặt mức tối thiểu cao hơn bản này | 1. Mở app, chờ đồng bộ | Thanh vàng hiện; chữ "Dữ liệu trên máy vẫn giữ, chưa gửi đi."; không có nút "Để sau"; có nút "Cập nhật" | Positive | P0 | #74 | src/components/updatePrompt.test.tsx |
+| TC-SYNC-027 | Sửa trip sau khi nhận 426 — thay đổi được ghi nhận là chưa gửi | Như TC-SYNC-026 | 1. Sửa tên một chuyến 2. Quan sát trạng thái | Chuyến đó được đánh dấu chưa đồng bộ (dirty); không gửi lên | Logic | P0 | #74 | src/store/sync.mustUpdate.test.ts |
+| TC-SYNC-028 | Tab cũ sau 426 không ghi đè meta của leader mới trong IndexedDB | Hai tab; tab A (cũ) bị 426 và nhả quyền leader; tab B (mới) đã làm leader và đẩy các trip | 1. Sửa trip ở tab A 2. Mở lại trình duyệt | Meta của B còn nguyên (trip đã đẩy vẫn clean, phiên bản đúng); chỉ entry trip sửa ở A đổi | Regression | P0 | #74 review | src/store/sync.mustUpdate.test.ts |
+| TC-SYNC-029 | Lỗi 426 khi tải một chuyến trong lúc kéo — không tính là "chưa tải được" | Lần kéo đầu: liệt kê được chuyến, tải chi tiết trả 426 | 1. Mở app | Cờ cần cập nhật bật; danh sách "chưa tải được" rỗng; không báo lỗi mạng | Regression | P1 | #74 review | src/store/sync.mustUpdate.test.ts |
+| TC-SYNC-030 | Nhận quyền leader sau khi tab trước nhả — đồng bộ tiếp tục | Hai tab cùng tài khoản; tab A bị 426 nhả quyền; tab B cùng bản mới | 1. Xem tab B | Tab B làm leader, kéo và đẩy bình thường; không có thanh cần cập nhật ở B | Positive | P1 | #74 | No |
+| TC-SYNC-031 | Yêu cầu không có header x-data-version (bản cũ trước khi có header) — không bị 426 | Gửi GET /api/trips không có header | 1. Gọi API | Không 426 (coi như phiên bản 1); header không phải số bị 426 | Boundary | P0 | #74 | worker/index.test.ts |
+| TC-SYNC-032 | Bấm "Cập nhật" khi tab khác đã đổi sang bản mới — tải lại | Tab B đang chạy bản cũ; tab A đã đổi worker | 1. Bấm "Cập nhật" ở B | Trang tải lại; không báo "Chưa tải được bản mới" | Regression | P1 | #74 review | src/components/updatePrompt.test.tsx |
+| TC-SYNC-033 | Thanh cập nhật chỉ có một nút khi bị 426 | Như TC-SYNC-026 | 1. Quan sát nút | Chỉ một nút "Cập nhật" | Negative | P2 | #74 | src/components/updatePrompt.test.tsx |

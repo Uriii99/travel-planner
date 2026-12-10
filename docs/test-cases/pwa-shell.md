@@ -35,3 +35,10 @@ Quy tắc hệ thống đọc từ code (dùng làm expected):
 | TC-PWA-021 | Back/forward trình duyệt hoạt động | Đi danh sách → trip → tab khác | 1. Bấm Back trình duyệt | Quay lại đúng màn trước theo lịch sử điều hướng — không văng khỏi app | Positive | P2 | router | No |
 
 Ghi chú thực thi: TC-PWA-001/002/003 cần môi trường production (hoặc `npm run deploy` local preview) vì dev server không có SW; TC-PWA-009/010 bắt buộc thiết bị thật — mô phỏng không reproduce auto-zoom iOS.
+
+## Bổ sung sau commit 39324651 (issue #74)
+
+| ID | Title | Preconditions | Steps | Expected | Type | Priority | Ref | Automated |
+|---|---|---|---|---|---|---|---|---|
+| TC-PWA-022 | Cập nhật khi chưa có bản chờ và không có controller mới — báo chưa tải được | App bản cũ; không có worker mới | 1. Bấm "Cập nhật" | Thông báo "Chưa tải được bản mới — kiểm tra mạng rồi thử lại sau ít phút" | Negative | P2 | #74 | src/components/updatePrompt.test.tsx |
+| TC-PWA-023 | Thanh "Có bản mới" bình thường vẫn có "Để sau" và "Tải lại" | Có worker chờ, không bị 426 | 1. Quan sát thanh | Có "Để sau" (ẩn thanh) và "Tải lại" | Regression | P1 | #41 | src/components/updatePrompt.test.tsx |

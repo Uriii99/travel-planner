@@ -50,3 +50,14 @@ Quy tắc hệ thống đọc từ code (dùng làm expected):
 | TC-ITI-036 | Thêm hoạt động khi ngày đã đủ 200 mục | Ngày có 200 hoạt động (seed sẵn) | 1. Thử thêm mục 201 | Bị chặn với thông báo đầy — không vỡ schema server (activitiesPerDay=200) | Boundary | P2 | LIMITS.activitiesPerDay | src/store/caps.test.ts |
 
 Ghi chú thực thi: các case kéo thả (TC-ITI-011/012) nên chạy tay trên cả mobile (touch) lẫn desktop; TC-ITI-036 cần seed data bằng script (không nhập tay).
+
+## Bổ sung sau commit 39324651 (issues #73, #74)
+
+| ID | Title | Preconditions | Steps | Expected | Type | Priority | Ref | Automated |
+|---|---|---|---|---|---|---|---|---|
+| TC-ITI-037 | Ngày chỉ có đặt chỗ, 0 hoạt động — KHÔNG hiện khung lớn | Chuyến 15/01/2027; ngày 1 có xe khách 06:30 và nhận phòng 14:00 nhưng không có hoạt động | 1. Mở Lịch trình, chọn Ngày 1 | Không có khung nét đứt lớn; có một hàng gọn "Chưa có hoạt động trong ngày này." kèm nút "Thêm hoạt động" và "Nhập vào ngày này"; hàng cách thẻ phía trên ≥ 12px | Positive | P0 | #73 | src/features/itinerary/emptyDay.test.tsx |
+| TC-ITI-038 | Ngày trống hoàn toàn — vẫn hiện khung lớn | Ngày không có hoạt động và không có đặt chỗ | 1. Chọn ngày đó | Khung lớn "Chưa có hoạt động nào trong ngày này" + 2 nút | Regression | P1 | #73 | src/features/itinerary/emptyDay.test.tsx |
+| TC-ITI-039 | Bảng desktop ngày chỉ có đặt chỗ — dòng nhắc ngắn | Màn ≥ 1024px; như TC-ITI-037 | 1. Xem bảng hoạt động của ngày | Dòng "Chưa có hoạt động trong ngày này." (không có chữ "nào") | Positive | P2 | #73 review | No |
+| TC-ITI-040 | Nút "+ Thêm hoạt động" trong hàng gọn mở đúng hộp thêm, ngày mặc định là ngày đang xem | Như TC-ITI-037, chuyến 15/01 | 1. Bấm "Thêm hoạt động" | Hộp thêm mở; ô ngày = 15/01/2027 | Positive | P1 | #73 | src/features/itinerary/emptyDay.test.tsx |
+| TC-ITI-041 | Mở trang chuyến khi app cần cập nhật (426) — thông báo cập nhật, không báo "không tìm thấy" | Lần đồng bộ đầu xong; server trả 426 | 1. Mở /trip/<id> của chuyến không có trong máy | Hiện "Cần cập nhật ứng dụng để tải kế hoạch này…"; KHÔNG có toast "Không tìm thấy kế hoạch này trên tài khoản của bạn"; không chuyển về "/" | Regression | P0 | #74 | src/features/bookings/ui8.test.tsx |
+| TC-ITI-042 | Chuyến mở khi kết nối chậm — skeleton, không báo lỗi sớm | Lần đồng bộ đầu chưa xong | 1. Mở /trip/<id> | Hiện skeleton; không có thông báo "Chưa tải được" trong lúc đang tải | Negative | P1 | #66 | src/features/bookings/ui8.test.tsx |
