@@ -46,7 +46,6 @@ export function DuplicateTripDialog({
     shift: boolean,
   ) => void;
 }) {
-  const span = daysBetween(trip.startDate, trip.endDate);
   const [keep, setKeep] = useState(false);
   const [start, setStart] = useState(trip.startDate);
   const [end, setEnd] = useState(trip.endDate);
@@ -57,7 +56,9 @@ export function DuplicateTripDialog({
   const linkedSum = linked.reduce((s, e) => s + e.amount, 0);
   const startMoved = start !== trip.startDate;
   const moved = startMoved || end !== trip.endDate;
-  const hasDated = trip.bookings.length > 0 || trip.expenses.length > 0;
+  // Only bookings carry real dates into the copy: other expenses are never copied, and the
+  // copied ones are linked to a booking (review PR #75).
+  const hasDated = trip.bookings.length > 0;
   const offset = daysBetween(trip.startDate, start);
   const doShift = startMoved && hasDated && shiftBookings;
   const bookings = doShift ? trip.bookings.map((b) => moveBookingDates(b, offset)) : trip.bookings;
@@ -164,7 +165,8 @@ export function DuplicateTripDialog({
                 value={start}
                 onChange={(v) => {
                   setStart(v);
-                  setEnd(addDays(v, span));
+                  // Keeps the length set now — an end the user already moved stays moved.
+                  setEnd(addDays(v, daysBetween(start, end)));
                   if (v === trip.startDate) setShiftBookings(false);
                   setWarned(false);
                 }}
@@ -213,29 +215,28 @@ export function DuplicateTripDialog({
               </span>
             </label>
           )}
-          {linked.length > 0 || trip.bookings.length > 0 ? (
+          {linked.length > 0 ? (
             <fieldset className="mt-4 space-y-2">
               <legend className="sr-only">Chế độ nhân bản</legend>
-              {linked.length > 0 &&
-                MODES.map((m) => (
-                  <label
-                    key={m.title}
-                    className={`flex cursor-pointer gap-2.5 rounded-btn border p-3 ${keep === m.keep ? 'border-brand-700 bg-brand-50' : 'border-slate-200'}`}
-                  >
-                    <input
-                      type="radio"
-                      name="dup-mode"
-                      className="mt-1 accent-brand-700"
-                      checked={keep === m.keep}
-                      onChange={() => setKeep(m.keep)}
-                      data-autofocus={!m.keep || undefined}
-                    />
-                    <span>
-                      <span className="block text-sm font-medium text-slate-800">{m.title}</span>
-                      <span className="block text-xs text-slate-500">{m.text}</span>
-                    </span>
-                  </label>
-                ))}
+              {MODES.map((m) => (
+                <label
+                  key={m.title}
+                  className={`flex cursor-pointer gap-2.5 rounded-btn border p-3 ${keep === m.keep ? 'border-brand-700 bg-brand-50' : 'border-slate-200'}`}
+                >
+                  <input
+                    type="radio"
+                    name="dup-mode"
+                    className="mt-1 accent-brand-700"
+                    checked={keep === m.keep}
+                    onChange={() => setKeep(m.keep)}
+                    data-autofocus={!m.keep || undefined}
+                  />
+                  <span>
+                    <span className="block text-sm font-medium text-slate-800">{m.title}</span>
+                    <span className="block text-xs text-slate-500">{m.text}</span>
+                  </span>
+                </label>
+              ))}
             </fieldset>
           ) : null}
           <dl className="mt-3 space-y-1 rounded-btn bg-slate-50 p-3 text-xs text-slate-600">

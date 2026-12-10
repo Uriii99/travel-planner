@@ -175,7 +175,7 @@ export function ExpensesView({
     showToast(
       items.length > 1
         ? `Đã xóa ${items.length} khoản chi`
-        : `Đã xóa “${e.note || EXPENSE_CATEGORY_LABEL[e.category]}”`,
+        : `Đã xóa “${e.note || EXPENSE_CATEGORY_LABEL[knownCategory(e.category)]}”`,
       undo,
     );
   };
@@ -507,10 +507,10 @@ export function ExpensesView({
                               className="line-clamp-3 text-sm font-medium break-words sm:line-clamp-2"
                               title={e.note || undefined}
                             >
-                              {e.note || EXPENSE_CATEGORY_LABEL[e.category]}
+                              {e.note || EXPENSE_CATEGORY_LABEL[category]}
                             </p>
                             <p className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
-                              {e.note && `${EXPENSE_CATEGORY_LABEL[e.category]} · `}
+                              {e.note && `${EXPENSE_CATEGORY_LABEL[category]} · `}
                               {PAYMENT_METHOD_LABEL[e.paymentMethod]}
                               {/* Settled ahead (mockup expense-groups §3): not in "Phát sinh mỗi ngày". */}
                               {isFixed(e) && (

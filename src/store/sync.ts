@@ -447,11 +447,15 @@ async function initialSync() {
       // The list is in — drop the skeleton now; the push below can take a while.
       if (first) setFirstPull(false);
     } catch (err) {
-      if (err instanceof ApiError && err.status === 426) useSync.setState({ mustUpdate: true });
+      const outdated = err instanceof ApiError && err.status === 426;
+      if (outdated) useSync.setState({ mustUpdate: true });
       if (err instanceof ApiError && err.status === 401)
         void useAuth.getState().expireUnlessRotated(); // see drainQueue
       else {
-        useSync.setState({ lastError: true });
+        // 426 is not a sync error: this build is older than the data and UpdatePrompt asks
+        // to update. "pullFailed" is still told below, so a trip page stops waiting and says
+        // why (review PR #75).
+        if (!outdated) useSync.setState({ lastError: true });
         // `unfetched` is kept on purpose: those trips are not in the store, and clearing the
         // list would let TripPage read the trip as gone while the server still has it.
         if (!pulledOnce) {

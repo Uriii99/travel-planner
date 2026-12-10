@@ -153,4 +153,33 @@ describe('<UpdatePrompt> when the server refuses this build (#74)', () => {
     await vi.waitFor(() => expect(sw.registration.update).toHaveBeenCalled());
     expect(sw.updateServiceWorker).not.toHaveBeenCalled();
   });
+
+  // Review PR #75: update() resolves while the new worker is still installing — reloading
+  // then lands on the same old build and the bar comes back.
+  it('"Cập nhật" waits for a new worker that is still installing, then activates it', async () => {
+    const worker = Object.assign(new EventTarget(), { state: 'installing' });
+    const reg: Record<string, unknown> = {};
+    reg.update = vi.fn(async () => {
+      reg.installing = worker;
+    });
+    const saved = sw.registration;
+    sw.registration = reg as unknown as typeof sw.registration;
+    try {
+      useSync.setState({ mustUpdate: true });
+      render(<UpdatePrompt />);
+      fireEvent.click(screen.getByRole('button', { name: 'Cập nhật' }));
+      await vi.waitFor(() => expect(reg.update).toHaveBeenCalled());
+      await new Promise((r) => setTimeout(r, 0));
+      expect(reloadPage).not.toHaveBeenCalled();
+      expect(sw.updateServiceWorker).not.toHaveBeenCalled();
+      worker.state = 'installed';
+      reg.installing = null;
+      reg.waiting = worker;
+      worker.dispatchEvent(new Event('statechange'));
+      await vi.waitFor(() => expect(sw.updateServiceWorker).toHaveBeenCalledWith(true));
+      expect(reloadPage).not.toHaveBeenCalled();
+    } finally {
+      sw.registration = saved;
+    }
+  });
 });

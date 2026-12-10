@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /**
- * #72: "Nhân bản" asks only when the trip has money logged from its bookings; the copy
- * never carries booking codes. A priced booking shows "Ghi chi" or "Đã ghi chi".
+ * #72: "Nhân bản" always opens a dialog (dates; the keep choice only when the trip has
+ * money logged from its bookings; shift + warning step); the copy never carries booking
+ * codes. A priced booking shows "Ghi chi" or "Đã ghi chi".
  */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -42,7 +43,7 @@ function withHotel(linked: boolean): Trip {
   return t;
 }
 
-describe('#72 · "Nhân bản" asks only when booking money would be copied', () => {
+describe('#72 · "Nhân bản" dialog: dates, keep mode only with booking money, shift and warnings', () => {
   it('no booking-linked expense: the dialog still asks for the start date, then duplicates', () => {
     useTrips.setState({ trips: [withHotel(false)], hydrated: true });
     render(<TripsPage />);
@@ -260,5 +261,45 @@ describe('#72 · a priced booking shows its expense state', () => {
     expect(screen.queryByRole('button', { name: 'Ghi chi' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Đã ghi chi/ }));
     expect(onOpenExpense).toHaveBeenCalledWith(t.expenses[0]!.id);
+  });
+});
+
+describe('review PR #75 · duplicate dialog', () => {
+  const open = () => {
+    render(<TripsPage />);
+    fireEvent.click(screen.getByRole('button', { name: /Thao tác với “Hà Nội”/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Nhân bản/ }));
+    return screen.getByRole('dialog');
+  };
+  const type = (field: HTMLElement, value: string) => {
+    fireEvent.change(field, { target: { value } });
+    fireEvent.blur(field);
+  };
+
+  it('expenses but no bookings: no shift option, no booking warning when the start moves', () => {
+    let t = createTrip({ name: 'Hà Nội', startDate: '2099-03-01', endDate: '2099-03-03' });
+    for (const date of ['2099-03-01', '2099-03-02', '2099-03-03'])
+      t = addExpense(t, { date, amount: 100000, category: 'food', paymentMethod: 'cash' });
+    useTrips.setState({ trips: [t], hydrated: true });
+    const dlg = open();
+    type(within(dlg).getByLabelText('Ngày bắt đầu'), '10/04/2099');
+    expect(within(dlg).queryByText(/^Dời cả/)).toBeNull();
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Nhân bản' }));
+    expect(useTrips.getState().trips).toHaveLength(2); // no warning step
+  });
+
+  it('a start change keeps the length the user set, not the original one', () => {
+    useTrips.setState({ trips: [withHotel(false)], hydrated: true });
+    const dlg = open();
+    const end = within(dlg).getByLabelText('Ngày kết thúc') as HTMLInputElement;
+    type(end, '02/03/2099'); // 2 days instead of 3
+    type(within(dlg).getByLabelText('Ngày bắt đầu'), '10/03/2099');
+    expect(end.value).toBe('11/03/2099');
+  });
+
+  it('bookings but no linked expense: no empty "Chế độ nhân bản" group', () => {
+    useTrips.setState({ trips: [withHotel(false)], hydrated: true });
+    const dlg = open();
+    expect(within(dlg).queryByRole('group', { name: 'Chế độ nhân bản' })).toBeNull();
   });
 });

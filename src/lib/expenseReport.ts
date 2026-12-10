@@ -1,4 +1,8 @@
-import { EXPENSE_CATEGORY_LABEL, PAYMENT_METHOD_LABEL } from '../features/expenses/categories';
+import {
+  EXPENSE_CATEGORY_LABEL,
+  knownCategory,
+  PAYMENT_METHOD_LABEL,
+} from '../features/expenses/categories';
 import type { ExpenseCategory, PaymentMethod, Trip } from '../types/trip';
 import { todayInVietnam } from './dates';
 import { EXPENSE_GROUP_LABEL, expenseGroup, groupTotals } from './expenseGroups';
@@ -80,7 +84,7 @@ export function expensesCsv(trip: Trip, today: string = todayInVietnam()): strin
     .map((e) =>
       [
         e.date,
-        EXPENSE_CATEGORY_LABEL[e.category],
+        EXPENSE_CATEGORY_LABEL[knownCategory(e.category)],
         PAYMENT_METHOD_LABEL[e.paymentMethod],
         e.amount,
         e.note ?? '',

@@ -64,8 +64,22 @@ export function UpdatePrompt() {
 
   if (!needRefresh && !mustUpdate) return null;
   const refreshNow = async () => {
-    await registration.current?.update().catch(() => {});
-    if (registration.current?.waiting) void updateServiceWorker(true);
+    const reg = registration.current;
+    await reg?.update().catch(() => {});
+    // update() resolves once the new sw.js is found, usually still installing. Reloading
+    // then would land on the same old build again (review PR #75): wait until it is done.
+    const installing = reg?.installing;
+    if (installing)
+      await new Promise<void>((done) => {
+        const check = () => {
+          if (installing.state === 'installing') return;
+          installing.removeEventListener('statechange', check);
+          done();
+        };
+        installing.addEventListener('statechange', check);
+        check();
+      });
+    if (reg?.waiting) void updateServiceWorker(true);
     else reloadPage();
   };
   return (
@@ -100,9 +114,13 @@ export function UpdatePrompt() {
         loading={reloading}
         onClick={() => {
           setReloading(true);
-          if (needRefresh) void updateServiceWorker(true);
-          else void refreshNow();
-          setTimeout(reloadPage, RELOAD_FALLBACK_MS);
+          // The fallback reload starts once the new worker is asked to take over — not while
+          // it is still installing, which would reload onto the old build (review PR #75).
+          const fallback = () => setTimeout(reloadPage, RELOAD_FALLBACK_MS);
+          if (needRefresh) {
+            void updateServiceWorker(true);
+            fallback();
+          } else void refreshNow().then(fallback);
         }}
       >
         {mustUpdate ? 'Cập nhật' : 'Tải lại'}

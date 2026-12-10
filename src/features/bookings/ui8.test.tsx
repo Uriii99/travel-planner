@@ -72,6 +72,7 @@ afterEach(() => {
     pulled: false,
     pullFailed: false,
     unfetched: [],
+    mustUpdate: false,
     online: true,
     lastError: false,
   });
@@ -348,6 +349,17 @@ describe('review PR #55', () => {
     expect(screen.getByText(/Chưa tải được kế hoạch này/)).toBeDefined();
     expect(useToast.getState().toast).toBeNull();
     useSync.setState({ lastError: false });
+    window.history.replaceState(null, '', '/');
+  });
+
+  // Review PR #75: the server refused this build (426) — say so, not "check the network".
+  it('a trip that could not load because the app is outdated says to update', () => {
+    window.history.replaceState(null, '', '/trip/not-here-yet');
+    useTrips.setState({ trips: [], hydrated: true });
+    useSync.setState({ pulling: false, pulled: false, pullFailed: true, mustUpdate: true });
+    render(<TripPage id="not-here-yet" />);
+    expect(screen.getByText(/Cần cập nhật ứng dụng để tải kế hoạch này/)).toBeDefined();
+    expect(screen.queryByText(/kiểm tra kết nối mạng/)).toBeNull();
     window.history.replaceState(null, '', '/');
   });
 

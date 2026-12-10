@@ -139,6 +139,7 @@ export function TripPage({ id }: { id: string }) {
   // A trip the pull listed but could not fetch is not gone either (review PR #70).
   const unfetched = useSync((st) => st.unfetched.includes(id));
   const pulled = useSync((st) => st.pulled) && !unfetched;
+  const mustUpdate = useSync((st) => st.mustUpdate);
   const cannotPull = useSync((st) => !st.online || st.lastError || st.pullFailed) || unfetched;
 
   // "Xem" drives THIS page's tab/reveal state; the toast lives in App and can outlast the
@@ -227,7 +228,13 @@ export function TripPage({ id }: { id: string }) {
     if (pulled) return null;
     // Retried by sync on reconnect / "Đồng bộ ngay": the trip appears or the redirect runs.
     return cannotPull ? (
-      <NotFound message="Chưa tải được kế hoạch này — kiểm tra kết nối mạng rồi thử lại." />
+      <NotFound
+        message={
+          mustUpdate
+            ? 'Cần cập nhật ứng dụng để tải kế hoạch này — bấm “Cập nhật” ở thanh bên dưới.'
+            : 'Chưa tải được kế hoạch này — kiểm tra kết nối mạng rồi thử lại.'
+        }
+      />
     ) : (
       <StartSkeleton />
     );
