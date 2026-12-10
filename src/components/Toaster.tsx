@@ -56,17 +56,10 @@ export function Toaster() {
       } ${two ? 'flex-wrap' : ''}`}
     >
       <span className="min-w-0 flex-1">{toast.message}</span>
-      {two ? (
-        <div className="order-3 flex min-h-10 w-full justify-end gap-1">
-          {actionButton}
-          {undoButton}
-        </div>
-      ) : (
-        <>
-          {actionButton}
-          {undoButton}
-        </>
-      )}
+      <div className={two ? 'order-3 flex min-h-10 w-full justify-end gap-1' : 'contents'}>
+        {actionButton}
+        {undoButton}
+      </div>
       <button
         type="button"
         aria-label="Đóng thông báo"

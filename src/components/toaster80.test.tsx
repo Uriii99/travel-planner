@@ -30,7 +30,9 @@ describe('#80 · toast with two actions wraps its buttons onto their own row', (
     render(<Toaster />);
     const box = screen.getByRole('status');
     expect(box.className).not.toContain('flex-wrap');
-    expect(screen.getByRole('button', { name: 'Hoàn tác' }).parentElement).toBe(box);
+    expect(screen.getByRole('button', { name: 'Hoàn tác' }).parentElement!.className).toContain(
+      'contents',
+    );
   });
 });
 
