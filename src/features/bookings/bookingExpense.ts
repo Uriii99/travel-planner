@@ -297,7 +297,8 @@ export function announceLinkedChange(
   // Store-only (keep): still valid after leaving the trip page.
   const applyMethod =
     methodKept && edited.payment
-      ? methodSwitch(update, after.id, edited.id, after.paymentMethod, edited.payment)
+      ? (withUndo?: () => void) =>
+          methodSwitch(update, after.id, edited.id, after.paymentMethod, edited.payment!, withUndo)
       : undefined;
   if (keys.every((k) => before[k] === after[k]) && !methodChanged) {
     // The booking's price / dates / type changed, but the entry kept what was set by hand
@@ -308,10 +309,10 @@ export function announceLinkedChange(
       showToast(
         `Khoản chi ${formatVnd(after.amount)} giữ nguyên phần bạn đã tự sửa${methodKept ? ` · ${keptText}` : ''}`,
         undefined,
-        applyMethod,
+        applyMethod?.(),
       );
     else if (methodKept)
-      showToast(`Khoản chi ${formatVnd(after.amount)} ${keptText}`, undefined, applyMethod);
+      showToast(`Khoản chi ${formatVnd(after.amount)} ${keptText}`, undefined, applyMethod?.());
     return;
   }
   // Unit by the booking's type, like the list's chip (decision #8).
@@ -327,7 +328,7 @@ export function announceLinkedChange(
     : methodKept
       ? ` · ${keptText}`
       : '';
-  showToast(`Đã cập nhật khoản chi ${amount}${spread}${via}`, undo, applyMethod);
+  showToast(`Đã cập nhật khoản chi ${amount}${spread}${via}`, undo, applyMethod?.(undo));
 }
 
 /**
@@ -341,6 +342,10 @@ function methodSwitch(
   bookingId: string,
   from: Expense['paymentMethod'],
   to: Expense['paymentMethod'],
+  /** The booking edit's own undo, on the toast this action replaces: its follow-up toast
+   *  keeps it, after putting the method back — never lost by tapping "Đổi sang" (review
+   *  phase-9). */
+  withUndo?: () => void,
 ) {
   return {
     label: `Đổi sang ${paymentMethodLabel(to)}`,
@@ -357,13 +362,14 @@ function methodSwitch(
         showToast('Không đổi được — khoản chi đã thay đổi');
         return;
       }
-      showToast(`Đã đổi khoản chi sang ${paymentMethodLabel(to)}`, () =>
+      showToast(`Đã đổi khoản chi sang ${paymentMethodLabel(to)}`, () => {
         update((t) =>
           t.expenses.some((e) => e.id === expenseId && e.paymentMethod === to)
             ? updateExpense(t, expenseId, { paymentMethod: from })
             : t,
-        ),
-      );
+        );
+        withUndo?.();
+      });
     },
   };
 }

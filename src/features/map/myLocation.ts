@@ -61,10 +61,16 @@ function circle(lng: number, lat: number, radiusM: number, steps = 48): number[]
  * Draw the position as a dot plus an accuracy ring on the map, and centre the view on it.
  * Idempotent: the source and layers are created once, then only their data changes.
  */
-export function showMyPosition(m: MapLibreMap, p: MyPosition): 'drawn' | 'centred' {
+export function showMyPosition(
+  m: MapLibreMap,
+  p: MyPosition,
+  basemapReady: boolean,
+): 'drawn' | 'centred' {
   // Basemap failed (offline, no cached style): a source cannot be added to a style that never
-  // loaded — move the view there and say so, instead of throwing (review phase-9).
-  if (!m.isStyleLoaded()) {
+  // loaded — move the view there and say so, instead of throwing. Told by the map's 'load'
+  // having fired, NOT isStyleLoaded(): that is false whenever tiles are in flight, and would
+  // drop the dot on a working map (review phase-9).
+  if (!basemapReady) {
     m.easeTo({ center: [p.lng, p.lat], zoom: Math.max(m.getZoom(), 15) });
     return 'centred';
   }

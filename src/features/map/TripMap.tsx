@@ -148,8 +148,15 @@ export default function TripMap({
       setMap(m);
     });
     whenBasemapSettles(m, () => setMap(m));
+    // isStyleLoaded() is also false after 'load' whenever tiles are in flight: an error then
+    // (glyph, sprite while panning offline) must not flip a working map to "failed" for good.
+    // Only an error before the first 'load' is the basemap failing (review phase-9).
+    let loaded = false;
+    m.on('load', () => {
+      loaded = true;
+    });
     m.on('error', (e) => {
-      if (!('sourceId' in e) && !m.isStyleLoaded()) setBasemap('failed');
+      if (!loaded && !('sourceId' in e) && !m.isStyleLoaded()) setBasemap('failed');
     });
     const markerMap = markers.current;
     return () => {
@@ -274,7 +281,8 @@ export default function TripMap({
         for (const p of pts) bounds.extend([p.lng, p.lat]);
         // Extra room at the bottom so no marker hides under the attribution box.
         map.fitBounds(bounds, {
-          padding: { top: 50, left: 50, right: 50, bottom: 80 },
+          // top/right 64: clear of the 44 px location button at 12 px (review phase-9).
+          padding: { top: 64, left: 50, right: 64, bottom: 80 },
           maxZoom: 15,
           duration: 0,
         });
@@ -344,14 +352,15 @@ export default function TripMap({
           }${placedBookings.length > 0 ? `, ${placedBookings.length} đặt chỗ` : ''}`}
           className="h-full w-full"
         />
-        <MyLocationButton map={map} />
+        <MyLocationButton map={map} basemapReady={basemap === 'ready'} />
         {basemap !== 'ready' && (
           // A small centred chip that taps pass through: in the "failed" state it never goes
-          // away, and a pin in the bottom strip must stay tappable (review phase-9).
+          // away, and a pin in the bottom strip must stay tappable. 2.5 rem kept free on each
+          // side for MapLibre's attribution (i) button (review phase-9).
           <p
             role="status"
             style={{ zIndex: Z.mapControl }}
-            className="pointer-events-none absolute bottom-3 left-1/2 max-w-[calc(100%-1.5rem)] -translate-x-1/2 rounded-chip bg-white/95 px-3 py-1.5 text-center text-xs text-slate-700 shadow"
+            className="pointer-events-none absolute bottom-3 left-1/2 max-w-[calc(100%-5rem)] -translate-x-1/2 rounded-chip bg-white/95 px-3 py-1.5 text-center text-xs text-slate-700 shadow"
           >
             {basemap === 'failed'
               ? 'Không tải được nền bản đồ. Các điểm vẫn hiển thị.'

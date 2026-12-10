@@ -9,7 +9,7 @@ import type { Activity } from '../../types/trip';
 import { dayColorHex } from '../itinerary/dayColors';
 import TripMap from './TripMap';
 
-type Handler = () => void;
+type Handler = (e?: unknown) => void;
 const fake = vi.hoisted(() => ({
   markers: [] as {
     lngLat: [number, number];
@@ -90,6 +90,7 @@ vi.mock('./maplibre', () => {
         fake.layers.push(l);
       },
       getLayer: () => layer,
+      isStyleLoaded: () => false,
       getSource: () => undefined,
       setPaintProperty: (_id: string, _k: string, v: unknown) => void fake.paint.push(v),
       getContainer: () => container,
@@ -153,6 +154,17 @@ describe('TripMap (review UI-3)', () => {
       for (const fn of fake.handlers.load ?? []) fn();
     });
     expect(screen.queryByText(/Đang tải nền bản đồ/)).toBeNull();
+  });
+
+  it('an error after the basemap loaded (e.g. a sprite while panning offline) does not show "failed"', () => {
+    render(<TripMap {...props} dayIndex={0} activities={[stop(21, 105.8)]} />);
+    act(() => {
+      for (const fn of fake.handlers.load ?? []) fn();
+    });
+    act(() => {
+      for (const fn of fake.handlers.error ?? []) fn({ error: new Error('sprite') });
+    });
+    expect(screen.queryByText(/Không tải được nền bản đồ/)).toBeNull();
   });
 
   it('a route layer added after an early hand-over takes the CURRENT day colour', () => {

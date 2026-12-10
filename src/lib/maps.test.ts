@@ -163,6 +163,14 @@ describe('place page pin and place name (issue #2, Google link)', () => {
     );
   });
 
+  it('an encoded "/" in the place name is kept, not read as a path separator (review phase-9)', () => {
+    expect(
+      placeNameFromGoogleUrl(
+        'https://www.google.com/maps/place/34%2F2+L%C3%BD+Th%C6%B0%E1%BB%9Dng+Ki%E1%BB%87t/data=!4m2',
+      ),
+    ).toBe('34/2 Lý Thường Kiệt');
+  });
+
   it('only Google Maps hosts may serve a place page', () => {
     expect(isMapsPageHost('www.google.com')).toBe(true);
     expect(isMapsPageHost('maps.app.goo.gl')).toBe(true);

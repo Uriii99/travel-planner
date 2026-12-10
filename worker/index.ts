@@ -701,9 +701,9 @@ async function followShortLink(start: string, deadline: Deadline): Promise<strin
 }
 
 /**
- * A place page is read only this far: two seconds and half a megabyte at most. 2 s, not
- * more: it shares RESOLVE_BUDGET_MS with the Photon fallback (3 calls × 2 s), which must
- * still get all three queries when Google is slow (review phase-9).
+ * A place page is read only this far: two seconds and half a megabyte at most. It runs
+ * alongside the Photon text search (not before it), so a slow Google never costs the
+ * fallback its queries (review phase-9).
  */
 const PLACE_PAGE_TIMEOUT_MS = 2000;
 const PLACE_PAGE_MAX_BYTES = 512 * 1024;
@@ -757,7 +757,8 @@ const isMapsPageUrl = (u: string) => {
  */
 async function fetchMapsPage(start: string, signal: AbortSignal): Promise<Response | null> {
   let url = start;
-  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+  // `<`, like followShortLink: at most MAX_REDIRECTS fetches (review phase-9).
+  for (let hop = 0; hop < MAX_REDIRECTS; hop++) {
     if (!isMapsPageUrl(url)) return null;
     const res = await fetch(url, {
       redirect: 'manual',
@@ -937,10 +938,16 @@ app.get('/geo/resolve', async (c) => {
   const url = isGoogleMapsUrl(input) ? input : await followShortLink(input, budget);
   if (!url) return c.json<GeoResolveResponse>({ error: 'Could not resolve link' }, 422);
   // A link that names the place and whose page carries its pin: that pin is the answer.
-  const pagePlace = parseGoogleMapsUrl(url) ? null : await placeFromPage(url, budget);
+  // The page and the text search run side by side, not one after the other: Google often
+  // refuses or stalls a Worker, and its 2 s must not come out of the Photon queries' share
+  // of the budget (review phase-9). The text answer is used only when the page has no pin.
+  const pageWait = parseGoogleMapsUrl(url) ? Promise.resolve(null) : placeFromPage(url, budget);
+  const textWait = locateByText(url, budget);
+  const pagePlace = await pageWait;
+  if (pagePlace) void textWait.catch(() => {}); // not needed: never left unhandled
   const { found, complete } = pagePlace
     ? { found: { place: pagePlace }, complete: true }
-    : await locateByText(url, budget);
+    : await textWait;
   // `partial`: some Photon query went unanswered (outage, spent budget). With nothing
   // found, the app then says "try again" instead of "this place cannot be located".
   const body: GeoResolveResponse = { url, ...found, ...(complete ? {} : { partial: true }) };

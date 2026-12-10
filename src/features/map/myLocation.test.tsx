@@ -60,21 +60,21 @@ describe('locateOnce', () => {
 describe('MyLocationButton', () => {
   it('does not ask for the position when it only renders (no auto-prompt)', () => {
     const geo = stubGeo(() => {});
-    render(<MyLocationButton map={null} />);
+    render(<MyLocationButton map={null} basemapReady />);
     expect(geo.getCurrentPosition).not.toHaveBeenCalled();
   });
 
   it('shows a toast with browser-settings guidance when permission is denied', async () => {
     stubGeo(fail(CODES.PERMISSION_DENIED));
     const map = {} as never;
-    render(<MyLocationButton map={map} />);
+    render(<MyLocationButton map={map} basemapReady />);
     fireEvent.click(screen.getByRole('button', { name: 'Vị trí của tôi' }));
     await waitFor(() => expect(useToast.getState().toast?.message).toMatch(/cài đặt trình duyệt/));
   });
 
   it('keeps the current view and says so on timeout', async () => {
     stubGeo(fail(CODES.TIMEOUT));
-    render(<MyLocationButton map={{} as never} />);
+    render(<MyLocationButton map={{} as never} basemapReady />);
     fireEvent.click(screen.getByRole('button', { name: 'Vị trí của tôi' }));
     await waitFor(() =>
       expect(useToast.getState().toast?.message).toMatch(/Giữ nguyên khung bản đồ/),
@@ -85,11 +85,45 @@ describe('MyLocationButton', () => {
     stubGeo((ok) => ok({ coords: { longitude: 107.5, latitude: 16.46, accuracy: 25 } }));
     const easeTo = vi.fn();
     const map = { isStyleLoaded: () => false, easeTo, getZoom: () => 12 } as never;
-    render(<MyLocationButton map={map} />);
+    render(<MyLocationButton map={map} basemapReady={false} />);
     fireEvent.click(screen.getByRole('button', { name: 'Vị trí của tôi' }));
     await waitFor(() =>
       expect(useToast.getState().toast?.message).toMatch(/chưa vẽ được chấm vị trí/),
     );
     expect(easeTo).toHaveBeenCalledWith({ center: [107.5, 16.46], zoom: 15 });
+  });
+
+  it('basemap loaded but tiles in flight (isStyleLoaded false): the dot is still drawn (review phase-9)', async () => {
+    stubGeo((ok) => ok({ coords: { longitude: 107.5, latitude: 16.46, accuracy: 25 } }));
+    const addSource = vi.fn();
+    const map = {
+      isStyleLoaded: () => false,
+      getSource: () => undefined,
+      addSource,
+      addLayer: vi.fn(),
+      easeTo: vi.fn(),
+      getZoom: () => 12,
+    } as never;
+    render(<MyLocationButton map={map} basemapReady />);
+    fireEvent.click(screen.getByRole('button', { name: 'Vị trí của tôi' }));
+    await waitFor(() => expect(addSource).toHaveBeenCalled());
+    expect(useToast.getState().toast).toBeNull();
+  });
+
+  it('a fix that arrives after the map is gone does nothing (review phase-9)', async () => {
+    let answer: (p: unknown) => void = () => {};
+    stubGeo((ok) => {
+      answer = ok;
+    });
+    const easeTo = vi.fn();
+    const view = render(
+      <MyLocationButton map={{ easeTo, getZoom: () => 12 } as never} basemapReady={false} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Vị trí của tôi' }));
+    view.unmount();
+    answer({ coords: { longitude: 107.5, latitude: 16.46, accuracy: 25 } });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(easeTo).not.toHaveBeenCalled();
+    expect(useToast.getState().toast).toBeNull();
   });
 });

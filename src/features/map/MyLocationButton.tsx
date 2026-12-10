@@ -1,5 +1,5 @@
 import { Loader2, LocateFixed } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { Z } from '../../lib/z';
 import { showToast } from '../../store/toast';
@@ -20,8 +20,28 @@ const CENTRED =
  * "Vị trí của tôi": asks for the position only on a press, shows it on the map, and says why
  * it could not. The button is a real button (keyboard, screen reader) with a 44 px target.
  */
-export function MyLocationButton({ map }: { map: MapLibreMap | null }) {
+export function MyLocationButton({
+  map,
+  basemapReady,
+}: {
+  map: MapLibreMap | null;
+  /** The map's 'load' has fired: the dot can be drawn. */
+  basemapReady: boolean;
+}) {
   const [locating, setLocating] = useState(false);
+  // A fix can arrive up to 10 s later, after the day / tab changed and this map was removed:
+  // then do nothing — no drawing on a dead map, no toast on an unrelated screen (review phase-9).
+  const mounted = useRef(true);
+  const ready = useRef(basemapReady);
+  useEffect(() => {
+    ready.current = basemapReady;
+  }, [basemapReady]);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   return (
     <button
       type="button"
@@ -34,17 +54,22 @@ export function MyLocationButton({ map }: { map: MapLibreMap | null }) {
         locateOnce()
           .then(
             (p) => {
+              if (!mounted.current) return;
               // A drawing problem is not the device's fault: only locate errors map to
               // MESSAGE (review phase-9).
               try {
-                if (showMyPosition(map, p) === 'centred') showToast(CENTRED);
+                if (showMyPosition(map, p, ready.current) === 'centred') showToast(CENTRED);
               } catch {
                 showToast(CENTRED);
               }
             },
-            (e: LocateError) => showToast(MESSAGE[e] ?? MESSAGE.unavailable),
+            (e: LocateError) => {
+              if (mounted.current) showToast(MESSAGE[e] ?? MESSAGE.unavailable);
+            },
           )
-          .finally(() => setLocating(false));
+          .finally(() => {
+            if (mounted.current) setLocating(false);
+          });
       }}
       style={{ zIndex: Z.mapControl }}
       className="absolute right-3 top-3 inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-slate-200 bg-white text-brand-800 shadow-md hover:bg-slate-50 disabled:opacity-60"

@@ -435,6 +435,30 @@ describe('GET /api/geo/resolve — link that only names the place (issue #2)', (
       expect(((await res.json()) as { place?: unknown }).place).toBeUndefined();
     });
 
+    it('the page and the text search run side by side: a slow page costs Photon nothing (review phase-9)', async () => {
+      const BOTH =
+        'https://www.google.com/maps/place/Win+Villa+Coffee/?q=Win+Villa+Coffee,+5+Khe+Sanh,+%C4%90%C3%A0+L%E1%BA%A1t';
+      let photonCalls = 0;
+      let photonBeforePage = false;
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+        const url = String(input instanceof Request ? input.url : input);
+        if (url.startsWith('https://photon.komoot.io/api/')) {
+          photonCalls++;
+          return Response.json({ features: [] });
+        }
+        if (url.startsWith('https://www.google.com/maps/place/')) {
+          // The page answers only after the text search has already asked Photon.
+          await new Promise((r) => setTimeout(r, 20));
+          photonBeforePage = photonCalls > 0;
+          return new Response('<html>no pin</html>', { headers: { 'content-type': 'text/html' } });
+        }
+        throw new Error(`unexpected fetch ${url}`);
+      });
+      const res = await resolve(BOTH);
+      expect(res.status).toBe(200);
+      expect(photonBeforePage).toBe(true);
+    });
+
     it('a redirect to a look-alike host (google.com.xyz) is never fetched (review phase-9)', async () => {
       const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
         const url = String(input instanceof Request ? input.url : input);

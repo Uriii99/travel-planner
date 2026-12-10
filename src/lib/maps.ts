@@ -95,8 +95,10 @@ const LATLNG = /^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/;
 /** The name a place link carries in its path (`/place/<name>`), decoded; null when none. */
 export function placeNameFromGoogleUrl(input: string): string | null {
   if (!isGoogleMapsUrl(input)) return null;
-  const name = /\/place\/([^/]+)/.exec(safeDecode(new URL(input.trim()).pathname))?.[1];
-  const clean = name?.replace(/\+/g, ' ').trim();
+  // Segment first, decode after: an encoded "/" in the name ("34%2F2 Lý Thường Kiệt") must
+  // not become a path separator and cut the name short (review phase-9).
+  const raw = /\/place\/([^/]+)/.exec(new URL(input.trim()).pathname)?.[1];
+  const clean = raw && safeDecode(raw.replace(/\+/g, ' ')).trim();
   return clean && !LATLNG.test(clean) ? clean : null;
 }
 

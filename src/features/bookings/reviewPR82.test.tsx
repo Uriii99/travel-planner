@@ -349,4 +349,25 @@ describe('review round 4 (PR #82 nits, fixed in PR #90)', () => {
     });
     expect(localStorage.getItem('travel-planner:last-payment-method')).toBe('transfer');
   });
+
+  it('"Đổi sang Thẻ" on an update toast keeps its booking undo: "Hoàn tác" puts both back (review phase-9)', () => {
+    const prev = logged();
+    const id = prev.bookings[0]!.id;
+    const next = updateBooking(prev, id, { payment: 'card', cost: 1_000_000 });
+    useTrips.setState({ trips: [next], hydrated: true });
+    const live = (fn: (t: Trip) => Trip) => {
+      act(() => {
+        useTrips.setState({ trips: [fn(useTrips.getState().trips[0]!)] });
+      });
+    };
+    announceLinkedChange(live, linkedChange(prev, next, id));
+    expect(toast()!.message).toMatch(/^Đã cập nhật khoản chi/);
+    toast()!.action!.onClick(); // Đổi sang Thẻ
+    expect(useTrips.getState().trips[0]!.expenses[0]!.paymentMethod).toBe('card');
+    toast()!.undo!();
+    const back = useTrips.getState().trips[0]!;
+    expect(back.expenses[0]!.paymentMethod).toBe('cash');
+    expect(back.bookings[0]!.cost).toBe(900_000);
+    expect(back.bookings[0]!.payment).toBeUndefined();
+  });
 });
