@@ -19,6 +19,7 @@ import {
   EXPENSE_CATEGORIES,
   EXPENSE_CATEGORY_ICON,
   EXPENSE_CATEGORY_LABEL,
+  knownCategory,
   PAYMENT_METHODS,
   PAYMENT_METHOD_LABEL,
 } from './categories';
@@ -167,9 +168,9 @@ export function ExpenseForm({
                 key={c}
                 type="button"
                 onClick={() => setCategory(c)}
-                aria-pressed={category === c}
+                aria-pressed={knownCategory(category) === c}
                 className={`flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs ${pickerCls(
-                  category === c,
+                  knownCategory(category) === c,
                 )}`}
               >
                 <Icon size={20} aria-hidden="true" />

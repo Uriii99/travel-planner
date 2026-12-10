@@ -446,7 +446,9 @@ async function initialSync() {
           if (m && (m.dirty || m.pendingDelete)) continue;
           replaceTripInStore(trip);
           setMeta(action.id, onServerCopy(m ?? cleanMeta(trip.version), trip.version));
-        } catch {
+        } catch (err) {
+          // An outdated build is not a per-trip failure: stop the pull (outer catch sets the flag).
+          if (err instanceof ApiError && err.status === 426) throw err;
           // A single fetch failing shouldn't stop the rest — but that trip is not "gone".
           unfetched.push(action.id);
         }

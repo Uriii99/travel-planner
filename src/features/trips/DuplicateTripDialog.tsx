@@ -9,7 +9,7 @@ import { bookingOutsideTrip } from '../../lib/tripRange';
 import { useTimeFields } from '../../lib/useTimeFields';
 import { validateTripInput } from '../../lib/tripValidation';
 import { bookingLinkedExpenses, daysLostByShift, moveBookingDates } from '../../store/tripOps';
-import type { Trip } from '../../types/trip';
+import type { Expense, Trip } from '../../types/trip';
 
 const MODES = [
   {
@@ -70,17 +70,25 @@ export function DuplicateTripDialog({
   });
   const bookings = doShift ? trip.bookings.map((b) => moveBookingDates(b, offset)) : trip.bookings;
   // Only what the new dates move out of the range is a warning, not what was already outside.
+  // Counts only what the new dates push out of range: what was already outside the source
+  // trip stays as it was and is not a new warning.
+  const range = { startDate: start, endDate: end };
   const outside = moved
-    ? bookings.filter((b) => bookingOutsideTrip({ startDate: start, endDate: end }, b)).length
+    ? trip.bookings.filter(
+        (orig, i) => !bookingOutsideTrip(trip, orig) && bookingOutsideTrip(range, bookings[i]!),
+      ).length
     : 0;
+  // A spread entry (a hotel, per night) also covers its later days (review PR #75).
+  const spanOutside = (r: { startDate: string; endDate: string }, e: Expense, shift: number) => {
+    const first = addDays(e.date, shift);
+    const last = addDays(first, (e.spreadDays ?? 1) - 1);
+    return first < r.startDate || last > r.endDate;
+  };
   const copiedMoney = keep ? linked : [];
   const outsideMoney = moved
-    ? copiedMoney.filter((e) => {
-        const first = doShift ? addDays(e.date, offset) : e.date;
-        // A spread entry (a hotel, per night) also covers its later days (review PR #75).
-        const last = addDays(first, (e.spreadDays ?? 1) - 1);
-        return first < start || last > end;
-      }).length
+    ? copiedMoney.filter(
+        (e) => !spanOutside(trip, e, 0) && spanOutside(range, e, doShift ? offset : 0),
+      ).length
     : 0;
   const lost = moved ? daysLostByShift(trip, start, end) : [];
   // Without the shift, an activity named like a booking lands on the new date while the

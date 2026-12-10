@@ -182,6 +182,21 @@ describe('#72 · "Nhân bản" dialog: dates, keep mode only with booking money,
     expect(useTrips.getState().trips).toHaveLength(1);
   });
 
+  it('a booking already outside the trip is not a new warning when only the end date moves', () => {
+    let t = createTrip({ name: 'Hà Nội', startDate: '2099-03-01', endDate: '2099-03-03' });
+    t = addBooking(t, { type: 'bus', title: 'Xe', start: '2099-02-27T10:00' });
+    useTrips.setState({ trips: [t], hydrated: true });
+    render(<TripsPage />);
+    fireEvent.click(screen.getByRole('button', { name: /Thao tác với “Hà Nội”/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Nhân bản/ }));
+    const dlg = screen.getByRole('dialog');
+    const end = within(dlg).getByLabelText('Ngày kết thúc');
+    fireEvent.change(end, { target: { value: '02/03/2099' } });
+    fireEvent.blur(end);
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Nhân bản' }));
+    expect(useTrips.getState().trips).toHaveLength(2);
+  });
+
   it('an untouched copy with a booking already outside the trip duplicates at once', () => {
     let t = createTrip({ name: 'Hà Nội', startDate: '2099-03-01', endDate: '2099-03-03' });
     t = addBooking(t, { type: 'bus', title: 'Xe', start: '2099-02-27T10:00' });

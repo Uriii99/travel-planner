@@ -502,6 +502,21 @@ describe('<DateInput> says why a typed date is refused (#71)', () => {
     expect(onValidityChange).toHaveBeenLastCalledWith(true);
   });
 
+  it('the typed date that becomes valid is also saved, not only unmarked', () => {
+    const onChange = vi.fn();
+    const { rerender } = render(
+      <DateInput aria-label="Ngày" value="2026-08-08" min="2026-08-12" onChange={onChange} />,
+    );
+    fireEvent.change(field(), { target: { value: '10/08/2026' } });
+    fireEvent.blur(field());
+    expect(onChange).not.toHaveBeenCalled();
+    rerender(
+      <DateInput aria-label="Ngày" value="2026-08-08" min="2026-08-08" onChange={onChange} />,
+    );
+    expect(onChange).toHaveBeenLastCalledWith('2026-08-10');
+    expect(field().value).toBe('10/08/2026');
+  });
+
   it('clearing an optional date is valid', () => {
     const onValidityChange = vi.fn();
     render(

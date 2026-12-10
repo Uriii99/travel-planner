@@ -121,6 +121,28 @@ describe('#74 · a 426 stops sync and asks for an update', () => {
     expect(s.useTrips.getState().trips).toHaveLength(1);
   });
 
+  it('a trip fetch refused with 426 during a pull sets the flag, not a network-style "unfetched"', async () => {
+    const s = await boot();
+    const { api, ApiError } = await import('../lib/api');
+    vi.mocked(api.listTrips).mockResolvedValueOnce({
+      trips: [
+        {
+          id: 't-new',
+          name: 'Mới',
+          startDate: '2026-01-01',
+          endDate: '2026-01-02',
+          updatedAt: '',
+          version: 1,
+        },
+      ],
+    } as never);
+    vi.mocked(api.getTrip).mockRejectedValueOnce(new ApiError(426, 'upgrade'));
+    s.startSync();
+    await flush(400);
+    expect(s.useSync.getState().mustUpdate).toBe(true);
+    expect(s.useSync.getState().unfetched).toEqual([]);
+  });
+
   it('a pull refused with 426 sets the flag too', async () => {
     const s = await boot();
     const { api, ApiError } = await import('../lib/api');

@@ -221,7 +221,7 @@ export type ExpenseFilter = {
 export function filterExpenses(expenses: Expense[], f: ExpenseFilter): Expense[] {
   return expenses.filter(
     (e) =>
-      (!f.category || e.category === f.category) &&
+      (!f.category || knownCategory(e.category) === f.category) &&
       (!f.paymentMethod || e.paymentMethod === f.paymentMethod) &&
       (!f.date || e.date === f.date),
   );

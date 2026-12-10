@@ -95,7 +95,9 @@ export function DateInput({
     else {
       setBad(false);
       setErr('');
+      setDraft(formatDateVi(iso));
       onValidityChange?.(true);
+      if (iso !== value) onChange(iso);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [min]);
