@@ -1,6 +1,11 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
+import { setPasswordIterationsForTests } from './auth/password';
+
+// Tests only: 600k PBKDF2 rounds per login made every auth test slow on a busy machine.
+// Hashes store their own count, so verification still works; production code never runs this.
+setPasswordIterationsForTests(1_000);
 
 /**
  * Test double for the D1 binding backed by real SQLite (node:sqlite), with the actual
