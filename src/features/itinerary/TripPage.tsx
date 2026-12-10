@@ -1001,13 +1001,16 @@ function Itinerary({
             </SortableContext>
             {day.activities.length === 0 && timeline.length > 0 && (
               <div className="mt-3 flex flex-wrap items-center gap-2 rounded-card border border-dashed border-slate-300 bg-white/60 px-3 py-2.5">
-                <p className="mr-auto text-sm text-slate-500">Chưa có hoạt động trong ngày này.</p>
+                <p className="grow text-center text-sm text-slate-500">
+                  Chưa có hoạt động trong ngày này.
+                </p>
                 {/* #77: one group, so a narrow row wraps both buttons together under the
                     text instead of splitting them. On a phone the tighter side padding fits
                     both on one row from ~375 px; narrower, they stack centred in the box, so
                     labels never squeeze to two lines and the floating "+" on the right stays
-                    clear. */}
-                <div className="flex flex-wrap justify-center gap-2">
+                    clear. The text is centred in whatever width it gets (grow); `mx-auto`
+                    centres the group when it sits on its own line, and is 0 beside the text. */}
+                <div className="mx-auto flex flex-wrap justify-center gap-2">
                   <button
                     type="button"
                     data-add-activity=""
