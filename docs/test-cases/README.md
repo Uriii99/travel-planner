@@ -24,17 +24,17 @@ Bộ đã bổ sung 55 case cho thay đổi từ `6199192` tới `39324651` (iss
 | Module | File | Số case | P0 | P1 | P2 | Đã automated (một phần) |
 |---|---|---|---|---|---|---|
 | Xác thực & tài khoản | [auth.md](auth.md) | 37 | 16 | 18 | 3 | 20 |
-| Chuyến & vòng đời | [trips.md](trips.md) | 42 | 11 | 25 | 6 | 31 |
+| Chuyến & vòng đời | [trips.md](trips.md) | 45 | 12 | 27 | 6 | 34 |
 | Lịch trình | [itinerary.md](itinerary.md) | 42 | 17 | 17 | 8 | 27 |
-| Chi tiêu & báo cáo | [expenses.md](expenses.md) | 45 | 19 | 21 | 5 | 38 |
+| Chi tiêu & báo cáo | [expenses.md](expenses.md) | 46 | 19 | 22 | 5 | 39 |
 | Đặt chỗ | [bookings.md](bookings.md) | 37 | 10 | 20 | 7 | 28 |
 | Chuẩn bị | [checklist.md](checklist.md) | 22 | 6 | 12 | 4 | 13 |
 | Bản đồ & địa điểm | [map-places.md](map-places.md) | 25 | 5 | 12 | 8 | 16 |
 | Nhập lịch trình | [import.md](import.md) | 27 | 7 | 15 | 5 | 23 |
 | Màn Hôm nay | [today.md](today.md) | 23 | 9 | 12 | 2 | 19 |
-| Đồng bộ & offline | [sync-offline.md](sync-offline.md) | 33 | 21 | 11 | 1 | 27 |
+| Đồng bộ & offline | [sync-offline.md](sync-offline.md) | 37 | 23 | 13 | 1 | 30 |
 | PWA & shell | [pwa-shell.md](pwa-shell.md) | 23 | 2 | 14 | 7 | 10 |
-| **Tổng** | | 356 | 123 | 177 | 56 | 252 |
+| **Tổng** | | 364 | 126 | 182 | 56 | 259 |
 
 ("Đã automated" = số case có ít nhất một unit/E2E test cover phần cốt lõi — chi tiết ở cột Automated từng case.)
 
@@ -43,12 +43,11 @@ Bộ đã bổ sung 55 case cho thay đổi từ `6199192` tới `39324651` (iss
 | Type | Số case |
 |---|---|
 | Positive | 111 |
-| Logic | 84 |
+| Logic | 90 |
 | Negative | 50 |
-| Regression | 49 |
+| Regression | 51 |
 | Boundary | 41 |
 | Security | 21 |
-
 ## Phân bố coverage tự động hiện có (đọc từ repo)
 
 - **E2E** (`e2e/`): login + ghi nhớ (`login.spec.ts`), happy path tạo trip/hoạt động/chi tiêu có verify server (`trip-flow.spec.ts`), conflict 2 tab issue #43 (`two-tabs.spec.ts`), load màn đăng nhập không lỗi console (`home.spec.ts`).

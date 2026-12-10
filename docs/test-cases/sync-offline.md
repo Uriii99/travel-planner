@@ -53,3 +53,12 @@ Ghi chú thực thi: các case conflict/leader nên chạy trên 2 profile trìn
 | TC-SYNC-031 | Yêu cầu không có header x-data-version (bản cũ trước khi có header) — không bị 426 | Gửi GET /api/trips không có header | 1. Gọi API | Không 426 (coi như phiên bản 1); header không phải số bị 426 | Boundary | P0 | #74 | worker/index.test.ts |
 | TC-SYNC-032 | Bấm "Cập nhật" khi tab khác đã đổi sang bản mới — tải lại | Tab B đang chạy bản cũ; tab A đã đổi worker | 1. Bấm "Cập nhật" ở B | Trang tải lại; không báo "Chưa tải được bản mới" | Regression | P1 | #74 review | src/components/updatePrompt.test.tsx |
 | TC-SYNC-033 | Thanh cập nhật chỉ có một nút khi bị 426 | Như TC-SYNC-026 | 1. Quan sát nút | Chỉ một nút "Cập nhật" | Negative | P2 | #74 | src/components/updatePrompt.test.tsx |
+
+## Logic đa tab và quy tắc phát hành — bổ sung sau de8f037
+
+| ID | Title | Preconditions | Steps | Expected | Type | Priority | Ref | Automated |
+|---|---|---|---|---|---|---|---|---|
+| TC-SYNC-034 | Tab A bị 426 nhả leader, tab B nhận leader và đẩy các trip đang dirty | Hai tab cùng tài khoản; tab A bản cũ đang làm leader; tab B bản mới; trip X đang dirty ở B | 1. A nhận 426 2. Quan sát B | B làm leader (khóa được cấp), đẩy X; X thành clean ở B sau khi server nhận | Regression | P0 | #74 review | No (đề xuất test 2 tab: BroadcastChannel + navigator.locks) |
+| TC-SYNC-035 | Tab A (đã nhả leader) sửa trip — chỉ entry của trip đó được ghi vào IndexedDB | Như TC-SYNC-034, sau khi B đã đẩy X và Y | 1. A sửa trip Z 2. Đọc meta trong IndexedDB | Meta của X, Y (clean, đúng phiên bản do B ghi) còn nguyên; chỉ entry Z thay đổi | Regression | P0 | #74 review | src/store/sync.mustUpdate.test.ts (một phần; chưa có 2 tab thật) |
+| TC-SYNC-036 | Tab cũ không hiện thanh cập nhật khi chỉ là follower | Tab A cũ là follower; tab B đang làm leader và chưa bị 426 | 1. Quan sát A | A không hiện "Cần cập nhật"; chỉ hiện khi A tự làm leader và nhận 426 | Logic | P1 | #74 review | No |
+| TC-SYNC-037 | Quy tắc phát hành: thêm loại chi hoặc phương thức mới phải tăng DATA_VERSION và MIN_CLIENT_DATA_VERSION cùng lúc | Chuẩn bị bản phát hành có loại chi "insurance" | 1. Kiểm tra danh sách loại (EXPENSE_CATEGORY_KEYS) 2. Kiểm tra hằng số phiên bản | Nếu có loại mới mà hằng số không tăng → checklist phát hành phải chặn; hiện không có test tự động cho việc này | Logic | P1 | #74 | No (đề xuất test so khớp danh sách và hằng số) |

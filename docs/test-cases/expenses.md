@@ -68,3 +68,9 @@ Ghi chú thực thi: mọi case "tính tay" phải ghi kết quả dự kiến r
 | TC-EXP-043 | Khoản chi từ bản mới có danh mục lạ — hiện "Khác", lọc "Khác" thấy được | Khoản chi category "insurance" (từ bản mới) | 1. Xem danh sách 2. Lọc theo "Khác" | Khoản hiện nhãn "Khác"; lọc "Khác" thấy khoản đó; tổng "Khác" cộng nó | Regression | P0 | #74 | src/features/expenses/unknownCategory.test.ts |
 | TC-EXP-044 | Khoản chi phương thức thanh toán lạ (wallet) — không thành NaN | Khoản chi paymentMethod "wallet" 7đ và "cash" 5đ | 1. Xem bảng theo phương thức 2. Xem danh sách | Tiền mặt = 5đ (không NaN); danh sách và CSV ghi nhãn "Khác" | Regression | P1 | #74 review | src/features/expenses/unknownCategory.test.ts |
 | TC-EXP-045 | Sửa khoản chi có danh mục lạ — chip "Khác" được chọn, lưu giữ giá trị gốc | Khoản category "insurance" | 1. Sửa khoản chi 2. Không đổi gì, bấm Lưu | Chip "Khác" sáng; sau khi lưu danh mục vẫn là "insurance" (không bị đổi thầm lặng) | Regression | P2 | #74 review | No |
+
+## Phương thức thanh toán lạ — hành vi cần quyết định (bổ sung sau de8f037)
+
+| ID | Title | Preconditions | Steps | Expected | Type | Priority | Ref | Automated |
+|---|---|---|---|---|---|---|---|---|
+| TC-EXP-046 | Tổng theo phương thức không khớp "Đã chi" khi có khoản phương thức lạ | Chuyến có khoản 5đ tiền mặt và khoản 7đ phương thức "wallet" (từ bản mới). Đã chi = 12đ | 1. Mở báo cáo, xem bảng theo phương thức 2. Đối chiếu với "Đã chi" | Bảng: Tiền mặt 5đ, Chuyển khoản 0đ, Thẻ 0đ (không NaN). Tổng bảng 5đ ≠ Đã chi 12đ. Hành vi hiện tại; cần quyết định có hiện dòng "Khác" 7đ không | Logic | P1 | #74 review | src/lib/expenseStats.test.ts (một phần; chưa có kiểm tra độ lệch) |

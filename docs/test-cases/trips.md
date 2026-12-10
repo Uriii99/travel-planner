@@ -63,3 +63,11 @@ Nhân bản (`TripsPage.tsx` · `DuplicateTripDialog.tsx` · `tripOps.ts`): hộ
 | TC-TRIP-040 | Xóa chuyến khi hộp nhân bản đang mở — hộp đóng và KHÔNG tự mở lại | Hộp nhân bản đang mở cho chuyến X; thiết bị khác xóa X; sau đó X được khôi phục với cùng id | 1. Quan sát hộp sau khi xóa 2. Khôi phục X (cùng id) | Hộp đã đóng; khi X quay lại, hộp KHÔNG tự mở | Regression | P2 | #72 review | No |
 | TC-TRIP-041 | Nhân bản chuyến không có khoản ghi chi nhưng có đặt chỗ — vẫn hỏi ngày | Chuyến không có khoản chi | 1. Nhân bản | Hộp hỏi ngày bắt đầu/kết thúc; không hiện 2 chế độ (chỉ hiện khi có khoản ghi chi gắn đặt chỗ) | Positive | P1 | #72 | src/features/trips/duplicate72.test.tsx |
 | TC-TRIP-042 | Sao lưu rồi khôi phục giữ mã đặt chỗ (khác với nhân bản) | Chuyến có đặt chỗ mã "MH-7781" | 1. Xuất JSON 2. Nhập lại file đó | Đặt chỗ sau khi khôi phục vẫn có mã MH-7781 | Regression | P1 | #72 review | src/store/phase4Ops.test.ts |
+
+## Logic cảnh báo nhân bản — cần tách ra lib để unit test (bổ sung sau de8f037)
+
+| ID | Title | Preconditions | Steps | Expected | Type | Priority | Ref | Automated |
+|---|---|---|---|---|---|---|---|---|
+| TC-TRIP-043 | Đếm đặt chỗ ngoài khoảng mới: chỉ đếm cái vốn trong chuyến gốc và bị đẩy ra ngoài | Chuyến 01/03–03/03/2099. Đặt chỗ A: 02/03 (trong). Đặt chỗ B: 27/02 (ngoài từ đầu). Đặt chỗ C: 03/03 12:00 (trong) | 1. Đổi ngày kết thúc thành 02/03/2099 (C bị đẩy ra ngoài) 2. Nhân bản | Cảnh báo đếm đúng 1 đặt chỗ (C). B không được đếm lại. Tính tay: trong gốc = {A, C}, ngoài khoảng mới = {C} → 1 | Logic | P0 | #72 review | No (đề xuất unit test: hàm đếm trong lib) |
+| TC-TRIP-044 | Cảnh báo trùng tên chỉ tính khi đặt chỗ hiện cùng ngày với hoạt động | Chuyến 01/03–04/03/2099. Đặt chỗ "Grab" ngày 01/03. Hoạt động "Grab" ngày 04/03 | 1. Đổi ngày bắt đầu thành 10/04/2099 2. Nhân bản | Không có dòng "Hoạt động trùng tên đặt chỗ" (vì ngày 04 không có đặt chỗ Grab) | Logic | P1 | #72 review | No (đề xuất unit test) |
+| TC-TRIP-045 | Dời ngày: công tắc tắt thì lịch trình dời, đặt chỗ không dời — tính tay độ lệch | Chuyến 01/03–03/03/2099; hoạt động ngày 2 (02/03) "Cà phê" | 1. Ngày bắt đầu → 10/04/2099, công tắc tắt 2. Nhân bản | Hoạt động "Cà phê" nằm ngày 11/04 (ngày 2 = 10/04 + 1). Đặt chỗ giữ ngày cũ | Logic | P1 | #72 | No (đề xuất unit test: moveBookingsAndExpenses + shiftTripDates cùng offset) |
