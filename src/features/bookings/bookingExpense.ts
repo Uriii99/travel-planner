@@ -1,6 +1,7 @@
 import { rememberedMethod } from '../expenses/paymentMemory';
 import { bookingExpenseFields } from '../../lib/bookingSpread';
 import { formatVnd, formatVndShort } from '../../lib/money';
+import { PAYMENT_METHOD_LABEL } from '../expenses/categories';
 import { showToast } from '../../store/toast';
 import {
   addExpense,
@@ -45,6 +46,8 @@ export function bookingExpenseAction(
   bookingId: string,
   cost: number,
   title: string,
+  /** Opens the expense's edit form on the trip page (plan #79). Absent: no Sửa button. */
+  onEdit?: (expenseId: string) => void,
 ) {
   return {
     label: `Ghi chi ${formatVnd(cost)}`,
@@ -55,6 +58,7 @@ export function bookingExpenseAction(
       // closure and would narrow a plain variable to its initial value.
       const out: { result: 'ok' | 'gone' | 'nocost' | 'linked' | 'full' } = { result: 'gone' };
       let expenseId: string | undefined;
+      let method: Expense['paymentMethod'] | undefined;
       let amount = cost;
       update((t) => {
         const booking = t.bookings.find((b) => b.id === bookingId);
@@ -74,14 +78,20 @@ export function bookingExpenseAction(
         }
         out.result = 'ok';
         amount = booking.cost;
-        expenseId = next.expenses.find((e) => e.bookingId === bookingId)?.id;
+        const made = next.expenses.find((e) => e.bookingId === bookingId);
+        expenseId = made?.id;
+        method = made?.paymentMethod;
         return next;
       });
       const r = out.result;
       if (r === 'ok') {
         const id = expenseId;
-        showToast(`Đã ghi chi ${formatVnd(amount)} cho “${title}”`, () =>
-          update((t) => (id && t.expenses.some((e) => e.id === id) ? deleteExpense(t, id) : t)),
+        const label = method ? ` · ${PAYMENT_METHOD_LABEL[method]}` : '';
+        showToast(
+          `Đã ghi chi ${formatVnd(amount)} cho “${title}”${label}`,
+          () =>
+            update((t) => (id && t.expenses.some((e) => e.id === id) ? deleteExpense(t, id) : t)),
+          id && onEdit ? { label: 'Sửa', onClick: () => onEdit(id) } : undefined,
         );
       } else if (r === 'full') showToast('Không ghi được — đã đủ số khoản chi tối đa');
       else if (r === 'linked') showToast('Khoản chi của đặt chỗ này đã được ghi rồi');

@@ -340,6 +340,10 @@ export function TripPage({ id }: { id: string }) {
                 setScreen('expenses');
                 setReveal({ tab: 'expenses', id: expenseId });
               }}
+              onEditExpense={(expenseId) => {
+                const e = trip.expenses.find((x) => x.id === expenseId);
+                if (e) setExpenseForm({ edit: e });
+              }}
             />
           </div>
         )}
