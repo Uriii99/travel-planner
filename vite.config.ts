@@ -104,6 +104,17 @@ export default defineConfig({
             },
           },
           {
+            // Shaded relief of the bright style (source ne2_shaded): static raster tiles that the
+            // map-tiles rule does not cover. Without this rule the relief is missing offline.
+            urlPattern: /^https:\/\/tiles\.openfreemap\.org\/natural_earth\/.*$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'map-relief',
+              expiration: { maxEntries: 120, maxAgeSeconds: 30 * 24 * 60 * 60 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+          {
             // Place search is useless offline anyway, and caching the URLs leaks the user's
             // search history into shared CacheStorage on shared devices (review 2.4).
             urlPattern: /^https:\/\/photon\.komoot\.io\/.*/i,
