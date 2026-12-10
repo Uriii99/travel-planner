@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import app from './index';
 import { createSessionToken } from './auth/session';
 import { testEnv } from './testutil';
+import { PBKDF2_ITERATIONS } from './auth/password';
 
 const SECRET = 'test-session-secret-32-bytes-long!';
 const INVITE = 'test-invite-code';
@@ -91,7 +92,8 @@ describe('register', () => {
     const row = await e.DB.prepare('SELECT password_hash FROM users WHERE username = ?')
       .bind('alice')
       .first<{ password_hash: string }>();
-    expect(row!.password_hash).toMatch(/^pbkdf2-sha256-c100k\$600000\$/);
+    // Tests lower the work factor (testutil); the production default is pinned in its own test.
+    expect(row!.password_hash).toMatch(/^pbkdf2-sha256-c100k\$\d+\$/);
     expect(row!.password_hash).not.toContain(PASSWORD);
   });
 
@@ -531,5 +533,11 @@ describe('trips CRUD per-user isolation', () => {
       e,
     );
     expect(mismatch.status).toBe(400);
+  });
+});
+
+describe('password hashing default (production work factor)', () => {
+  it('the production default is 600 000 rounds', () => {
+    expect(PBKDF2_ITERATIONS).toBe(600_000);
   });
 });

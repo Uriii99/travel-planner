@@ -6,6 +6,12 @@
  * accepted when verifying. Parameters travel with the hash and can be raised later.
  */
 export const PBKDF2_ITERATIONS = 600_000;
+/** Work factor for new hashes. Tests lower it through setPasswordIterationsForTests; the
+ *  stored hash carries its own count, so verification is unaffected. Production never calls it. */
+let defaultIterations = PBKDF2_ITERATIONS;
+export function setPasswordIterationsForTests(n: number): void {
+  defaultIterations = n;
+}
 export const MIN_PASSWORD_LENGTH = 12;
 const KEY_LENGTH = 32; // bytes of derived key
 
@@ -56,7 +62,7 @@ async function pbkdf2(
 /** Hash a password with a fresh random salt. Throws when the password is too short. */
 export async function hashPassword(
   password: string,
-  iterations = PBKDF2_ITERATIONS,
+  iterations = defaultIterations,
 ): Promise<string> {
   if (!password || password.length < MIN_PASSWORD_LENGTH)
     throw new Error(`Mật khẩu phải có ít nhất ${MIN_PASSWORD_LENGTH} ký tự`);
