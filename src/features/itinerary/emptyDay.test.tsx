@@ -69,7 +69,10 @@ describe('#73 · empty-day box vs. booking-only day', () => {
     expect(imp.parentElement).toBe(group);
     // The group is its own flex item next to the text, not the dashed row itself.
     expect(group.querySelector('p')).toBeNull();
-    expect(group.className.split(' ')).toEqual(expect.arrayContaining(['flex', 'flex-wrap']));
+    // Phone: one row of two equal halves; from `sm` up: a wrapping flex group as before.
+    expect(group.className.split(' ')).toEqual(
+      expect.arrayContaining(['grid', 'grid-cols-2', 'sm:flex', 'sm:flex-wrap']),
+    );
   });
 
   it('a truly empty day keeps the big box and its two actions', () => {

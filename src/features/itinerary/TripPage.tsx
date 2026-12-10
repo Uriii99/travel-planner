@@ -1003,19 +1003,24 @@ function Itinerary({
               <div className="mt-3 flex flex-wrap items-center gap-2 rounded-card border border-dashed border-slate-300 bg-white/60 px-3 py-2.5">
                 <p className="mr-auto text-sm text-slate-500">Chưa có hoạt động trong ngày này.</p>
                 {/* #77: one group, so a narrow row wraps both buttons together under the
-                    text instead of splitting them; on a phone they stack on the left, clear
-                    of the floating "+" on the right. */}
-                <div className="flex flex-wrap gap-2">
+                    text instead of splitting them; on a phone the two share one row in
+                    equal halves (tighter side padding; below 380 px the icons drop so the
+                    labels stay on one line). */}
+                <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
                   <button
                     type="button"
                     data-add-activity=""
-                    className={btnPrimary}
+                    className={`${btnPrimary} max-sm:px-2`}
                     onClick={() => setEditing({})}
                   >
-                    <Plus size={16} /> Thêm hoạt động
+                    <Plus size={16} className="max-[379px]:hidden" /> Thêm hoạt động
                   </button>
-                  <button type="button" className={btnSecondary} onClick={() => setImporting(true)}>
-                    <FileUp size={16} /> Nhập vào ngày này
+                  <button
+                    type="button"
+                    className={`${btnSecondary} max-sm:px-2`}
+                    onClick={() => setImporting(true)}
+                  >
+                    <FileUp size={16} className="max-[379px]:hidden" /> Nhập vào ngày này
                   </button>
                 </div>
               </div>
