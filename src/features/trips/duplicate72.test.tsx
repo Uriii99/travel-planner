@@ -150,6 +150,23 @@ describe('#72 · "Nhân bản" asks only when booking money would be copied', ()
     expect(copy.expenses[0]!.date).toBe('2099-04-10');
   });
 
+  it('without copying expenses, the shift wording names only bookings', () => {
+    useTrips.setState({ trips: [withHotel(true)], hydrated: true });
+    render(<TripsPage />);
+    fireEvent.click(screen.getByRole('button', { name: /Thao tác với “Hà Nội”/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Nhân bản/ }));
+    const dlg = screen.getByRole('dialog');
+    const field = within(dlg).getByLabelText('Ngày bắt đầu');
+    fireEvent.change(field, { target: { value: '10/04/2099' } });
+    fireEvent.blur(field);
+    expect(within(dlg).getByText(/^Dời cả đặt chỗ/)).toBeDefined();
+    fireEvent.click(within(dlg).getByRole('checkbox'));
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Nhân bản' }));
+    const text = within(dlg).getByRole('alert').textContent!;
+    expect(text).toContain('Đặt chỗ đã dời tới 40 ngày');
+    expect(text).not.toContain('khoản chi');
+  });
+
   it('the shift option appears only when the start date moves', () => {
     useTrips.setState({ trips: [withHotel(true)], hydrated: true });
     render(<TripsPage />);

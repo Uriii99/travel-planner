@@ -104,7 +104,8 @@ export function DuplicateTripDialog({
             {doShift ? (
               <p>
                 <span className="font-medium text-amber-900">
-                  Đặt chỗ và khoản chi đã dời {offset > 0 ? 'tới' : 'lùi'} {Math.abs(offset)} ngày.
+                  {keep ? 'Đặt chỗ và khoản chi' : 'Đặt chỗ'} đã dời {offset > 0 ? 'tới' : 'lùi'}{' '}
+                  {Math.abs(offset)} ngày.
                 </span>{' '}
                 Vé máy bay, tàu và phòng khách sạn nay có ngày thật mới, nên cần kiểm tra lại trước
                 khi đi.
@@ -114,10 +115,11 @@ export function DuplicateTripDialog({
               hasDated && (
                 <p>
                   <span className="font-medium text-amber-900">
-                    Đặt chỗ và khoản chi giữ ngày cũ.
+                    {keep ? 'Đặt chỗ và khoản chi' : 'Đặt chỗ'} giữ ngày cũ.
                   </span>{' '}
                   Chỉ lịch trình được dời sang {formatDateRange(start, end)}. Vé máy bay, tàu, phòng
-                  khách sạn và các khoản chi vẫn ở ngày cũ, nên cần kiểm tra lại trước khi đi.
+                  khách sạn{keep ? ' và các khoản chi' : ''} vẫn ở ngày cũ, nên cần kiểm tra lại
+                  trước khi đi.
                 </p>
               )
             )}
@@ -201,7 +203,8 @@ export function DuplicateTripDialog({
               />
               <span>
                 <span className="block text-sm font-medium text-slate-800">
-                  Dời cả đặt chỗ và khoản chi {offset > 0 ? 'tới' : 'lùi'} {Math.abs(offset)} ngày
+                  Dời cả {keep ? 'đặt chỗ và khoản chi' : 'đặt chỗ'} {offset > 0 ? 'tới' : 'lùi'}{' '}
+                  {Math.abs(offset)} ngày
                 </span>
                 <span className="block text-xs text-slate-500">
                   Giữ đúng lịch trình với đặt chỗ. Vé và đặt phòng sẽ có ngày thật mới. Bỏ chọn thì
