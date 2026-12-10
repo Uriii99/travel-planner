@@ -4,7 +4,8 @@ import { Dialog } from './Dialog';
 
 /**
  * "Cài lên màn hình chính" steps for the account menu: how to add the app to the home
- * screen on iPhone / iPad (Safari has no install button) and on Android (Chrome). Opened on
+ * screen on iPhone / iPad (Safari has no install button), on Android (Chrome), and on a
+ * computer (Chrome / Edge). Opened on
  * demand, so it does not depend on the install-hint timing in InstallHint.
  */
 export function InstallGuideDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -48,6 +49,28 @@ export function InstallGuideDialog({ open, onClose }: { open: boolean; onClose: 
               <span>Chọn “Cài đặt ứng dụng” hoặc “Thêm vào màn hình chính”.</span>
             </li>
           </ol>
+        </section>
+        {/* Desktop browsers open this item too (review PR #82): Chrome / Edge install from
+            the address bar, which the phone steps above do not describe. */}
+        <section aria-labelledby="install-desktop">
+          <h3 id="install-desktop" className="font-semibold text-slate-900">
+            Máy tính (Chrome / Edge)
+          </h3>
+          <ol className="mt-2 space-y-2">
+            <li className="flex items-start gap-3">
+              <Download size={18} aria-hidden="true" className="mt-0.5 shrink-0 text-brand-700" />
+              <span>Bấm biểu tượng cài đặt ở cuối thanh địa chỉ.</span>
+            </li>
+            <li className="flex items-start gap-3">
+              <MoreVertical
+                size={18}
+                aria-hidden="true"
+                className="mt-0.5 shrink-0 text-brand-700"
+              />
+              <span>Không thấy thì mở menu của trình duyệt và chọn mục “Cài đặt”.</span>
+            </li>
+          </ol>
+          <p className="mt-2 text-xs text-slate-500">Firefox chưa hỗ trợ cài dạng ứng dụng.</p>
         </section>
         <p className="text-xs text-slate-500">
           Mở dạng ứng dụng giúp lưu đăng nhập ổn định hơn và dùng được khi mất mạng.

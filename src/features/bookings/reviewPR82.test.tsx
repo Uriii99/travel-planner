@@ -14,6 +14,7 @@ import { useTrips } from '../../store/trips';
 import { stubDialog, stubMatchMedia } from '../../test/jsdom';
 import type { Booking, Trip } from '../../types/trip';
 import { TripPage } from '../itinerary/TripPage';
+import { ExpenseForm } from '../expenses/ExpenseForm';
 import { BookingForm } from './BookingForm';
 import { announceLinkedChange, linkedChange, logBookingExpenseOnce } from './bookingExpense';
 
@@ -176,6 +177,9 @@ describe('review round 2', () => {
     });
     expect(toast()!.message).toBe('Không mở được — khoản chi này đã bị xóa');
     expect(screen.queryByText('Sửa khoản chi')).toBeNull();
+    // Focus is anchored on the current tab even then, never left on <body> (round 4).
+    const nav = screen.getByRole('navigation', { name: 'Chế độ xem kế hoạch' });
+    expect(document.activeElement).toBe(within(nav).getByRole('button', { name: 'Đặt chỗ' }));
   });
 
   it('a keyboard "Sửa" hands focus to "Hoàn tác" before the dialog records its opener', () => {
@@ -276,5 +280,73 @@ describe('review round 3', () => {
     const next = updateBooking(newer, id, { payment: 'card' });
     announceLinkedChange(() => {}, linkedChange(newer, next, id));
     expect(toast()!.message).toBe('Khoản chi 900.000đ vẫn ghi Khác');
+  });
+});
+
+describe('review round 4 (PR #82 nits, fixed in PR #90)', () => {
+  const logged = () => {
+    const t = addBooking(base(), RENTAL);
+    return logBookingExpenseOnce(t, t.bookings[0]!);
+  };
+
+  it('"vẫn ghi Tiền mặt" offers "Đổi sang Thẻ": one tap applies it, "Hoàn tác" puts it back', () => {
+    const prev = logged();
+    useTrips.setState({ trips: [prev], hydrated: true });
+    const id = prev.bookings[0]!.id;
+    const live = (fn: (t: Trip) => Trip) => {
+      act(() => {
+        useTrips.setState({ trips: [fn(useTrips.getState().trips[0]!)] });
+      });
+    };
+    const next = updateBooking(prev, id, { payment: 'card' });
+    useTrips.setState({ trips: [next] });
+    announceLinkedChange(live, linkedChange(prev, next, id));
+    expect(toast()!.action?.label).toBe('Đổi sang Thẻ');
+    expect(toast()!.action?.keep).toBe(true);
+    toast()!.action!.onClick();
+    expect(useTrips.getState().trips[0]!.expenses[0]!.paymentMethod).toBe('card');
+    expect(toast()!.message).toBe('Đã đổi khoản chi sang Thẻ');
+    toast()!.undo!();
+    expect(useTrips.getState().trips[0]!.expenses[0]!.paymentMethod).toBe('cash');
+  });
+
+  it('"Đổi sang Thẻ" after the entry changed meanwhile overwrites nothing and says so', () => {
+    const prev = logged();
+    const id = prev.bookings[0]!.id;
+    const next = updateBooking(prev, id, { payment: 'card' });
+    const changed = {
+      ...next,
+      expenses: next.expenses.map((e) => ({ ...e, paymentMethod: 'transfer' as const })),
+    };
+    useTrips.setState({ trips: [changed], hydrated: true });
+    const live = (fn: (t: Trip) => Trip) => {
+      act(() => {
+        useTrips.setState({ trips: [fn(useTrips.getState().trips[0]!)] });
+      });
+    };
+    announceLinkedChange(live, linkedChange(prev, next, id));
+    toast()!.action!.onClick();
+    expect(useTrips.getState().trips[0]!.expenses[0]!.paymentMethod).toBe('transfer');
+    expect(toast()!.message).toBe('Không đổi được — khoản chi đã thay đổi');
+  });
+
+  it('saving an edit unchanged does not overwrite the remembered method; changing it does', () => {
+    localStorage.setItem('travel-planner:last-payment-method', 'cash');
+    const prev = addBooking(base(), { ...RENTAL, payment: 'card' });
+    const trip = logBookingExpenseOnce(prev, prev.bookings[0]!);
+    useTrips.setState({ trips: [trip], hydrated: true });
+    const edit = trip.expenses[0]!;
+    const first = render(<ExpenseForm trip={trip} prefill={{ edit }} onClose={() => {}} />);
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
+    });
+    expect(localStorage.getItem('travel-planner:last-payment-method')).toBe('cash');
+    first.unmount();
+    render(<ExpenseForm trip={trip} prefill={{ edit }} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Chuyển khoản' }));
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
+    });
+    expect(localStorage.getItem('travel-planner:last-payment-method')).toBe('transfer');
   });
 });

@@ -100,7 +100,10 @@ export function ExpenseForm({
   const save = () => {
     if (!canSave || times.blockSave()) return;
     try {
-      rememberMethod(method);
+      // A new entry, or a method changed by hand: that is the "last hand-logged" one. Saving
+      // an edit unchanged (e.g. "Sửa" on a booking's entry, whose method came from the
+      // booking) must not make it the default for the next quick expense (review PR #82).
+      if (!editing || method !== editing.paymentMethod) rememberMethod(method);
     } catch {
       /* private mode: remembering is a nicety */
     }

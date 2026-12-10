@@ -9,6 +9,7 @@ import {
   relinked,
   restoreExpense,
   updateBooking,
+  updateExpense,
 } from '../../store/tripOps';
 import type { Booking, Expense, Trip } from '../../types/trip';
 
@@ -291,6 +292,13 @@ export function announceLinkedChange(
     edited.payment !== booking.payment &&
     after.paymentMethod !== edited.payment;
   const keptText = `vẫn ghi ${paymentMethodLabel(after.paymentMethod)}`;
+  // One tap to apply the booking's method anyway (review PR #82): the rule above stays (an
+  // entry's method is never overwritten silently), but fixing it no longer needs the form.
+  // Store-only (keep): still valid after leaving the trip page.
+  const applyMethod =
+    methodKept && edited.payment
+      ? methodSwitch(update, after.id, edited.id, after.paymentMethod, edited.payment)
+      : undefined;
   if (keys.every((k) => before[k] === after[k]) && !methodChanged) {
     // The booking's price / dates / type changed, but the entry kept what was set by hand
     // (updateBooking): say so, or the report differs from the booking silently (review PR #64).
@@ -299,8 +307,11 @@ export function announceLinkedChange(
     if (keys.some((k) => was[k] !== now[k]))
       showToast(
         `Khoản chi ${formatVnd(after.amount)} giữ nguyên phần bạn đã tự sửa${methodKept ? ` · ${keptText}` : ''}`,
+        undefined,
+        applyMethod,
       );
-    else if (methodKept) showToast(`Khoản chi ${formatVnd(after.amount)} ${keptText}`);
+    else if (methodKept)
+      showToast(`Khoản chi ${formatVnd(after.amount)} ${keptText}`, undefined, applyMethod);
     return;
   }
   // Unit by the booking's type, like the list's chip (decision #8).
@@ -316,5 +327,43 @@ export function announceLinkedChange(
     : methodKept
       ? ` · ${keptText}`
       : '';
-  showToast(`Đã cập nhật khoản chi ${amount}${spread}${via}`, undo);
+  showToast(`Đã cập nhật khoản chi ${amount}${spread}${via}`, undo, applyMethod);
+}
+
+/**
+ * "Đổi sang Thẻ": set a booking-linked entry's method to the booking's — only while the
+ * entry is still that booking's and still holds the method the toast named, so a change
+ * made meanwhile is never overwritten. Confirms with "Hoàn tác".
+ */
+function methodSwitch(
+  update: (fn: (t: Trip) => Trip) => void,
+  expenseId: string,
+  bookingId: string,
+  from: Expense['paymentMethod'],
+  to: Expense['paymentMethod'],
+) {
+  return {
+    label: `Đổi sang ${paymentMethodLabel(to)}`,
+    keep: true,
+    onClick: () => {
+      const out = { done: false };
+      update((t) => {
+        const e = t.expenses.find((x) => x.id === expenseId);
+        if (!e || e.bookingId !== bookingId || e.paymentMethod !== from) return t;
+        out.done = true;
+        return updateExpense(t, expenseId, { paymentMethod: to });
+      });
+      if (!out.done) {
+        showToast('Không đổi được — khoản chi đã thay đổi');
+        return;
+      }
+      showToast(`Đã đổi khoản chi sang ${paymentMethodLabel(to)}`, () =>
+        update((t) =>
+          t.expenses.some((e) => e.id === expenseId && e.paymentMethod === to)
+            ? updateExpense(t, expenseId, { paymentMethod: from })
+            : t,
+        ),
+      );
+    },
+  };
 }

@@ -209,8 +209,10 @@ app.use(async (c, next) => {
   if (!/^\/api\/trips(\/|$)/.test(c.req.path)) return next();
   // A build sent before the header existed (pre-#74) has no version: it counts as 1. Since
   // data version 2 (#79, booking.payment) it is refused too, on purpose — it would strip the
-  // new field on push. It cannot show the update bar, but its service-worker check (#24)
-  // offers "Có bản mới". A header that is present but not a number is refused.
+  // new field on push. It cannot show the update bar, but no such build is stuck: builds
+  // before #24 use registerType 'autoUpdate' (next load is the new build), and #24 on have
+  // the "Có bản mới" prompt with a periodic update check. A header that is present but not a
+  // number is refused.
   const sent = c.req.header('x-data-version');
   const version = sent === undefined ? 1 : Number(sent);
   if (!(version >= MIN_CLIENT_DATA_VERSION)) return c.json({ error: 'upgrade' }, 426);
