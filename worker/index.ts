@@ -2,7 +2,13 @@ import { Hono } from 'hono';
 import { secureHeaders } from 'hono/secure-headers';
 import { z } from 'zod';
 import { placesFromPhoton, photonSearchUrl } from '../src/lib/geo';
-import { isGoogleMapsUrl, isShortMapsUrl, parseGoogleMapsUrl } from '../src/lib/maps';
+import {
+  coordsFromPlaceHtml,
+  isGoogleMapsUrl,
+  isShortMapsUrl,
+  parseGoogleMapsUrl,
+  placeNameFromGoogleUrl,
+} from '../src/lib/maps';
 import {
   addressMatch,
   confidentMatch,
@@ -690,6 +696,81 @@ async function followShortLink(start: string, deadline: Deadline): Promise<strin
   return null;
 }
 
+/** A place page is read only this far: a few seconds and half a megabyte at most. */
+const PLACE_PAGE_TIMEOUT_MS = 4000;
+const PLACE_PAGE_MAX_BYTES = 512 * 1024;
+
+/** Read at most `max` bytes of a response body as text, then stop the download. */
+async function readTextUpTo(res: Response, max: number): Promise<string> {
+  const reader = res.body?.getReader();
+  if (!reader) return '';
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (total < max) {
+    const { done, value } = await reader.read();
+    if (done || !value) break;
+    chunks.push(value);
+    total += value.byteLength;
+  }
+  await reader.cancel().catch(() => {});
+  return new TextDecoder().decode(Uint8Array.from(chunks.flatMap((c) => [...c])).slice(0, max));
+}
+
+/**
+ * A place from its Google Maps page, for a link whose URL names the place but carries no
+ * coordinates (issue #2). The page's own pin is the exact spot, so no text guess is needed.
+ * Failure (timeout, not a page, no pin) is null: the caller falls back to the text search.
+ * The HTML is never logged.
+ */
+/** Hosts a place page may be read from: Google Maps and its short links, nothing else (SSRF guard). */
+const MAPS_PAGE_HOST =
+  /^(?:[a-z0-9-]+\.)*(?:google\.(?:com?\.)?[a-z]{2,3}|maps\.app\.goo\.gl|goo\.gl)$/i;
+const isMapsPageUrl = (u: string) => {
+  try {
+    const url = new URL(u);
+    return url.protocol === 'https:' && MAPS_PAGE_HOST.test(url.hostname);
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * GET a Google Maps page, following redirects by hand so every hop is checked against
+ * MAPS_PAGE_HOST: a redirect to any other host is refused, never fetched.
+ */
+async function fetchMapsPage(start: string, signal: AbortSignal): Promise<Response | null> {
+  let url = start;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    if (!isMapsPageUrl(url)) return null;
+    const res = await fetch(url, {
+      redirect: 'manual',
+      signal,
+      headers: { accept: 'text/html', 'user-agent': 'Mozilla/5.0 (compatible; TravelPlanner/1.0)' },
+    }).catch(() => null);
+    if (!res) return null;
+    if (res.status < 300 || res.status >= 400) return res;
+    const location = res.headers.get('location');
+    await res.body?.cancel();
+    if (!location) return null;
+    url = new URL(location, url).toString();
+  }
+  return null;
+}
+
+async function placeFromPage(url: string, budget: Deadline): Promise<Place | null> {
+  const name = placeNameFromGoogleUrl(url);
+  const signal = budget.signal(PLACE_PAGE_TIMEOUT_MS);
+  if (!name || !signal) return null;
+  const res = await fetchMapsPage(url, signal);
+  if (!res) return null;
+  if (!res.ok || !(res.headers.get('content-type') ?? '').includes('text/html')) {
+    await res.body?.cancel();
+    return null;
+  }
+  const at = coordsFromPlaceHtml(await readTextUpTo(res, PLACE_PAGE_MAX_BYTES));
+  return at ? { name, lat: at.lat, lng: at.lng, mapsUrl: url } : null;
+}
+
 /**
  * One time budget for a whole /geo/resolve (redirect + up to 3 Photon calls), kept under
  * the client's wait — the import preview gives up after 10 s, so a slow Photon must not
@@ -824,7 +905,11 @@ app.get('/geo/resolve', async (c) => {
   const budget = deadline(RESOLVE_BUDGET_MS);
   const url = isGoogleMapsUrl(input) ? input : await followShortLink(input, budget);
   if (!url) return c.json<GeoResolveResponse>({ error: 'Could not resolve link' }, 422);
-  const { found, complete } = await locateByText(url, budget);
+  // A link that names the place and whose page carries its pin: that pin is the answer.
+  const pagePlace = parseGoogleMapsUrl(url) ? null : await placeFromPage(url, budget);
+  const { found, complete } = pagePlace
+    ? { found: { place: pagePlace }, complete: true }
+    : await locateByText(url, budget);
   // `partial`: some Photon query went unanswered (outage, spent budget). With nothing
   // found, the app then says "try again" instead of "this place cannot be located".
   const body: GeoResolveResponse = { url, ...found, ...(complete ? {} : { partial: true }) };

@@ -92,6 +92,26 @@ function safeDecode(s: string): string {
 
 const LATLNG = /^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/;
 
+/** The name a place link carries in its path (`/place/<name>`), decoded; null when none. */
+export function placeNameFromGoogleUrl(input: string): string | null {
+  if (!isGoogleMapsUrl(input)) return null;
+  const name = /\/place\/([^/]+)/.exec(safeDecode(new URL(input.trim()).pathname))?.[1];
+  const clean = name?.replace(/\+/g, ' ').trim();
+  return clean && !LATLNG.test(clean) ? clean : null;
+}
+
+/**
+ * Exact coordinates of a place from the HTML of its Google Maps page, when the URL itself
+ * carries none (a link that only names the place). Only the place pin is read — the
+ * `!3d<lat>!4d<lng>` pair the page embeds — never the map viewport centre, which is not the
+ * place. null when the page has no valid pin.
+ */
+export function coordsFromPlaceHtml(html: string): { lat: number; lng: number } | null {
+  const pin = /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/.exec(html);
+  if (!pin || !validLatLng(+pin[1]!, +pin[2]!)) return null;
+  return { lat: +pin[1]!, lng: +pin[2]! };
+}
+
 /** Extract coordinates (and a name when present) from a full Google Maps URL. */
 export function parseGoogleMapsUrl(
   input: string,
