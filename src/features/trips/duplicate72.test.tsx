@@ -111,6 +111,88 @@ describe('#72 · "Nhân bản" asks only when booking money would be copied', ()
     expect(within(dlg).getByRole('alert').textContent).toContain('1 ngày cuối có hoạt động');
   });
 
+  it('without the shift, an activity named like a booking is named in the warning', () => {
+    const base = withHotel(false);
+    const t = addActivity(base, base.days[0]!.id, { title: 'Meek House', category: 'stay' });
+    useTrips.setState({ trips: [t], hydrated: true });
+    render(<TripsPage />);
+    fireEvent.click(screen.getByRole('button', { name: /Thao tác với “Hà Nội”/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Nhân bản/ }));
+    const dlg = screen.getByRole('dialog');
+    const field = within(dlg).getByLabelText('Ngày bắt đầu');
+    fireEvent.change(field, { target: { value: '10/04/2099' } });
+    fireEvent.blur(field);
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Nhân bản' }));
+    const text = within(dlg).getByRole('alert').textContent!;
+    expect(text).toContain('Hoạt động trùng tên đặt chỗ');
+    expect(text).toContain('Meek House');
+  });
+
+  it('ticking "dời cả đặt chỗ" moves bookings, kept expenses and plan days by the same offset', () => {
+    useTrips.setState({ trips: [withHotel(true)], hydrated: true });
+    render(<TripsPage />);
+    fireEvent.click(screen.getByRole('button', { name: /Thao tác với “Hà Nội”/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Nhân bản/ }));
+    const dlg = screen.getByRole('dialog');
+    fireEvent.click(within(dlg).getByRole('radio', { name: /Giữ các khoản đã ghi chi/ }));
+    const field = within(dlg).getByLabelText('Ngày bắt đầu');
+    fireEvent.change(field, { target: { value: '10/04/2099' } });
+    fireEvent.blur(field);
+    expect(within(dlg).getByRole('checkbox')).toHaveProperty('checked', false);
+    fireEvent.click(within(dlg).getByRole('checkbox'));
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Nhân bản' }));
+    expect(within(dlg).getByRole('alert').textContent).toContain('đã dời tới 40 ngày');
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Nhân bản' }));
+    const copy = useTrips.getState().trips[1]!;
+    expect(copy.days[0]!.date).toBe('2099-04-10');
+    expect(copy.bookings[0]!.start).toBe('2099-04-10T14:00');
+    expect(copy.bookings[0]!.end).toBe('2099-04-12T12:00');
+    expect(copy.expenses[0]!.date).toBe('2099-04-10');
+  });
+
+  it('the shift option appears only when the start date moves', () => {
+    useTrips.setState({ trips: [withHotel(true)], hydrated: true });
+    render(<TripsPage />);
+    fireEvent.click(screen.getByRole('button', { name: /Thao tác với “Hà Nội”/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Nhân bản/ }));
+    const dlg = screen.getByRole('dialog');
+    const end = within(dlg).getByLabelText('Ngày kết thúc');
+    fireEvent.change(end, { target: { value: '02/03/2099' } });
+    fireEvent.blur(end);
+    expect(within(dlg).queryByRole('checkbox')).toBeNull();
+  });
+
+  it('a shifted booking that ends past the new range is counted as outside the plan', () => {
+    useTrips.setState({ trips: [withHotel(true)], hydrated: true });
+    render(<TripsPage />);
+    fireEvent.click(screen.getByRole('button', { name: /Thao tác với “Hà Nội”/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Nhân bản/ }));
+    const dlg = screen.getByRole('dialog');
+    const field = within(dlg).getByLabelText('Ngày bắt đầu');
+    fireEvent.change(field, { target: { value: '10/04/2099' } });
+    fireEvent.blur(field);
+    fireEvent.click(within(dlg).getByRole('checkbox'));
+    const end = within(dlg).getByLabelText('Ngày kết thúc');
+    fireEvent.change(end, { target: { value: '11/04/2099' } });
+    fireEvent.blur(end);
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Nhân bản' }));
+    expect(within(dlg).getByRole('alert').textContent).toContain('1 đặt chỗ');
+  });
+
+  it('a kept expense left outside the new range is counted in the warning', () => {
+    useTrips.setState({ trips: [withHotel(true)], hydrated: true });
+    render(<TripsPage />);
+    fireEvent.click(screen.getByRole('button', { name: /Thao tác với “Hà Nội”/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Nhân bản/ }));
+    const dlg = screen.getByRole('dialog');
+    fireEvent.click(within(dlg).getByRole('radio', { name: /Giữ các khoản đã ghi chi/ }));
+    const field = within(dlg).getByLabelText('Ngày bắt đầu');
+    fireEvent.change(field, { target: { value: '05/03/2099' } });
+    fireEvent.blur(field);
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Nhân bản' }));
+    expect(within(dlg).getByRole('alert').textContent).toContain('1 khoản ghi chi');
+  });
+
   it('with a booking-linked expense: default keeps no money; the other choice keeps it', () => {
     useTrips.setState({ trips: [withHotel(true)], hydrated: true });
     render(<TripsPage />);

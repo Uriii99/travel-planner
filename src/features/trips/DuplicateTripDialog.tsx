@@ -5,8 +5,9 @@ import { Dialog, labelCls } from '../../components/Dialog';
 import { btnPrimary, btnSecondary, INPUT_CLS } from '../../components/ui';
 import { addDays, daysBetween, formatDateRange } from '../../lib/dates';
 import { formatVnd } from '../../lib/money';
+import { bookingOutsideTrip } from '../../lib/tripRange';
 import { useTimeFields } from '../../lib/useTimeFields';
-import { bookingLinkedExpenses, daysLostByShift } from '../../store/tripOps';
+import { bookingLinkedExpenses, daysLostByShift, moveBookingDates } from '../../store/tripOps';
 import type { Trip } from '../../types/trip';
 
 const MODES = [
@@ -22,10 +23,14 @@ const MODES = [
   },
 ];
 
+const norm = (s: string) => s.trim().toLocaleLowerCase('vi');
+
 /**
- * Nhân bản: pick the copy's dates (the plan days move, bookings and expenses keep their
- * real dates) and, when the trip has linked money, whether to keep it. Shortening the
- * range drops the days past the new end, so that is warned about too.
+ * Nhân bản: pick the copy's dates and, when the trip has linked money, whether to keep it.
+ * The plan days always move with the start date. Bookings and expenses keep their real
+ * dates unless "dời cả đặt chỗ" is ticked, which moves them by the same number of days.
+ * Shortening the range drops the days past the new end, and bookings past it show as
+ * outside the plan — both are warned about.
  */
 export function DuplicateTripDialog({
   trip,
@@ -34,20 +39,49 @@ export function DuplicateTripDialog({
 }: {
   trip: Trip;
   onClose: () => void;
-  onConfirm: (keepBookingExpenses: boolean, startDate: string, endDate: string) => void;
+  onConfirm: (
+    keepBookingExpenses: boolean,
+    startDate: string,
+    endDate: string,
+    shift: boolean,
+  ) => void;
 }) {
   const span = daysBetween(trip.startDate, trip.endDate);
   const [keep, setKeep] = useState(false);
   const [start, setStart] = useState(trip.startDate);
   const [end, setEnd] = useState(trip.endDate);
+  const [shiftBookings, setShiftBookings] = useState(false);
   const [warned, setWarned] = useState(false);
   const times = useTimeFields();
   const linked = bookingLinkedExpenses(trip);
   const linkedSum = linked.reduce((s, e) => s + e.amount, 0);
-  const moved = start !== trip.startDate || end !== trip.endDate;
+  const startMoved = start !== trip.startDate;
+  const moved = startMoved || end !== trip.endDate;
   const hasDated = trip.bookings.length > 0 || trip.expenses.length > 0;
+  const offset = daysBetween(trip.startDate, start);
+  const doShift = startMoved && hasDated && shiftBookings;
+  const bookings = doShift ? trip.bookings.map((b) => moveBookingDates(b, offset)) : trip.bookings;
+  const outside = bookings.filter((b) =>
+    bookingOutsideTrip({ startDate: start, endDate: end }, b),
+  ).length;
+  const copiedMoney = keep ? linked : [];
+  const outsideMoney = copiedMoney.filter((e) => {
+    const d = doShift ? addDays(e.date, offset) : e.date;
+    return d < start || d > end;
+  }).length;
   const lost = moved ? daysLostByShift(trip, start, end) : [];
-  const needsWarning = moved && (hasDated || lost.length > 0);
+  // Without the shift, an activity named like a booking lands on the new date while the
+  // booking stays on the old one: the same ride then shows twice.
+  const bookingNames = new Set(trip.bookings.map((b) => norm(b.title)));
+  const sameName =
+    startMoved && !doShift
+      ? trip.days
+          .slice(0, daysBetween(start, end) + 1)
+          .flatMap((d) => d.activities.map((a) => a.title))
+          .filter((t) => bookingNames.has(norm(t)))
+      : [];
+  const needsWarning =
+    (startMoved && hasDated) || lost.length > 0 || outside > 0 || outsideMoney > 0;
 
   const submit = () => {
     if (times.blockSave()) return;
@@ -55,7 +89,7 @@ export function DuplicateTripDialog({
       setWarned(true);
       return;
     }
-    onConfirm(keep, start, end);
+    onConfirm(keep, start, end, doShift);
   };
 
   return (
@@ -66,18 +100,47 @@ export function DuplicateTripDialog({
           className="flex gap-2 rounded-btn border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
         >
           <TriangleAlert size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
-          <div className="space-y-1.5">
-            {hasDated && (
-              <p className="text-xs text-amber-800">
+          <div className="space-y-1.5 text-xs text-amber-800">
+            {doShift ? (
+              <p>
                 <span className="font-medium text-amber-900">
-                  Đặt chỗ và khoản chi giữ ngày cũ.
+                  Đặt chỗ và khoản chi đã dời {offset > 0 ? 'tới' : 'lùi'} {Math.abs(offset)} ngày.
                 </span>{' '}
-                Chỉ lịch trình được dời sang {formatDateRange(start, end)}. Vé máy bay, tàu, phòng
-                khách sạn và các khoản chi vẫn ở ngày cũ, nên cần kiểm tra lại trước khi đi.
+                Vé máy bay, tàu và phòng khách sạn nay có ngày thật mới, nên cần kiểm tra lại trước
+                khi đi.
+              </p>
+            ) : (
+              startMoved &&
+              hasDated && (
+                <p>
+                  <span className="font-medium text-amber-900">
+                    Đặt chỗ và khoản chi giữ ngày cũ.
+                  </span>{' '}
+                  Chỉ lịch trình được dời sang {formatDateRange(start, end)}. Vé máy bay, tàu, phòng
+                  khách sạn và các khoản chi vẫn ở ngày cũ, nên cần kiểm tra lại trước khi đi.
+                </p>
+              )
+            )}
+            {sameName.length > 0 && (
+              <p>
+                <span className="font-medium text-amber-900">Hoạt động trùng tên đặt chỗ</span> sẽ
+                hiện ở ngày mới, còn đặt chỗ ở ngày cũ: {[...new Set(sameName)].join(', ')}.
+              </p>
+            )}
+            {outside > 0 && (
+              <p>
+                <span className="font-medium text-amber-900">{outside} đặt chỗ</span> nằm ngoài
+                khoảng mới, sẽ hiện là “Ngoài kế hoạch”.
+              </p>
+            )}
+            {outsideMoney > 0 && (
+              <p>
+                <span className="font-medium text-amber-900">{outsideMoney} khoản ghi chi</span> nằm
+                ngoài khoảng mới, sẽ hiện là “Ngoài kế hoạch”.
               </p>
             )}
             {lost.length > 0 && (
-              <p className="text-xs text-amber-800">
+              <p>
                 <span className="font-medium text-amber-900">
                   {lost.length} ngày cuối có hoạt động
                 </span>{' '}
@@ -100,6 +163,7 @@ export function DuplicateTripDialog({
                 onChange={(v) => {
                   setStart(v);
                   setEnd(addDays(v, span));
+                  if (v === trip.startDate) setShiftBookings(false);
                   setWarned(false);
                 }}
                 onValidityChange={times.track('dup-start')}
@@ -124,6 +188,28 @@ export function DuplicateTripDialog({
               />
             </div>
           </div>
+          {startMoved && hasDated && (
+            <label className="mt-3 flex cursor-pointer gap-2.5 rounded-btn border border-slate-200 p-3">
+              <input
+                type="checkbox"
+                className="mt-1 accent-brand-700"
+                checked={shiftBookings}
+                onChange={(e) => {
+                  setShiftBookings(e.target.checked);
+                  setWarned(false);
+                }}
+              />
+              <span>
+                <span className="block text-sm font-medium text-slate-800">
+                  Dời cả đặt chỗ và khoản chi {offset > 0 ? 'tới' : 'lùi'} {Math.abs(offset)} ngày
+                </span>
+                <span className="block text-xs text-slate-500">
+                  Giữ đúng lịch trình với đặt chỗ. Vé và đặt phòng sẽ có ngày thật mới. Bỏ chọn thì
+                  chỉ lịch trình được dời.
+                </span>
+              </span>
+            </label>
+          )}
           {linked.length > 0 || trip.bookings.length > 0 ? (
             <fieldset className="mt-4 space-y-2">
               <legend className="sr-only">Chế độ nhân bản</legend>

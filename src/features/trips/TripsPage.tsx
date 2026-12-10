@@ -22,7 +22,7 @@ import { menuPlacement, useMenuKeyboard, type MenuPlacement } from '../../lib/us
 import { EmptyState } from '../../components/EmptyState';
 import { InstallHint } from '../../components/InstallHint';
 import { OfflineBar, SyncStatus } from '../../components/SyncStatus';
-import { formatDateRange, todayInVietnam } from '../../lib/dates';
+import { daysBetween, formatDateRange, todayInVietnam } from '../../lib/dates';
 import { formatVndShort } from '../../lib/money';
 import { linkClick, navigate, tripPath } from '../../lib/router';
 import { getTripPhase } from '../../lib/tripPhase';
@@ -35,6 +35,7 @@ import { showToast } from '../../store/toast';
 import {
   bookingLinkedExpenses,
   duplicateTrip,
+  moveBookingsAndExpenses,
   shiftTripDates,
   updateTripInfo,
 } from '../../store/tripOps';
@@ -102,8 +103,10 @@ export function TripsPage() {
     keep = false,
     startDate = trip.startDate,
     endDate = trip.endDate,
+    shift = false,
   ) => {
     let copy = duplicateTrip(trip, undefined, { keepBookingExpenses: keep });
+    if (shift) copy = moveBookingsAndExpenses(copy, daysBetween(trip.startDate, startDate));
     if (startDate !== trip.startDate || endDate !== trip.endDate)
       copy = shiftTripDates(copy, { name: copy.name, startDate, endDate, budget: copy.budget });
     insertTrip(copy);
@@ -280,8 +283,8 @@ export function TripsPage() {
           key={duplicating.id}
           trip={duplicating}
           onClose={() => setDuplicating(null)}
-          onConfirm={(keep, startDate, endDate) => {
-            duplicateOne(duplicating, keep, startDate, endDate);
+          onConfirm={(keep, startDate, endDate, shift) => {
+            duplicateOne(duplicating, keep, startDate, endDate, shift);
             setDuplicating(null);
           }}
         />

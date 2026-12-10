@@ -1,5 +1,5 @@
 import { bookingExpenseFields, followsBooking } from '../lib/bookingSpread';
-import { datesInRange } from '../lib/dates';
+import { addDays, datesInRange } from '../lib/dates';
 import type { Activity, Booking, ChecklistItem, Day, Expense, Trip } from '../types/trip';
 import { insertionIndex } from '../lib/todayLogic';
 import { MAX_NAME_LENGTH } from '../lib/tripValidation';
@@ -75,6 +75,24 @@ export function shiftTripDates(trip: Trip, { name, startDate, endDate, budget }:
     return old ? { ...old, date } : { id: newId(), date, activities: [] };
   });
   return touch({ ...trip, name: name.trim(), startDate, endDate, budget, days });
+}
+
+/** A booking with its dates moved by n days; the clock times stay as they are. */
+export function moveBookingDates(b: Booking, n: number): Booking {
+  const move = (s: string) => `${addDays(s.slice(0, 10), n)}${s.slice(10)}`;
+  return { ...b, start: move(b.start), ...(b.end ? { end: move(b.end) } : {}) };
+}
+
+/**
+ * A copy's bookings and kept expenses moved by n days, together with its plan days (the
+ * same offset as the start date change) — so a ride stays on the same day as its activity.
+ */
+export function moveBookingsAndExpenses(trip: Trip, n: number): Trip {
+  return {
+    ...trip,
+    bookings: trip.bookings.map((b) => moveBookingDates(b, n)),
+    expenses: trip.expenses.map((e) => ({ ...e, date: addDays(e.date, n) })),
+  };
 }
 
 /** Days dropped (and still holding activities) when shifting to a shorter range. */

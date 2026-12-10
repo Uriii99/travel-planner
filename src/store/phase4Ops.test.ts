@@ -13,6 +13,7 @@ import {
   deleteBooking,
   deleteChecklistItem,
   duplicateTrip,
+  moveBookingsAndExpenses,
   updateBooking,
   updateChecklistItem,
 } from './tripOps';
@@ -231,5 +232,28 @@ describe('duplicateTrip resets the plan', () => {
     expect(a.status).toBe('planned');
     expect('journal' in a).toBe(false);
     expect(t.days[0]!.activities[0]!.journal).toBe('mưa');
+  });
+});
+
+describe('moveBookingsAndExpenses (#72 date shift)', () => {
+  it('moves dates by a signed offset, keeps clock times and a missing end', () => {
+    let t = addBooking(base(), { type: 'bus', title: 'Xe', start: '2026-06-02T06:30' });
+    t = addBooking(t, {
+      type: 'hotel',
+      title: 'KS',
+      start: '2026-06-02T14:00',
+      end: '2026-06-03T12:00',
+    });
+    t = addExpense(t, {
+      date: '2026-06-02',
+      amount: 100000,
+      category: 'transport',
+      paymentMethod: 'cash',
+    });
+    const back = moveBookingsAndExpenses(t, -1);
+    expect(back.bookings.find((b) => b.title === 'Xe')!.start).toBe('2026-06-01T06:30');
+    expect(back.bookings.find((b) => b.title === 'KS')!.end).toBe('2026-06-02T12:00');
+    expect(back.bookings.find((b) => b.title === 'Xe')!.end).toBeUndefined();
+    expect(back.expenses[0]!.date).toBe('2026-06-01');
   });
 });
