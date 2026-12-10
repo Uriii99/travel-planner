@@ -13,6 +13,7 @@ Bộ đã bổ sung 55 case cho thay đổi từ `6199192` tới `39324651` (iss
 ## Cách dùng
 
 - Mỗi module một file `*.md`; mỗi case một dòng bảng: ID · Title · Preconditions · Steps · Expected · Type · Priority · Ref · Automated.
+- **Last run**: cột cuối mỗi bảng ghi lần chạy gần nhất trên trình duyệt hoặc API (`ngày · PASS/FAIL/SKIP · commit`). `—` = chưa chạy. Mỗi báo cáo QA trên PR liệt kê đủ ID đã chạy.
 - **Steps** ghi giá trị input cụ thể để chạy lại y hệt; **Expected** kiểm chứng được — các case tính tiền/ngày đã TÍNH TAY sẵn kết quả trong chính case (không lấy con số app hiển thị làm expected).
 - **Priority**: P0 = core (hỏng = app vô dụng) · P1 = quan trọng · P2 = edge case.
 - **Type**: Positive / Negative / Boundary / Regression / Security / Logic.
