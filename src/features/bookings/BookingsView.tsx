@@ -499,7 +499,7 @@ function TicketCard({
                       <button
                         type="button"
                         onClick={onLogExpense}
-                        className="flex items-center gap-1 rounded-chip border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                        className="flex items-center gap-1 rounded-chip border border-brand-200 bg-white px-2.5 py-1 text-xs font-medium text-brand-700 hover:bg-brand-50"
                       >
                         <Plus size={13} aria-hidden="true" />
                         Ghi chi
