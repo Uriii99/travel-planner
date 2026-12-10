@@ -364,6 +364,15 @@ export function updateBooking(
         .filter((k) => before[k] !== after[k] && followsBooking(e, before, k))
         .map((k) => [k, after[k]]),
     );
+    // The planned method follows the booking while the entry still holds the old one (#79):
+    // an entry the user re-set by hand, or a booking whose method was cleared, is left alone.
+    if (
+      prev.payment &&
+      booking.payment &&
+      booking.payment !== prev.payment &&
+      e.paymentMethod === prev.payment
+    )
+      patch.paymentMethod = booking.payment;
     if (e.note === prev.title && booking.title !== prev.title) patch.note = booking.title;
     return Object.keys(patch).length ? { ...e, ...patch } : e;
   });

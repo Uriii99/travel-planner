@@ -52,6 +52,8 @@ export type BookingFormValues = {
   end: string;
   code: string;
   cost: string;
+  /** Planned payment method; only kept while there is a price (#79). */
+  payment?: Booking['payment'] | null;
   note: string;
   place: Place | null;
 };
@@ -108,6 +110,7 @@ export function toBookingInput(v: BookingFormValues): Omit<Booking, 'id'> {
     end: v.end || undefined,
     code: v.code.trim() || undefined,
     cost: cost ?? undefined,
+    payment: cost && v.payment ? v.payment : undefined,
     note: v.note.trim() || undefined,
     place: v.place ?? undefined,
   };

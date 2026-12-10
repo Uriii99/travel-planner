@@ -11,7 +11,7 @@ const PASSWORD = 'mat-khau-that-la-dai-123';
 const env = () => testEnv({ INVITE_CODE: INVITE, SESSION_SECRET: SECRET });
 
 const origin = { origin: 'https://example.com' };
-const host = { host: 'example.com', 'x-data-version': '1' };
+const host = { host: 'example.com', 'x-data-version': '2' };
 
 type TestEnv = ReturnType<typeof env>;
 

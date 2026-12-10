@@ -28,7 +28,7 @@ export function logBookingExpenseOnce(trip: Trip, booking: Booking): Trip {
     ...bookingExpenseFields(booking),
     // A booking's cost is settled ahead: fixed, left out of "Phát sinh mỗi ngày".
     fixed: true,
-    paymentMethod: rememberedMethod(),
+    paymentMethod: booking.payment ?? rememberedMethod(),
     note: booking.title,
     bookingId: booking.id,
   });
@@ -197,7 +197,13 @@ export function announceLinkedChange(
         return t;
       }
       // Optional keys spelled out first: a field the edit ADDED must go away again.
-      const blank = { end: undefined, code: undefined, place: undefined, note: undefined };
+      const blank = {
+        end: undefined,
+        code: undefined,
+        place: undefined,
+        note: undefined,
+        payment: undefined,
+      };
       // updateBooking moves back each entry field the edit moved and that is still what
       // the edit left — a field set by hand meanwhile (amount, note, method…) is kept,
       // the others are not left behind at the edited values (review PR #64).
@@ -261,7 +267,8 @@ export function announceLinkedChange(
     return;
   }
   const keys = ['amount', 'date', 'category', 'spreadDays'] as const;
-  if (keys.every((k) => before[k] === after[k])) {
+  const methodChanged = before.paymentMethod !== after.paymentMethod;
+  if (keys.every((k) => before[k] === after[k]) && !methodChanged) {
     // The booking's price / dates / type changed, but the entry kept what was set by hand
     // (updateBooking): say so, or the report differs from the booking silently (review PR #64).
     const was = bookingExpenseFields(booking);
@@ -278,5 +285,6 @@ export function announceLinkedChange(
     before.amount === after.amount
       ? formatVnd(after.amount)
       : `${formatVnd(before.amount)} → ${formatVnd(after.amount)}`;
-  showToast(`Đã cập nhật khoản chi ${amount}${spread}`, undo);
+  const via = methodChanged ? ` · ${PAYMENT_METHOD_LABEL[after.paymentMethod]}` : '';
+  showToast(`Đã cập nhật khoản chi ${amount}${spread}${via}`, undo);
 }

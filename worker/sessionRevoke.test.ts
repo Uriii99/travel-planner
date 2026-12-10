@@ -12,7 +12,7 @@ const SECRET = 'test-session-secret-32-bytes-long!';
 const INVITE = 'test-invite-code';
 const PASSWORD = 'mat-khau-that-la-dai-123';
 const origin = { origin: 'https://example.com' };
-const host = { host: 'example.com', 'x-data-version': '1' };
+const host = { host: 'example.com', 'x-data-version': '2' };
 const DAY = 24 * 60 * 60 * 1000;
 
 const env = () => testEnv({ INVITE_CODE: INVITE, SESSION_SECRET: SECRET });

@@ -80,6 +80,7 @@ const booking = z
     code: z.string().max(100).optional(),
     place: place.optional(),
     cost: vnd.optional(),
+    payment: z.enum(['cash', 'transfer', 'card']).optional(),
     note: z.string().max(5000).optional(),
   })
   // Same-format strings compare chronologically; a check-out before check-in is a typo.

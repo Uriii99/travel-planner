@@ -50,6 +50,8 @@ export type Booking = {
   code?: string;
   place?: Place;
   cost?: number;
+  /** How the booking is planned to be paid (#79). Not set: the expense takes the last hand-logged method. */
+  payment?: PaymentMethod;
   note?: string;
 };
 
