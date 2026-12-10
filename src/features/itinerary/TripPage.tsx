@@ -1004,8 +1004,8 @@ function Itinerary({
                 <p className="mr-auto text-sm text-slate-500">Chưa có hoạt động trong ngày này.</p>
                 {/* #77: one group, so a narrow row wraps both buttons together under the
                     text instead of splitting them; on a phone the two share one row in
-                    equal halves (tighter side padding; below 380 px the icons drop so the
-                    labels stay on one line). */}
+                    equal halves (tighter side padding; below ~380 px a label may take two
+                    lines, both buttons keep the same height). */}
                 <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
                   <button
                     type="button"
@@ -1013,14 +1013,14 @@ function Itinerary({
                     className={`${btnPrimary} max-sm:px-2`}
                     onClick={() => setEditing({})}
                   >
-                    <Plus size={16} className="max-[379px]:hidden" /> Thêm hoạt động
+                    <Plus size={16} className="shrink-0" /> Thêm hoạt động
                   </button>
                   <button
                     type="button"
                     className={`${btnSecondary} max-sm:px-2`}
                     onClick={() => setImporting(true)}
                   >
-                    <FileUp size={16} className="max-[379px]:hidden" /> Nhập vào ngày này
+                    <FileUp size={16} className="shrink-0" /> Nhập vào ngày này
                   </button>
                 </div>
               </div>
