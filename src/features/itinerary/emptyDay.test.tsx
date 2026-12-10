@@ -60,6 +60,18 @@ describe('#73 · empty-day box vs. booking-only day', () => {
     expect(screen.getByRole('dialog')).toBeDefined();
   });
 
+  it('#77: the two buttons wrap as ONE group, never split across lines', () => {
+    const trip = seed(true);
+    render(<TripPage id={trip.id} />);
+    const add = screen.getByRole('button', { name: 'Thêm hoạt động' });
+    const imp = screen.getByRole('button', { name: 'Nhập vào ngày này' });
+    const group = add.parentElement!;
+    expect(imp.parentElement).toBe(group);
+    // The group is its own flex item next to the text, not the dashed row itself.
+    expect(group.querySelector('p')).toBeNull();
+    expect(group.className.split(' ')).toEqual(expect.arrayContaining(['flex', 'flex-wrap']));
+  });
+
   it('a truly empty day keeps the big box and its two actions', () => {
     const trip = seed(false);
     render(<TripPage id={trip.id} />);
