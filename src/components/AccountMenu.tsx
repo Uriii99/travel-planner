@@ -197,18 +197,6 @@ export function AccountMenu() {
               role="menuitem"
               onClick={() => {
                 pick();
-                setInstalling(true);
-              }}
-              className={`${menuItemCls('default')} items-center font-medium text-slate-700`}
-            >
-              <Smartphone size={16} aria-hidden="true" />
-              Cài lên màn hình chính
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                pick();
                 setConfirm('wipe');
               }}
               className={`${menuItemCls('danger')} items-start text-red-600`}
@@ -236,6 +224,18 @@ export function AccountMenu() {
                 Xóa tài khoản…
                 <span className="block text-xs text-red-600">xóa vĩnh viễn trên máy chủ</span>
               </span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                pick();
+                setInstalling(true);
+              }}
+              className={`${menuItemCls('default')} items-center font-medium text-slate-700`}
+            >
+              <Smartphone size={16} aria-hidden="true" />
+              Cài lên màn hình chính
             </button>
           </div>
           {/* Outside role="menu" (review PR #27): a menu owns menuitems only — plain text

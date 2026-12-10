@@ -56,7 +56,9 @@ describe('AccountMenu', () => {
     expect(document.activeElement).toBe(first);
 
     fireEvent.keyDown(document, { key: 'End' });
-    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: /Xóa tài khoản/ }));
+    expect(document.activeElement).toBe(
+      screen.getByRole('menuitem', { name: 'Cài lên màn hình chính' }),
+    );
 
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('menu')).toBeNull();
