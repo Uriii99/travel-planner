@@ -22,7 +22,7 @@ import { menuPlacement, useMenuKeyboard, type MenuPlacement } from '../../lib/us
 import { EmptyState } from '../../components/EmptyState';
 import { InstallHint } from '../../components/InstallHint';
 import { OfflineBar, SyncStatus } from '../../components/SyncStatus';
-import { formatDateRange, todayInVietnam } from '../../lib/dates';
+import { addDays, daysBetween, formatDateRange, todayInVietnam } from '../../lib/dates';
 import { formatVndShort } from '../../lib/money';
 import { linkClick, navigate, tripPath } from '../../lib/router';
 import { getTripPhase } from '../../lib/tripPhase';
@@ -97,16 +97,22 @@ export function TripsPage() {
 
   // GĐ4 utilities. Both insert a trip with brand-new ids (version 1), so it syncs as a
   // creation and can never overwrite or collide with the original.
-  const duplicateOne = (trip: Trip, keep = false) => {
-    const copy = duplicateTrip(trip, undefined, { keepBookingExpenses: keep });
+  const duplicateOne = (trip: Trip, keep = false, startDate = trip.startDate) => {
+    let copy = duplicateTrip(trip, undefined, { keepBookingExpenses: keep });
+    if (startDate !== trip.startDate)
+      copy = shiftTripDates(copy, {
+        name: copy.name,
+        startDate,
+        endDate: addDays(startDate, daysBetween(trip.startDate, trip.endDate)),
+        budget: copy.budget,
+      });
     insertTrip(copy);
     const kept = keep ? bookingLinkedExpenses(trip).length : 0;
     showToast(`Đã nhân bản “${trip.name}”${kept ? ` (giữ ${kept} khoản ghi chi)` : ''}.`, () =>
       deleteTrip(copy.id),
     );
   };
-  const askDuplicate = (trip: Trip) =>
-    bookingLinkedExpenses(trip).length > 0 ? setDuplicating(trip) : duplicateOne(trip);
+  const askDuplicate = (trip: Trip) => setDuplicating(trip);
   const exportOne = (trip: Trip) =>
     downloadText(`${safeFilename(trip.name)}.json`, exportTripJson(trip), 'application/json');
 
@@ -274,8 +280,8 @@ export function TripsPage() {
           key={duplicating.id}
           trip={duplicating}
           onClose={() => setDuplicating(null)}
-          onConfirm={(keep) => {
-            duplicateOne(duplicating, keep);
+          onConfirm={(keep, startDate) => {
+            duplicateOne(duplicating, keep, startDate);
             setDuplicating(null);
           }}
         />

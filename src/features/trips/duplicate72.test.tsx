@@ -43,13 +43,38 @@ function withHotel(linked: boolean): Trip {
 }
 
 describe('#72 · "Nhân bản" asks only when booking money would be copied', () => {
-  it('no booking-linked expense: duplicates at once, no dialog', () => {
+  it('no booking-linked expense: the dialog still asks for the start date, then duplicates', () => {
     useTrips.setState({ trips: [withHotel(false)], hydrated: true });
     render(<TripsPage />);
     fireEvent.click(screen.getByRole('button', { name: /Thao tác với “Hà Nội”/ }));
     fireEvent.click(screen.getByRole('menuitem', { name: /Nhân bản/ }));
-    expect(screen.queryByRole('dialog')).toBeNull();
+    const dlg = screen.getByRole('dialog');
+    expect(within(dlg).queryByRole('radio')).toBeNull();
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Nhân bản' }));
     expect(useTrips.getState().trips).toHaveLength(2);
+  });
+
+  it('a new start date moves the plan days only; bookings keep their dates after a warning step', () => {
+    useTrips.setState({ trips: [withHotel(true)], hydrated: true });
+    render(<TripsPage />);
+    fireEvent.click(screen.getByRole('button', { name: /Thao tác với “Hà Nội”/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Nhân bản/ }));
+    const dlg = screen.getByRole('dialog');
+    fireEvent.click(within(dlg).getByRole('radio', { name: /Giữ các khoản đã ghi chi/ }));
+    const field = within(dlg).getByLabelText('Ngày bắt đầu');
+    fireEvent.change(field, { target: { value: '10/04/2099' } });
+    fireEvent.blur(field);
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Nhân bản' }));
+    expect(within(dlg).getByRole('alert').textContent).toContain(
+      'Đặt chỗ và khoản chi giữ ngày cũ',
+    );
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Nhân bản' }));
+    const copy = useTrips.getState().trips[1]!;
+    expect(copy.startDate).toBe('2099-04-10');
+    expect(copy.endDate).toBe('2099-04-12');
+    expect(copy.days[0]!.date).toBe('2099-04-10');
+    expect(copy.bookings[0]!.start).toBe('2099-03-01T14:00');
+    expect(copy.expenses[0]!.date).toBe('2099-03-01');
   });
 
   it('with a booking-linked expense: default keeps no money; the other choice keeps it', () => {
