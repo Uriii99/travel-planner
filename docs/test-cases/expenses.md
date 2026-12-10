@@ -16,7 +16,7 @@ Quy tắc hệ thống đọc từ code (dùng làm expected — tính tay trư�
 
 | ID | Title | Preconditions | Steps | Expected | Type | Priority | Ref | Automated | Last run |
 |---|---|---|---|---|---|---|---|---|---|
-| TC-EXP-001 | Ghi khoản chi cơ bản | Trip có tab Chi tiêu | 1. "+ Chi tiêu" 2. Nhập `50k` 3. Chọn Ăn uống, Tiền mặt 4. "Ghi lại" | Khoản chi hiện trong nhóm ngày hôm nay với 50.000đ; toast "Đã ghi 50.000đ"; tổng Đã chi tăng đúng 50.000 | Positive | P0 | ExpenseForm | e2e/trip-flow.spec.ts | — |
+| TC-EXP-001 | Ghi khoản chi cơ bản | Trip có tab Chi tiêu | 1. "+ Chi tiêu" 2. Nhập `50k` 3. Chọn Ăn uống, Tiền mặt 4. "Ghi lại" | Khoản chi hiện trong nhóm ngày hôm nay với 50.000đ; toast "Đã ghi 50.000đ"; tổng Đã chi tăng đúng 50.000 | Positive | P0 | ExpenseForm | e2e/trip-flow.spec.ts | 2026-12-10 · PASS · 3932465 |
 | TC-EXP-002 | Parse tiền — bộ giá trị kinh điển | — | 1. Ghi 5 khoản với input: `50k`, `1tr2`, `1,5tr`, `1.200.000`, `200000đ` | Tính tay trước: 50.000 + 1.200.000 + 1.500.000 + 1.200.000 + 200.000 = **4.150.000đ** — tổng Đã chi phải đúng con số này | Logic | P0 | parseVnd | src/lib/money.test.ts | — |
 | TC-EXP-003 | `2.500k` là nhóm nghìn không phải thập phân | — | 1. Nhập `2.500k` | 2.500.000đ (2.500 nghìn) — KHÔNG phải 2,5k=2.500 hay 2,5 triệu; hiển thị parse live trước khi lưu | Logic | P0 | GROUPED regex | src/lib/money.test.ts | — |
 | TC-EXP-004 | Số tiền 0 / âm — không cho lưu | — | 1. Nhập `0` → nút Ghi 2. Nhập `-50k` | Nút lưu disabled/không qua validate: schema yêu cầu số nguyên dương; nếu bypass client push API thẳng → server 400 | Boundary | P0 | schema positive | src/store/caps.test.ts | — |
