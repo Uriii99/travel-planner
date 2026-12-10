@@ -28,7 +28,7 @@ export function Toaster() {
         if (useToast.getState().toast?.id === toast.id)
           useToast.setState({ toast: { ...toast, action: undefined } });
       }}
-      className="shrink-0 rounded-chip px-2 py-1 font-semibold text-brand-200 hover:bg-white/10"
+      className="shrink-0 rounded-chip px-2 py-1 font-semibold text-brand-200 outline-none hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-brand-200"
     >
       {toast.action.label}
     </button>
@@ -40,7 +40,7 @@ export function Toaster() {
         toast.undo?.();
         dismissToast(toast.id);
       }}
-      className="shrink-0 rounded-chip px-2 py-1 font-semibold text-brand-200 hover:bg-white/10"
+      className="shrink-0 rounded-chip px-2 py-1 font-semibold text-brand-200 outline-none hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-brand-200"
     >
       Hoàn tác
     </button>
@@ -50,7 +50,7 @@ export function Toaster() {
       role="status"
       data-raised={raised || undefined}
       style={{ zIndex: Z.toast }}
-      className={`fixed inset-x-3 bottom-[calc(8.5rem+env(safe-area-inset-bottom))] mx-auto flex max-w-md items-center gap-3 rounded-card bg-slate-900 px-4 py-3 text-sm text-white shadow-lg ${
+      className={`fixed inset-x-3 bottom-[calc(8.5rem+env(safe-area-inset-bottom))] mx-auto flex max-w-md items-center gap-3 rounded-card bg-brand-800 px-4 py-3 text-sm text-white shadow-lg ${
         // Desktop: above Hành lý's sticky add bar (~62 px) instead of covering it (B8).
         raised ? TOAST_RAISED_DESKTOP : TOAST_DESKTOP
       } ${two ? 'flex-wrap' : ''}`}
@@ -71,7 +71,7 @@ export function Toaster() {
         type="button"
         aria-label="Đóng thông báo"
         onClick={() => dismissToast(toast.id)}
-        className={`inline-flex min-h-6 min-w-6 shrink-0 items-center justify-center rounded-chip p-1 text-slate-300 hover:bg-white/10 ${two ? 'order-2' : ''}`}
+        className={`inline-flex min-h-6 min-w-6 shrink-0 items-center justify-center rounded-chip p-1 text-brand-200 outline-none hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-brand-200 ${two ? 'order-2' : ''}`}
       >
         <X size={16} />
       </button>

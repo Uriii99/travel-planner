@@ -33,3 +33,21 @@ describe('#80 · toast with two actions wraps its buttons onto their own row', (
     expect(screen.getByRole('button', { name: 'Hoàn tác' }).parentElement).toBe(box);
   });
 });
+
+describe('#81 · toast uses the brand colour and a visible keyboard focus ring', () => {
+  it('the toast background is brand-800, not slate-900', () => {
+    showToast('Đã xóa “Bay SGN → PQC”', () => {});
+    render(<Toaster />);
+    const box = screen.getByRole('status');
+    expect(box.className).toContain('bg-brand-800');
+    expect(box.className).not.toContain('bg-slate-900');
+  });
+
+  it('toast buttons show a focus ring in brand-200 instead of the browser default', () => {
+    showToast('Đã xóa “Bay SGN → PQC”', () => {});
+    render(<Toaster />);
+    const undo = screen.getByRole('button', { name: 'Hoàn tác' });
+    expect(undo.className).toContain('focus-visible:ring-brand-200');
+    expect(undo.className).toContain('outline-none');
+  });
+});
