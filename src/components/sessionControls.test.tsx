@@ -47,6 +47,7 @@ describe('S1 · Thoát trên các thiết bị khác', () => {
       'Thoát',
       expect.stringMatching(/^Thoát trên các thiết bị khác/),
       expect.stringMatching(/^Thoát và xóa dữ liệu/),
+      'Cài lên màn hình chính',
       // Issue #45: account deletion comes last, after a separator.
       expect.stringMatching(/^Xóa tài khoản/),
     ]);

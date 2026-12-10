@@ -73,7 +73,8 @@ describe('AccountMenu', () => {
     // A menu owns menuitems only (review PR #27): the version line follows it in the popover.
     expect(menu.textContent).not.toContain('Phiên bản');
     expect(menu.nextElementSibling?.textContent).toBe(`Phiên bản ${APP_VERSION}`);
-    expect(screen.getAllByRole('menuitem')).toHaveLength(4);
+    // #install-guide: the account menu gained one item (Cài lên màn hình chính).
+    expect(screen.getAllByRole('menuitem')).toHaveLength(5);
   });
 });
 

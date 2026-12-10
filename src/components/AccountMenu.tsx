@@ -1,4 +1,4 @@
-import { LogOut, MonitorSmartphone, Trash2, UserX } from 'lucide-react';
+import { LogOut, MonitorSmartphone, Smartphone, Trash2, UserX } from 'lucide-react';
 import { useCallback, useRef, useState } from 'react';
 import { APP_VERSION } from '../lib/version';
 import { Z } from '../lib/z';
@@ -6,6 +6,7 @@ import { useAuth } from '../store/auth';
 import { useSync } from '../store/sync';
 import { showToast } from '../store/toast';
 import { DeleteAccountDialog } from './DeleteAccountDialog';
+import { InstallGuideDialog } from './InstallGuideDialog';
 import { ConfirmDialog } from './Dialog';
 import { menuItemCls } from './ui';
 import { useMenuKeyboard } from '../lib/useMenuKeyboard';
@@ -24,6 +25,7 @@ export function AccountMenu() {
   const offline = !useSync((s) => s.online);
   const [open, setOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [installing, setInstalling] = useState(false);
   // F20: the three sign-out actions confirm in the app's own ConfirmDialog instead of
   // window.confirm — same look as every other destructive/important choice in the app.
   const [confirm, setConfirm] = useState<'logout' | 'wipe' | 'others' | null>(null);
@@ -205,6 +207,18 @@ export function AccountMenu() {
                 <span className="block text-xs text-red-600">dùng cho máy dùng chung</span>
               </span>
             </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                pick();
+                setInstalling(true);
+              }}
+              className={`${menuItemCls('default')} items-center font-medium text-slate-700`}
+            >
+              <Smartphone size={16} aria-hidden="true" />
+              Cài lên màn hình chính
+            </button>
             {/* Issue #45 — the one action that also deletes the SERVER data: set apart by a
                 rule (skill destructive-nav-separation), confirmed in its own dialog. */}
             <div className="my-1 border-t border-slate-100" role="separator" />
@@ -231,6 +245,7 @@ export function AccountMenu() {
           </p>
         </div>
       )}
+      {installing && <InstallGuideDialog open onClose={() => setInstalling(false)} />}
       {confirm && (
         <ConfirmDialog
           open
