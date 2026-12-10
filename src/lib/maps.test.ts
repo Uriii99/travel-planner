@@ -6,8 +6,10 @@ import {
   googleMapsUrl,
   isGoogleMapsUrl,
   isShortMapsUrl,
+  coordsFromPlaceHtml,
   MAX_WAYPOINTS,
   parseGoogleMapsUrl,
+  placeNameFromGoogleUrl,
 } from './maps';
 
 const p = (lat: number, lng: number, name = 'P'): Place => ({ name, lat, lng });
@@ -131,5 +133,26 @@ describe('parseGoogleMapsUrl', () => {
     expect(
       parseGoogleMapsUrl('https://www.google.com/maps/place/Caf%E9/@10.7,106.7,15z'),
     ).toMatchObject({ lat: 10.7, lng: 106.7 });
+  });
+});
+
+describe('place page pin and place name (issue #2, Google link)', () => {
+  it('reads the place pin embedded in the page', () => {
+    const html = '<script>x=[[1,"!3d11.93801!4d108.45976"]]</script>';
+    expect(coordsFromPlaceHtml(html)).toEqual({ lat: 11.93801, lng: 108.45976 });
+  });
+
+  it('ignores the viewport centre and invalid or missing pins', () => {
+    expect(coordsFromPlaceHtml('https://www.google.com/maps/@11.9,108.4,15z')).toBeNull();
+    expect(coordsFromPlaceHtml('!3d95.0!4d108.0')).toBeNull();
+    expect(coordsFromPlaceHtml('<html>nothing</html>')).toBeNull();
+  });
+
+  it('takes the place name from the path, decoded; null when there is none', () => {
+    expect(
+      placeNameFromGoogleUrl('https://www.google.com/maps/place/Win+Villa+Coffee/data=!4m2'),
+    ).toBe('Win Villa Coffee');
+    expect(placeNameFromGoogleUrl('https://www.google.com/maps/@11.9,108.4,15z')).toBeNull();
+    expect(placeNameFromGoogleUrl('https://example.com/place/Abc')).toBeNull();
   });
 });
