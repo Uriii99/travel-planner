@@ -5,7 +5,7 @@ import { Dialog, labelCls } from '../../components/Dialog';
 import { btnPrimary, btnSecondary, INPUT_CLS } from '../../components/ui';
 import { addDays, daysBetween, formatDateRange } from '../../lib/dates';
 import { formatVnd } from '../../lib/money';
-import { bookingOutsideTrip } from '../../lib/tripRange';
+import { bookingDates, bookingOutsideTrip } from '../../lib/tripRange';
 import { useTimeFields } from '../../lib/useTimeFields';
 import { validateTripInput } from '../../lib/tripValidation';
 import { bookingLinkedExpenses, daysLostByShift, moveBookingDates } from '../../store/tripOps';
@@ -52,17 +52,18 @@ export function DuplicateTripDialog({
   const [end, setEnd] = useState(trip.endDate);
   // The trip's dates as this dialog last saw them. A sync may move the trip while the dialog
   // is open: then the copy follows the new dates, unless the user already chose their own.
+  const [warned, setWarned] = useState(false);
   const [seen, setSeen] = useState({ startDate: trip.startDate, endDate: trip.endDate });
   const [userDates, setUserDates] = useState(false);
   if (seen.startDate !== trip.startDate || seen.endDate !== trip.endDate) {
     setSeen({ startDate: trip.startDate, endDate: trip.endDate });
+    setWarned(false);
     if (!userDates) {
       setStart(trip.startDate);
       setEnd(trip.endDate);
     }
   }
   const [shiftBookings, setShiftBookings] = useState(false);
-  const [warned, setWarned] = useState(false);
   const times = useTimeFields();
   const linked = bookingLinkedExpenses(trip);
   const linkedSum = linked.reduce((s, e) => s + e.amount, 0);
@@ -104,13 +105,14 @@ export function DuplicateTripDialog({
   const lost = moved ? daysLostByShift(trip, start, end) : [];
   // Without the shift, an activity named like a booking lands on the new date while the
   // booking stays on the old one: the same ride then shows twice.
-  const bookingNames = new Set(trip.bookings.map((b) => norm(b.title)));
+  // Only a booking that shows on the same day as the activity counts (bookingDates).
   const sameName =
     startMoved && !doShift
-      ? trip.days
-          .slice(0, daysBetween(start, end) + 1)
-          .flatMap((d) => d.activities.map((a) => a.title))
-          .filter((t) => bookingNames.has(norm(t)))
+      ? trip.days.slice(0, daysBetween(start, end) + 1).flatMap((d) => {
+          const onDay = trip.bookings.filter((b) => bookingDates(b).includes(d.date));
+          const names = new Set(onDay.map((b) => norm(b.title)));
+          return d.activities.map((a) => a.title).filter((t) => names.has(norm(t)));
+        })
       : [];
   const needsWarning =
     (startMoved && hasDated) || lost.length > 0 || outside > 0 || outsideMoney > 0;

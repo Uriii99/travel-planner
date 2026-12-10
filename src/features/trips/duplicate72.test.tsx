@@ -198,6 +198,36 @@ describe('#72 · "Nhân bản" dialog: dates, keep mode only with booking money,
     expect(useTrips.getState().trips).toHaveLength(2);
   });
 
+  it('a sync that moves the trip clears a warning step the user had reached', () => {
+    const t = withHotel(false);
+    const { rerender } = render(
+      <DuplicateTripDialog trip={t} onClose={() => {}} onConfirm={() => {}} />,
+    );
+    fireEvent.change(screen.getByLabelText('Ngày bắt đầu'), { target: { value: '10/04/2099' } });
+    fireEvent.blur(screen.getByLabelText('Ngày bắt đầu'));
+    fireEvent.click(screen.getByRole('button', { name: 'Nhân bản' }));
+    expect(screen.getByRole('alert')).toBeDefined();
+    const moved = { ...t, startDate: '2099-03-05', endDate: '2099-03-07' };
+    rerender(<DuplicateTripDialog trip={moved} onClose={() => {}} onConfirm={() => {}} />);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect((screen.getByLabelText('Ngày bắt đầu') as HTMLInputElement).value).toBe('10/04/2099');
+  });
+
+  it("a same-name warning counts only a booking shown on the activity's own day", () => {
+    const base = withHotel(false);
+    const t = addActivity(base, base.days[1]!.id, { title: 'Meek House', category: 'stay' });
+    useTrips.setState({ trips: [t], hydrated: true });
+    render(<TripsPage />);
+    fireEvent.click(screen.getByRole('button', { name: /Thao tác với “Hà Nội”/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Nhân bản/ }));
+    const dlg = screen.getByRole('dialog');
+    const field = within(dlg).getByLabelText('Ngày bắt đầu');
+    fireEvent.change(field, { target: { value: '10/04/2099' } });
+    fireEvent.blur(field);
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Nhân bản' }));
+    expect(within(dlg).getByRole('alert').textContent).not.toContain('Hoạt động trùng tên');
+  });
+
   it('a trip date changed by a sync while the dialog is open moves the copy with it', () => {
     const t = withHotel(false);
     const { rerender } = render(

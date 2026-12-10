@@ -49,8 +49,8 @@ export function UpdatePrompt() {
   // "Cập nhật" found no newer build ready: say so, and let the user try again later.
   const [notReady, setNotReady] = useState(false);
   const registration = useRef<ServiceWorkerRegistration | undefined>(undefined);
-  /** The worker that was active when this page registered: the build it is running. */
-  const loadedWorker = useRef<ServiceWorker | null | undefined>(undefined);
+  /** The worker that served this page when it loaded: the build it is running. */
+  const loadedWorker = useRef<ServiceWorker | null>(navigator.serviceWorker?.controller ?? null);
   const mustUpdate = useSync((s) => s.mustUpdate);
   const {
     needRefresh: [needRefresh, setNeedRefresh],
@@ -58,7 +58,6 @@ export function UpdatePrompt() {
   } = useRegisterSW({
     onRegisteredSW(_url, reg) {
       registration.current = reg;
-      if (reg && loadedWorker.current === undefined) loadedWorker.current = reg.active;
       if (!reg || checkTimer) return;
       // Registering came with a navigation, which already checked.
       lastCheck = Date.now();
@@ -101,7 +100,8 @@ export function UpdatePrompt() {
     if (!reg.waiting) {
       // Another tab may already have switched the worker: this page still runs the old
       // build, and a plain reload loads the new one.
-      if (reg.active !== loadedWorker.current) {
+      const serving = navigator.serviceWorker?.controller;
+      if (serving && serving !== loadedWorker.current) {
         reloadPage();
         return true;
       }

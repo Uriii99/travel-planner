@@ -77,6 +77,23 @@ export function shiftTripDates(trip: Trip, { name, startDate, endDate, budget }:
   return touch({ ...trip, name: name.trim(), startDate, endDate, budget, days });
 }
 
+/**
+ * Expenses whose activity is no longer in the trip (a day dropped by a shorter range) lose
+ * the link, so no lookup or "open activity" action points at nothing.
+ */
+export function unlinkDroppedActivities(trip: Trip): Trip {
+  const ids = new Set(trip.days.flatMap((d) => d.activities.map((a) => a.id)));
+  return {
+    ...trip,
+    expenses: trip.expenses.map((e) => {
+      if (!e.activityId || ids.has(e.activityId)) return e;
+      const plain = { ...e };
+      delete plain.activityId;
+      return plain;
+    }),
+  };
+}
+
 /** A booking with its dates moved by n days; the clock times stay as they are. */
 export function moveBookingDates(b: Booking, n: number): Booking {
   const move = (s: string) => `${addDays(s.slice(0, 10), n)}${s.slice(10)}`;

@@ -14,6 +14,7 @@ import {
   deleteChecklistItem,
   duplicateTrip,
   moveBookingsAndExpenses,
+  unlinkDroppedActivities,
   updateBooking,
   updateChecklistItem,
 } from './tripOps';
@@ -232,6 +233,35 @@ describe('duplicateTrip resets the plan', () => {
     expect(a.status).toBe('planned');
     expect('journal' in a).toBe(false);
     expect(t.days[0]!.activities[0]!.journal).toBe('mưa');
+  });
+});
+
+describe('unlinkDroppedActivities (#72)', () => {
+  it('an expense whose activity is gone loses the link; a live one keeps it', () => {
+    let t = base();
+    t = addActivity(t, t.days[0]!.id, { title: 'A', category: 'food' });
+    t = addActivity(t, t.days[1]!.id, { title: 'B', category: 'food' });
+    const [a, b] = [t.days[0]!.activities[0]!.id, t.days[1]!.activities[0]!.id];
+    t = addExpense(t, {
+      date: '2026-06-01',
+      amount: 1,
+      category: 'food',
+      paymentMethod: 'cash',
+      activityId: a,
+    });
+    t = addExpense(t, {
+      date: '2026-06-02',
+      amount: 1,
+      category: 'food',
+      paymentMethod: 'cash',
+      activityId: b,
+    });
+    const kept = t.expenses.map((e) => ({ ...e, activityId: e.activityId }));
+    const shorter = { ...t, days: t.days.slice(1) };
+    const out = unlinkDroppedActivities({ ...shorter, expenses: kept });
+    expect(out.expenses[0]!.activityId).toBeUndefined();
+    expect('activityId' in out.expenses[0]!).toBe(false);
+    expect(out.expenses[1]!.activityId).toBe(b);
   });
 });
 

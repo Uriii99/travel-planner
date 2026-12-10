@@ -143,6 +143,18 @@ describe('#74 · a 426 stops sync and asks for an update', () => {
     expect(s.useSync.getState().unfetched).toEqual([]);
   });
 
+  it('an edit made after the 426 is still recorded as unsent (dirty)', async () => {
+    const s = await boot();
+    const { api, ApiError } = await import('../lib/api');
+    vi.mocked(api.listTrips).mockRejectedValueOnce(new ApiError(426, 'upgrade'));
+    s.startSync();
+    await flush(400);
+    expect(s.useSync.getState().mustUpdate).toBe(true);
+    s.useTrips.setState({ trips: [trip('e-after', 1)] });
+    await flush(100);
+    expect(s.useSync.getState().meta['e-after']?.dirty).toBe(true);
+  });
+
   it('a pull refused with 426 sets the flag too', async () => {
     const s = await boot();
     const { api, ApiError } = await import('../lib/api');

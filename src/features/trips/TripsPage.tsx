@@ -36,6 +36,7 @@ import {
   bookingLinkedExpenses,
   duplicateTrip,
   moveBookingsAndExpenses,
+  unlinkDroppedActivities,
   shiftTripDates,
   updateTripInfo,
 } from '../../store/tripOps';
@@ -112,6 +113,7 @@ export function TripsPage() {
     if (shift) copy = moveBookingsAndExpenses(copy, daysBetween(trip.startDate, startDate));
     if (startDate !== trip.startDate || endDate !== trip.endDate)
       copy = shiftTripDates(copy, { name: copy.name, startDate, endDate, budget: copy.budget });
+    copy = unlinkDroppedActivities(copy);
     insertTrip(copy);
     const kept = keep ? bookingLinkedExpenses(trip).length : 0;
     showToast(`Đã nhân bản “${trip.name}”${kept ? ` (giữ ${kept} khoản ghi chi)` : ''}.`, () =>

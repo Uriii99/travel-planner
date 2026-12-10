@@ -140,16 +140,21 @@ describe('<UpdatePrompt>', () => {
 });
 
 describe('<UpdatePrompt> when another tab already switched the worker', () => {
-  const reg = () => sw.registration as unknown as { active?: unknown };
+  const setController = (controller: unknown) =>
+    Object.defineProperty(navigator, 'serviceWorker', {
+      value: { controller },
+      configurable: true,
+    });
   afterEach(() => {
-    reg().active = undefined;
+    Object.defineProperty(navigator, 'serviceWorker', { value: undefined, configurable: true });
     useSync.setState({ mustUpdate: false });
   });
 
   it('"Cập nhật" reloads this page instead of saying the new build could not load', async () => {
     useSync.setState({ mustUpdate: true });
+    setController({ id: 'old' });
     render(<UpdatePrompt />);
-    reg().active = {};
+    setController({ id: 'new' });
     fireEvent.click(screen.getByRole('button', { name: 'Cập nhật' }));
     await vi.waitFor(() => expect(vi.mocked(reloadPage)).toHaveBeenCalled());
     expect(screen.queryByText(/Chưa tải được bản mới/)).toBeNull();

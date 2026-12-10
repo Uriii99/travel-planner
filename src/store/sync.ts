@@ -169,7 +169,9 @@ function removeTripFromStore(id: string) {
 // ---------- Edit detection ----------
 
 function watchTrips(state: { trips: Trip[] }, prev: { trips: Trip[] }) {
-  if (applyingRemote || !isLeader) return;
+  // An outdated tab has stepped down but must still record its own edits: the bar says they
+  // are kept and not sent yet, and they are pushed after the update (review PR #75).
+  if (applyingRemote || (!isLeader && !useSync.getState().mustUpdate)) return;
   const before = new Map(prev.trips.map((t) => [t.id, t]));
   let changed = false;
   for (const t of state.trips) {
@@ -368,8 +370,9 @@ let pullChannel: BroadcastChannel | null = null;
  *  too — each shows the update bar, not a network error (review PR #75). */
 function markMustUpdate() {
   useSync.setState({ mustUpdate: true });
-  // Not broadcast: the other tabs may already run the new build, and a leader that keeps the
-  // lock would block them. This tab steps down so a queued tab can lead.
+  // Not broadcast: other tabs may already run the new build, and a leader that keeps the lock
+  // would block them. This tab steps down so a queued tab can lead; the others learn about
+  // the update when they lead and get their own 426.
   giveUpLeadership();
 }
 /** The leader's first-pull flag, also told to follower tabs (they never pull themselves). */
@@ -407,8 +410,6 @@ function listenForPull() {
     } else if (e.data.type === 'mustUpdate') {
       if (!isLeader) useSync.setState({ mustUpdate: true });
     } else if (isLeader) {
-      if (useSync.getState().mustUpdate)
-        pullChannel?.postMessage({ type: 'mustUpdate' } satisfies PullMsg);
       if (useSync.getState().pulling)
         pullChannel?.postMessage({ type: 'pull', on: true } satisfies PullMsg);
       if (pulledOnce) postPulled();
@@ -473,9 +474,11 @@ async function initialSync() {
         if (!outdated) useSync.setState({ lastError: true });
         // `unfetched` is kept on purpose: those trips are not in the store, and clearing the
         // list would let TripPage read the trip as gone while the server still has it.
+        // A 426 is not told to followers: they show the network message otherwise. They keep
+        // waiting until they lead and get their own 426 (review PR #75).
         if (!pulledOnce) {
           useSync.setState({ pullFailed: true });
-          pullChannel?.postMessage({ type: 'pullFailed' } satisfies PullMsg);
+          if (!outdated) pullChannel?.postMessage({ type: 'pullFailed' } satisfies PullMsg);
         }
       }
       return;
@@ -652,6 +655,7 @@ export function _resetSyncForTests() {
   clearTimeout(pushTimer);
   draining = false;
   isLeader = false;
+  releaseLeaderLock = undefined;
   pulledOnce = false;
   pullChannel?.close();
   pullChannel = null;
@@ -659,6 +663,7 @@ export function _resetSyncForTests() {
     meta: {},
     saving: false,
     lastError: false,
+    mustUpdate: false,
     conflicts: {},
     started: false,
     pulling: false,
