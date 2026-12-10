@@ -517,6 +517,27 @@ describe('<DateInput> says why a typed date is refused (#71)', () => {
     expect(field().value).toBe('10/08/2026');
   });
 
+  it('a picker date below min after a typing error releases the save guard', () => {
+    const onValidityChange = vi.fn();
+    const { container } = render(
+      <DateInput
+        aria-label="Ngày"
+        value="2026-08-12"
+        min="2026-08-10"
+        onChange={() => {}}
+        onValidityChange={onValidityChange}
+      />,
+    );
+    fireEvent.change(field(), { target: { value: '99/99' } });
+    fireEvent.blur(field());
+    expect(onValidityChange).toHaveBeenLastCalledWith(false);
+    const picker = container.querySelector<HTMLInputElement>('input[type="date"]')!;
+    fireEvent.change(picker, { target: { value: '2026-08-01' } });
+    fireEvent.blur(picker);
+    expect(field().value).toBe('12/08/2026');
+    expect(onValidityChange).toHaveBeenLastCalledWith(true);
+  });
+
   it('clearing an optional date is valid', () => {
     const onValidityChange = vi.fn();
     render(

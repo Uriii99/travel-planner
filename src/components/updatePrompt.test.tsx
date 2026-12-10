@@ -139,6 +139,23 @@ describe('<UpdatePrompt>', () => {
   });
 });
 
+describe('<UpdatePrompt> when another tab already switched the worker', () => {
+  const reg = () => sw.registration as unknown as { active?: unknown };
+  afterEach(() => {
+    reg().active = undefined;
+    useSync.setState({ mustUpdate: false });
+  });
+
+  it('"Cập nhật" reloads this page instead of saying the new build could not load', async () => {
+    useSync.setState({ mustUpdate: true });
+    render(<UpdatePrompt />);
+    reg().active = {};
+    fireEvent.click(screen.getByRole('button', { name: 'Cập nhật' }));
+    await vi.waitFor(() => expect(vi.mocked(reloadPage)).toHaveBeenCalled());
+    expect(screen.queryByText(/Chưa tải được bản mới/)).toBeNull();
+  });
+});
+
 describe('<UpdatePrompt> when the server refuses this build (#74)', () => {
   afterEach(() => useSync.setState({ mustUpdate: false }));
 

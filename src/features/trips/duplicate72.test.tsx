@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BookingsView } from '../bookings/BookingsView';
 import { useAuth } from '../../store/auth';
 import { addActivity, addBooking, addExpense, createTrip } from '../../store/tripOps';
+import { DuplicateTripDialog } from './DuplicateTripDialog';
 import { useTrips } from '../../store/trips';
 import { stubDialog, stubMatchMedia } from '../../test/jsdom';
 import type { Trip } from '../../types/trip';
@@ -195,6 +196,18 @@ describe('#72 · "Nhân bản" dialog: dates, keep mode only with booking money,
     fireEvent.blur(end);
     fireEvent.click(within(dlg).getByRole('button', { name: 'Nhân bản' }));
     expect(useTrips.getState().trips).toHaveLength(2);
+  });
+
+  it('a trip date changed by a sync while the dialog is open moves the copy with it', () => {
+    const t = withHotel(false);
+    const { rerender } = render(
+      <DuplicateTripDialog trip={t} onClose={() => {}} onConfirm={() => {}} />,
+    );
+    const moved = { ...t, startDate: '2099-03-05', endDate: '2099-03-07' };
+    rerender(<DuplicateTripDialog trip={moved} onClose={() => {}} onConfirm={() => {}} />);
+    expect((screen.getByLabelText('Ngày bắt đầu') as HTMLInputElement).value).toBe('05/03/2099');
+    expect((screen.getByLabelText('Ngày kết thúc') as HTMLInputElement).value).toBe('07/03/2099');
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('an untouched copy with a booking already outside the trip duplicates at once', () => {

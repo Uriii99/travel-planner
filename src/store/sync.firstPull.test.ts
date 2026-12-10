@@ -294,7 +294,7 @@ describe('first-sync skeleton flag (review PR #55)', () => {
   });
 
   // Review PR #75: only the leader syncs, so "update the app" is told to the other tabs.
-  it('a 426 is told to other tabs, also to one that asks later', async () => {
+  it('a 426 is not told to other tabs: the outdated leader steps down and keeps its own flag', async () => {
     const s = await loadStores();
     reset = s.sync._resetSyncForTests;
     s.useTrips.setState({ trips: [], hydrated: true });
@@ -306,11 +306,12 @@ describe('first-sync skeleton flag (review PR #55)', () => {
     tab.onmessage = (e) => heard.push(e.data);
     s.sync.startSync();
     await flush();
-    expect(heard).toContainEqual({ type: 'mustUpdate' });
+    expect(s.sync.useSync.getState().mustUpdate).toBe(true);
+    expect(heard).not.toContainEqual({ type: 'mustUpdate' });
     heard.length = 0;
     tab.postMessage({ type: 'ask' });
     await flush();
-    expect(heard).toContainEqual({ type: 'mustUpdate' });
+    expect(heard).not.toContainEqual({ type: 'mustUpdate' });
   });
 
   it('a follower tab asks to update when the leader is told so', async () => {

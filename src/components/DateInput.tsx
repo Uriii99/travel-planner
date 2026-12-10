@@ -155,6 +155,8 @@ export function DateInput({
     rejectedPick.current = false;
     setDraft(formatDateVi(value));
     setBad(false);
+    setErr('');
+    onValidityChange?.(true);
     setMinNote(closing);
   };
 

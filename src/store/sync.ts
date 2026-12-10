@@ -368,7 +368,9 @@ let pullChannel: BroadcastChannel | null = null;
  *  too — each shows the update bar, not a network error (review PR #75). */
 function markMustUpdate() {
   useSync.setState({ mustUpdate: true });
-  pullChannel?.postMessage({ type: 'mustUpdate' } satisfies PullMsg);
+  // Not broadcast: the other tabs may already run the new build, and a leader that keeps the
+  // lock would block them. This tab steps down so a queued tab can lead.
+  giveUpLeadership();
 }
 /** The leader's first-pull flag, also told to follower tabs (they never pull themselves). */
 function setFirstPull(on: boolean) {
@@ -581,6 +583,15 @@ function assumeLeadership() {
   void bootLeaderState();
 }
 
+/** Ends the lock callback, so the lock passes to the next queued tab. */
+let releaseLeaderLock: (() => void) | undefined;
+function giveUpLeadership() {
+  if (!isLeader) return;
+  isLeader = false;
+  releaseLeaderLock?.();
+  releaseLeaderLock = undefined;
+}
+
 function electLeader() {
   type LocksAPI = { request: (name: string, cb: () => Promise<void>) => Promise<unknown> };
   const locks = (navigator as { locks?: LocksAPI }).locks;
@@ -588,12 +599,14 @@ function electLeader() {
     assumeLeadership();
     return;
   }
-  // Held for the tab's lifetime (the callback's promise never settles); the browser
-  // releases it when the tab closes and the next queued tab's request acquires it.
+  // Held until this tab closes or gives up (markMustUpdate); the browser then hands the lock
+  // to the next queued tab's request.
   void locks
     .request(LOCK_NAME, () => {
       assumeLeadership();
-      return new Promise<void>(() => {});
+      return new Promise<void>((release) => {
+        releaseLeaderLock = release;
+      });
     })
     .catch(() => {});
 }

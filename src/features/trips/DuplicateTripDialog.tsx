@@ -50,6 +50,17 @@ export function DuplicateTripDialog({
   const [keep, setKeep] = useState(false);
   const [start, setStart] = useState(trip.startDate);
   const [end, setEnd] = useState(trip.endDate);
+  // The trip's dates as this dialog last saw them. A sync may move the trip while the dialog
+  // is open: then the copy follows the new dates, unless the user already chose their own.
+  const [seen, setSeen] = useState({ startDate: trip.startDate, endDate: trip.endDate });
+  const [userDates, setUserDates] = useState(false);
+  if (seen.startDate !== trip.startDate || seen.endDate !== trip.endDate) {
+    setSeen({ startDate: trip.startDate, endDate: trip.endDate });
+    if (!userDates) {
+      setStart(trip.startDate);
+      setEnd(trip.endDate);
+    }
+  }
   const [shiftBookings, setShiftBookings] = useState(false);
   const [warned, setWarned] = useState(false);
   const times = useTimeFields();
@@ -184,6 +195,7 @@ export function DuplicateTripDialog({
                 aria-label="Ngày bắt đầu"
                 value={start}
                 onChange={(v) => {
+                  setUserDates(true);
                   setStart(v);
                   // Keeps the length set now — an end the user already moved stays moved.
                   setEnd(addDays(v, daysBetween(start, end)));
@@ -204,6 +216,7 @@ export function DuplicateTripDialog({
                 value={end}
                 min={start}
                 onChange={(v) => {
+                  setUserDates(true);
                   setEnd(v);
                   setWarned(false);
                 }}
