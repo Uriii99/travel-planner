@@ -1002,17 +1002,22 @@ function Itinerary({
             {day.activities.length === 0 && timeline.length > 0 && (
               <div className="mt-3 flex flex-wrap items-center gap-2 rounded-card border border-dashed border-slate-300 bg-white/60 px-3 py-2.5">
                 <p className="mr-auto text-sm text-slate-500">Chưa có hoạt động trong ngày này.</p>
-                <button
-                  type="button"
-                  data-add-activity=""
-                  className={btnPrimary}
-                  onClick={() => setEditing({})}
-                >
-                  <Plus size={16} /> Thêm hoạt động
-                </button>
-                <button type="button" className={btnSecondary} onClick={() => setImporting(true)}>
-                  <FileUp size={16} /> Nhập vào ngày này
-                </button>
+                {/* #77: one group, so a narrow row wraps both buttons together under the
+                    text instead of splitting them; on a phone they stack on the left, clear
+                    of the floating "+" on the right. */}
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    data-add-activity=""
+                    className={btnPrimary}
+                    onClick={() => setEditing({})}
+                  >
+                    <Plus size={16} /> Thêm hoạt động
+                  </button>
+                  <button type="button" className={btnSecondary} onClick={() => setImporting(true)}>
+                    <FileUp size={16} /> Nhập vào ngày này
+                  </button>
+                </div>
               </div>
             )}
             {timeline.length === 0 && (
