@@ -480,27 +480,31 @@ function TicketCard({
               <>
                 <span className="text-xs text-slate-500 tabular-nums">{formatVnd(b.cost)}</span>
                 {expenseId ? (
-                  <button
-                    type="button"
-                    onClick={() => onOpenExpense?.(expenseId)}
-                    className="flex min-h-11 items-center gap-1 rounded-chip bg-emerald-50 px-2.5 text-xs font-medium text-emerald-700"
-                  >
-                    <Check size={13} aria-hidden="true" />
-                    Đã ghi chi
-                  </button>
+                  <span className="flex min-h-11 items-center">
+                    <button
+                      type="button"
+                      onClick={() => onOpenExpense?.(expenseId)}
+                      className="flex items-center gap-1 rounded-chip bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700"
+                    >
+                      <Check size={13} aria-hidden="true" />
+                      Đã ghi chi
+                    </button>
+                  </span>
                 ) : (
                   <>
                     <span className="rounded-chip bg-slate-100 px-2.5 py-1 text-xs text-slate-600">
                       Chưa ghi chi
                     </span>
-                    <button
-                      type="button"
-                      onClick={onLogExpense}
-                      className="flex min-h-11 items-center gap-1 rounded-chip border border-field bg-white px-2.5 text-xs font-medium text-slate-700"
-                    >
-                      <Plus size={13} aria-hidden="true" />
-                      Ghi chi
-                    </button>
+                    <span className="flex min-h-11 items-center">
+                      <button
+                        type="button"
+                        onClick={onLogExpense}
+                        className="flex items-center gap-1 rounded-chip border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                      >
+                        <Plus size={13} aria-hidden="true" />
+                        Ghi chi
+                      </button>
+                    </span>
                   </>
                 )}
               </>
