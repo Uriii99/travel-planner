@@ -168,26 +168,53 @@ function removeTripFromStore(id: string) {
 
 // ---------- Edit detection ----------
 
+/**
+ * An outdated tab that stepped down records only the entry it changed. Its in-memory meta is
+ * frozen from before it stepped down, so writing the whole map would overwrite the new
+ * leader's meta in IndexedDB (review PR #75).
+ */
+function writeMetaEntry(id: string, meta: TripSyncMeta | undefined) {
+  useSync.setState((s) => {
+    const next = { ...s.meta };
+    if (meta) next[id] = meta;
+    else delete next[id];
+    return { meta: next };
+  });
+  if (localDataWiped()) return;
+  void get<Record<string, TripSyncMeta>>(META_KEY)
+    .then((stored) => {
+      const next = { ...(stored ?? {}) };
+      if (meta) next[id] = meta;
+      else delete next[id];
+      return set(META_KEY, next);
+    })
+    .catch(() => {});
+}
+
 function watchTrips(state: { trips: Trip[] }, prev: { trips: Trip[] }) {
-  // An outdated tab has stepped down but must still record its own edits: the bar says they
-  // are kept and not sent yet, and they are pushed after the update (review PR #75).
-  if (applyingRemote || (!isLeader && !useSync.getState().mustUpdate)) return;
+  // An outdated tab has stepped down but still records its own edits: the bar says they are
+  // kept and not sent yet, and they are pushed after the update (review PR #75).
+  if (applyingRemote) return;
+  const outdated = !isLeader;
+  if (outdated && !useSync.getState().mustUpdate) return;
+  const put = (id: string, next: TripSyncMeta) =>
+    outdated ? writeMetaEntry(id, next) : setMeta(id, next);
   const before = new Map(prev.trips.map((t) => [t.id, t]));
   let changed = false;
   for (const t of state.trips) {
     if (before.get(t.id) === t) continue;
-    const m = metaFor(t.id);
-    setMeta(t.id, onLocalEdit(m));
+    put(t.id, onLocalEdit(metaFor(t.id)));
     changed = true;
   }
   for (const t of prev.trips) {
     if (state.trips.some((x) => x.id === t.id)) continue;
-    const m = metaFor(t.id);
-    const next = onLocalDelete(m);
+    const next = onLocalDelete(metaFor(t.id));
     if (next.pendingDelete) {
-      setMeta(t.id, next);
-    } else {
+      put(t.id, next);
+    } else if (outdated) {
       // Never uploaded: nothing to push — drop the meta entirely.
+      writeMetaEntry(t.id, undefined);
+    } else {
       dropMeta(t.id);
     }
     changed = true;
@@ -363,16 +390,13 @@ type PullMsg =
   | { type: 'pull'; on: boolean }
   | { type: 'pulled'; unfetched: string[] }
   | { type: 'pullFailed' }
-  | { type: 'mustUpdate' }
   | { type: 'ask' };
 let pullChannel: BroadcastChannel | null = null;
-/** The server refused this build (426). Only the leader syncs, so the other tabs are told
- *  too — each shows the update bar, not a network error (review PR #75). */
+/** The server refused this build (426). Not broadcast: other tabs may already run the new
+ *  build. This tab steps down so a queued tab can lead; the others learn about the update
+ *  when they lead and get their own 426 (review PR #75). */
 function markMustUpdate() {
   useSync.setState({ mustUpdate: true });
-  // Not broadcast: other tabs may already run the new build, and a leader that keeps the lock
-  // would block them. This tab steps down so a queued tab can lead; the others learn about
-  // the update when they lead and get their own 426.
   giveUpLeadership();
 }
 /** The leader's first-pull flag, also told to follower tabs (they never pull themselves). */
@@ -407,8 +431,6 @@ function listenForPull() {
         );
     } else if (e.data.type === 'pullFailed') {
       if (!isLeader) useSync.setState({ pullFailed: true });
-    } else if (e.data.type === 'mustUpdate') {
-      if (!isLeader) useSync.setState({ mustUpdate: true });
     } else if (isLeader) {
       if (useSync.getState().pulling)
         pullChannel?.postMessage({ type: 'pull', on: true } satisfies PullMsg);

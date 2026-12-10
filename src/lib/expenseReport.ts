@@ -2,6 +2,7 @@ import {
   EXPENSE_CATEGORY_LABEL,
   knownCategory,
   PAYMENT_METHOD_LABEL,
+  paymentMethodLabel,
 } from '../features/expenses/categories';
 import type { ExpenseCategory, PaymentMethod, Trip } from '../types/trip';
 import { todayInVietnam } from './dates';
@@ -85,7 +86,7 @@ export function expensesCsv(trip: Trip, today: string = todayInVietnam()): strin
       [
         e.date,
         EXPENSE_CATEGORY_LABEL[knownCategory(e.category)],
-        PAYMENT_METHOD_LABEL[e.paymentMethod],
+        paymentMethodLabel(e.paymentMethod),
         e.amount,
         e.note ?? '',
         (e.activityId && actTitle.get(e.activityId)) || '',

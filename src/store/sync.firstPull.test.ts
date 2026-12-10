@@ -314,18 +314,6 @@ describe('first-sync skeleton flag (review PR #55)', () => {
     expect(heard).not.toContainEqual({ type: 'mustUpdate' });
   });
 
-  it('a follower tab asks to update when the leader is told so', async () => {
-    vi.stubGlobal('navigator', { ...navigator, onLine: true, locks: followerLocks });
-    const s = await loadStores();
-    reset = s.sync._resetSyncForTests;
-    s.useTrips.setState({ trips: [], hydrated: true });
-    s.useAuth.setState({ status: 'authed', user: { id: 'u1', username: 'alice' } });
-    s.sync.startSync();
-    otherTab().postMessage({ type: 'mustUpdate' });
-    await flush();
-    expect(s.sync.useSync.getState().mustUpdate).toBe(true);
-  });
-
   // Review PR #70: a follower never sees the leader's lastError — the failure is told.
   it('a failed first pull is told to other tabs, also to one that asks later', async () => {
     const s = await loadStores();

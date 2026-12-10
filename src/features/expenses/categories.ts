@@ -42,6 +42,10 @@ export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
 
 export const PAYMENT_METHODS = Object.keys(PAYMENT_METHOD_LABEL) as PaymentMethod[];
 
+/** A payment method from a newer build is labelled "Khác" instead of a blank (#74). */
+export const paymentMethodLabel = (m: string): string =>
+  (PAYMENT_METHODS as string[]).includes(m) ? PAYMENT_METHOD_LABEL[m as PaymentMethod] : 'Khác';
+
 export const CATEGORY_CHIP: Record<ExpenseCategory, string> = {
   food: 'bg-cat-food/15 text-cat-food',
   transport: 'bg-cat-transport/15 text-cat-transport',

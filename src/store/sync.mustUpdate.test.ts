@@ -155,6 +155,22 @@ describe('#74 · a 426 stops sync and asks for an update', () => {
     expect(s.useSync.getState().meta['e-after']?.dirty).toBe(true);
   });
 
+  it('after the 426 the tab writes only its own entry, not its frozen copy of all meta', async () => {
+    const s = await boot();
+    const idb = await import('idb-keyval');
+    const { api, ApiError } = await import('../lib/api');
+    vi.mocked(api.listTrips).mockRejectedValueOnce(new ApiError(426, 'upgrade'));
+    s.startSync();
+    await flush(400);
+    const other = { syncedVersion: 9, dirty: false } as never;
+    vi.mocked(idb.get).mockResolvedValueOnce({ 'new-leader-trip': other });
+    s.useTrips.setState({ trips: [trip('e-after', 1)] });
+    await flush(100);
+    const written = vi.mocked(idb.set).mock.calls.at(-1)![1] as Record<string, unknown>;
+    expect(written).toHaveProperty('new-leader-trip');
+    expect(written).toHaveProperty('e-after');
+  });
+
   it('a pull refused with 426 sets the flag too', async () => {
     const s = await boot();
     const { api, ApiError } = await import('../lib/api');

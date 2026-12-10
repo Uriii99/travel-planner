@@ -46,3 +46,31 @@ describe('#74 · a category from a newer build draws as "Khác"', () => {
     }
   });
 });
+
+describe('#74 · a payment method from a newer build is not summed into NaN', () => {
+  it('byPaymentMethod skips it and the label reads "Khác"', async () => {
+    const { byPaymentMethod } = await import('../../lib/expenseStats');
+    const { paymentMethodLabel } = await import('./categories');
+    const rows = [
+      {
+        id: 'a',
+        date: '2026-01-01',
+        amount: 5,
+        category: 'food',
+        paymentMethod: 'cash',
+        createdAt: '',
+      },
+      {
+        id: 'b',
+        date: '2026-01-01',
+        amount: 7,
+        category: 'food',
+        paymentMethod: 'wallet',
+        createdAt: '',
+      },
+    ] as never as Parameters<typeof byPaymentMethod>[0];
+    expect(byPaymentMethod(rows)).toEqual({ cash: 5, transfer: 0, card: 0 });
+    expect(paymentMethodLabel('wallet')).toBe('Khác');
+    expect(paymentMethodLabel('cash')).toBe('Tiền mặt');
+  });
+});

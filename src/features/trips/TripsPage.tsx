@@ -94,6 +94,9 @@ export function TripsPage() {
   // may change it while the dialog is open, and a deleted trip closes it (review PR #75).
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
   const duplicating = trips.find((t) => t.id === duplicatingId) ?? null;
+  // The trip went away while its dialog was open: forget it, so it does not reopen if a trip
+  // with the same id comes back (review PR #75).
+  if (duplicatingId && !duplicating) setDuplicatingId(null);
   const [showPast, setShowPast] = useState(false);
   const today = todayInVietnam();
   const sorted = sortTrips(trips, today);

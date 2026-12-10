@@ -81,7 +81,6 @@ export function DuplicateTripDialog({
     budget: trip.budget,
   });
   const bookings = doShift ? trip.bookings.map((b) => moveBookingDates(b, offset)) : trip.bookings;
-  // Only what the new dates move out of the range is a warning, not what was already outside.
   // Counts only what the new dates push out of range: what was already outside the source
   // trip stays as it was and is not a new warning.
   const range = { startDate: start, endDate: end };

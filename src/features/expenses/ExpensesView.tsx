@@ -8,6 +8,7 @@ import {
   knownCategory,
   PAYMENT_METHOD_LABEL,
   PAYMENT_METHODS,
+  paymentMethodLabel,
 } from './categories';
 import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import { Button } from '../../components/Button';
@@ -511,7 +512,7 @@ export function ExpensesView({
                             </p>
                             <p className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
                               {e.note && `${EXPENSE_CATEGORY_LABEL[category]} · `}
-                              {PAYMENT_METHOD_LABEL[e.paymentMethod]}
+                              {paymentMethodLabel(e.paymentMethod)}
                               {/* Settled ahead (mockup expense-groups §3): not in "Phát sinh mỗi ngày". */}
                               {isFixed(e) && (
                                 <Chip tone="slate" className="px-1.5 py-0 text-caption">

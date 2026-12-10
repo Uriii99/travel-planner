@@ -1,6 +1,6 @@
 import { spreadAll } from './bookingSpread';
 import { daysBetween } from './dates';
-import { knownCategory } from './expenseCategory';
+import { knownCategory, knownPaymentMethod } from './expenseCategory';
 import { expenseGroup, groupTotals, type GroupTotals } from './expenseGroups';
 import type { Activity, Expense, ExpenseCategory, PaymentMethod } from '../types/trip';
 
@@ -36,7 +36,10 @@ export function byDate(expenses: Expense[]): { date: string; total: number }[] {
 /** Totals per payment method — answers "cần rút bao nhiêu tiền mặt". */
 export function byPaymentMethod(expenses: Expense[]): Record<PaymentMethod, number> {
   const out: Record<PaymentMethod, number> = { cash: 0, transfer: 0, card: 0 };
-  for (const e of expenses) out[e.paymentMethod] += e.amount;
+  for (const e of expenses) {
+    const m = knownPaymentMethod(e.paymentMethod);
+    if (m) out[m] += e.amount;
+  }
   return out;
 }
 
