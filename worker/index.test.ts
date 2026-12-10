@@ -384,6 +384,27 @@ describe('GET /api/geo/resolve — link that only names the place (issue #2)', (
       expect(photon).not.toHaveBeenCalled();
     });
 
+    it('a redirect off Google Maps is refused: that host is never fetched (SSRF guard)', async () => {
+      const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+        const url = String(input instanceof Request ? input.url : input);
+        if (url === PLACE_URL)
+          return new Response(null, {
+            status: 302,
+            headers: { location: 'https://evil.example/pin' },
+          });
+        if (url.startsWith('https://photon.komoot.io/api/')) return Response.json({ features: [] });
+        throw new Error(`unexpected fetch ${url}`);
+      });
+      const res = await app.request(
+        `/api/geo/resolve?url=${encodeURIComponent(PLACE_URL)}`,
+        { headers: { cookie: await authCookie() } },
+        okEnv(),
+      );
+      expect(spy.mock.calls.some(([u]) => String(u).includes('evil.example'))).toBe(false);
+      expect(res.status).toBe(200);
+      expect(((await res.json()) as { place?: unknown }).place).toBeUndefined();
+    });
+
     it('a page without a pin falls back to the text search as before', async () => {
       network(() => [], '<html>no pin</html>');
       const res = await app.request(
