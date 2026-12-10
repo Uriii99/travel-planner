@@ -379,7 +379,7 @@ function bookingPopupContent(p: PlacedBooking, onEdit: (bookingId: string) => vo
   maps.className = 'text-brand-700 hover:underline';
   maps.textContent = 'Google Maps';
   links.append(edit, maps);
-  root.append(kind, title, sub, links);
+  root.append(kind, title, sub, links, referenceCaption());
   return root;
 }
 
@@ -391,6 +391,15 @@ function routeData(coordinates: number[][]) {
         geometry: { type: 'LineString' as const, coordinates },
       }
     : { type: 'FeatureCollection' as const, features: [] };
+}
+
+/** Muted note under every map popup: the map is a reference, the link is the route. */
+function referenceCaption(): HTMLElement {
+  const note = document.createElement('p');
+  note.className = 'mt-1 text-xs text-slate-500';
+  note.textContent =
+    'Bản đồ chỉ mang tính tham khảo — mở trong Google Maps để chỉ đường chính xác.';
+  return note;
 }
 
 /** Popup built with DOM APIs: user text goes in as textContent, never as HTML. */
@@ -418,6 +427,6 @@ function popupContent(a: Activity & { place: Place }, n: number): HTMLElement {
     link.textContent = label;
     links.append(link);
   }
-  root.append(title, sub, links);
+  root.append(title, sub, links, referenceCaption());
   return root;
 }
