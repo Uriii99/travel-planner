@@ -197,6 +197,18 @@ export function AccountMenu() {
               role="menuitem"
               onClick={() => {
                 pick();
+                setInstalling(true);
+              }}
+              className={`${menuItemCls('default')} items-center font-medium text-slate-700`}
+            >
+              <Smartphone size={16} aria-hidden="true" />
+              Cài lên màn hình chính
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                pick();
                 setConfirm('wipe');
               }}
               className={`${menuItemCls('danger')} items-start text-red-600`}
@@ -206,18 +218,6 @@ export function AccountMenu() {
                 Thoát và xóa dữ liệu trên máy này
                 <span className="block text-xs text-red-600">dùng cho máy dùng chung</span>
               </span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                pick();
-                setInstalling(true);
-              }}
-              className={`${menuItemCls('default')} items-center font-medium text-slate-700`}
-            >
-              <Smartphone size={16} aria-hidden="true" />
-              Cài lên màn hình chính
             </button>
             {/* Issue #45 — the one action that also deletes the SERVER data: set apart by a
                 rule (skill destructive-nav-separation), confirmed in its own dialog. */}

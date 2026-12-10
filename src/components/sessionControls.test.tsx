@@ -46,8 +46,8 @@ describe('S1 · Thoát trên các thiết bị khác', () => {
     expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual([
       'Thoát',
       expect.stringMatching(/^Thoát trên các thiết bị khác/),
-      expect.stringMatching(/^Thoát và xóa dữ liệu/),
       'Cài lên màn hình chính',
+      expect.stringMatching(/^Thoát và xóa dữ liệu/),
       // Issue #45: account deletion comes last, after a separator.
       expect.stringMatching(/^Xóa tài khoản/),
     ]);
