@@ -85,4 +85,12 @@ describe('#79 (b) · a booking carries its planned payment method', () => {
     expect(DATA_VERSION).toBe(2);
     expect(MIN_CLIENT_DATA_VERSION).toBe(2);
   });
+
+  it('booking and expense share one payment-method list (review PR #82)', () => {
+    const t = withBooking('transfer');
+    const logged = logBookingExpenseOnce(t, t.bookings[0]!);
+    expect(tripSchema.safeParse(logged).success).toBe(true);
+    const bad = { ...logged, expenses: [{ ...logged.expenses[0]!, paymentMethod: 'wallet' }] };
+    expect(tripSchema.safeParse(bad).success).toBe(false);
+  });
 });

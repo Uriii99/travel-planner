@@ -1,8 +1,8 @@
 import { rememberedMethod } from '../expenses/paymentMemory';
 import { bookingExpenseFields } from '../../lib/bookingSpread';
 import { formatVnd, formatVndShort } from '../../lib/money';
-import { PAYMENT_METHOD_LABEL } from '../expenses/categories';
-import { showToast } from '../../store/toast';
+import { paymentMethodLabel } from '../expenses/categories';
+import { dismissToast, showToast, useToast } from '../../store/toast';
 import {
   addExpense,
   deleteExpense,
@@ -89,12 +89,24 @@ export function bookingExpenseAction(
       if (r === 'ok') {
         const id = expenseId;
         const edit = editor?.();
-        const label = method ? ` · ${PAYMENT_METHOD_LABEL[method]}` : '';
+        const label = method ? ` · ${paymentMethodLabel(method)}` : '';
         showToast(
           `Đã ghi chi ${formatVnd(amount)} cho “${title}”${label}`,
           () =>
             update((t) => (id && t.expenses.some((e) => e.id === id) ? deleteExpense(t, id) : t)),
-          id && edit ? { label: 'Sửa', onClick: () => edit(id) } : undefined,
+          id && edit
+            ? {
+                label: 'Sửa',
+                onClick: () => {
+                  // The form takes over: this toast's "Hoàn tác" would delete the entry just
+                  // edited, not undo the edit — close it (review PR #82). Only this toast: a
+                  // "đã bị xóa" one the editor may show stays.
+                  const self = useToast.getState().toast?.id;
+                  edit(id);
+                  if (self !== undefined) dismissToast(self);
+                },
+              }
+            : undefined,
         );
       } else if (r === 'full') showToast('Không ghi được — đã đủ số khoản chi tối đa');
       else if (r === 'linked') showToast('Khoản chi của đặt chỗ này đã được ghi rồi');
@@ -278,7 +290,7 @@ export function announceLinkedChange(
     !!edited.payment &&
     edited.payment !== booking.payment &&
     after.paymentMethod !== edited.payment;
-  const keptText = `vẫn ghi ${PAYMENT_METHOD_LABEL[after.paymentMethod]}`;
+  const keptText = `vẫn ghi ${paymentMethodLabel(after.paymentMethod)}`;
   if (keys.every((k) => before[k] === after[k]) && !methodChanged) {
     // The booking's price / dates / type changed, but the entry kept what was set by hand
     // (updateBooking): say so, or the report differs from the booking silently (review PR #64).
@@ -300,7 +312,7 @@ export function announceLinkedChange(
       ? formatVnd(after.amount)
       : `${formatVnd(before.amount)} → ${formatVnd(after.amount)}`;
   const via = methodChanged
-    ? ` · ${PAYMENT_METHOD_LABEL[after.paymentMethod]}`
+    ? ` · ${paymentMethodLabel(after.paymentMethod)}`
     : methodKept
       ? ` · ${keptText}`
       : '';

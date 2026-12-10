@@ -113,11 +113,21 @@ export function TripPage({ id }: { id: string }) {
       .trips.find((t) => t.id === id)
       ?.expenses.find((x) => x.id === expenseId);
     // Deleted meanwhile (sync, another tab): say so instead of a tap that opens nothing.
-    if (e) setExpenseForm({ edit: e });
-    else showToast('Không mở được — khoản chi này đã bị xóa');
+    if (!e) {
+      showToast('Không mở được — khoản chi này đã bị xóa');
+      return;
+    }
+    // Opened from the toast, which goes away (and auto-hides): anchor focus on the current
+    // tab first, so the form hands it back there on close, not to <body> (review PR #82).
+    if (document.activeElement?.closest('[role="status"]'))
+      navRef.current
+        ?.querySelector<HTMLElement>('[aria-current="true"]')
+        ?.focus({ preventScroll: true });
+    setExpenseForm({ edit: e });
   };
   // The "Ghi chi" action outlives this page (keep: true), and the toast it then makes must
   // not offer a "Sửa" bound to an unmounted page (review PR #82).
+  const navRef = useRef<HTMLElement>(null);
   const live = useRef(true);
   useEffect(() => {
     live.current = true;
@@ -276,6 +286,7 @@ export function TripPage({ id }: { id: string }) {
       {/* Phones: tabs docked at the bottom, in thumb reach (spec §2.2). Desktop: sticky
           under the header as before. */}
       <nav
+        ref={navRef}
         aria-label="Chế độ xem kế hoạch"
         className="fixed inset-x-0 bottom-0 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] lg:sticky lg:top-14 lg:bottom-auto lg:border-t-0 lg:border-b lg:pb-0"
         style={{ zIndex: Z.bottomNav }}

@@ -231,3 +231,50 @@ describe('review round 2', () => {
     expect(hint.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
+
+describe('review round 3', () => {
+  it('"Sửa" closes the toast (no "Hoàn tác" left to delete the edited entry) and the form hands focus back to the current tab', () => {
+    useAuth.setState({ user: { id: 'u', username: 'an' }, status: 'authed' } as never);
+    const trip = addBooking(base(), RENTAL);
+    useTrips.setState({ trips: [trip], hydrated: true });
+    render(
+      <>
+        <TripPage id={trip.id} />
+        <Toaster />
+      </>,
+    );
+    const nav = screen.getByRole('navigation', { name: 'Chế độ xem kế hoạch' });
+    const tab = within(nav).getByRole('button', { name: 'Đặt chỗ' });
+    act(() => {
+      fireEvent.click(tab);
+    });
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Ghi chi' }));
+    });
+    const sua = screen.getByRole('button', { name: 'Sửa' });
+    sua.focus();
+    act(() => {
+      fireEvent.click(sua);
+    });
+    expect(toast()).toBeNull();
+    const dialog = screen.getByRole('dialog', { name: 'Sửa khoản chi' });
+    act(() => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Đóng' }));
+    });
+    expect(screen.queryByRole('dialog', { name: 'Sửa khoản chi' })).toBeNull();
+    expect(document.activeElement).toBe(tab);
+  });
+
+  it('an unknown method from a newer build reads "Khác" in the toast, never "undefined"', () => {
+    const t = addBooking(base(), RENTAL);
+    const prev = logBookingExpenseOnce(t, t.bookings[0]!);
+    const newer = {
+      ...prev,
+      expenses: prev.expenses.map((e) => ({ ...e, paymentMethod: 'ewallet' as never })),
+    };
+    const id = newer.bookings[0]!.id;
+    const next = updateBooking(newer, id, { payment: 'card' });
+    announceLinkedChange(() => {}, linkedChange(newer, next, id));
+    expect(toast()!.message).toBe('Khoản chi 900.000đ vẫn ghi Khác');
+  });
+});
