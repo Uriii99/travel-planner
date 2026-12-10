@@ -70,6 +70,10 @@ const day = z.object({
   activities: z.array(activity).max(LIMITS.activitiesPerDay),
 });
 
+/** One list for a booking's planned method and an expense's method (review PR #82): a new
+ *  method added in one place only would make the schema refuse the other. */
+const paymentMethod = z.enum(['cash', 'transfer', 'card']);
+
 const booking = z
   .object({
     id,
@@ -80,6 +84,7 @@ const booking = z
     code: z.string().max(100).optional(),
     place: place.optional(),
     cost: vnd.optional(),
+    payment: paymentMethod.optional(),
     note: z.string().max(5000).optional(),
   })
   // Same-format strings compare chronologically; a check-out before check-in is a typo.
@@ -90,7 +95,7 @@ const expense = z.object({
   date,
   amount: z.number().int().positive().max(1e12),
   category: z.enum(['food', 'transport', 'stay', 'ticket', 'shopping', 'other']),
-  paymentMethod: z.enum(['cash', 'transfer', 'card']),
+  paymentMethod,
   note: z.string().max(2000).optional(),
   activityId: id.optional(),
   bookingId: id.optional(),

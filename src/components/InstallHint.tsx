@@ -1,5 +1,6 @@
 import { Download, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { isStandalone } from '../lib/standalone';
 
 const KEY_VISITS = 'travel-planner:visits';
 const KEY_DISMISSED = 'travel-planner:install-hint-dismissed';
@@ -19,10 +20,6 @@ if (typeof window !== 'undefined') {
     for (const fn of promptListeners) fn();
   });
 }
-
-const isStandalone = () =>
-  window.matchMedia?.('(display-mode: standalone)').matches ||
-  (navigator as Navigator & { standalone?: boolean }).standalone === true;
 
 const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
 

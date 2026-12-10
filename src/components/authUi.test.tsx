@@ -56,7 +56,9 @@ describe('AccountMenu', () => {
     expect(document.activeElement).toBe(first);
 
     fireEvent.keyDown(document, { key: 'End' });
-    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: /Xóa tài khoản/ }));
+    expect(document.activeElement).toBe(
+      screen.getByRole('menuitem', { name: 'Cài lên màn hình chính' }),
+    );
 
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('menu')).toBeNull();
@@ -73,7 +75,8 @@ describe('AccountMenu', () => {
     // A menu owns menuitems only (review PR #27): the version line follows it in the popover.
     expect(menu.textContent).not.toContain('Phiên bản');
     expect(menu.nextElementSibling?.textContent).toBe(`Phiên bản ${APP_VERSION}`);
-    expect(screen.getAllByRole('menuitem')).toHaveLength(4);
+    // #install-guide: the account menu gained one item (Cài lên màn hình chính).
+    expect(screen.getAllByRole('menuitem')).toHaveLength(5);
   });
 });
 

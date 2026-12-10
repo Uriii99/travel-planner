@@ -1,7 +1,8 @@
 import { rememberedMethod } from '../expenses/paymentMemory';
 import { bookingExpenseFields } from '../../lib/bookingSpread';
 import { formatVnd, formatVndShort } from '../../lib/money';
-import { showToast } from '../../store/toast';
+import { paymentMethodLabel } from '../expenses/categories';
+import { dismissToast, showToast, useToast } from '../../store/toast';
 import {
   addExpense,
   deleteExpense,
@@ -27,7 +28,7 @@ export function logBookingExpenseOnce(trip: Trip, booking: Booking): Trip {
     ...bookingExpenseFields(booking),
     // A booking's cost is settled ahead: fixed, left out of "Phát sinh mỗi ngày".
     fixed: true,
-    paymentMethod: rememberedMethod(),
+    paymentMethod: booking.payment ?? rememberedMethod(),
     note: booking.title,
     bookingId: booking.id,
   });
@@ -45,6 +46,10 @@ export function bookingExpenseAction(
   bookingId: string,
   cost: number,
   title: string,
+  /** The trip page's "open this expense's edit form" (plan #79), asked for when "Ghi chi"
+   *  is tapped: that can be after the page has gone (the action is `keep`), and then it
+   *  returns undefined — no "Sửa" that would open nothing (review PR #82). */
+  editor?: () => ((expenseId: string) => void) | undefined,
 ) {
   return {
     label: `Ghi chi ${formatVnd(cost)}`,
@@ -55,6 +60,7 @@ export function bookingExpenseAction(
       // closure and would narrow a plain variable to its initial value.
       const out: { result: 'ok' | 'gone' | 'nocost' | 'linked' | 'full' } = { result: 'gone' };
       let expenseId: string | undefined;
+      let method: Expense['paymentMethod'] | undefined;
       let amount = cost;
       update((t) => {
         const booking = t.bookings.find((b) => b.id === bookingId);
@@ -74,14 +80,33 @@ export function bookingExpenseAction(
         }
         out.result = 'ok';
         amount = booking.cost;
-        expenseId = next.expenses.find((e) => e.bookingId === bookingId)?.id;
+        const made = next.expenses.find((e) => e.bookingId === bookingId);
+        expenseId = made?.id;
+        method = made?.paymentMethod;
         return next;
       });
       const r = out.result;
       if (r === 'ok') {
         const id = expenseId;
-        showToast(`Đã ghi chi ${formatVnd(amount)} cho “${title}”`, () =>
-          update((t) => (id && t.expenses.some((e) => e.id === id) ? deleteExpense(t, id) : t)),
+        const edit = editor?.();
+        const label = method ? ` · ${paymentMethodLabel(method)}` : '';
+        showToast(
+          `Đã ghi chi ${formatVnd(amount)} cho “${title}”${label}`,
+          () =>
+            update((t) => (id && t.expenses.some((e) => e.id === id) ? deleteExpense(t, id) : t)),
+          id && edit
+            ? {
+                label: 'Sửa',
+                onClick: () => {
+                  // The form takes over: this toast's "Hoàn tác" would delete the entry just
+                  // edited, not undo the edit — close it (review PR #82). Only this toast: a
+                  // "đã bị xóa" one the editor may show stays.
+                  const self = useToast.getState().toast?.id;
+                  edit(id);
+                  if (self !== undefined) dismissToast(self);
+                },
+              }
+            : undefined,
         );
       } else if (r === 'full') showToast('Không ghi được — đã đủ số khoản chi tối đa');
       else if (r === 'linked') showToast('Khoản chi của đặt chỗ này đã được ghi rồi');
@@ -187,7 +212,13 @@ export function announceLinkedChange(
         return t;
       }
       // Optional keys spelled out first: a field the edit ADDED must go away again.
-      const blank = { end: undefined, code: undefined, place: undefined, note: undefined };
+      const blank = {
+        end: undefined,
+        code: undefined,
+        place: undefined,
+        note: undefined,
+        payment: undefined,
+      };
       // updateBooking moves back each entry field the edit moved and that is still what
       // the edit left — a field set by hand meanwhile (amount, note, method…) is kept,
       // the others are not left behind at the edited values (review PR #64).
@@ -251,13 +282,25 @@ export function announceLinkedChange(
     return;
   }
   const keys = ['amount', 'date', 'category', 'spreadDays'] as const;
-  if (keys.every((k) => before[k] === after[k])) {
+  const methodChanged = before.paymentMethod !== after.paymentMethod;
+  // The booking got a new method the entry did not take (it had none before, or the entry's
+  // was set by hand — updateBooking leaves both alone): say which one the entry still has,
+  // or the report by method differs from the booking silently (review PR #82).
+  const methodKept =
+    !!edited.payment &&
+    edited.payment !== booking.payment &&
+    after.paymentMethod !== edited.payment;
+  const keptText = `vẫn ghi ${paymentMethodLabel(after.paymentMethod)}`;
+  if (keys.every((k) => before[k] === after[k]) && !methodChanged) {
     // The booking's price / dates / type changed, but the entry kept what was set by hand
     // (updateBooking): say so, or the report differs from the booking silently (review PR #64).
     const was = bookingExpenseFields(booking);
     const now = bookingExpenseFields(edited);
     if (keys.some((k) => was[k] !== now[k]))
-      showToast(`Khoản chi ${formatVnd(after.amount)} giữ nguyên phần bạn đã tự sửa`);
+      showToast(
+        `Khoản chi ${formatVnd(after.amount)} giữ nguyên phần bạn đã tự sửa${methodKept ? ` · ${keptText}` : ''}`,
+      );
+    else if (methodKept) showToast(`Khoản chi ${formatVnd(after.amount)} ${keptText}`);
     return;
   }
   // Unit by the booking's type, like the list's chip (decision #8).
@@ -268,5 +311,10 @@ export function announceLinkedChange(
     before.amount === after.amount
       ? formatVnd(after.amount)
       : `${formatVnd(before.amount)} → ${formatVnd(after.amount)}`;
-  showToast(`Đã cập nhật khoản chi ${amount}${spread}`, undo);
+  const via = methodChanged
+    ? ` · ${paymentMethodLabel(after.paymentMethod)}`
+    : methodKept
+      ? ` · ${keptText}`
+      : '';
+  showToast(`Đã cập nhật khoản chi ${amount}${spread}${via}`, undo);
 }

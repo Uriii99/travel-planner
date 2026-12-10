@@ -11,7 +11,7 @@ import { testEnv } from './testutil';
 const SECRET = 'test-session-secret-32-bytes-long!';
 const INVITE = 'test-invite-code';
 const PASSWORD = 'mat-khau-that-la-dai-123';
-const headers = { origin: 'https://example.com', host: 'example.com', 'x-data-version': '1' };
+const headers = { origin: 'https://example.com', host: 'example.com', 'x-data-version': '2' };
 
 const expense = (over: object = {}) => ({
   id: 'e1',

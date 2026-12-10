@@ -105,6 +105,37 @@ export function TripPage({ id }: { id: string }) {
       : 'plan',
   );
   const [expenseForm, setExpenseForm] = useState<ExpensePrefill | null>(null);
+  // "Sửa" on a "Ghi chi" toast (#79) runs after the expense was added: read it from the
+  // store, not from the `trip` of the render that made the toast — that one predates it.
+  const editExpense = (expenseId: string) => {
+    const e = useTrips
+      .getState()
+      .trips.find((t) => t.id === id)
+      ?.expenses.find((x) => x.id === expenseId);
+    // Deleted meanwhile (sync, another tab): say so instead of a tap that opens nothing.
+    if (!e) {
+      showToast('Không mở được — khoản chi này đã bị xóa');
+      return;
+    }
+    // Opened from the toast, which goes away (and auto-hides): anchor focus on the current
+    // tab first, so the form hands it back there on close, not to <body> (review PR #82).
+    if (document.activeElement?.closest('[role="status"]'))
+      navRef.current
+        ?.querySelector<HTMLElement>('[aria-current="true"]')
+        ?.focus({ preventScroll: true });
+    setExpenseForm({ edit: e });
+  };
+  // The "Ghi chi" action outlives this page (keep: true), and the toast it then makes must
+  // not offer a "Sửa" bound to an unmounted page (review PR #82).
+  const navRef = useRef<HTMLElement>(null);
+  const live = useRef(true);
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
+  const expenseEditor = () => (live.current ? editExpense : undefined);
   // Speed-dial quick-adds open their form IN PLACE over whichever tab is showing (owner
   // decision — flow B of mockup/speeddial-inplace.html): the tab never jumps first, and
   // Hủy never navigates. After a successful save the user stays put and a toast confirms
@@ -255,6 +286,7 @@ export function TripPage({ id }: { id: string }) {
       {/* Phones: tabs docked at the bottom, in thumb reach (spec §2.2). Desktop: sticky
           under the header as before. */}
       <nav
+        ref={navRef}
         aria-label="Chế độ xem kế hoạch"
         className="fixed inset-x-0 bottom-0 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] lg:sticky lg:top-14 lg:bottom-auto lg:border-t-0 lg:border-b lg:pb-0"
         style={{ zIndex: Z.bottomNav }}
@@ -340,6 +372,7 @@ export function TripPage({ id }: { id: string }) {
                 setScreen('expenses');
                 setReveal({ tab: 'expenses', id: expenseId });
               }}
+              expenseEditor={expenseEditor}
             />
           </div>
         )}
@@ -517,7 +550,13 @@ export function TripPage({ id }: { id: string }) {
             // (hotels are often paid at check-out). The bookingId link is the duplicate
             // guard: once an entry carries it, the offer cannot recreate the money.
             const action = input.cost
-              ? bookingExpenseAction((fn) => updateTrip(trip.id, fn), id, input.cost, input.title)
+              ? bookingExpenseAction(
+                  (fn) => updateTrip(trip.id, fn),
+                  id,
+                  input.cost,
+                  input.title,
+                  expenseEditor,
+                )
               : {
                   label: 'Xem',
                   onClick: () => {

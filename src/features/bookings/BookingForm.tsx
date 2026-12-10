@@ -17,6 +17,7 @@ import {
 } from '../../lib/bookingSpread';
 import { addDays, formatDayMonth } from '../../lib/dates';
 import { readMoney } from '../../lib/money';
+import { PAYMENT_METHOD_LABEL, PAYMENT_METHODS } from '../expenses/categories';
 import { bookingSpreadUnit, perDayText } from './bookingExpense';
 import type { Booking, Expense, Trip } from '../../types/trip';
 import { PlaceField } from '../itinerary/PlaceField';
@@ -51,6 +52,8 @@ export function BookingForm({
     end: initial?.end ?? '',
     code: initial?.code ?? '',
     cost: initial?.cost != null ? String(initial.cost) : '',
+    // A new booking starts with no method: the expense falls back to the last one (#79).
+    payment: initial?.payment ?? null,
     note: initial?.note ?? '',
     place: initial?.place ?? null,
   }));
@@ -272,6 +275,29 @@ export function BookingForm({
               {spreadHint}
             </p>
           )}
+
+          {/* Same test as toBookingInput keeps the method by: a price that reads as more
+              than 0 — "0" or an unreadable price would show a choice that is then dropped. */}
+          {typed ? (
+            <div role="group" aria-labelledby="bk-pay-label">
+              <p id="bk-pay-label" className={labelCls}>
+                Thanh toán bằng <span className="font-normal text-slate-500">(tuỳ chọn)</span>
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {PAYMENT_METHODS.map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    aria-pressed={v.payment === m}
+                    onClick={() => set({ payment: v.payment === m ? null : m })}
+                    className={`min-h-11 px-3 text-sm ${pickerCls(v.payment === m)}`}
+                  >
+                    {PAYMENT_METHOD_LABEL[m]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
 
           <div>
             <span className={labelCls}>
