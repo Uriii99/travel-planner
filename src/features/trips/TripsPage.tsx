@@ -22,7 +22,7 @@ import { menuPlacement, useMenuKeyboard, type MenuPlacement } from '../../lib/us
 import { EmptyState } from '../../components/EmptyState';
 import { InstallHint } from '../../components/InstallHint';
 import { OfflineBar, SyncStatus } from '../../components/SyncStatus';
-import { formatDateRange, todayInVietnam } from '../../lib/dates';
+import { daysBetween, formatDateRange, todayInVietnam } from '../../lib/dates';
 import { formatVndShort } from '../../lib/money';
 import { linkClick, navigate, tripPath } from '../../lib/router';
 import { getTripPhase } from '../../lib/tripPhase';
@@ -32,10 +32,18 @@ import { downloadText, safeFilename } from '../../lib/download';
 import { exportTripJson } from '../../lib/tripBackup';
 import { Z } from '../../lib/z';
 import { showToast } from '../../store/toast';
-import { duplicateTrip, shiftTripDates, updateTripInfo } from '../../store/tripOps';
+import {
+  bookingLinkedExpenses,
+  duplicateTrip,
+  moveBookingsAndExpenses,
+  unlinkDroppedActivities,
+  shiftTripDates,
+  updateTripInfo,
+} from '../../store/tripOps';
 import { useSync } from '../../store/sync';
 import { useTrips } from '../../store/trips';
 import type { Activity, Trip } from '../../types/trip';
+import { DuplicateTripDialog } from './DuplicateTripDialog';
 import { TripFormDialog } from './TripFormDialog';
 import { AccountMenu } from '../../components/AccountMenu';
 
@@ -82,6 +90,13 @@ export function TripsPage() {
   const [importing, setImporting] = useState(false);
   const [editing, setEditing] = useState<Editing>(null);
   const [deleting, setDeleting] = useState<Trip | null>(null);
+  // The id, not a copy: the dialog and the duplicate read the trip as it is NOW — a pull
+  // may change it while the dialog is open, and a deleted trip closes it (review PR #75).
+  const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
+  const duplicating = trips.find((t) => t.id === duplicatingId) ?? null;
+  // The trip went away while its dialog was open: forget it, so it does not reopen if a trip
+  // with the same id comes back (review PR #75).
+  if (duplicatingId && !duplicating) setDuplicatingId(null);
   const [showPast, setShowPast] = useState(false);
   const today = todayInVietnam();
   const sorted = sortTrips(trips, today);
@@ -90,11 +105,25 @@ export function TripsPage() {
 
   // GĐ4 utilities. Both insert a trip with brand-new ids (version 1), so it syncs as a
   // creation and can never overwrite or collide with the original.
-  const duplicateOne = (trip: Trip) => {
-    const copy = duplicateTrip(trip);
+  const duplicateOne = (
+    trip: Trip,
+    keep = false,
+    startDate = trip.startDate,
+    endDate = trip.endDate,
+    shift = false,
+  ) => {
+    let copy = duplicateTrip(trip, undefined, { keepBookingExpenses: keep });
+    if (shift) copy = moveBookingsAndExpenses(copy, daysBetween(trip.startDate, startDate));
+    if (startDate !== trip.startDate || endDate !== trip.endDate)
+      copy = shiftTripDates(copy, { name: copy.name, startDate, endDate, budget: copy.budget });
+    copy = unlinkDroppedActivities(copy);
     insertTrip(copy);
-    showToast(`Đã nhân bản “${trip.name}”.`, () => deleteTrip(copy.id));
+    const kept = keep ? bookingLinkedExpenses(trip).length : 0;
+    showToast(`Đã nhân bản “${trip.name}”${kept ? ` (giữ ${kept} khoản ghi chi)` : ''}.`, () =>
+      deleteTrip(copy.id),
+    );
   };
+  const askDuplicate = (trip: Trip) => setDuplicatingId(trip.id);
   const exportOne = (trip: Trip) =>
     downloadText(`${safeFilename(trip.name)}.json`, exportTripJson(trip), 'application/json');
 
@@ -102,7 +131,7 @@ export function TripsPage() {
     trip,
     onEdit: () => setEditing({ mode: 'edit', trip }),
     onDelete: () => setDeleting(trip),
-    onDuplicate: () => duplicateOne(trip),
+    onDuplicate: () => askDuplicate(trip),
     onExport: () => exportOne(trip),
   });
 
@@ -253,6 +282,18 @@ export function TripsPage() {
               void navigator.storage?.persist?.().catch(() => {});
               navigate(tripPath(addTrip(values).id));
             }
+          }}
+        />
+      )}
+
+      {duplicating && (
+        <DuplicateTripDialog
+          key={duplicating.id}
+          trip={duplicating}
+          onClose={() => setDuplicatingId(null)}
+          onConfirm={(keep, startDate, endDate, shift) => {
+            duplicateOne(duplicating, keep, startDate, endDate, shift);
+            setDuplicatingId(null);
           }}
         />
       )}

@@ -1,5 +1,5 @@
 import { bookingExpenseFields, followsBooking } from '../lib/bookingSpread';
-import { datesInRange } from '../lib/dates';
+import { addDays, datesInRange } from '../lib/dates';
 import type { Activity, Booking, ChecklistItem, Day, Expense, Trip } from '../types/trip';
 import { insertionIndex } from '../lib/todayLogic';
 import { MAX_NAME_LENGTH } from '../lib/tripValidation';
@@ -75,6 +75,42 @@ export function shiftTripDates(trip: Trip, { name, startDate, endDate, budget }:
     return old ? { ...old, date } : { id: newId(), date, activities: [] };
   });
   return touch({ ...trip, name: name.trim(), startDate, endDate, budget, days });
+}
+
+/**
+ * Expenses whose activity is no longer in the trip (a day dropped by a shorter range) lose
+ * the link, so no lookup or "open activity" action points at nothing.
+ */
+export function unlinkDroppedActivities(trip: Trip): Trip {
+  const ids = new Set(trip.days.flatMap((d) => d.activities.map((a) => a.id)));
+  return {
+    ...trip,
+    expenses: trip.expenses.map((e) => {
+      if (!e.activityId || ids.has(e.activityId)) return e;
+      const plain = { ...e };
+      delete plain.activityId;
+      return plain;
+    }),
+  };
+}
+
+/** A booking with its dates moved by n days; the clock times stay as they are. */
+export function moveBookingDates(b: Booking, n: number): Booking {
+  const move = (s: string) => `${addDays(s.slice(0, 10), n)}${s.slice(10)}`;
+  return { ...b, start: move(b.start), ...(b.end ? { end: move(b.end) } : {}) };
+}
+
+/**
+ * A copy's bookings and kept expenses moved by n days. It does NOT touch trip.days: the
+ * plan days move separately (shiftTripDates), by the same offset, so a ride stays on the
+ * day of its activity.
+ */
+export function moveBookingsAndExpenses(trip: Trip, n: number): Trip {
+  return {
+    ...trip,
+    bookings: trip.bookings.map((b) => moveBookingDates(b, n)),
+    expenses: trip.expenses.map((e) => ({ ...e, date: addDays(e.date, n) })),
+  };
 }
 
 /** Days dropped (and still holding activities) when shifting to a shorter range. */
@@ -527,11 +563,6 @@ export function rekeyTrip(trip: Trip): Trip {
   };
 }
 
-/**
- * Reuse a trip as a new PLAN: fresh ids (via rekeyTrip), statuses back to planned,
- * journals cleared, checklist unticked, expenses dropped — copying money already spent
- * into a new trip would corrupt its budget stats.
- */
 /** "<name> (bản sao)" within the trip form's MAX_NAME_LENGTH — the base name is cut,
  * never the suffix, so the copy can still be edited and saved. */
 export function copyName(name: string): string {
@@ -542,7 +573,24 @@ export function copyName(name: string): string {
     .trimEnd()}${suffix}`;
 }
 
-export function duplicateTrip(trip: Trip, name?: string): Trip {
+/** Expenses logged from a booking's price ("Ghi chi") — the only ones a copy may keep. */
+export function bookingLinkedExpenses(trip: Trip): Expense[] {
+  const ids = new Set(trip.bookings.map((b) => b.id));
+  return trip.expenses.filter((e) => e.bookingId && ids.has(e.bookingId));
+}
+
+/**
+ * Reuse a trip as a new PLAN: fresh ids (via rekeyTrip), statuses back to planned,
+ * journals cleared, checklist unticked. Booking codes are dropped — they belong to the
+ * real reservation, not to the new plan. Expenses are dropped too, copying money already
+ * spent into a new trip would corrupt its budget stats; only with keepBookingExpenses are
+ * the ones logged from a booking kept, following their (copied) booking.
+ */
+export function duplicateTrip(
+  trip: Trip,
+  name?: string,
+  { keepBookingExpenses = false } = {},
+): Trip {
   const copy = rekeyTrip(trip);
   return {
     ...copy,
@@ -555,7 +603,12 @@ export function duplicateTrip(trip: Trip, name?: string): Trip {
         return plan;
       }),
     })),
-    expenses: [],
+    bookings: copy.bookings.map((b) => {
+      const plan: Booking = { ...b };
+      delete plan.code;
+      return plan;
+    }),
+    expenses: keepBookingExpenses ? bookingLinkedExpenses(copy) : [],
     checklist: copy.checklist.map((c) => ({ ...c, checked: false })),
   };
 }

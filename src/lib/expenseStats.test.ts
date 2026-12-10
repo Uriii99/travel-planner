@@ -337,3 +337,14 @@ describe('categoryTotalsByDay', () => {
     expect(categoryTotalsByDay([])).toEqual([]);
   });
 });
+
+// Review PR #75 (#74): a category from a newer build counts as "other", never lost.
+describe('unknown category from a newer build', () => {
+  const odd = { ...exp({ amount: 50_000 }), category: 'insurance' } as unknown as Expense;
+  it('byCategory and categoryTotals count it under "other"', () => {
+    expect(byCategory([odd, exp({ category: 'other', amount: 10_000 })])).toEqual({
+      other: 60_000,
+    });
+    expect(categoryTotals([odd])).toEqual([{ category: 'other', amount: 50_000 }]);
+  });
+});

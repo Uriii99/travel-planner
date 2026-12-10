@@ -275,6 +275,45 @@ describe('first-sync skeleton flag (review PR #55)', () => {
     expect(s.sync.useSync.getState().unfetched).toEqual(['t3']);
   });
 
+  // Review PR #75: 426 means "update the app", not a sync error.
+  it('a 426 on the pull asks to update without counting as a sync error', async () => {
+    const s = await loadStores();
+    reset = s.sync._resetSyncForTests;
+    s.useTrips.setState({ trips: [], hydrated: true });
+    s.useAuth.setState({ status: 'authed', user: { id: 'u1', username: 'alice' } });
+    const { api, ApiError } = await import('../lib/api');
+    vi.mocked(api.listTrips).mockRejectedValueOnce(new ApiError(426, 'upgrade'));
+    s.sync.startSync();
+    await flush();
+    expect(s.sync.useSync.getState()).toMatchObject({
+      mustUpdate: true,
+      lastError: false,
+      // Still told, so a trip page that waits for this pull stops waiting.
+      pullFailed: true,
+    });
+  });
+
+  // Review PR #75: only the leader syncs, so "update the app" is told to the other tabs.
+  it('a 426 is not told to other tabs: the outdated leader steps down and keeps its own flag', async () => {
+    const s = await loadStores();
+    reset = s.sync._resetSyncForTests;
+    s.useTrips.setState({ trips: [], hydrated: true });
+    s.useAuth.setState({ status: 'authed', user: { id: 'u1', username: 'alice' } });
+    const { api, ApiError } = await import('../lib/api');
+    vi.mocked(api.listTrips).mockRejectedValueOnce(new ApiError(426, 'upgrade'));
+    const heard: unknown[] = [];
+    const tab = otherTab();
+    tab.onmessage = (e) => heard.push(e.data);
+    s.sync.startSync();
+    await flush();
+    expect(s.sync.useSync.getState().mustUpdate).toBe(true);
+    expect(heard).not.toContainEqual({ type: 'mustUpdate' });
+    heard.length = 0;
+    tab.postMessage({ type: 'ask' });
+    await flush();
+    expect(heard).not.toContainEqual({ type: 'mustUpdate' });
+  });
+
   // Review PR #70: a follower never sees the leader's lastError — the failure is told.
   it('a failed first pull is told to other tabs, also to one that asks later', async () => {
     const s = await loadStores();

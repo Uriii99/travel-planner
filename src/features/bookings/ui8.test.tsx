@@ -72,6 +72,7 @@ afterEach(() => {
     pulled: false,
     pullFailed: false,
     unfetched: [],
+    mustUpdate: false,
     online: true,
     lastError: false,
   });
@@ -348,6 +349,32 @@ describe('review PR #55', () => {
     expect(screen.getByText(/Chưa tải được kế hoạch này/)).toBeDefined();
     expect(useToast.getState().toast).toBeNull();
     useSync.setState({ lastError: false });
+    window.history.replaceState(null, '', '/');
+  });
+
+  // Review PR #75: the server refused this build (426) — say so, not "check the network".
+  it('a trip that could not load because the app is outdated says to update', () => {
+    window.history.replaceState(null, '', '/trip/not-here-yet');
+    useTrips.setState({ trips: [], hydrated: true });
+    useSync.setState({ pulling: false, pulled: false, pullFailed: true, mustUpdate: true });
+    render(<TripPage id="not-here-yet" />);
+    expect(screen.getByText(/Cần cập nhật ứng dụng để tải kế hoạch này/)).toBeDefined();
+    expect(screen.queryByText(/kiểm tra kết nối mạng/)).toBeNull();
+    window.history.replaceState(null, '', '/');
+  });
+
+  // Review PR #75: the first pull is done but a later push was refused (426): the trip may be
+  // on another device, so "not found" would hide the update. No toast, no redirect.
+  it('a trip link while the app is outdated shows the update message, no "not found" redirect', async () => {
+    window.history.replaceState(null, '', '/trip/not-here-yet');
+    useTrips.setState({ trips: [], hydrated: true });
+    useSync.setState({ pulling: false, pulled: true, mustUpdate: true });
+    render(<TripPage id="not-here-yet" />);
+    expect(screen.getByText(/Cần cập nhật ứng dụng để tải kế hoạch này/)).toBeDefined();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(window.location.pathname).toBe('/trip/not-here-yet');
+    expect(useToast.getState().toast).toBeNull();
+    useSync.setState({ mustUpdate: false });
     window.history.replaceState(null, '', '/');
   });
 

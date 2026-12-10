@@ -7,6 +7,7 @@ import { pickerCls } from '../../components/ui';
 import { addDays, formatDayMonth, todayInVietnam } from '../../lib/dates';
 import { isOutsideTrip } from '../../lib/tripRange';
 import { formatVnd, readMoney } from '../../lib/money';
+import { useTimeFields } from '../../lib/useTimeFields';
 import { showToast } from '../../store/toast';
 import { addExpense, deleteExpense, roomFor, updateExpense } from '../../store/tripOps';
 import { isValidDate } from '../../types/tripSchema';
@@ -18,6 +19,7 @@ import {
   EXPENSE_CATEGORIES,
   EXPENSE_CATEGORY_ICON,
   EXPENSE_CATEGORY_LABEL,
+  knownCategory,
   PAYMENT_METHODS,
   PAYMENT_METHOD_LABEL,
 } from './categories';
@@ -94,8 +96,9 @@ export function ExpenseForm({
   const spreadOk = spreadDays >= 1 && spreadDays <= LIMITS.spreadDays;
   const canSave = amount !== null && amount > 0 && dateOk && spreadOk && !full;
 
+  const times = useTimeFields();
   const save = () => {
-    if (!canSave) return;
+    if (!canSave || times.blockSave()) return;
     try {
       rememberMethod(method);
     } catch {
@@ -165,9 +168,9 @@ export function ExpenseForm({
                 key={c}
                 type="button"
                 onClick={() => setCategory(c)}
-                aria-pressed={category === c}
+                aria-pressed={knownCategory(category) === c}
                 className={`flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs ${pickerCls(
-                  category === c,
+                  knownCategory(category) === c,
                 )}`}
               >
                 <Icon size={20} aria-hidden="true" />
@@ -202,6 +205,7 @@ export function ExpenseForm({
             <DateInput
               id="exp-date"
               value={date}
+              onValidityChange={times.track('exp-date')}
               onChange={setDate}
               className={`mt-1 w-full rounded-btn border px-3 py-2.5 text-sm outline-none focus:border-brand-500 ${dateOk ? 'border-field' : 'border-red-400'}`}
             />

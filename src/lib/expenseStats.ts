@@ -1,5 +1,6 @@
 import { spreadAll } from './bookingSpread';
 import { daysBetween } from './dates';
+import { knownCategory, knownPaymentMethod } from './expenseCategory';
 import { expenseGroup, groupTotals, type GroupTotals } from './expenseGroups';
 import type { Activity, Expense, ExpenseCategory, PaymentMethod } from '../types/trip';
 
@@ -15,7 +16,11 @@ export function totalSpent(expenses: Expense[]): number {
 /** Totals per expense category — only categories that actually occur (zero rows are noise). */
 export function byCategory(expenses: Expense[]): Partial<Record<ExpenseCategory, number>> {
   const out: Partial<Record<ExpenseCategory, number>> = {};
-  for (const e of expenses) out[e.category] = (out[e.category] ?? 0) + e.amount;
+  // A category from a newer build counts as "other", never lost from the totals (#74).
+  for (const e of expenses) {
+    const c = knownCategory(e.category);
+    out[c] = (out[c] ?? 0) + e.amount;
+  }
   return out;
 }
 
@@ -31,7 +36,10 @@ export function byDate(expenses: Expense[]): { date: string; total: number }[] {
 /** Totals per payment method — answers "cần rút bao nhiêu tiền mặt". */
 export function byPaymentMethod(expenses: Expense[]): Record<PaymentMethod, number> {
   const out: Record<PaymentMethod, number> = { cash: 0, transfer: 0, card: 0 };
-  for (const e of expenses) out[e.paymentMethod] += e.amount;
+  for (const e of expenses) {
+    const m = knownPaymentMethod(e.paymentMethod);
+    if (m) out[m] += e.amount;
+  }
   return out;
 }
 
@@ -40,7 +48,10 @@ export function categoryTotals(
   expenses: Expense[],
 ): { category: ExpenseCategory; amount: number }[] {
   const sums = new Map<ExpenseCategory, number>();
-  for (const e of expenses) sums.set(e.category, (sums.get(e.category) ?? 0) + e.amount);
+  for (const e of expenses) {
+    const c = knownCategory(e.category); // see byCategory
+    sums.set(c, (sums.get(c) ?? 0) + e.amount);
+  }
   return [...sums.entries()]
     .map(([category, amount]) => ({ category, amount }))
     .sort((a, b) => b.amount - a.amount);
@@ -213,7 +224,7 @@ export type ExpenseFilter = {
 export function filterExpenses(expenses: Expense[], f: ExpenseFilter): Expense[] {
   return expenses.filter(
     (e) =>
-      (!f.category || e.category === f.category) &&
+      (!f.category || knownCategory(e.category) === f.category) &&
       (!f.paymentMethod || e.paymentMethod === f.paymentMethod) &&
       (!f.date || e.date === f.date),
   );

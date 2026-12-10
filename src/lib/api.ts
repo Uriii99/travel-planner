@@ -1,4 +1,5 @@
 import { cachedUserId } from './userKey';
+import { DATA_VERSION } from '../types/dataVersion';
 import type { Trip } from '../types/trip';
 import type { ChecklistTemplate } from '../types/templateSchema';
 
@@ -26,6 +27,7 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const headers: Record<string, string> = {
     ...(init?.body ? { 'content-type': 'application/json' } : {}),
     ...(uid ? { 'x-user-id': uid } : {}),
+    'x-data-version': String(DATA_VERSION),
   };
   const res = await fetch(path, { ...init, headers });
   if (!res.ok) {

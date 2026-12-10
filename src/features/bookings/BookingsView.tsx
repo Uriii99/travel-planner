@@ -77,10 +77,13 @@ async function copyText(text: string): Promise<boolean> {
 export function BookingsView({
   trip,
   reveal = null,
+  onOpenExpense,
 }: {
   trip: Trip;
   /** TripPage's pending "Xem" target — used only to open "Đã qua" when it hides it. */
   reveal?: { tab: string; id: string; auto?: boolean } | null;
+  /** The "Đã ghi chi" chip: open the expense it stands for in the expenses tab. */
+  onOpenExpense?: (expenseId: string) => void;
 }) {
   const updateTrip = useTrips((s) => s.updateTrip);
   const [form, setForm] = useState<{ edit?: Booking } | null>(null);
@@ -217,6 +220,12 @@ export function BookingsView({
       key={b.id}
       b={b}
       outside={bookingOutsideTrip(trip, b)}
+      expenseId={trip.expenses.find((e) => e.bookingId === b.id)?.id}
+      onLogExpense={() =>
+        b.cost &&
+        bookingExpenseAction((fn) => updateTrip(trip.id, fn), b.id, b.cost, b.title).onClick()
+      }
+      onOpenExpense={onOpenExpense}
       onEdit={() => setForm({ edit: b })}
       onDelete={removeBooking}
     />
@@ -342,12 +351,19 @@ export function BookingsView({
 function TicketCard({
   b,
   outside,
+  expenseId,
+  onLogExpense,
+  onOpenExpense,
   onEdit,
   onDelete,
 }: {
   b: Booking;
   /** Issue #61: a date falls outside the trip range — say so on the card. */
   outside: boolean;
+  /** The expense logged from this booking's price, if any. */
+  expenseId?: string;
+  onLogExpense: () => void;
+  onOpenExpense?: (expenseId: string) => void;
   onEdit: () => void;
   onDelete: (b: Booking) => void;
 }) {
@@ -461,7 +477,37 @@ function TicketCard({
               </a>
             )}
             {b.cost != null && b.cost > 0 && (
-              <span className="text-xs text-slate-500 tabular-nums">{formatVnd(b.cost)}</span>
+              <>
+                <span className="text-xs text-slate-500 tabular-nums">{formatVnd(b.cost)}</span>
+                {expenseId ? (
+                  <span className="flex min-h-11 items-center">
+                    <button
+                      type="button"
+                      onClick={() => onOpenExpense?.(expenseId)}
+                      className="flex items-center gap-1 rounded-chip bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700"
+                    >
+                      <Check size={13} aria-hidden="true" />
+                      Đã ghi chi
+                    </button>
+                  </span>
+                ) : (
+                  <>
+                    <span className="rounded-chip bg-slate-100 px-2.5 py-1 text-xs text-slate-600">
+                      Chưa ghi chi
+                    </span>
+                    <span className="flex min-h-11 items-center">
+                      <button
+                        type="button"
+                        onClick={onLogExpense}
+                        className="flex items-center gap-1 rounded-chip border border-brand-200 bg-white px-2.5 py-1 text-xs font-medium text-brand-700 hover:bg-brand-50"
+                      >
+                        <Plus size={13} aria-hidden="true" />
+                        Ghi chi
+                      </button>
+                    </span>
+                  </>
+                )}
+              </>
             )}
           </div>
         )}

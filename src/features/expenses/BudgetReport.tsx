@@ -27,7 +27,12 @@ import {
 } from '../../lib/expenseStats';
 import { formatVnd, formatVndShort, parseVnd } from '../../lib/money';
 import type { Expense, ExpenseCategory, PaymentMethod, Trip } from '../../types/trip';
-import { CATEGORY_FILL, EXPENSE_CATEGORY_LABEL, PAYMENT_METHOD_LABEL } from './categories';
+import {
+  CATEGORY_FILL,
+  EXPENSE_CATEGORY_LABEL,
+  knownCategory,
+  PAYMENT_METHOD_LABEL,
+} from './categories';
 
 /**
  * #68: the bar's segments are category colours, so the budget level is NOT drawn as a
@@ -190,7 +195,9 @@ export function BudgetReport({
           <p className="text-caption text-slate-500" data-testid="spread-today">
             gồm {formatVndShort(sumExpenses(spreadToday))} chia từ{' '}
             {[
-              ...new Set(spreadToday.map((e) => e.note || EXPENSE_CATEGORY_LABEL[e.category])),
+              ...new Set(
+                spreadToday.map((e) => e.note || EXPENSE_CATEGORY_LABEL[knownCategory(e.category)]),
+              ),
             ].join(', ')}
           </p>
         )}
@@ -904,7 +911,7 @@ function ReportDetails({
               <li key={e.id} className="flex items-center gap-2">
                 <span className="w-4 text-xs text-slate-500">{i + 1}.</span>
                 <span className="min-w-0 flex-1 truncate">
-                  {e.note || EXPENSE_CATEGORY_LABEL[e.category]}{' '}
+                  {e.note || EXPENSE_CATEGORY_LABEL[knownCategory(e.category)]}{' '}
                   <span className="text-xs text-slate-500">{formatDayMonth(e.date)}</span>
                 </span>
                 <span className="font-semibold">{formatVnd(e.amount)}</span>

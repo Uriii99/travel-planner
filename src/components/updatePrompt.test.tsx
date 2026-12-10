@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useEffect, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { reloadPage } from '../lib/reload';
+import { useSync } from '../store/sync';
 import { Z } from '../lib/z';
 import { UpdatePrompt } from './UpdatePrompt';
 
@@ -135,5 +136,98 @@ describe('<UpdatePrompt>', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Để sau' }));
     expect(screen.queryByText('Có bản mới.')).toBeNull();
     expect(sw.updateServiceWorker).not.toHaveBeenCalled();
+  });
+});
+
+describe('<UpdatePrompt> when another tab already switched the worker', () => {
+  const setController = (controller: unknown) =>
+    Object.defineProperty(navigator, 'serviceWorker', {
+      value: { controller },
+      configurable: true,
+    });
+  afterEach(() => {
+    Object.defineProperty(navigator, 'serviceWorker', { value: undefined, configurable: true });
+    useSync.setState({ mustUpdate: false });
+  });
+
+  it('"Cập nhật" reloads this page instead of saying the new build could not load', async () => {
+    useSync.setState({ mustUpdate: true });
+    setController({ id: 'old' });
+    render(<UpdatePrompt />);
+    setController({ id: 'new' });
+    fireEvent.click(screen.getByRole('button', { name: 'Cập nhật' }));
+    await vi.waitFor(() => expect(vi.mocked(reloadPage)).toHaveBeenCalled());
+    expect(screen.queryByText(/Chưa tải được bản mới/)).toBeNull();
+  });
+});
+
+describe('<UpdatePrompt> when the server refuses this build (#74)', () => {
+  afterEach(() => useSync.setState({ mustUpdate: false }));
+
+  it('shows an amber bar with no "Để sau", and "Cập nhật" checks for a new worker', async () => {
+    useSync.setState({ mustUpdate: true });
+    render(<UpdatePrompt />);
+    const bar = screen.getByRole('status', { name: 'Cần cập nhật để đồng bộ' });
+    expect(bar.className).toContain('bg-amber-50');
+    expect(screen.getByText('Dữ liệu trên máy vẫn giữ, chưa gửi đi.')).toBeDefined();
+    expect(screen.queryByText('Để sau')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Cập nhật' }));
+    await vi.waitFor(() => expect(sw.registration.update).toHaveBeenCalled());
+    expect(sw.updateServiceWorker).not.toHaveBeenCalled();
+  });
+
+  // Review PR #75: with a service worker, a reload without a newer one waiting loads the
+  // same old build again — say so instead, and let the user try again.
+  it('"Cập nhật" with no newer worker found does not reload; it says so and can be tapped again', async () => {
+    useSync.setState({ mustUpdate: true });
+    render(<UpdatePrompt />);
+    const button = screen.getByRole('button', { name: 'Cập nhật' });
+    fireEvent.click(button);
+    await vi.waitFor(() => expect(screen.getByText(/Chưa tải được bản mới/)).toBeDefined());
+    expect(reloadPage).not.toHaveBeenCalled();
+    expect(sw.updateServiceWorker).not.toHaveBeenCalled();
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('"Cập nhật" with no service worker at all reloads (nothing caches the old build)', async () => {
+    const saved = sw.registration;
+    sw.registration = undefined as unknown as typeof sw.registration;
+    try {
+      useSync.setState({ mustUpdate: true });
+      render(<UpdatePrompt />);
+      fireEvent.click(screen.getByRole('button', { name: 'Cập nhật' }));
+      await vi.waitFor(() => expect(reloadPage).toHaveBeenCalled());
+    } finally {
+      sw.registration = saved;
+    }
+  });
+
+  // Review PR #75: update() resolves while the new worker is still installing — reloading
+  // then lands on the same old build and the bar comes back.
+  it('"Cập nhật" waits for a new worker that is still installing, then activates it', async () => {
+    const worker = Object.assign(new EventTarget(), { state: 'installing' });
+    const reg: Record<string, unknown> = {};
+    reg.update = vi.fn(async () => {
+      reg.installing = worker;
+    });
+    const saved = sw.registration;
+    sw.registration = reg as unknown as typeof sw.registration;
+    try {
+      useSync.setState({ mustUpdate: true });
+      render(<UpdatePrompt />);
+      fireEvent.click(screen.getByRole('button', { name: 'Cập nhật' }));
+      await vi.waitFor(() => expect(reg.update).toHaveBeenCalled());
+      await new Promise((r) => setTimeout(r, 0));
+      expect(reloadPage).not.toHaveBeenCalled();
+      expect(sw.updateServiceWorker).not.toHaveBeenCalled();
+      worker.state = 'installed';
+      reg.installing = null;
+      reg.waiting = worker;
+      worker.dispatchEvent(new Event('statechange'));
+      await vi.waitFor(() => expect(sw.updateServiceWorker).toHaveBeenCalledWith(true));
+      expect(reloadPage).not.toHaveBeenCalled();
+    } finally {
+      sw.registration = saved;
+    }
   });
 });

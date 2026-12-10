@@ -5,8 +5,10 @@ import {
   EXPENSE_CATEGORIES,
   EXPENSE_CATEGORY_ICON,
   EXPENSE_CATEGORY_LABEL,
+  knownCategory,
   PAYMENT_METHOD_LABEL,
   PAYMENT_METHODS,
+  paymentMethodLabel,
 } from './categories';
 import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import { Button } from '../../components/Button';
@@ -174,7 +176,7 @@ export function ExpensesView({
     showToast(
       items.length > 1
         ? `Đã xóa ${items.length} khoản chi`
-        : `Đã xóa “${e.note || EXPENSE_CATEGORY_LABEL[e.category]}”`,
+        : `Đã xóa “${e.note || EXPENSE_CATEGORY_LABEL[knownCategory(e.category)]}”`,
       undo,
     );
   };
@@ -482,7 +484,8 @@ export function ExpensesView({
                 {open && items.length > 0 && (
                   <ul id={`day-${date}`} className="divide-y">
                     {items.map((e) => {
-                      const Icon = EXPENSE_CATEGORY_ICON[e.category];
+                      const category = knownCategory(e.category);
+                      const Icon = EXPENSE_CATEGORY_ICON[category];
                       return (
                         <li
                           key={e.id}
@@ -495,7 +498,7 @@ export function ExpensesView({
                       whenever the title is a note — an icon alone is not self-explanatory. */}
                           <span
                             aria-hidden="true"
-                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${CATEGORY_CHIP[e.category]}`}
+                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${CATEGORY_CHIP[category]}`}
                           >
                             <Icon size={16} />
                           </span>
@@ -505,11 +508,11 @@ export function ExpensesView({
                               className="line-clamp-3 text-sm font-medium break-words sm:line-clamp-2"
                               title={e.note || undefined}
                             >
-                              {e.note || EXPENSE_CATEGORY_LABEL[e.category]}
+                              {e.note || EXPENSE_CATEGORY_LABEL[category]}
                             </p>
                             <p className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
-                              {e.note && `${EXPENSE_CATEGORY_LABEL[e.category]} · `}
-                              {PAYMENT_METHOD_LABEL[e.paymentMethod]}
+                              {e.note && `${EXPENSE_CATEGORY_LABEL[category]} · `}
+                              {paymentMethodLabel(e.paymentMethod)}
                               {/* Settled ahead (mockup expense-groups §3): not in "Phát sinh mỗi ngày". */}
                               {isFixed(e) && (
                                 <Chip tone="slate" className="px-1.5 py-0 text-caption">

@@ -139,6 +139,7 @@ export function TripPage({ id }: { id: string }) {
   // A trip the pull listed but could not fetch is not gone either (review PR #70).
   const unfetched = useSync((st) => st.unfetched.includes(id));
   const pulled = useSync((st) => st.pulled) && !unfetched;
+  const mustUpdate = useSync((st) => st.mustUpdate);
   const cannotPull = useSync((st) => !st.online || st.lastError || st.pullFailed) || unfetched;
 
   // "Xem" drives THIS page's tab/reveal state; the toast lives in App and can outlast the
@@ -214,7 +215,9 @@ export function TripPage({ id }: { id: string }) {
     // and say "not found" only if it is still missing (review PR #70 round 6).
     let cancelled = false;
     void syncNow().then(() => {
-      if (cancelled || useTrips.getState().trips.some((t) => t.id === id)) return;
+      // An app update is needed: sync did not run, so "not found" would hide the real cause.
+      if (cancelled || useSync.getState().mustUpdate) return;
+      if (useTrips.getState().trips.some((t) => t.id === id)) return;
       // Also the answer for a mistyped link to a trip that never existed (review PR #70).
       showToast('Không tìm thấy kế hoạch này trên tài khoản của bạn');
       navigate('/', { replace: true });
@@ -224,10 +227,16 @@ export function TripPage({ id }: { id: string }) {
     };
   }, [trip, pulled, id]);
   if (!trip) {
-    if (pulled) return null;
+    if (pulled && !mustUpdate) return null;
     // Retried by sync on reconnect / "Đồng bộ ngay": the trip appears or the redirect runs.
-    return cannotPull ? (
-      <NotFound message="Chưa tải được kế hoạch này — kiểm tra kết nối mạng rồi thử lại." />
+    return cannotPull || mustUpdate ? (
+      <NotFound
+        message={
+          mustUpdate
+            ? 'Cần cập nhật ứng dụng để tải kế hoạch này — bấm “Cập nhật” ở thanh bên dưới.'
+            : 'Chưa tải được kế hoạch này — kiểm tra kết nối mạng rồi thử lại.'
+        }
+      />
     ) : (
       <StartSkeleton />
     );
@@ -324,7 +333,14 @@ export function TripPage({ id }: { id: string }) {
           ))}
         {screen === 'bookings' && (
           <div className="mx-auto max-w-3xl">
-            <BookingsView trip={trip} reveal={reveal} />
+            <BookingsView
+              trip={trip}
+              reveal={reveal}
+              onOpenExpense={(expenseId) => {
+                setScreen('expenses');
+                setReveal({ tab: 'expenses', id: expenseId });
+              }}
+            />
           </div>
         )}
         {screen === 'checklist' && (
@@ -983,7 +999,23 @@ function Itinerary({
                 </div>
               </div>
             </SortableContext>
-            {day.activities.length === 0 && (
+            {day.activities.length === 0 && timeline.length > 0 && (
+              <div className="mt-3 flex flex-wrap items-center gap-2 rounded-card border border-dashed border-slate-300 bg-white/60 px-3 py-2.5">
+                <p className="mr-auto text-sm text-slate-500">Chưa có hoạt động trong ngày này.</p>
+                <button
+                  type="button"
+                  data-add-activity=""
+                  className={btnPrimary}
+                  onClick={() => setEditing({})}
+                >
+                  <Plus size={16} /> Thêm hoạt động
+                </button>
+                <button type="button" className={btnSecondary} onClick={() => setImporting(true)}>
+                  <FileUp size={16} /> Nhập vào ngày này
+                </button>
+              </div>
+            )}
+            {timeline.length === 0 && (
               <EmptyState
                 icon={CalendarPlus}
                 title="Chưa có hoạt động nào trong ngày này"
