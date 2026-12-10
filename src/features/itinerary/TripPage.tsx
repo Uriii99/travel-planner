@@ -105,6 +105,15 @@ export function TripPage({ id }: { id: string }) {
       : 'plan',
   );
   const [expenseForm, setExpenseForm] = useState<ExpensePrefill | null>(null);
+  // "Sửa" on a "Ghi chi" toast (#79) runs after the expense was added: read it from the
+  // store, not from the `trip` of the render that made the toast — that one predates it.
+  const editExpense = (expenseId: string) => {
+    const e = useTrips
+      .getState()
+      .trips.find((t) => t.id === id)
+      ?.expenses.find((x) => x.id === expenseId);
+    if (e) setExpenseForm({ edit: e });
+  };
   // Speed-dial quick-adds open their form IN PLACE over whichever tab is showing (owner
   // decision — flow B of mockup/speeddial-inplace.html): the tab never jumps first, and
   // Hủy never navigates. After a successful save the user stays put and a toast confirms
@@ -340,10 +349,7 @@ export function TripPage({ id }: { id: string }) {
                 setScreen('expenses');
                 setReveal({ tab: 'expenses', id: expenseId });
               }}
-              onEditExpense={(expenseId) => {
-                const e = trip.expenses.find((x) => x.id === expenseId);
-                if (e) setExpenseForm({ edit: e });
-              }}
+              onEditExpense={editExpense}
             />
           </div>
         )}
@@ -521,7 +527,13 @@ export function TripPage({ id }: { id: string }) {
             // (hotels are often paid at check-out). The bookingId link is the duplicate
             // guard: once an entry carries it, the offer cannot recreate the money.
             const action = input.cost
-              ? bookingExpenseAction((fn) => updateTrip(trip.id, fn), id, input.cost, input.title)
+              ? bookingExpenseAction(
+                  (fn) => updateTrip(trip.id, fn),
+                  id,
+                  input.cost,
+                  input.title,
+                  editExpense,
+                )
               : {
                   label: 'Xem',
                   onClick: () => {

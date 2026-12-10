@@ -18,11 +18,12 @@ describe('#80 · toast with two actions wraps its buttons onto their own row', (
     const row = screen.getByRole('button', { name: 'Sửa' }).parentElement!;
     expect(row.className).toContain('w-full');
     expect(row.contains(screen.getByRole('button', { name: 'Hoàn tác' }))).toBe(true);
-    // Reading and Tab order unchanged: message, action, undo, close.
+    // Tab and reading order follow what is seen (review PR #82): message and ✕ on row 1,
+    // then the two buttons on row 2.
     const order = Array.from(box.querySelectorAll('button')).map(
       (b) => b.textContent || b.getAttribute('aria-label'),
     );
-    expect(order).toEqual(['Sửa', 'Hoàn tác', 'Đóng thông báo']);
+    expect(order).toEqual(['Đóng thông báo', 'Sửa', 'Hoàn tác']);
   });
 
   it('a toast with one action keeps the original layout (no flex-wrap)', () => {

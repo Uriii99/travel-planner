@@ -268,6 +268,14 @@ export function announceLinkedChange(
   }
   const keys = ['amount', 'date', 'category', 'spreadDays'] as const;
   const methodChanged = before.paymentMethod !== after.paymentMethod;
+  // The booking got a new method the entry did not take (it had none before, or the entry's
+  // was set by hand — updateBooking leaves both alone): say which one the entry still has,
+  // or the report by method differs from the booking silently (review PR #82).
+  const methodKept =
+    !!edited.payment &&
+    edited.payment !== booking.payment &&
+    after.paymentMethod !== edited.payment;
+  const keptText = `vẫn ghi ${PAYMENT_METHOD_LABEL[after.paymentMethod]}`;
   if (keys.every((k) => before[k] === after[k]) && !methodChanged) {
     // The booking's price / dates / type changed, but the entry kept what was set by hand
     // (updateBooking): say so, or the report differs from the booking silently (review PR #64).
@@ -275,6 +283,7 @@ export function announceLinkedChange(
     const now = bookingExpenseFields(edited);
     if (keys.some((k) => was[k] !== now[k]))
       showToast(`Khoản chi ${formatVnd(after.amount)} giữ nguyên phần bạn đã tự sửa`);
+    else if (methodKept) showToast(`Khoản chi ${formatVnd(after.amount)} ${keptText}`);
     return;
   }
   // Unit by the booking's type, like the list's chip (decision #8).
@@ -285,6 +294,10 @@ export function announceLinkedChange(
     before.amount === after.amount
       ? formatVnd(after.amount)
       : `${formatVnd(before.amount)} → ${formatVnd(after.amount)}`;
-  const via = methodChanged ? ` · ${PAYMENT_METHOD_LABEL[after.paymentMethod]}` : '';
+  const via = methodChanged
+    ? ` · ${PAYMENT_METHOD_LABEL[after.paymentMethod]}`
+    : methodKept
+      ? ` · ${keptText}`
+      : '';
   showToast(`Đã cập nhật khoản chi ${amount}${spread}${via}`, undo);
 }

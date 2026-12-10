@@ -270,7 +270,9 @@ export function BookingForm({
             </div>
           </div>
 
-          {v.cost.trim() && (
+          {/* Same test as toBookingInput keeps the method by: a price that reads as more
+              than 0 — "0" or an unreadable price would show a choice that is then dropped. */}
+          {typed ? (
             <div role="group" aria-labelledby="bk-pay-label" className="mt-3">
               <p id="bk-pay-label" className={labelCls}>
                 Thanh toán bằng <span className="font-normal text-slate-500">(tuỳ chọn)</span>
@@ -289,7 +291,7 @@ export function BookingForm({
                 ))}
               </div>
             </div>
-          )}
+          ) : null}
 
           {spreadHint && (
             <p className="-mt-2 text-xs text-slate-500 tabular-nums" data-testid="spread-hint">

@@ -226,7 +226,13 @@ export function BookingsView({
       expenseId={trip.expenses.find((e) => e.bookingId === b.id)?.id}
       onLogExpense={() =>
         b.cost &&
-        bookingExpenseAction((fn) => updateTrip(trip.id, fn), b.id, b.cost, b.title).onClick()
+        bookingExpenseAction(
+          (fn) => updateTrip(trip.id, fn),
+          b.id,
+          b.cost,
+          b.title,
+          onEditExpense,
+        ).onClick()
       }
       onOpenExpense={onOpenExpense}
       onEdit={() => setForm({ edit: b })}

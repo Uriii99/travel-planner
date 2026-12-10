@@ -45,6 +45,16 @@ export function Toaster() {
       Hoàn tác
     </button>
   );
+  const closeButton = (
+    <button
+      type="button"
+      aria-label="Đóng thông báo"
+      onClick={() => dismissToast(toast.id)}
+      className="inline-flex min-h-6 min-w-6 shrink-0 items-center justify-center rounded-chip p-1 text-brand-200 outline-none hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-brand-200"
+    >
+      <X size={16} />
+    </button>
+  );
   return (
     <div
       role="status"
@@ -56,18 +66,14 @@ export function Toaster() {
       } ${two ? 'flex-wrap' : ''}`}
     >
       <span className="min-w-0 flex-1">{toast.message}</span>
-      <div className={two ? 'order-3 flex min-h-10 w-full justify-end gap-1' : 'contents'}>
+      {/* Two actions: ✕ sits beside the message on row 1, so it comes right after it in
+          the DOM too — Tab and screen-reader order follow what is seen (WCAG 2.4.3). */}
+      {two && closeButton}
+      <div className={two ? 'flex min-h-10 w-full justify-end gap-1' : 'contents'}>
         {actionButton}
         {undoButton}
       </div>
-      <button
-        type="button"
-        aria-label="Đóng thông báo"
-        onClick={() => dismissToast(toast.id)}
-        className={`inline-flex min-h-6 min-w-6 shrink-0 items-center justify-center rounded-chip p-1 text-brand-200 outline-none hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-brand-200 ${two ? 'order-2' : ''}`}
-      >
-        <X size={16} />
-      </button>
+      {!two && closeButton}
     </div>
   );
 }
