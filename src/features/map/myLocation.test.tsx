@@ -126,4 +126,42 @@ describe('MyLocationButton', () => {
     expect(easeTo).not.toHaveBeenCalled();
     expect(useToast.getState().toast).toBeNull();
   });
+
+  it('a coarse fix (km-wide ring) is not zoomed to street level (review phase-9)', async () => {
+    stubGeo((ok) => ok({ coords: { longitude: 107.5, latitude: 16.46, accuracy: 3000 } }));
+    const easeTo = vi.fn();
+    render(<MyLocationButton map={{ easeTo, getZoom: () => 12 } as never} basemapReady={false} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Vị trí của tôi' }));
+    await waitFor(() => expect(easeTo).toHaveBeenCalled());
+    const zoom = (easeTo.mock.calls[0]![0] as { zoom: number }).zoom;
+    // 3 km ring at ~100 px radius: around zoom 11, never 15.
+    expect(zoom).toBeGreaterThan(10);
+    expect(zoom).toBeLessThan(12);
+  });
+
+  it('keeps keyboard focus while locating: busy is aria-disabled, not disabled (review phase-9)', async () => {
+    let answer: (p: unknown) => void = () => {};
+    const geo = stubGeo((ok) => {
+      answer = ok;
+    });
+    render(
+      <MyLocationButton
+        map={{ easeTo: vi.fn(), getZoom: () => 12 } as never}
+        basemapReady={false}
+      />,
+    );
+    const button = screen.getByRole('button', { name: 'Vị trí của tôi' });
+    button.focus();
+    fireEvent.click(button);
+    const busy = screen.getByRole('button', { name: 'Đang lấy vị trí' });
+    expect((busy as HTMLButtonElement).disabled).toBe(false);
+    expect(busy.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(busy);
+    fireEvent.click(busy); // a second press while busy asks nothing more
+    expect(geo.getCurrentPosition).toHaveBeenCalledTimes(1);
+    answer({ coords: { longitude: 107.5, latitude: 16.46, accuracy: 25 } });
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Vị trí của tôi' })).toBeTruthy(),
+    );
+  });
 });

@@ -120,11 +120,12 @@ export function coordsFromPlaceHtml(
   // first pin is not necessarily this one (review phase-9). The pin right after the place's
   // own id (`!1s0x…:0x…`) is; without that anchor, accept only a page with ONE place pin
   // (same spot to ~10 m) — several distinct pins → null, and the caller's text search runs.
+  // Every mention of the id is tried: the first may be a link/meta tag with no pin after it
+  // (review phase-9).
   if (placeId) {
-    const at = html.indexOf(placeId);
-    if (at >= 0) {
+    for (let at = html.indexOf(placeId); at >= 0; at = html.indexOf(placeId, at + 1)) {
       const own = /^[^"\]]{0,80}?!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/.exec(
-        html.slice(at + placeId.length),
+        html.slice(at + placeId.length, at + placeId.length + 200),
       );
       if (own && validLatLng(+own[1]!, +own[2]!)) return { lat: +own[1]!, lng: +own[2]! };
     }

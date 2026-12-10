@@ -734,12 +734,6 @@ async function readTextUpTo(res: Response, max: number): Promise<string> {
   return new TextDecoder().decode(bytes);
 }
 
-/**
- * A place from its Google Maps page, for a link whose URL names the place but carries no
- * coordinates (issue #2). The page's own pin is the exact spot, so no text guess is needed.
- * Failure (timeout, not a page, no pin) is null: the caller falls back to the text search.
- * The HTML is never logged.
- */
 /** A place page is read from Google Maps hosts only — the same list the app accepts as
  *  Google Maps links (isMapsPageHost), never a wider pattern (SSRF guard, review phase-9). */
 const isMapsPageUrl = (u: string) => {
@@ -768,27 +762,47 @@ async function fetchMapsPage(start: string, signal: AbortSignal): Promise<Respon
     if (!res) return null;
     if (res.status < 300 || res.status >= 400) return res;
     const location = res.headers.get('location');
-    await res.body?.cancel();
+    // cancel() rejects once the timeout has errored the stream: still just a miss (review phase-9).
+    await res.body?.cancel().catch(() => {});
     if (!location) return null;
-    url = new URL(location, url).toString();
+    try {
+      url = new URL(location, url).toString();
+    } catch {
+      return null; // a malformed Location header
+    }
   }
   return null;
 }
 
-async function placeFromPage(url: string, budget: Deadline): Promise<Place | null> {
+/** The page was tried but gave no HTML (timeout, refused, consent redirect, error): unlike
+ *  a page read with no pin, the text answer is then kept a day, not 30 (review phase-9). */
+const PAGE_UNANSWERED = 'unanswered';
+
+/**
+ * A place from its Google Maps page, for a link whose URL names the place but carries no
+ * coordinates (issue #2). The page's own pin is the exact spot, so no text guess is needed.
+ * Failure (timeout, not a page, no pin) is null: the caller falls back to the text search.
+ * The HTML is never logged.
+ */
+async function placeFromPage(
+  url: string,
+  budget: Deadline,
+): Promise<Place | null | typeof PAGE_UNANSWERED> {
   const text = placeNameFromGoogleUrl(url);
+  if (!text) return null;
   const signal = budget.signal(PLACE_PAGE_TIMEOUT_MS);
-  if (!text || !signal) return null;
+  if (!signal) return PAGE_UNANSWERED;
   const res = await fetchMapsPage(url, signal);
-  if (!res) return null;
+  if (!res) return PAGE_UNANSWERED;
   if (!res.ok || !(res.headers.get('content-type') ?? '').includes('text/html')) {
-    await res.body?.cancel();
-    return null;
+    await res.body?.cancel().catch(() => {});
+    return PAGE_UNANSWERED;
   }
   // The timeout can fire while the body streams in: that is a miss, not a 500 — the text
   // search still runs (review phase-9).
   const html = await readTextUpTo(res, PLACE_PAGE_MAX_BYTES).catch(() => null);
-  const at = html === null ? null : coordsFromPlaceHtml(html, placeIdFromGoogleUrl(url));
+  if (html === null) return PAGE_UNANSWERED;
+  const at = coordsFromPlaceHtml(html, placeIdFromGoogleUrl(url));
   if (!at) return null;
   // "Phở Thìn, 13 Lò Đúc, Hai Bà Trưng, Hà Nội": name and address apart, like the text
   // search does (locateByText) — not the whole string as the name (review phase-9).
@@ -941,9 +955,13 @@ app.get('/geo/resolve', async (c) => {
   // The page and the text search run side by side, not one after the other: Google often
   // refuses or stalls a Worker, and its 2 s must not come out of the Photon queries' share
   // of the budget (review phase-9). The text answer is used only when the page has no pin.
-  const pageWait = parseGoogleMapsUrl(url) ? Promise.resolve(null) : placeFromPage(url, budget);
+  // Any throw left in the page step is a miss, never a 500 (review phase-9).
+  const pageWait = parseGoogleMapsUrl(url)
+    ? Promise.resolve(null)
+    : placeFromPage(url, budget).catch((): typeof PAGE_UNANSWERED => PAGE_UNANSWERED);
   const textWait = locateByText(url, budget);
-  const pagePlace = await pageWait;
+  const page = await pageWait;
+  const pagePlace = page === PAGE_UNANSWERED ? null : page;
   if (pagePlace) void textWait.catch(() => {}); // not needed: never left unhandled
   const { found, complete } = pagePlace
     ? { found: { place: pagePlace }, complete: true }
@@ -958,7 +976,14 @@ app.get('/geo/resolve', async (c) => {
   // empty one is an outage, retried next time (PR #60 review).
   const miss = (found.candidates?.length ?? 1) === 0;
   if (cache && (complete || !miss)) {
-    const ttl = !complete ? RESOLVE_PARTIAL_TTL_S : miss ? RESOLVE_MISS_TTL_S : RESOLVE_CACHE_TTL_S;
+    // A text guess made while the page went unanswered: one day, so the exact pin gets
+    // another try soon (review phase-9).
+    const short = miss || page === PAGE_UNANSWERED;
+    const ttl = !complete
+      ? RESOLVE_PARTIAL_TTL_S
+      : short
+        ? RESOLVE_MISS_TTL_S
+        : RESOLVE_CACHE_TTL_S;
     const put = cache.put(
       key,
       new Response(JSON.stringify(body), {

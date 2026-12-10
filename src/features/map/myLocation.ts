@@ -58,6 +58,19 @@ function circle(lng: number, lat: number, radiusM: number, steps = 48): number[]
 }
 
 /**
+ * Zoom for the view on a fix: street level (15, or closer if already there) for a good fix,
+ * but never so close that a coarse fix's ring (Wi-Fi / IP location, km wide) fills the screen
+ * and the dot looks exact — the ring's radius stays about 100 px (review phase-9).
+ */
+function zoomFor(m: MapLibreMap, p: MyPosition): number {
+  // MapLibre's 512 px tiles: metres per pixel at zoom z = 78271.517 · cos(lat) / 2^z.
+  const fit = Math.log2(
+    (78271.517 * Math.cos((p.lat * Math.PI) / 180) * 100) / Math.max(p.accuracy, 5),
+  );
+  return Math.min(Math.max(m.getZoom(), 15), fit);
+}
+
+/**
  * Draw the position as a dot plus an accuracy ring on the map, and centre the view on it.
  * Idempotent: the source and layers are created once, then only their data changes.
  */
@@ -71,7 +84,7 @@ export function showMyPosition(
   // having fired, NOT isStyleLoaded(): that is false whenever tiles are in flight, and would
   // drop the dot on a working map (review phase-9).
   if (!basemapReady) {
-    m.easeTo({ center: [p.lng, p.lat], zoom: Math.max(m.getZoom(), 15) });
+    m.easeTo({ center: [p.lng, p.lat], zoom: zoomFor(m, p) });
     return 'centred';
   }
   const data = {
@@ -117,6 +130,6 @@ export function showMyPosition(
       },
     });
   }
-  m.easeTo({ center: [p.lng, p.lat], zoom: Math.max(m.getZoom(), 15) });
+  m.easeTo({ center: [p.lng, p.lat], zoom: zoomFor(m, p) });
   return 'drawn';
 }

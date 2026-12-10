@@ -364,7 +364,10 @@ function methodSwitch(
       }
       showToast(`Đã đổi khoản chi sang ${paymentMethodLabel(to)}`, () => {
         update((t) =>
-          t.expenses.some((e) => e.id === expenseId && e.paymentMethod === to)
+          // Same guard as the switch itself: still linked to this booking (review phase-9).
+          t.expenses.some(
+            (e) => e.id === expenseId && e.bookingId === bookingId && e.paymentMethod === to,
+          )
             ? updateExpense(t, expenseId, { paymentMethod: from })
             : t,
         );

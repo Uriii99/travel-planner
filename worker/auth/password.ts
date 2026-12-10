@@ -10,6 +10,11 @@ export const PBKDF2_ITERATIONS = 600_000;
  *  stored hash carries its own count, so verification is unaffected. Production never calls it. */
 let defaultIterations = PBKDF2_ITERATIONS;
 export function setPasswordIterationsForTests(n: number): void {
+  // Refused outside Vitest: production code that called it by mistake would otherwise store
+  // weak hashes that every later login accepts (review phase-9).
+  const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process
+    ?.env;
+  if (!env?.VITEST) throw new Error('setPasswordIterationsForTests is for tests only');
   defaultIterations = n;
 }
 export const MIN_PASSWORD_LENGTH = 12;

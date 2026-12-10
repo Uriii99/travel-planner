@@ -163,6 +163,12 @@ describe('place page pin and place name (issue #2, Google link)', () => {
     );
   });
 
+  it('a first mention of the id with no pin after it (link tag) does not hide a later one (review phase-9)', () => {
+    const id = '0x317112e1:0xabc123';
+    const html = `<link href="…!1s${id}"> "!1s0xother:0x1!8m2!3d11.95!4d108.43" "!1s${id}!8m2!3d11.93801!4d108.45976"`;
+    expect(coordsFromPlaceHtml(html, id)).toEqual({ lat: 11.93801, lng: 108.45976 });
+  });
+
   it('an encoded "/" in the place name is kept, not read as a path separator (review phase-9)', () => {
     expect(
       placeNameFromGoogleUrl(

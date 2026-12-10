@@ -310,6 +310,26 @@ describe('review round 4 (PR #82 nits, fixed in PR #90)', () => {
     expect(useTrips.getState().trips[0]!.expenses[0]!.paymentMethod).toBe('cash');
   });
 
+  it('"Hoàn tác" after "Đổi sang Thẻ" leaves an entry no longer linked to the booking alone (review phase-9)', () => {
+    const prev = logged();
+    useTrips.setState({ trips: [prev], hydrated: true });
+    const id = prev.bookings[0]!.id;
+    const live = (fn: (t: Trip) => Trip) => {
+      act(() => {
+        useTrips.setState({ trips: [fn(useTrips.getState().trips[0]!)] });
+      });
+    };
+    const next = updateBooking(prev, id, { payment: 'card' });
+    useTrips.setState({ trips: [next] });
+    announceLinkedChange(live, linkedChange(prev, next, id));
+    toast()!.action!.onClick();
+    const undo = toast()!.undo!;
+    // Meanwhile the entry was unlinked from the booking.
+    live((t) => ({ ...t, expenses: t.expenses.map((e) => ({ ...e, bookingId: undefined })) }));
+    undo();
+    expect(useTrips.getState().trips[0]!.expenses[0]!.paymentMethod).toBe('card');
+  });
+
   it('"Đổi sang Thẻ" after the entry changed meanwhile overwrites nothing and says so', () => {
     const prev = logged();
     const id = prev.bookings[0]!.id;

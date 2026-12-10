@@ -45,11 +45,14 @@ export function MyLocationButton({
   return (
     <button
       type="button"
-      disabled={!map || locating}
+      // Busy is aria-disabled, not disabled: a disabled button drops keyboard focus to
+      // <body> mid-press (review phase-9).
+      disabled={!map}
+      aria-disabled={locating || undefined}
       aria-label={locating ? 'Đang lấy vị trí' : 'Vị trí của tôi'}
       aria-busy={locating || undefined}
       onClick={() => {
-        if (!map) return;
+        if (!map || locating) return;
         setLocating(true);
         locateOnce()
           .then(
@@ -72,7 +75,7 @@ export function MyLocationButton({
           });
       }}
       style={{ zIndex: Z.mapControl }}
-      className="absolute right-3 top-3 inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-slate-200 bg-white text-brand-800 shadow-md hover:bg-slate-50 disabled:opacity-60"
+      className="absolute right-3 top-3 inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-slate-200 bg-white text-brand-800 shadow-md hover:bg-slate-50 disabled:opacity-60 aria-disabled:opacity-60"
     >
       {locating ? (
         <Loader2 size={20} className="animate-spin" aria-hidden="true" />

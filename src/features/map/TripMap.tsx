@@ -356,11 +356,12 @@ export default function TripMap({
         {basemap !== 'ready' && (
           // A small centred chip that taps pass through: in the "failed" state it never goes
           // away, and a pin in the bottom strip must stay tappable. 2.5 rem kept free on each
-          // side for MapLibre's attribution (i) button (review phase-9).
+          // side for MapLibre's attribution (i) button, and bottom-11 sits above the attribution
+          // text when it is expanded, so the OSM credit is never covered (review phase-9).
           <p
             role="status"
             style={{ zIndex: Z.mapControl }}
-            className="pointer-events-none absolute bottom-3 left-1/2 max-w-[calc(100%-5rem)] -translate-x-1/2 rounded-chip bg-white/95 px-3 py-1.5 text-center text-xs text-slate-700 shadow"
+            className="pointer-events-none absolute bottom-11 left-1/2 max-w-[calc(100%-5rem)] -translate-x-1/2 rounded-chip bg-white/95 px-3 py-1.5 text-center text-xs text-slate-700 shadow"
           >
             {basemap === 'failed'
               ? 'Không tải được nền bản đồ. Các điểm vẫn hiển thị.'
