@@ -3,7 +3,7 @@
  * Review UI-3: TripMap redraw/colour bugs. MapLibre needs WebGL, so both the library and
  * our thin wrapper are replaced by recording fakes — the component logic stays real.
  */
-import { cleanup, render } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Activity } from '../../types/trip';
 import { dayColorHex } from '../itinerary/dayColors';
@@ -140,6 +140,15 @@ describe('TripMap (review UI-3)', () => {
     const live = fake.markers.filter((m) => !m.removed);
     expect(live).toHaveLength(1);
     expect(live[0]!.lngLat).toEqual([107.6, 16.46]);
+  });
+
+  it('shows a visible basemap status until the style loads, then removes it', () => {
+    render(<TripMap {...props} dayIndex={0} activities={[stop(21, 105.8)]} />);
+    expect(screen.getByRole('status').textContent).toMatch(/Đang tải nền bản đồ/);
+    act(() => {
+      for (const fn of fake.handlers.load ?? []) fn();
+    });
+    expect(screen.queryByText(/Đang tải nền bản đồ/)).toBeNull();
   });
 
   it('a route layer added after an early hand-over takes the CURRENT day colour', () => {

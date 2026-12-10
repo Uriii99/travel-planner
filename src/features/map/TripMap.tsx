@@ -51,6 +51,8 @@ export default function TripMap({
 }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<Map | null>(null);
+  // The basemap (tiles) state, shown as a visible status: loading, ready, or failed (points still show).
+  const [basemap, setBasemap] = useState<'loading' | 'ready' | 'failed'>('loading');
   const markers = useRef(
     new globalThis.Map<
       string,
@@ -127,6 +129,7 @@ export default function TripMap({
   useEffect(() => {
     const m = createMap(container.current!, VN_VIEW);
     m.on('load', () => {
+      setBasemap('ready');
       m.addSource(ROUTE_SOURCE, { type: 'geojson', data: routeData(routeRef.current) });
       m.addLayer({
         id: ROUTE_SOURCE,
@@ -144,6 +147,9 @@ export default function TripMap({
       setMap(m);
     });
     whenBasemapSettles(m, () => setMap(m));
+    m.on('error', (e) => {
+      if (!('sourceId' in e) && !m.isStyleLoaded()) setBasemap('failed');
+    });
     const markerMap = markers.current;
     return () => {
       markerMap.clear();
@@ -335,6 +341,16 @@ export default function TripMap({
           className="h-full w-full"
         />
         <MyLocationButton map={map} />
+        {basemap !== 'ready' && (
+          <p
+            role="status"
+            className="absolute bottom-3 left-3 right-3 rounded-chip bg-white/95 px-3 py-2 text-center text-xs text-slate-700 shadow"
+          >
+            {basemap === 'failed'
+              ? 'Không tải được nền bản đồ. Các điểm vẫn hiển thị.'
+              : 'Đang tải nền bản đồ…'}
+          </p>
+        )}
       </div>
       <div ref={icons} hidden>
         {ICON_KEYS.map((key) => {
