@@ -22,7 +22,7 @@ import { menuPlacement, useMenuKeyboard, type MenuPlacement } from '../../lib/us
 import { EmptyState } from '../../components/EmptyState';
 import { InstallHint } from '../../components/InstallHint';
 import { OfflineBar, SyncStatus } from '../../components/SyncStatus';
-import { addDays, daysBetween, formatDateRange, todayInVietnam } from '../../lib/dates';
+import { formatDateRange, todayInVietnam } from '../../lib/dates';
 import { formatVndShort } from '../../lib/money';
 import { linkClick, navigate, tripPath } from '../../lib/router';
 import { getTripPhase } from '../../lib/tripPhase';
@@ -97,15 +97,15 @@ export function TripsPage() {
 
   // GĐ4 utilities. Both insert a trip with brand-new ids (version 1), so it syncs as a
   // creation and can never overwrite or collide with the original.
-  const duplicateOne = (trip: Trip, keep = false, startDate = trip.startDate) => {
+  const duplicateOne = (
+    trip: Trip,
+    keep = false,
+    startDate = trip.startDate,
+    endDate = trip.endDate,
+  ) => {
     let copy = duplicateTrip(trip, undefined, { keepBookingExpenses: keep });
-    if (startDate !== trip.startDate)
-      copy = shiftTripDates(copy, {
-        name: copy.name,
-        startDate,
-        endDate: addDays(startDate, daysBetween(trip.startDate, trip.endDate)),
-        budget: copy.budget,
-      });
+    if (startDate !== trip.startDate || endDate !== trip.endDate)
+      copy = shiftTripDates(copy, { name: copy.name, startDate, endDate, budget: copy.budget });
     insertTrip(copy);
     const kept = keep ? bookingLinkedExpenses(trip).length : 0;
     showToast(`Đã nhân bản “${trip.name}”${kept ? ` (giữ ${kept} khoản ghi chi)` : ''}.`, () =>
@@ -280,8 +280,8 @@ export function TripsPage() {
           key={duplicating.id}
           trip={duplicating}
           onClose={() => setDuplicating(null)}
-          onConfirm={(keep, startDate) => {
-            duplicateOne(duplicating, keep, startDate);
+          onConfirm={(keep, startDate, endDate) => {
+            duplicateOne(duplicating, keep, startDate, endDate);
             setDuplicating(null);
           }}
         />

@@ -3,10 +3,10 @@ import { useState } from 'react';
 import { DateInput } from '../../components/DateInput';
 import { Dialog, labelCls } from '../../components/Dialog';
 import { btnPrimary, btnSecondary, INPUT_CLS } from '../../components/ui';
-import { formatDayMonth } from '../../lib/dates';
+import { addDays, daysBetween, formatDateRange } from '../../lib/dates';
 import { formatVnd } from '../../lib/money';
 import { useTimeFields } from '../../lib/useTimeFields';
-import { bookingLinkedExpenses } from '../../store/tripOps';
+import { bookingLinkedExpenses, daysLostByShift } from '../../store/tripOps';
 import type { Trip } from '../../types/trip';
 
 const MODES = [
@@ -23,8 +23,9 @@ const MODES = [
 ];
 
 /**
- * Nhân bản: pick the copy's start date (the plan days move, bookings and expenses keep
- * their real dates) and, when the trip has linked money, whether to keep it.
+ * Nhân bản: pick the copy's dates (the plan days move, bookings and expenses keep their
+ * real dates) and, when the trip has linked money, whether to keep it. Shortening the
+ * range drops the days past the new end, so that is warned about too.
  */
 export function DuplicateTripDialog({
   trip,
@@ -33,24 +34,28 @@ export function DuplicateTripDialog({
 }: {
   trip: Trip;
   onClose: () => void;
-  onConfirm: (keepBookingExpenses: boolean, startDate: string) => void;
+  onConfirm: (keepBookingExpenses: boolean, startDate: string, endDate: string) => void;
 }) {
+  const span = daysBetween(trip.startDate, trip.endDate);
   const [keep, setKeep] = useState(false);
   const [start, setStart] = useState(trip.startDate);
+  const [end, setEnd] = useState(trip.endDate);
   const [warned, setWarned] = useState(false);
   const times = useTimeFields();
   const linked = bookingLinkedExpenses(trip);
   const linkedSum = linked.reduce((s, e) => s + e.amount, 0);
-  const moved = start !== trip.startDate;
+  const moved = start !== trip.startDate || end !== trip.endDate;
   const hasDated = trip.bookings.length > 0 || trip.expenses.length > 0;
+  const lost = moved ? daysLostByShift(trip, start, end) : [];
+  const needsWarning = moved && (hasDated || lost.length > 0);
 
   const submit = () => {
     if (times.blockSave()) return;
-    if (moved && hasDated && !warned) {
+    if (needsWarning && !warned) {
       setWarned(true);
       return;
     }
-    onConfirm(keep, start);
+    onConfirm(keep, start, end);
   };
 
   return (
@@ -61,31 +66,64 @@ export function DuplicateTripDialog({
           className="flex gap-2 rounded-btn border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
         >
           <TriangleAlert size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
-          <div>
-            <p className="font-medium">Đặt chỗ và khoản chi giữ ngày cũ</p>
-            <p className="mt-1 text-xs text-amber-800">
-              Chỉ lịch trình được dời sang {formatDayMonth(start)}. Vé máy bay, tàu, phòng khách sạn
-              và các khoản chi vẫn ở ngày cũ, nên cần kiểm tra lại trước khi đi.
-            </p>
+          <div className="space-y-1.5">
+            {hasDated && (
+              <p className="text-xs text-amber-800">
+                <span className="font-medium text-amber-900">
+                  Đặt chỗ và khoản chi giữ ngày cũ.
+                </span>{' '}
+                Chỉ lịch trình được dời sang {formatDateRange(start, end)}. Vé máy bay, tàu, phòng
+                khách sạn và các khoản chi vẫn ở ngày cũ, nên cần kiểm tra lại trước khi đi.
+              </p>
+            )}
+            {lost.length > 0 && (
+              <p className="text-xs text-amber-800">
+                <span className="font-medium text-amber-900">
+                  {lost.length} ngày cuối có hoạt động
+                </span>{' '}
+                nằm ngoài khoảng mới sẽ không được chép.
+              </p>
+            )}
           </div>
         </div>
       ) : (
         <>
-          <label htmlFor="dup-start" className={labelCls}>
-            Ngày bắt đầu của bản sao
-          </label>
-          <DateInput
-            id="dup-start"
-            aria-label="Ngày bắt đầu"
-            value={start}
-            onChange={(v) => {
-              setStart(v);
-              setWarned(false);
-            }}
-            onValidityChange={times.track('dup-start')}
-            showWeekday
-            className={INPUT_CLS}
-          />
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="dup-start" className={labelCls}>
+                Ngày bắt đầu
+              </label>
+              <DateInput
+                id="dup-start"
+                aria-label="Ngày bắt đầu"
+                value={start}
+                onChange={(v) => {
+                  setStart(v);
+                  setEnd(addDays(v, span));
+                  setWarned(false);
+                }}
+                onValidityChange={times.track('dup-start')}
+                className={INPUT_CLS}
+              />
+            </div>
+            <div>
+              <label htmlFor="dup-end" className={labelCls}>
+                Ngày kết thúc
+              </label>
+              <DateInput
+                id="dup-end"
+                aria-label="Ngày kết thúc"
+                value={end}
+                min={start}
+                onChange={(v) => {
+                  setEnd(v);
+                  setWarned(false);
+                }}
+                onValidityChange={times.track('dup-end')}
+                className={INPUT_CLS}
+              />
+            </div>
+          </div>
           {linked.length > 0 || trip.bookings.length > 0 ? (
             <fieldset className="mt-4 space-y-2">
               <legend className="sr-only">Chế độ nhân bản</legend>

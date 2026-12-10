@@ -7,7 +7,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BookingsView } from '../bookings/BookingsView';
 import { useAuth } from '../../store/auth';
-import { addBooking, addExpense, createTrip } from '../../store/tripOps';
+import { addActivity, addBooking, addExpense, createTrip } from '../../store/tripOps';
 import { useTrips } from '../../store/trips';
 import { stubDialog, stubMatchMedia } from '../../test/jsdom';
 import type { Trip } from '../../types/trip';
@@ -75,6 +75,40 @@ describe('#72 · "Nhân bản" asks only when booking money would be copied', ()
     expect(copy.days[0]!.date).toBe('2099-04-10');
     expect(copy.bookings[0]!.start).toBe('2099-03-01T14:00');
     expect(copy.expenses[0]!.date).toBe('2099-03-01');
+  });
+
+  it('the end date can be set; a shorter range keeps only the days it covers', () => {
+    useTrips.setState({ trips: [withHotel(false)], hydrated: true });
+    render(<TripsPage />);
+    fireEvent.click(screen.getByRole('button', { name: /Thao tác với “Hà Nội”/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Nhân bản/ }));
+    const dlg = screen.getByRole('dialog');
+    const end = within(dlg).getByLabelText('Ngày kết thúc');
+    fireEvent.change(end, { target: { value: '02/03/2099' } });
+    fireEvent.blur(end);
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Nhân bản' }));
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Nhân bản' }));
+    const copy = useTrips.getState().trips[1]!;
+    expect(copy.endDate).toBe('2099-03-02');
+    expect(copy.days).toHaveLength(2);
+  });
+
+  it('shortening over a day with activities warns that they are not copied', () => {
+    const base = withHotel(false);
+    const t = addActivity(base, base.days[2]!.id, {
+      title: 'Chợ đêm',
+      category: 'food',
+    });
+    useTrips.setState({ trips: [t], hydrated: true });
+    render(<TripsPage />);
+    fireEvent.click(screen.getByRole('button', { name: /Thao tác với “Hà Nội”/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Nhân bản/ }));
+    const dlg = screen.getByRole('dialog');
+    const end = within(dlg).getByLabelText('Ngày kết thúc');
+    fireEvent.change(end, { target: { value: '02/03/2099' } });
+    fireEvent.blur(end);
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Nhân bản' }));
+    expect(within(dlg).getByRole('alert').textContent).toContain('1 ngày cuối có hoạt động');
   });
 
   it('with a booking-linked expense: default keeps no money; the other choice keeps it', () => {
