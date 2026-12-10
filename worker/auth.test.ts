@@ -366,7 +366,9 @@ describe('review security fixes (P1/P2/P4)', () => {
     const e = env();
     const alice = await authedUser(e, 'alice');
     void alice;
-    for (let i = 0; i < 20; i++) {
+    // 8 junk tries from 8 IPs: above USER_LIMIT (5), the threshold a lockout bug would
+    // trip on, yet far fewer password hashes than before (20) — keeps the test fast on a busy machine.
+    for (let i = 0; i < 8; i++) {
       const res = await app.request(
         '/api/auth/login',
         {
