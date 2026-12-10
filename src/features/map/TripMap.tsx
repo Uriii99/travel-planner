@@ -14,6 +14,7 @@ import {
   whenBasemapSettles,
 } from './maplibre';
 import { popupOffset, spiderfy } from './spiderfy';
+import { MyLocationButton } from './MyLocationButton';
 import { dayColorHex } from '../itinerary/dayColors';
 import { STATUS_LABEL } from '../itinerary/categories';
 
@@ -324,14 +325,17 @@ export default function TripMap({
   const skippedDrawn = points.length - onMap;
   return (
     <>
-      <div
-        ref={container}
-        role="region"
-        aria-label={`Bản đồ ngày ${dayIndex + 1}: ${onMap}/${total} điểm có tọa độ${
-          skippedDrawn > 0 ? `, ${skippedDrawn} điểm bỏ qua` : ''
-        }${placedBookings.length > 0 ? `, ${placedBookings.length} đặt chỗ` : ''}`}
-        className="h-full w-full"
-      />
+      <div className="relative h-full w-full">
+        <div
+          ref={container}
+          role="region"
+          aria-label={`Bản đồ ngày ${dayIndex + 1}: ${onMap}/${total} điểm có tọa độ${
+            skippedDrawn > 0 ? `, ${skippedDrawn} điểm bỏ qua` : ''
+          }${placedBookings.length > 0 ? `, ${placedBookings.length} đặt chỗ` : ''}`}
+          className="h-full w-full"
+        />
+        <MyLocationButton map={map} />
+      </div>
       <div ref={icons} hidden>
         {ICON_KEYS.map((key) => {
           const Icon = EVENT_ICON[key];

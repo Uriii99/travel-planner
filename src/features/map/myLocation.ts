@@ -1,0 +1,109 @@
+import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
+
+/** Where the user is, as the browser reports it. Nothing is stored or sent to the server. */
+export type MyPosition = { lng: number; lat: number; accuracy: number };
+
+/**
+ * Why a locate attempt did not give a position. "denied" = the user (or the browser) refused
+ * the permission; "timeout" = no fix in time; "unavailable" = no location service at all.
+ */
+export type LocateError = 'denied' | 'timeout' | 'unavailable';
+
+/** Asked only when the user presses the button — never on page load (no auto-prompt). */
+export const LOCATE_TIMEOUT_MS = 10_000;
+
+/**
+ * One position fix. A cached fix up to a minute old is fine for pointing at a map; no watch,
+ * no tracking, no storage.
+ */
+export function locateOnce(): Promise<MyPosition> {
+  return new Promise((resolve, reject) => {
+    const geo = typeof navigator !== 'undefined' ? navigator.geolocation : undefined;
+    if (!geo) {
+      reject('unavailable' satisfies LocateError);
+      return;
+    }
+    geo.getCurrentPosition(
+      (p) =>
+        resolve({
+          lng: p.coords.longitude,
+          lat: p.coords.latitude,
+          accuracy: p.coords.accuracy,
+        }),
+      (err) =>
+        reject(
+          err.code === err.PERMISSION_DENIED
+            ? 'denied'
+            : err.code === err.TIMEOUT
+              ? 'timeout'
+              : 'unavailable',
+        ),
+      { enableHighAccuracy: false, timeout: LOCATE_TIMEOUT_MS, maximumAge: 60_000 },
+    );
+  });
+}
+
+const SOURCE = 'my-location';
+const ACCURACY_LAYER = 'my-location-accuracy';
+const DOT_LAYER = 'my-location-dot';
+
+/** A circle polygon of `radiusM` metres around a point (the accuracy ring). */
+function circle(lng: number, lat: number, radiusM: number, steps = 48): number[][] {
+  const dLat = radiusM / 111_320;
+  const dLng = radiusM / (111_320 * Math.cos((lat * Math.PI) / 180));
+  return Array.from({ length: steps + 1 }, (_, i) => {
+    const a = (i / steps) * 2 * Math.PI;
+    return [lng + dLng * Math.cos(a), lat + dLat * Math.sin(a)];
+  });
+}
+
+/**
+ * Draw the position as a dot plus an accuracy ring on the map, and centre the view on it.
+ * Idempotent: the source and layers are created once, then only their data changes.
+ */
+export function showMyPosition(m: MapLibreMap, p: MyPosition) {
+  const data = {
+    type: 'FeatureCollection' as const,
+    features: [
+      {
+        type: 'Feature' as const,
+        properties: { kind: 'accuracy' },
+        geometry: {
+          type: 'Polygon' as const,
+          coordinates: [circle(p.lng, p.lat, Math.max(p.accuracy, 5))],
+        },
+      },
+      {
+        type: 'Feature' as const,
+        properties: { kind: 'dot' },
+        geometry: { type: 'Point' as const, coordinates: [p.lng, p.lat] },
+      },
+    ],
+  };
+  const src = m.getSource(SOURCE) as GeoJSONSource | undefined;
+  if (src) {
+    src.setData(data);
+  } else {
+    m.addSource(SOURCE, { type: 'geojson', data });
+    m.addLayer({
+      id: ACCURACY_LAYER,
+      type: 'fill',
+      source: SOURCE,
+      filter: ['==', ['get', 'kind'], 'accuracy'],
+      paint: { 'fill-color': '#2563eb', 'fill-opacity': 0.12 },
+    });
+    m.addLayer({
+      id: DOT_LAYER,
+      type: 'circle',
+      source: SOURCE,
+      filter: ['==', ['get', 'kind'], 'dot'],
+      paint: {
+        'circle-radius': 7,
+        'circle-color': '#2563eb',
+        'circle-stroke-width': 2.5,
+        'circle-stroke-color': '#ffffff',
+      },
+    });
+  }
+  m.easeTo({ center: [p.lng, p.lat], zoom: Math.max(m.getZoom(), 15) });
+}
