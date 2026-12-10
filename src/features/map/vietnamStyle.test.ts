@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ARCHIPELAGO_AREAS,
+  BASEMAP_STYLE_URL,
   SOVEREIGNTY_LABEL_SOURCE,
   SOVEREIGNTY_LABELS,
   VI_NAME,
@@ -154,5 +155,12 @@ describe('vietnamizeStyle', () => {
     expect(input.layers).toHaveLength(7);
     expect((input.layers[4] as unknown as LooseLayer).layout['text-field']).toBe(nameField);
     expect(input.sources[SOVEREIGNTY_LABEL_SOURCE]).toBeUndefined();
+  });
+});
+
+// Visual basemap choice (issue: closer to Google Maps look). Same schema, same Vietnamese rules.
+describe('basemap style', () => {
+  it('uses the OpenFreeMap bright style (free, no key)', () => {
+    expect(BASEMAP_STYLE_URL).toBe('https://tiles.openfreemap.org/styles/bright');
   });
 });

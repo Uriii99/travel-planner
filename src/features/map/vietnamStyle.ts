@@ -6,10 +6,11 @@ type Expr = unknown[];
 
 /**
  * Free vector basemap (OpenStreetMap data), no key or usage limits; attribution comes with it.
- * "positron" is a light, low-detail style: the numbered markers and route line stand out,
- * which is all this map is for (turn-by-turn is left to Google Maps).
+ * "bright" is a colourful general-purpose style (parks, water, road classes and POIs in
+ * distinct colours), closer to what people read on Google Maps / VietMap than the grey
+ * "positron". Same OpenMapTiles schema, so the Vietnamese label rules still apply.
  */
-export const BASEMAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
+export const BASEMAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/bright';
 
 /** Vietnamese name first, then the romanised name, then the local one. */
 export const VI_NAME: Expr = [
