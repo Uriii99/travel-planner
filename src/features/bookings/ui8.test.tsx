@@ -363,6 +363,21 @@ describe('review PR #55', () => {
     window.history.replaceState(null, '', '/');
   });
 
+  // Review PR #75: the first pull is done but a later push was refused (426): the trip may be
+  // on another device, so "not found" would hide the update. No toast, no redirect.
+  it('a trip link while the app is outdated shows the update message, no "not found" redirect', async () => {
+    window.history.replaceState(null, '', '/trip/not-here-yet');
+    useTrips.setState({ trips: [], hydrated: true });
+    useSync.setState({ pulling: false, pulled: true, mustUpdate: true });
+    render(<TripPage id="not-here-yet" />);
+    expect(screen.getByText(/Cần cập nhật ứng dụng để tải kế hoạch này/)).toBeDefined();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(window.location.pathname).toBe('/trip/not-here-yet');
+    expect(useToast.getState().toast).toBeNull();
+    useSync.setState({ mustUpdate: false });
+    window.history.replaceState(null, '', '/');
+  });
+
   // Review PR #70 round 4: the server listed it, only fetching it failed — not gone.
   it('a trip the pull could not fetch says it could not load, no redirect', () => {
     window.history.replaceState(null, '', '/trip/not-here-yet');
