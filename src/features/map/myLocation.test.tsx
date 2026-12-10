@@ -1,0 +1,83 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MyLocationButton } from './MyLocationButton';
+import { locateOnce } from './myLocation';
+import { useToast } from '../../store/toast';
+
+type Geo = {
+  getCurrentPosition: ReturnType<typeof vi.fn>;
+};
+const CODES = { PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 };
+
+function stubGeo(impl: (ok: (p: unknown) => void, err: (e: unknown) => void) => void): Geo {
+  const geo: Geo = {
+    getCurrentPosition: vi.fn((ok, err) => impl(ok, err)),
+  };
+  Object.defineProperty(navigator, 'geolocation', { value: geo, configurable: true });
+  return geo;
+}
+const fail = (code: number) => (_ok: unknown, err: (e: unknown) => void) =>
+  err({ code, ...CODES, PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 });
+
+beforeEach(() => {
+  useToast.setState({ toast: null });
+});
+
+afterEach(() => {
+  cleanup();
+  Object.defineProperty(navigator, 'geolocation', { value: undefined, configurable: true });
+});
+
+describe('locateOnce', () => {
+  it('resolves with lng, lat and accuracy of one fix', async () => {
+    stubGeo((ok) => ok({ coords: { longitude: 107.5, latitude: 16.46, accuracy: 25 } }));
+    await expect(locateOnce()).resolves.toEqual({ lng: 107.5, lat: 16.46, accuracy: 25 });
+  });
+
+  it.each([
+    ['PERMISSION_DENIED', 'denied'],
+    ['TIMEOUT', 'timeout'],
+    ['POSITION_UNAVAILABLE', 'unavailable'],
+  ] as const)('maps %s to "%s"', async (name, expected) => {
+    stubGeo(fail(CODES[name]));
+    await expect(locateOnce()).rejects.toBe(expected);
+  });
+
+  it('is "unavailable" when the browser has no location service', async () => {
+    Object.defineProperty(navigator, 'geolocation', { value: undefined, configurable: true });
+    await expect(locateOnce()).rejects.toBe('unavailable');
+  });
+
+  it('asks for a single fix with a timeout and no continuous watch', async () => {
+    const geo = stubGeo((ok) => ok({ coords: { longitude: 1, latitude: 2, accuracy: 3 } }));
+    await locateOnce();
+    expect(geo.getCurrentPosition).toHaveBeenCalledTimes(1);
+    expect(geo.getCurrentPosition.mock.calls[0]![2]).toMatchObject({ timeout: 10_000 });
+  });
+});
+
+describe('MyLocationButton', () => {
+  it('does not ask for the position when it only renders (no auto-prompt)', () => {
+    const geo = stubGeo(() => {});
+    render(<MyLocationButton map={null} />);
+    expect(geo.getCurrentPosition).not.toHaveBeenCalled();
+  });
+
+  it('shows a toast with browser-settings guidance when permission is denied', async () => {
+    stubGeo(fail(CODES.PERMISSION_DENIED));
+    const map = {} as never;
+    render(<MyLocationButton map={map} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Vị trí của tôi' }));
+    await waitFor(() => expect(useToast.getState().toast?.message).toMatch(/cài đặt trình duyệt/));
+  });
+
+  it('keeps the current view and says so on timeout', async () => {
+    stubGeo(fail(CODES.TIMEOUT));
+    render(<MyLocationButton map={{} as never} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Vị trí của tôi' }));
+    await waitFor(() =>
+      expect(useToast.getState().toast?.message).toMatch(/Giữ nguyên khung bản đồ/),
+    );
+  });
+});

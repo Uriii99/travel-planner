@@ -1,0 +1,43 @@
+import { Loader2, LocateFixed } from 'lucide-react';
+import { useState } from 'react';
+import type { Map as MapLibreMap } from 'maplibre-gl';
+import { showToast } from '../../store/toast';
+import { locateOnce, showMyPosition, type LocateError } from './myLocation';
+
+const MESSAGE: Record<LocateError, string> = {
+  denied:
+    'Chưa cho phép xem vị trí. Bật quyền vị trí cho trang này trong cài đặt trình duyệt rồi thử lại.',
+  timeout: 'Chưa lấy được vị trí. Giữ nguyên khung bản đồ — thử lại sau ít phút.',
+  unavailable: 'Thiết bị không lấy được vị trí.',
+};
+
+/**
+ * "Vị trí của tôi": asks for the position only on a press, shows it on the map, and says why
+ * it could not. The button is a real button (keyboard, screen reader) with a 44 px target.
+ */
+export function MyLocationButton({ map }: { map: MapLibreMap | null }) {
+  const [locating, setLocating] = useState(false);
+  return (
+    <button
+      type="button"
+      disabled={!map || locating}
+      aria-label={locating ? 'Đang lấy vị trí' : 'Vị trí của tôi'}
+      aria-busy={locating || undefined}
+      onClick={() => {
+        if (!map) return;
+        setLocating(true);
+        locateOnce()
+          .then((p) => showMyPosition(map, p))
+          .catch((e: LocateError) => showToast(MESSAGE[e] ?? MESSAGE.unavailable))
+          .finally(() => setLocating(false));
+      }}
+      className="absolute right-3 top-3 inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-slate-200 bg-white text-brand-800 shadow-md hover:bg-slate-50 disabled:opacity-60"
+    >
+      {locating ? (
+        <Loader2 size={20} className="animate-spin" aria-hidden="true" />
+      ) : (
+        <LocateFixed size={20} aria-hidden="true" />
+      )}
+    </button>
+  );
+}
