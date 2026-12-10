@@ -168,6 +168,32 @@ describe('#72 · "Nhân bản" dialog: dates, keep mode only with booking money,
     expect(text).not.toContain('khoản chi');
   });
 
+  it('a copy longer than the trip limit cannot be duplicated', () => {
+    useTrips.setState({ trips: [withHotel(false)], hydrated: true });
+    render(<TripsPage />);
+    fireEvent.click(screen.getByRole('button', { name: /Thao tác với “Hà Nội”/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Nhân bản/ }));
+    const dlg = screen.getByRole('dialog');
+    const end = within(dlg).getByLabelText('Ngày kết thúc');
+    fireEvent.change(end, { target: { value: '30/06/2099' } });
+    fireEvent.blur(end);
+    expect(within(dlg).getByRole('alert').textContent).toContain('Kế hoạch tối đa 60 ngày');
+    expect(within(dlg).getByRole('button', { name: 'Nhân bản' })).toHaveProperty('disabled', true);
+    expect(useTrips.getState().trips).toHaveLength(1);
+  });
+
+  it('an untouched copy with a booking already outside the trip duplicates at once', () => {
+    let t = createTrip({ name: 'Hà Nội', startDate: '2099-03-01', endDate: '2099-03-03' });
+    t = addBooking(t, { type: 'bus', title: 'Xe', start: '2099-02-27T10:00' });
+    useTrips.setState({ trips: [t], hydrated: true });
+    render(<TripsPage />);
+    fireEvent.click(screen.getByRole('button', { name: /Thao tác với “Hà Nội”/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Nhân bản/ }));
+    const dlg = screen.getByRole('dialog');
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Nhân bản' }));
+    expect(useTrips.getState().trips).toHaveLength(2);
+  });
+
   it('the shift option appears only when the start date moves', () => {
     useTrips.setState({ trips: [withHotel(true)], hydrated: true });
     render(<TripsPage />);

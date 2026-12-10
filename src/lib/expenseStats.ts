@@ -1,6 +1,6 @@
 import { spreadAll } from './bookingSpread';
 import { daysBetween } from './dates';
-import { knownCategory } from '../features/expenses/categories';
+import { knownCategory } from './expenseCategory';
 import { expenseGroup, groupTotals, type GroupTotals } from './expenseGroups';
 import type { Activity, Expense, ExpenseCategory, PaymentMethod } from '../types/trip';
 

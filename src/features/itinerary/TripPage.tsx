@@ -215,7 +215,9 @@ export function TripPage({ id }: { id: string }) {
     // and say "not found" only if it is still missing (review PR #70 round 6).
     let cancelled = false;
     void syncNow().then(() => {
-      if (cancelled || useTrips.getState().trips.some((t) => t.id === id)) return;
+      // An app update is needed: sync did not run, so "not found" would hide the real cause.
+      if (cancelled || useSync.getState().mustUpdate) return;
+      if (useTrips.getState().trips.some((t) => t.id === id)) return;
       // Also the answer for a mistyped link to a trip that never existed (review PR #70).
       showToast('Không tìm thấy kế hoạch này trên tài khoản của bạn');
       navigate('/', { replace: true });
@@ -225,9 +227,9 @@ export function TripPage({ id }: { id: string }) {
     };
   }, [trip, pulled, id]);
   if (!trip) {
-    if (pulled) return null;
+    if (pulled && !mustUpdate) return null;
     // Retried by sync on reconnect / "Đồng bộ ngay": the trip appears or the redirect runs.
-    return cannotPull ? (
+    return cannotPull || mustUpdate ? (
       <NotFound
         message={
           mustUpdate

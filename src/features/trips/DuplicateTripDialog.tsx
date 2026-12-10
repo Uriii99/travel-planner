@@ -7,6 +7,7 @@ import { addDays, daysBetween, formatDateRange } from '../../lib/dates';
 import { formatVnd } from '../../lib/money';
 import { bookingOutsideTrip } from '../../lib/tripRange';
 import { useTimeFields } from '../../lib/useTimeFields';
+import { validateTripInput } from '../../lib/tripValidation';
 import { bookingLinkedExpenses, daysLostByShift, moveBookingDates } from '../../store/tripOps';
 import type { Trip } from '../../types/trip';
 
@@ -61,17 +62,26 @@ export function DuplicateTripDialog({
   const hasDated = trip.bookings.length > 0;
   const offset = daysBetween(trip.startDate, start);
   const doShift = startMoved && hasDated && shiftBookings;
+  const invalid = validateTripInput({
+    name: trip.name,
+    startDate: start,
+    endDate: end,
+    budget: trip.budget,
+  });
   const bookings = doShift ? trip.bookings.map((b) => moveBookingDates(b, offset)) : trip.bookings;
-  const outside = bookings.filter((b) =>
-    bookingOutsideTrip({ startDate: start, endDate: end }, b),
-  ).length;
+  // Only what the new dates move out of the range is a warning, not what was already outside.
+  const outside = moved
+    ? bookings.filter((b) => bookingOutsideTrip({ startDate: start, endDate: end }, b)).length
+    : 0;
   const copiedMoney = keep ? linked : [];
-  const outsideMoney = copiedMoney.filter((e) => {
-    const first = doShift ? addDays(e.date, offset) : e.date;
-    // A spread entry (a hotel, per night) also covers its later days (review PR #75).
-    const last = addDays(first, (e.spreadDays ?? 1) - 1);
-    return first < start || last > end;
-  }).length;
+  const outsideMoney = moved
+    ? copiedMoney.filter((e) => {
+        const first = doShift ? addDays(e.date, offset) : e.date;
+        // A spread entry (a hotel, per night) also covers its later days (review PR #75).
+        const last = addDays(first, (e.spreadDays ?? 1) - 1);
+        return first < start || last > end;
+      }).length
+    : 0;
   const lost = moved ? daysLostByShift(trip, start, end) : [];
   // Without the shift, an activity named like a booking lands on the new date while the
   // booking stays on the old one: the same ride then shows twice.
@@ -87,7 +97,7 @@ export function DuplicateTripDialog({
     (startMoved && hasDated) || lost.length > 0 || outside > 0 || outsideMoney > 0;
 
   const submit = () => {
-    if (times.blockSave()) return;
+    if (invalid || times.blockSave()) return;
     if (needsWarning && !warned) {
       setWarned(true);
       return;
@@ -194,6 +204,11 @@ export function DuplicateTripDialog({
               />
             </div>
           </div>
+          {invalid && (
+            <p role="alert" className="mt-2 text-xs font-medium text-red-600">
+              {invalid}
+            </p>
+          )}
           {startMoved && hasDated && (
             <label className="mt-3 flex cursor-pointer gap-2.5 rounded-btn border border-slate-200 p-3">
               <input
@@ -273,7 +288,7 @@ export function DuplicateTripDialog({
         >
           {warned ? 'Quay lại' : 'Hủy'}
         </button>
-        <button type="button" onClick={submit} className={btnPrimary}>
+        <button type="button" onClick={submit} disabled={!!invalid} className={btnPrimary}>
           Nhân bản
         </button>
       </div>

@@ -86,6 +86,19 @@ export function DateInput({
   // A new value (picker, "Gán ngày", a date dragged by another field) is a valid one.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => onValidityChange?.(true), [value]);
+  // A new `min` (say the start date moved) can make the typed date valid again: recheck it.
+  useEffect(() => {
+    if (!bad) return;
+    const iso = parseDateVi(draft, autoText.current === draft);
+    if (!iso) return;
+    if (min && iso < min) setErr(`Ngày phải từ ${formatDateVi(min)} trở đi`);
+    else {
+      setBad(false);
+      setErr('');
+      onValidityChange?.(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [min]);
 
   const commit = () => {
     if (!draft.trim()) {

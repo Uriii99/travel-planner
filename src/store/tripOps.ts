@@ -84,8 +84,9 @@ export function moveBookingDates(b: Booking, n: number): Booking {
 }
 
 /**
- * A copy's bookings and kept expenses moved by n days, together with its plan days (the
- * same offset as the start date change) — so a ride stays on the same day as its activity.
+ * A copy's bookings and kept expenses moved by n days. It does NOT touch trip.days: the
+ * plan days move separately (shiftTripDates), by the same offset, so a ride stays on the
+ * day of its activity.
  */
 export function moveBookingsAndExpenses(trip: Trip, n: number): Trip {
   return {

@@ -478,23 +478,29 @@ describe('API hardening', () => {
 });
 
 describe('#74 · trip calls from a build older than the data (426)', () => {
-  it('GET /api/trips without x-data-version is refused with upgrade', async () => {
+  it('a build sent before the header existed (no x-data-version) is not refused', async () => {
     const res = await app.request(
       '/api/trips',
       { headers: { cookie: await authCookie() } },
       okEnv(),
     );
-    expect(res.status).toBe(426);
-    expect(await res.json()).toEqual({ error: 'upgrade' });
+    expect(res.status).not.toBe(426);
   });
 
-  it('a build below the minimum is refused, one at or above it is not', async () => {
+  it('a version below the minimum, or a header that is not a number, is refused with upgrade', async () => {
     const old = await app.request(
       '/api/trips',
       { headers: { cookie: await authCookie(), 'x-data-version': '0' } },
       okEnv(),
     );
     expect(old.status).toBe(426);
+    expect(await old.json()).toEqual({ error: 'upgrade' });
+    const junk = await app.request(
+      '/api/trips',
+      { headers: { cookie: await authCookie(), 'x-data-version': 'abc' } },
+      okEnv(),
+    );
+    expect(junk.status).toBe(426);
     const now = await app.request(
       '/api/trips',
       { headers: { cookie: await authCookie(), 'x-data-version': '1' } },

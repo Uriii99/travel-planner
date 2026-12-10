@@ -32,9 +32,7 @@ export const EXPENSE_CATEGORY_LABEL: Record<ExpenseCategory, string> = {
 
 export const EXPENSE_CATEGORIES = Object.keys(EXPENSE_CATEGORY_LABEL) as ExpenseCategory[];
 
-/** A category this build does not know (a newer build's) draws as "other", never a crash (#74). */
-export const knownCategory = (c: string): ExpenseCategory =>
-  (EXPENSE_CATEGORIES as string[]).includes(c) ? (c as ExpenseCategory) : 'other';
+export { knownCategory } from '../../lib/expenseCategory';
 
 export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
   cash: 'Tiền mặt',

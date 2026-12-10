@@ -199,8 +199,11 @@ app.use(async (c, next) => {
 // is not signed out by it.
 app.use(async (c, next) => {
   if (!/^\/api\/trips(\/|$)/.test(c.req.path)) return next();
-  if (!(Number(c.req.header('x-data-version')) >= MIN_CLIENT_DATA_VERSION))
-    return c.json({ error: 'upgrade' }, 426);
+  // A build sent before the header existed has no version: it counts as 1, so deploying this
+  // does not refuse the builds already open. A header that is present but not a number is refused.
+  const sent = c.req.header('x-data-version');
+  const version = sent === undefined ? 1 : Number(sent);
+  if (!(version >= MIN_CLIENT_DATA_VERSION)) return c.json({ error: 'upgrade' }, 426);
   await next();
 });
 

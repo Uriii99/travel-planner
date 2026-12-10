@@ -474,6 +474,34 @@ describe('<DateInput> says why a typed date is refused (#71)', () => {
     expect(field().hasAttribute('aria-describedby')).toBe(false);
   });
 
+  it('a new min that the typed date satisfies clears the error and the guard', () => {
+    const onValidityChange = vi.fn();
+    const { rerender } = render(
+      <DateInput
+        aria-label="Ngày"
+        value="2026-08-08"
+        min="2026-08-12"
+        onChange={() => {}}
+        onValidityChange={onValidityChange}
+      />,
+    );
+    fireEvent.change(field(), { target: { value: '10/08/2026' } });
+    fireEvent.blur(field());
+    expect(screen.getByText('Ngày phải từ 12/08/2026 trở đi')).toBeDefined();
+    rerender(
+      <DateInput
+        aria-label="Ngày"
+        value="2026-08-08"
+        min="2026-08-08"
+        onChange={() => {}}
+        onValidityChange={onValidityChange}
+      />,
+    );
+    expect(screen.queryByText(/Ngày phải từ/)).toBeNull();
+    expect(field().getAttribute('aria-invalid')).toBeNull();
+    expect(onValidityChange).toHaveBeenLastCalledWith(true);
+  });
+
   it('clearing an optional date is valid', () => {
     const onValidityChange = vi.fn();
     render(
