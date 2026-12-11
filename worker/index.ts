@@ -2,7 +2,13 @@ import { Hono } from 'hono';
 import { secureHeaders } from 'hono/secure-headers';
 import { z } from 'zod';
 import { placesFromPhoton, photonSearchUrl } from '../src/lib/geo';
-import { goongPlaces, vietmapPlaces, type Answer } from './geo/providers';
+import {
+  GOONG_MIN_MS,
+  goongPlaces,
+  VIETMAP_MIN_MS,
+  vietmapPlaces,
+  type Answer,
+} from './geo/providers';
 import {
   coordsFromPlaceHtml,
   isGoogleMapsUrl,
@@ -913,22 +919,23 @@ function metresApart(a: Place, b: Place): number {
   return Math.hypot(x, y) * 6_371_000;
 }
 
-/** The same place twice: the same point (5 decimals); or within 15 m, by distance — not
- *  rounded cells, which split two points either side of a boundary: VietMap / Goong and
+/** Points this close are one spot: when judging "sure" whatever their names — two sources
+ *  spell one shop differently ("Cà Phê Tùng" / "Tung Cafe") or place it 10–20 m apart, and
+ *  a chain's other branch is never this close — and, for suggestions, when their names
+ *  agree (isTwin: two different shops in one building stay pickable) (review #92). */
+const SAME_SPOT_M = 30;
+
+/** The same place twice: the same point (5 decimals); or within SAME_SPOT_M, by distance —
+ *  not rounded cells, which split two points either side of a boundary: VietMap / Goong and
  *  Photon place one spot a few metres apart (review #92) — with one name holding the
  *  other's whole words, or one of them only an address (VietMap's place with no name). */
 const isTwin = (k: Place, p: Place) =>
   (k.lat.toFixed(5) === p.lat.toFixed(5) && k.lng.toFixed(5) === p.lng.toFixed(5)) ||
-  (metresApart(k, p) <= 15 &&
+  (metresApart(k, p) <= SAME_SPOT_M &&
     (hasWords(fold(k.name), fold(p.name)) ||
       hasWords(fold(p.name), fold(k.name)) ||
       k.name === k.address ||
       p.name === p.address));
-
-/** Points this close are one spot when judging "sure", whatever their names: two sources
- *  spell one shop differently ("Cà Phê Tùng" / "Tung Cafe") or place it 10–20 m apart, and
- *  a chain's other branch is never this close (review #92). */
-const SAME_SPOT_M = 30;
 
 /** Each spot once: one place from two sources is never "two places fit" (review #92). */
 function onePerPlace(list: Place[]): Place[] {
@@ -979,7 +986,7 @@ function topHitMatch(
 async function locateByText(
   url: string,
   budget: Deadline,
-  env: Bindings,
+  env: Bindings & { defer?: (p: Promise<unknown>) => void },
   stop: AbortSignal,
   /** Settles once the page step is done: VietMap / Goong wait for it — a pin there makes
    *  their billed requests pointless (stop then aborts). Photon, free, runs at once. */
@@ -1058,8 +1065,10 @@ async function locateByText(
                 });
               },
               strict: () => true,
+              // Not for running out of time (a slow page, a slow D1): the next variant has
+              // its own window, so VietMap is asked there again (review #92).
               onFail: () => {
-                vietmapBusy = true;
+                if (vnShare.left() >= VIETMAP_MIN_MS) vietmapBusy = true;
               },
             },
           ]),
@@ -1085,7 +1094,7 @@ async function locateByText(
               // Results in other towns rule out no branch here: only the town's count.
               strict: (answer: Place[]) => answer.filter(inLinkTown).length <= 1,
               onFail: () => {
-                goongAsked = true;
+                if (vnShare.left() >= GOONG_MIN_MS) goongAsked = true; // same
               },
             },
           ]
@@ -1265,7 +1274,7 @@ app.get('/geo/resolve', async (c) => {
   const pageDone = pageWait.then((p) => {
     if (p && p !== PAGE_UNANSWERED) stopText.abort();
   });
-  const textWait = locateByText(url, budget, c.env, stopText.signal, pageDone);
+  const textWait = locateByText(url, budget, { ...c.env, defer }, stopText.signal, pageDone);
   const page = await pageWait;
   const pagePlace = page === PAGE_UNANSWERED ? null : page;
   if (pagePlace) {

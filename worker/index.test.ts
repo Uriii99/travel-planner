@@ -1123,22 +1123,21 @@ describe('GET /api/geo/resolve — VietMap → Goong → Photon (review #92)', (
   });
 
   it("Photon's sure answer is not kept waiting behind a slow VietMap", async () => {
-    let vietmapAborted = false;
+    let vietmapAbort: string | undefined;
     route((url, signal) => {
       if (url.includes('vietmap'))
         return new Promise<Response>((_, reject) =>
           signal?.addEventListener('abort', () => {
-            vietmapAborted = true;
+            vietmapAbort = (signal.reason as Error).name;
             reject(signal.reason);
           }),
         );
       return url.includes('photon') ? photonHit('Win Villa Coffee', 11.94, 108.45) : empty(url);
     });
-    const start = Date.now();
     const body = (await (await resolveWith(geoEnv(), WIN)).json()) as { place?: unknown };
     expect(body.place).toBeDefined();
-    expect(Date.now() - start).toBeLessThan(1100); // not VietMap's 1.2 s window
-    expect(vietmapAborted).toBe(true);
+    // Cut short (AbortError), not left to run out its window (TimeoutError): no wall clock.
+    expect(vietmapAbort).toBe('AbortError');
   });
 
   it('VietMap unanswered once (outage) is not asked again in the same paste', async () => {
@@ -1325,5 +1324,49 @@ describe('GET /api/geo/resolve — VietMap → Goong → Photon (review #92)', (
     expect(body.candidates).toContainEqual(
       expect.objectContaining({ name: 'Meek Home', lat: 11.938 }),
     );
+  });
+
+  it('a slow page that runs VietMap out of time on one variant does not drop it for the paste', async () => {
+    const SLOW =
+      'https://www.google.com/maps/place/Meek+Home/?q=Meek+Home,+44+Khe+Sanh,+%C4%90%C3%A0+L%E1%BA%A1t';
+    const m = route(async (url) => {
+      if (url.startsWith('https://www.google.com/maps/place/')) {
+        await new Promise((r) => setTimeout(r, 2100)); // past the page's 2 s: unanswered
+        return new Response('<html>no pin</html>', { headers: { 'content-type': 'text/html' } });
+      }
+      return empty(url);
+    });
+    expect((await resolveWith(geoEnv(), SLOW)).status).toBe(200);
+    // The address variant had < 600 ms left for VietMap; a name variant still asks it.
+    expect(calls(m, 'vietmap').length).toBeGreaterThan(0);
+  }, 15_000);
+
+  it('one place from two sources 20 m apart under one name is offered once', async () => {
+    const CHAIN =
+      'https://maps.google.com/?q=Highlands+Coffee,+%C4%90%C3%A0+L%E1%BA%A1t&ftid=0x1:0x3';
+    const branch = vietmapHit(
+      'Highlands Coffee',
+      'Highlands Coffee, Phường 1, Đà Lạt',
+      11.94,
+      108.44,
+    );
+    route((url) => {
+      if (url.includes('vietmap')) return branch(url);
+      if (url.includes('photon'))
+        return Response.json({
+          features: [11.94018, 11.96].map((lat) => ({
+            type: 'Feature',
+            geometry: { type: 'Point', coordinates: [108.44, lat] },
+            properties: { name: 'Highlands Coffee', city: 'Đà Lạt' },
+          })),
+        });
+      return empty(url);
+    });
+    const body = (await (await resolveWith(geoEnv(), CHAIN)).json()) as {
+      place?: unknown;
+      candidates?: unknown[];
+    };
+    expect(body.place).toBeUndefined();
+    expect(body.candidates).toHaveLength(2); // 11.94 / 11.94018 (20 m) once, 11.96 apart
   });
 });

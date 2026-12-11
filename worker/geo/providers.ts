@@ -16,7 +16,13 @@ import type { Place } from '../../src/types/trip';
  *  'busy' and null both mean a better answer may come later: the run's answer is then kept
  *  a day, not 30 (review #92). */
 export type Answer = Place[] | 'skip' | 'busy' | null;
-type Env = { DB?: D1Database; VIETMAP_API_KEY?: string; GOONG_API_KEY?: string };
+type Env = {
+  DB?: D1Database;
+  VIETMAP_API_KEY?: string;
+  GOONG_API_KEY?: string;
+  /** Keeps work alive after the response (waitUntil): a late refund (review #92). */
+  defer?: (p: Promise<unknown>) => void;
+};
 
 /** Goong is sent only with at least this much time left: a request that times out is
  *  still billed (review #92). */
@@ -100,12 +106,14 @@ async function reserve(
   period: string,
   cap: number,
   time: Clock,
+  defer: Env['defer'],
   n = 1,
 ): Promise<boolean> {
   const taken = takeQuota(db, provider, period, cap, n);
   const ok = await inTime(taken, time.left(), false);
-  if (!ok)
-    void taken.then((got) => {
+  if (!ok) {
+    // Kept alive past the response (waitUntil): the write may land after it.
+    const late = taken.then((got) => {
       if (!got) return; // refused, or failed: nothing was taken
       if (!slowLogged) {
         slowLogged = true;
@@ -113,6 +121,8 @@ async function reserve(
       }
       return refundQuota(db, provider, [period], n);
     });
+    defer?.(late);
+  }
   return ok;
 }
 
@@ -159,6 +169,18 @@ async function getJson(
  *  that changes, not an outage — the run is not made partial by it (review #92). */
 const REFUSED = new Set([401, 402, 403, 429]);
 
+const keyLogged = new Set<string>();
+/** 'busy' for a refusal; a 401/403 (wrong or revoked key — or a spent Trial, which cannot be
+ *  told apart) is logged once per isolate and provider, so a bad key does not fail
+ *  silently (review #92). Other statuses: not answered (null). */
+function refusal(provider: string, status: number): 'busy' | null {
+  if ((status === 401 || status === 403) && !keyLogged.has(provider)) {
+    keyLogged.add(provider);
+    console.warn(`${provider} refused the key (HTTP ${status}): check the key or its plan`);
+  }
+  return REFUSED.has(status) ? 'busy' : null;
+}
+
 /** A coordinate from a provider: a finite number, never "" → 0 or NaN (review #92). */
 const coord = (v: unknown): number =>
   typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
@@ -185,7 +207,7 @@ export async function vietmapPlaces(query: string, env: Env, time: Clock): Promi
   // better answer may come later — busy, not skip (review #92).
   if (time.left() < VIETMAP_MIN_MS) return 'busy';
   const d = day();
-  if (!(await reserve(env.DB, 'vietmap', d, VIETMAP_DAILY_CAP, time, 2))) return 'busy';
+  if (!(await reserve(env.DB, 'vietmap', d, VIETMAP_DAILY_CAP, time, env.defer, 2))) return 'busy';
   // The signal only now, after the D1 write, and only with enough time left (review #92).
   const signal = time.left() >= VIETMAP_MIN_MS ? time.signal() : null;
   if (!signal) {
@@ -218,7 +240,7 @@ async function vietmapLookup(
     signal,
   );
   if (hits === null) return null;
-  if (typeof hits === 'number') return REFUSED.has(hits) ? 'busy' : null;
+  if (typeof hits === 'number') return refusal('vietmap', hits);
   // A 200 that is not a list is the Trial's error object: refused, not a crash (review #92).
   if (!Array.isArray(hits.body)) return 'busy';
   const top = hits.body.find((h) => isObject(h) && typeof h.ref_id === 'string' && h.ref_id);
@@ -230,7 +252,7 @@ async function vietmapLookup(
     signal,
   );
   if (got === null) return null;
-  if (typeof got === 'number') return REFUSED.has(got) ? 'busy' : null;
+  if (typeof got === 'number') return refusal('vietmap', got);
   const p = got.body;
   if (!isObject(p)) return 'busy'; // a malformed reply is no real "nothing here" (review #92)
   const lat = coord(p.lat);
@@ -253,8 +275,8 @@ export async function goongPlaces(query: string, env: Env, time: Clock): Promise
   const m = month();
   // The month first: it is the cap usually reached, and a full month then never holds a
   // day use that another paste could have been refused on (review #92).
-  if (!(await reserve(env.DB, 'goong', m, GOONG_MONTHLY_CAP, time))) return 'busy';
-  if (!(await reserve(env.DB, 'goong', d, GOONG_DAILY_CAP, time))) {
+  if (!(await reserve(env.DB, 'goong', m, GOONG_MONTHLY_CAP, time, env.defer))) return 'busy';
+  if (!(await reserve(env.DB, 'goong', d, GOONG_DAILY_CAP, time, env.defer))) {
     await refund(env.DB, 'goong', [m], time); // the day refused: the month is not charged
     return 'busy';
   }
@@ -271,7 +293,7 @@ export async function goongPlaces(query: string, env: Env, time: Clock): Promise
   );
   // Sent = counted, whatever came back (timeout, 4xx/5xx, a broken body): never given back,
   // so requests sent can never pass the caps, however Goong bills its errors.
-  if (typeof res === 'number') return REFUSED.has(res) ? 'busy' : null;
+  if (typeof res === 'number') return refusal('goong', res);
   if (res === null) return null;
   const results = isObject(res.body) ? res.body.results : undefined;
   // No `results` list (e.g. a 200 carrying an error object): not a real "nothing here".

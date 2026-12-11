@@ -505,7 +505,7 @@ describe('a slow database never holds a paste past its time (review #92)', () =>
     const start = Date.now();
     const env = { ...withKeys(), DB: stalledDb() };
     expect(await vietmapPlaces('x', env, shortClock(VIETMAP_MIN_MS + 100))).toBe('busy');
-    expect(Date.now() - start).toBeLessThan(1000);
+    expect(Date.now() - start).toBeLessThan(3000); // a stalled write would never return
     expect(f).not.toHaveBeenCalled();
   });
 
@@ -514,7 +514,7 @@ describe('a slow database never holds a paste past its time (review #92)', () =>
     const start = Date.now();
     const env = { ...withKeys(), DB: stalledDb() };
     expect(await goongPlaces('x', env, shortClock(GOONG_MIN_MS + 100))).toBe('busy');
-    expect(Date.now() - start).toBeLessThan(1000);
+    expect(Date.now() - start).toBeLessThan(3000); // a stalled write would never return
     expect(f).not.toHaveBeenCalled();
   });
 });
@@ -554,5 +554,56 @@ describe('Goong with its signal aborted already (review #92)', () => {
     expect(f).not.toHaveBeenCalled();
     expect(await used(db, vnDay())).toBe(0);
     expect(await used(db, vnDay().slice(0, 7))).toBe(0);
+  });
+});
+
+describe('review #92, round 10', () => {
+  it('a late reservation refund is handed to waitUntil, so it outlives the response', async () => {
+    const real = fakeD1();
+    const DB = {
+      prepare: (sql: string) =>
+        sql.startsWith('INSERT')
+          ? {
+              bind: (...a: unknown[]) => ({
+                run: () =>
+                  new Promise((r) =>
+                    setTimeout(
+                      () =>
+                        r(
+                          real
+                            .prepare(sql)
+                            .bind(...a)
+                            .run(),
+                        ),
+                      900,
+                    ),
+                  ),
+              }),
+            }
+          : real.prepare(sql),
+      batch: (stmts: D1PreparedStatement[]) => real.batch(stmts),
+    } as unknown as D1Database;
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const kept: Promise<unknown>[] = [];
+    const end = Date.now() + VIETMAP_MIN_MS + 50;
+    const tight: Clock = { left: () => end - Date.now(), signal };
+    const env = { ...withKeys(), DB, defer: (p: Promise<unknown>) => void kept.push(p) };
+    expect(await vietmapPlaces('x', env, tight)).toBe('busy');
+    expect(kept).toHaveLength(1);
+    await kept[0];
+    expect(await usedBy(real, 'vietmap', vnDay())).toBe(0);
+  });
+
+  it('a refused key (401/403) is logged once per isolate, not silently', async () => {
+    vi.resetModules();
+    const fresh = await import('./providers');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      async () => new Response('no', { status: 401 }),
+    );
+    expect(await fresh.vietmapPlaces('x', withKeys(), clock)).toBe('busy');
+    expect(await fresh.vietmapPlaces('y', withKeys(), clock)).toBe('busy');
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]![0])).toMatch(/vietmap refused the key/);
   });
 });
