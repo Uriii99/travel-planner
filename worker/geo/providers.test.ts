@@ -487,3 +487,47 @@ describe('quota table failing (review #92)', () => {
     expect(String(log.mock.calls[0]![0])).toMatch(/geo_quota/);
   });
 });
+
+describe('a slow database never holds a paste past its time (review #92)', () => {
+  /** A D1 whose writes never come back (a far primary, a stall). */
+  const stalledDb = () =>
+    ({
+      prepare: () => ({ bind: () => ({ run: () => new Promise(() => {}) }) }),
+      batch: () => new Promise(() => {}),
+    }) as unknown as D1Database;
+  const shortClock = (ms: number): Clock => {
+    const end = Date.now() + ms;
+    return { left: () => end - Date.now(), signal };
+  };
+
+  it('VietMap: the reservation is given up once its time is spent: busy, nothing sent', async () => {
+    const f = vi.spyOn(globalThis, 'fetch');
+    const start = Date.now();
+    const env = { ...withKeys(), DB: stalledDb() };
+    expect(await vietmapPlaces('x', env, shortClock(VIETMAP_MIN_MS + 100))).toBe('busy');
+    expect(Date.now() - start).toBeLessThan(1000);
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it('Goong: the same', async () => {
+    const f = vi.spyOn(globalThis, 'fetch');
+    const start = Date.now();
+    const env = { ...withKeys(), DB: stalledDb() };
+    expect(await goongPlaces('x', env, shortClock(GOONG_MIN_MS + 100))).toBe('busy');
+    expect(Date.now() - start).toBeLessThan(1000);
+    expect(f).not.toHaveBeenCalled();
+  });
+});
+
+describe('Goong with its signal aborted already (review #92)', () => {
+  it('nothing is sent, and the reserved use is given back', async () => {
+    const f = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => json({ results: [] }));
+    const env = withKeys();
+    const db = env.DB as D1Database;
+    const gone = { left: () => 5000, signal: () => AbortSignal.abort() };
+    expect(await goongPlaces('x', env, gone)).toBe('busy');
+    expect(f).not.toHaveBeenCalled();
+    expect(await used(db, vnDay())).toBe(0);
+    expect(await used(db, vnDay().slice(0, 7))).toBe(0);
+  });
+});

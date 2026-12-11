@@ -44,6 +44,20 @@ const month = () => day().slice(0, 7);
 
 let quotaErrorLogged = false;
 
+/** A refund waits at least this long, even once the lookup's own time is spent. */
+const REFUND_WAIT_MS = 250;
+
+/** `p`, or `fallback` once `ms` pass: a slow D1 never holds a paste past its budget
+ *  (review #92). The write itself may still land later: then a use is counted that was
+ *  never sent — too many, the safe side, never a request past the cap. */
+function inTime<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const late = new Promise<T>((resolve) => {
+    timer = setTimeout(() => resolve(fallback), Math.max(ms, 0));
+  });
+  return Promise.race([p, late]).finally(() => clearTimeout(timer));
+}
+
 /** Reserve `n` uses in `period`, all or none, in ONE statement (two pastes at once can never
  *  both pass the cap). false when they do not fit under `cap`, or when the database fails
  *  (e.g. migration 0007 not applied): a use that cannot be counted is never sent (fail
@@ -89,6 +103,10 @@ async function refundQuota(db: D1Database, provider: string, periods: string[], 
     // counted too many: the safe side
   }
 }
+
+/** refundQuota, waited for no longer than the lookup's time (at least REFUND_WAIT_MS). */
+const refund = (db: D1Database, provider: string, periods: string[], time: Clock, n = 1) =>
+  inTime(refundQuota(db, provider, periods, n), Math.max(time.left(), REFUND_WAIT_MS), undefined);
 
 /** The JSON body of a 2xx; the status of any other reply; null when no reply came
  *  (timeout, network) or the body was not JSON. */
@@ -138,11 +156,12 @@ export async function vietmapPlaces(query: string, env: Env, time: Clock): Promi
   // better answer may come later — busy, not skip (review #92).
   if (time.left() < VIETMAP_MIN_MS) return 'busy';
   const d = day();
-  if (!(await takeQuota(env.DB, 'vietmap', d, VIETMAP_DAILY_CAP, 2))) return 'busy';
+  const taken = takeQuota(env.DB, 'vietmap', d, VIETMAP_DAILY_CAP, 2);
+  if (!(await inTime(taken, time.left(), false))) return 'busy';
   // The signal only now, after the D1 write, and only with enough time left (review #92).
   const signal = time.left() >= VIETMAP_MIN_MS ? time.signal() : null;
   if (!signal) {
-    await refundQuota(env.DB, 'vietmap', [d], 2); // never sent
+    await refund(env.DB, 'vietmap', [d], time, 2); // never sent
     return 'busy';
   }
   let billed = 0; // requests sent
@@ -151,7 +170,7 @@ export async function vietmapPlaces(query: string, env: Env, time: Clock): Promi
   } finally {
     // Awaited, one D1 write: the next variant's reservation must see it, or a lookup near the
     // cap is refused for a use already given back (review #92).
-    await refundQuota(env.DB, 'vietmap', [d], 2 - billed);
+    await refund(env.DB, 'vietmap', [d], time, 2 - billed);
   }
 }
 
@@ -206,14 +225,17 @@ export async function goongPlaces(query: string, env: Env, time: Clock): Promise
   const m = month();
   // The month first: it is the cap usually reached, and a full month then never holds a
   // day use that another paste could have been refused on (review #92).
-  if (!(await takeQuota(env.DB, 'goong', m, GOONG_MONTHLY_CAP))) return 'busy';
-  if (!(await takeQuota(env.DB, 'goong', d, GOONG_DAILY_CAP))) {
-    await refundQuota(env.DB, 'goong', [m]); // the day refused: the month is not charged
+  if (!(await inTime(takeQuota(env.DB, 'goong', m, GOONG_MONTHLY_CAP), time.left(), false)))
+    return 'busy';
+  if (!(await inTime(takeQuota(env.DB, 'goong', d, GOONG_DAILY_CAP), time.left(), false))) {
+    await refund(env.DB, 'goong', [m], time); // the day refused: the month is not charged
     return 'busy';
   }
   const live = time.left() >= GOONG_MIN_MS ? time.signal() : null;
-  if (!live) {
-    await refundQuota(env.DB, 'goong', [d, m]); // no time left: never sent
+  // Aborted already (the page's pin won, Photon was sure): fetch would send nothing, so the
+  // use is given back like any request never sent (review #92).
+  if (!live || live.aborted) {
+    await refund(env.DB, 'goong', [d, m], time); // never sent
     return 'busy';
   }
   const res = await getJson(

@@ -16,7 +16,9 @@ import {
   addressMatch,
   confidentMatch,
   fold,
+  hasWords,
   isRelevant,
+  linkTowns,
   mapsTextQuery,
   queryVariants,
   sameName,
@@ -911,12 +913,17 @@ function metresApart(a: Place, b: Place): number {
   return Math.hypot(x, y) * 6_371_000;
 }
 
-/** The same place twice: the same point (5 decimals); or the same NAME within 15 m, by
- *  distance — not rounded cells, which split two points either side of a boundary: VietMap /
- *  Goong and Photon place one spot a few metres apart (review #92). */
+/** The same place twice: the same point (5 decimals); or within 15 m, by distance — not
+ *  rounded cells, which split two points either side of a boundary: VietMap / Goong and
+ *  Photon place one spot a few metres apart (review #92) — with one name holding the
+ *  other's whole words, or one of them only an address (VietMap's place with no name). */
 const isTwin = (k: Place, p: Place) =>
   (k.lat.toFixed(5) === p.lat.toFixed(5) && k.lng.toFixed(5) === p.lng.toFixed(5)) ||
-  (fold(k.name) === fold(p.name) && metresApart(k, p) <= 15);
+  (metresApart(k, p) <= 15 &&
+    (hasWords(fold(k.name), fold(p.name)) ||
+      hasWords(fold(p.name), fold(k.name)) ||
+      k.name === k.address ||
+      p.name === p.address));
 
 /** Each place once: one spot from two sources is never "two places fit" (review #92). */
 function onePerPlace(list: Place[]): Place[] {
@@ -955,7 +962,7 @@ function topHitMatch(
  * answer (only then is it cached). VietMap / Goong going unanswered or refusing (no key,
  * quota) does not count against it: Photon still answered. `degraded` = VietMap or Goong
  * was busy (quota, Trial) or unanswered: a better answer may come later, so the caller
- * keeps a non-sure answer a day, not 30 (review #92). `stop` ends the search early (the
+ * keeps a non-sure answer a day, not 30 — a sure one is final (review #92). `stop` ends the search early (the
  * page's own pin won): no new request, a billed one least of all (review #92).
  */
 async function locateByText(
@@ -983,6 +990,9 @@ async function locateByText(
   // refused requests or windows spent waiting on a source that is down.
   let goongAsked = false;
   let vietmapBusy = false;
+  const towns = linkTowns(q);
+  const inLinkTown = (p: Place) =>
+    towns.some((t) => hasWords(fold(`${p.name} ${p.address ?? ''}`), t));
   for (const v of queryVariants(q)) {
     // Cheapest and most trusted first; a provider that is skipped (no key, quota) or not
     // answered just passes the query on. Photon is the last resort (issue #91).
@@ -992,10 +1002,12 @@ async function locateByText(
     // full 2 s in the variant — and aborted as soon as its answer is not needed (review #92).
     const photonStop = new AbortController();
     let photonWait: Promise<Place[] | null> | undefined;
+    let photonGot: Place[] | null = null; // Photon's answer, once in
     let photonIn!: (answer: Place[] | null) => void;
     const photonSettled = new Promise<Place[] | null>((resolve) => (photonIn = resolve));
     const startPhoton = () =>
       (photonWait ??= photonPlaces(v.text, until(share, photonStop.signal)).then((answer) => {
+        photonGot = answer;
         photonIn(answer);
         return answer;
       }));
@@ -1006,7 +1018,8 @@ async function locateByText(
     const vietmapTime = within(vnShare, VIETMAP_WINDOW_MS);
     const askGoong = v.kind === 'name' && !goongAsked;
     // `strict`: a source whose answer is a lone hit, where "two branches fit" can never show
-    // — VietMap always (its top hit only), Goong when it gives one result (review #92).
+    // — VietMap always (its top hit only), Goong when it gives one result in the link's town
+    // (review #92).
     const sources: {
       ask: (t: string) => Promise<Answer>;
       strict?: (answer: Place[]) => boolean;
@@ -1029,10 +1042,13 @@ async function locateByText(
         ? [
             {
               ask: (t: string) => {
-                const goongTime = within(vnShare, GOONG_WINDOW_MS); // its own window, from now
+                // Its own window, opened when the request is about to go out — after the quota
+                // writes, so a slow D1 never eats it; before that, what it would get (review #92).
+                let goongTime: Deadline | undefined;
                 return goongPlaces(t, env, {
-                  left: goongTime.left,
+                  left: () => (goongTime ?? within(vnShare, GOONG_WINDOW_MS)).left(),
                   signal: () => {
+                    goongTime = within(vnShare, GOONG_WINDOW_MS);
                     // "Asked" once a request really goes out.
                     const signal = goongTime.signal();
                     if (signal) goongAsked = true;
@@ -1040,7 +1056,8 @@ async function locateByText(
                   },
                 });
               },
-              strict: (answer: Place[]) => answer.length <= 1,
+              // Results in other towns rule out no branch here: only the town's count.
+              strict: (answer: Place[]) => answer.filter(inLinkTown).length <= 1,
               onFail: () => {
                 goongAsked = true;
               },
@@ -1068,21 +1085,26 @@ async function locateByText(
         : v.kind === 'address'
           ? addressMatch(q, answer)
           : null;
+    const photonSure = (answer: Place[] | null) => {
+      const at = answer && judge(answer, false, [...found, ...answer]);
+      return at ? { answer, at } : null;
+    };
     try {
       for (const source of sources) {
         if (stop.aborted) return { found: {}, complete: true };
+        // Photon already in and sure: the next billed source is not even asked (review #92).
+        const ready = source.last ? null : photonSure(photonGot);
+        if (ready) {
+          found.push(...ready.answer);
+          sure = ready.at;
+          break;
+        }
         const pending = source.ask(v.text);
         // Photon (hedged) may be in and sure while VietMap / Goong still wait: taken at once,
         // the billed request cut short — never kept waiting up to their windows (review #92).
         const early = source.last
           ? null
-          : await Promise.race([
-              pending.then(() => null),
-              photonSettled.then((answer) => {
-                const at = answer && judge(answer, false, [...found, ...answer]);
-                return at ? { answer, at } : null;
-              }),
-            ]);
+          : await Promise.race([pending.then(() => null), photonSettled.then(photonSure)]);
         if (early) {
           vnStop.abort();
           await pending; // a reservation never sent is given back before we go on
@@ -1102,7 +1124,9 @@ async function locateByText(
           continue;
         }
         found.push(...answer);
-        sure = judge(answer, source.strict?.(answer));
+        // Photon's answer already in counts too: its second branch still blocks (review #92).
+        const all = source.last || !photonGot ? found : [...found, ...photonGot];
+        sure = judge(answer, source.strict?.(answer), all);
         if (sure) break;
       }
     } finally {
@@ -1117,6 +1141,9 @@ async function locateByText(
           query: q.name,
           place: { name: q.name, lat: sure.lat, lng: sure.lng, address: q.address || sure.address },
         },
+        // Never `degraded`: a sure answer is final and kept 30 days, even when VietMap /
+        // Goong were busy or down on that run — it already matched the link's name and
+        // town; only what is NOT sure is retried sooner (review #92, decided in round 4).
         complete: true,
       };
     }

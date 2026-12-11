@@ -1148,4 +1148,97 @@ describe('GET /api/geo/resolve — VietMap → Goong → Photon (review #92)', (
     expect((await resolveWith(geoEnv())).status).toBe(200);
     expect(calls(m, 'vietmap')).toHaveLength(1);
   });
+
+  it("Goong's window opens after its quota writes: a slow D1 does not keep it from being sent", async () => {
+    const base = okEnv();
+    const real = fakeD1();
+    const slow = <T>(p: Promise<T>) => new Promise<T>((r) => setTimeout(() => r(p), 150));
+    const DB = {
+      prepare: (sql: string) => {
+        if (!sql.includes('geo_quota')) return base.DB.prepare(sql);
+        const st = real.prepare(sql);
+        return { bind: (...a: unknown[]) => ({ run: () => slow(st.bind(...a).run()) }) };
+      },
+      batch: (stmts: D1PreparedStatement[]) => real.batch(stmts),
+    } as unknown as D1Database;
+    const m = route(empty);
+    const env = { ...base, GOONG_API_KEY: 'gg-key', DB } as unknown as Env;
+    expect((await resolveWith(env)).status).toBe(200);
+    expect(calls(m, 'rsapi.goong.io')).toHaveLength(1);
+  });
+
+  it("Goong's results in other towns do not make its lone town result sure", async () => {
+    const CHAIN =
+      'https://maps.google.com/?q=Highlands+Coffee,+%C4%90%C3%A0+L%E1%BA%A1t&ftid=0x1:0x3';
+    route((url) =>
+      url.includes('goong')
+        ? Response.json({
+            results: [
+              {
+                name: 'Highlands Coffee',
+                formatted_address: 'Phường 1, Đà Lạt',
+                geometry: { location: { lat: 11.94, lng: 108.44 } },
+              },
+              {
+                name: 'Highlands Coffee',
+                formatted_address: 'Hoàn Kiếm, Hà Nội',
+                geometry: { location: { lat: 21.03, lng: 105.85 } },
+              },
+            ],
+          })
+        : empty(url),
+    );
+    const body = (await (await resolveWith(geoEnv(), CHAIN)).json()) as { place?: unknown };
+    expect(body.place).toBeUndefined();
+  });
+
+  it("VietMap's address-only point a few metres from Photon's is one place: Photon stays sure", async () => {
+    // 12 m apart, in different 4-decimal cells; VietMap's place has no name (address only).
+    const spot = vietmapHit(
+      '12 Khe Sanh, Phường 10, Đà Lạt',
+      '12 Khe Sanh, Phường 10, Đà Lạt',
+      11.93804,
+      108.459,
+    );
+    route((url) => {
+      if (url.includes('vietmap')) return spot(url);
+      if (url.includes('photon') && new URL(url).searchParams.get('q')!.startsWith('Meek'))
+        return Response.json({
+          features: [
+            {
+              type: 'Feature',
+              geometry: { type: 'Point', coordinates: [108.459, 11.93815] },
+              properties: { name: 'Meek Home', street: 'Khe Sanh', city: 'Đà Lạt' },
+            },
+          ],
+        });
+      return empty(url);
+    });
+    const body = (await (await resolveWith(geoEnv())).json()) as { place?: unknown };
+    expect(body.place).toMatchObject({ lat: 11.93815, lng: 108.459 });
+  });
+
+  it("Photon's answer already in still blocks a later VietMap top hit (two branches on the street)", async () => {
+    const meek = vietmapHit('Meek Home', 'Khe Sanh, Xuân Hương, Đà Lạt', 11.938, 108.459);
+    const twoBranches = Response.json({
+      features: [11.938, 11.95].map((lat) => ({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [108.459, lat] },
+        properties: { name: 'Meek Home', street: 'Khe Sanh', city: 'Đà Lạt' },
+      })),
+    });
+    route(async (url) => {
+      const byName = /[?&](text|q)=Meek/.test(url);
+      if (url.includes('vietmap')) {
+        if (url.includes('/place/')) return meek(url);
+        if (!byName) return Response.json([]);
+        await new Promise((r) => setTimeout(r, 900)); // after Photon's hedge has answered
+        return meek(url);
+      }
+      if (url.includes('photon') && byName) return twoBranches.clone();
+      return empty(url);
+    });
+    const body = (await (await resolveWith(geoEnv())).json()) as { place?: unknown };
+    expect(body.place).toBeUndefined();
+  }, 10_000);
 });
