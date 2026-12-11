@@ -6,10 +6,25 @@
  */
 import type { Place } from '../../src/types/trip';
 
-/** 'skip' = not asked or refused on purpose (no key, no database, quota or Trial spent);
- *  null = asked, NOT answered (timeout, outage). */
-export type Answer = Place[] | 'skip' | null;
-type Env = { DB?: D1Database; VIETMAP_API_KEY?: string; GOONG_API_KEY?: string };
+/** 'skip' = not set up (no key, no database): never asked, nothing to wait for.
+ *  'busy' = refused for now (quota or Trial spent, rate limit, key refused): maybe tomorrow.
+ *  null = asked, NOT answered (timeout, outage).
+ *  'busy' and null both mean a better answer may come later: the run's answer is then kept
+ *  a day, not 30 (review #92). */
+export type Answer = Place[] | 'skip' | 'busy' | null;
+type Env = {
+  DB?: D1Database;
+  VIETMAP_API_KEY?: string;
+  GOONG_API_KEY?: string;
+  /** Keeps a background write alive after the response (executionCtx.waitUntil). */
+  defer?: (p: Promise<unknown>) => void;
+};
+
+/** Goong is sent only with at least this much time left: a request that times out is
+ *  still billed (review #92). */
+export const GOONG_MIN_MS = 800;
+/** The time a Goong lookup may use: what is left, and a signal for it. */
+export type Clock = { left: () => number; signal: () => AbortSignal | null };
 
 /** Goong's free credit covers ~28,500 lookups; these caps keep it under ~1.75 USD a month. */
 export const GOONG_DAILY_CAP = 17;
@@ -109,8 +124,11 @@ export async function vietmapPlaces(
   try {
     return await vietmapLookup(query, env.VIETMAP_API_KEY, signal, () => sent++);
   } finally {
-    // After the calls, not before: the count never takes from the network time (review #92).
-    await countUse(env.DB, 'vietmap', day(), sent);
+    // After the calls, not before, and in the background when it can be: the count never
+    // takes from the network time nor delays the next source (review #92).
+    const counted = countUse(env.DB, 'vietmap', day(), sent);
+    if (env.defer) env.defer(counted);
+    else await counted;
   }
 }
 
@@ -127,9 +145,9 @@ async function vietmapLookup(
     signal,
   );
   if (hits === null) return null;
-  if (typeof hits === 'number') return REFUSED.has(hits) ? 'skip' : null;
+  if (typeof hits === 'number') return REFUSED.has(hits) ? 'busy' : null;
   // A 200 that is not a list is the Trial's error object: refused, not a crash (review #92).
-  if (!Array.isArray(hits.body)) return 'skip';
+  if (!Array.isArray(hits.body)) return 'busy';
   const top = hits.body.find((h) => isObject(h) && typeof h.ref_id === 'string' && h.ref_id);
   if (!isObject(top)) return [];
   onSend();
@@ -138,32 +156,34 @@ async function vietmapLookup(
     signal,
   );
   if (got === null) return null;
-  if (typeof got === 'number') return REFUSED.has(got) ? 'skip' : null;
+  if (typeof got === 'number') return REFUSED.has(got) ? 'busy' : null;
   const p = got.body;
   if (!isObject(p)) return [];
   const lat = coord(p.lat);
   const lng = coord(p.lng);
   const display = typeof p.display === 'string' ? p.display : undefined;
-  const name = (typeof p.name === 'string' && p.name) || display || query;
-  return Number.isFinite(lat) && Number.isFinite(lng) ? [{ name, lat, lng, address: display }] : [];
+  // Never the query as the name: the matcher would then confirm the query against itself,
+  // wherever the point is. No name and no address → not a place to offer (review #92).
+  const name = (typeof p.name === 'string' && p.name) || display;
+  return name && Number.isFinite(lat) && Number.isFinite(lng)
+    ? [{ name, lat, lng, address: display }]
+    : [];
 }
 
 /** Goong forward geocoding: one request per lookup, counted against both caps first.
- *  `signal` is asked for only once the quota is taken, and only then is Goong "asked". */
-export async function goongPlaces(
-  query: string,
-  env: Env,
-  signal: () => AbortSignal | null,
-): Promise<Answer> {
+ *  Sent only with GOONG_MIN_MS left, checked before and after the quota writes; the
+ *  signal is asked for only then, and only then is Goong "asked". */
+export async function goongPlaces(query: string, env: Env, time: Clock): Promise<Answer> {
   if (!env.GOONG_API_KEY || !env.DB) return 'skip';
+  if (time.left() < GOONG_MIN_MS) return null; // too late to be worth a billed request
   const d = day();
   const m = month();
-  if (!(await takeQuota(env.DB, 'goong', d, GOONG_DAILY_CAP))) return 'skip';
+  if (!(await takeQuota(env.DB, 'goong', d, GOONG_DAILY_CAP))) return 'busy';
   if (!(await takeQuota(env.DB, 'goong', m, GOONG_MONTHLY_CAP))) {
     await refundQuota(env.DB, 'goong', [d]); // the month refused: the day is not charged
-    return 'skip';
+    return 'busy';
   }
-  const live = signal();
+  const live = time.left() >= GOONG_MIN_MS ? time.signal() : null;
   if (!live) {
     await refundQuota(env.DB, 'goong', [d, m]); // no time left: never sent
     return null;
@@ -176,7 +196,7 @@ export async function goongPlaces(
   // error after sending may still be billed: kept counted, the caps stay safe (review #92).
   if (typeof res === 'number') {
     await refundQuota(env.DB, 'goong', [d, m]);
-    return REFUSED.has(res) ? 'skip' : null;
+    return REFUSED.has(res) ? 'busy' : null;
   }
   if (res === null) return null;
   const results = isObject(res.body) ? res.body.results : undefined;
@@ -188,7 +208,7 @@ export async function goongPlaces(
     const lng = coord(at.lng);
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) return [];
     const address = typeof r.formatted_address === 'string' ? r.formatted_address : undefined;
-    const name = (typeof r.name === 'string' && r.name) || address || query;
-    return [{ name, lat, lng, address }];
+    const name = (typeof r.name === 'string' && r.name) || address;
+    return name ? [{ name, lat, lng, address }] : []; // never the query as the name (review #92)
   });
 }

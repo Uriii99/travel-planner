@@ -731,9 +731,9 @@ describe('GET /api/geo/resolve — VietMap → Goong → Photon (review #92)', (
     } as unknown as D1Database;
     return { ...base, ...KEYS, DB } as unknown as Env;
   };
-  const resolveWith = async (env: Env) =>
+  const resolveWith = async (env: Env, link = SHARE) =>
     app.request(
-      `/api/geo/resolve?url=${encodeURIComponent(SHARE)}`,
+      `/api/geo/resolve?url=${encodeURIComponent(link)}`,
       { headers: { cookie: await authCookie() } },
       env,
     );
@@ -809,4 +809,91 @@ describe('GET /api/geo/resolve — VietMap → Goong → Photon (review #92)', (
     // never reached Photon within the 8 s budget.
     expect(calls(m, 'photon')).toHaveLength(3);
   }, 15_000);
+
+  const photonHit = (name: string, lat: number, lng: number) =>
+    Response.json({
+      features: [
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [lng, lat] },
+          properties: { name, city: 'Đà Lạt', state: 'Lâm Đồng' },
+        },
+      ],
+    });
+  const vietmapHit = (name: string, display: string, lat: number, lng: number) => (url: string) =>
+    url.includes('/search/')
+      ? Response.json([{ ref_id: 'r1' }])
+      : Response.json({ name, display, lat, lng });
+
+  it("a chain link with no street: VietMap's single top hit is a suggestion, never sure", async () => {
+    const CHAIN =
+      'https://maps.google.com/?q=Highlands+Coffee,+%C4%90%C3%A0+L%E1%BA%A1t&ftid=0x1:0x3';
+    const branch = vietmapHit(
+      'Highlands Coffee',
+      'Highlands Coffee, Phường 1, Đà Lạt',
+      11.94,
+      108.44,
+    );
+    route((url) => (url.includes('vietmap') ? branch(url) : empty(url)));
+    const body = (await (await resolveWith(geoEnv(), CHAIN)).json()) as {
+      place?: unknown;
+      candidates?: unknown[];
+    };
+    expect(body.place).toBeUndefined();
+    expect(body.candidates).toHaveLength(1);
+  });
+
+  it('the page pin wins: the text search stops, Goong is never asked', async () => {
+    const LINK =
+      'https://www.google.com/maps/place/Win+Villa+Coffee/data=!4m2!3m1!1s0x0:0x1?q=Win+Villa+Coffee,+%C4%90%C3%A0+L%E1%BA%A1t';
+    const m = route(async (url) => {
+      if (url.startsWith('https://www.google.com/maps/place/'))
+        return new Response('<html>"!3d11.93801!4d108.45976"</html>', {
+          headers: { 'content-type': 'text/html' },
+        });
+      if (url.includes('vietmap')) await new Promise((r) => setTimeout(r, 50));
+      return empty(url);
+    });
+    const body = (await (await resolveWith(geoEnv(), LINK)).json()) as { place?: unknown };
+    expect(body.place).toMatchObject({ lat: 11.93801, lng: 108.45976 });
+    await new Promise((r) => setTimeout(r, 100)); // let the stopped search wind down
+    expect(calls(m, 'rsapi.goong.io')).toHaveLength(0);
+  });
+
+  it('VietMap down and Photon suggestions only: cached a day, not 30', async () => {
+    const store = new Map<string, Response>();
+    vi.stubGlobal('caches', {
+      default: {
+        match: async (req: Request) => store.get(req.url)?.clone(),
+        put: async (req: Request, res: Response) => void store.set(req.url, res),
+      },
+    });
+    try {
+      route((url) =>
+        url.includes('vietmap')
+          ? new Response('down', { status: 503 })
+          : url.includes('photon')
+            ? photonHit('Meek Home', 11.938, 108.459)
+            : empty(url),
+      );
+      const body = (await (await resolveWith(geoEnv())).json()) as { candidates?: unknown[] };
+      expect(body.candidates?.length).toBeGreaterThan(0);
+      expect([...store.values()][0]!.headers.get('cache-control')).toBe('public, max-age=86400');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('the same place from VietMap and Photon a few metres apart is offered once', async () => {
+    const meek = vietmapHit('Meek Home', 'Meek Home, Đà Lạt', 11.94231, 108.43812);
+    route((url) =>
+      url.includes('vietmap')
+        ? meek(url)
+        : url.includes('photon')
+          ? photonHit('Meek Home', 11.94229, 108.43815)
+          : empty(url),
+    );
+    const body = (await (await resolveWith(geoEnv())).json()) as { candidates?: unknown[] };
+    expect(body.candidates).toHaveLength(1);
+  });
 });
