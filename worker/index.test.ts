@@ -896,4 +896,62 @@ describe('GET /api/geo/resolve — VietMap → Goong → Photon (review #92)', (
     const body = (await (await resolveWith(geoEnv())).json()) as { candidates?: unknown[] };
     expect(body.candidates).toHaveLength(1);
   });
+
+  it("a link with a street: VietMap's top hit on that street but with another name is not sure", async () => {
+    const other = vietmapHit('Phở Hồng', '12 Khe Sanh, Xuân Hương - Đà Lạt', 11.9401, 108.4551);
+    route((url) => (url.includes('vietmap') ? other(url) : empty(url)));
+    const body = (await (await resolveWith(geoEnv())).json()) as { place?: unknown };
+    expect(body.place).toBeUndefined();
+  });
+
+  it('a sure place stays cached 30 days even when VietMap was down on that run', async () => {
+    const store = new Map<string, Response>();
+    vi.stubGlobal('caches', {
+      default: {
+        match: async (req: Request) => store.get(req.url)?.clone(),
+        put: async (req: Request, res: Response) => void store.set(req.url, res),
+      },
+    });
+    try {
+      route((url) =>
+        url.includes('vietmap')
+          ? new Response('down', { status: 503 })
+          : url.includes('photon')
+            ? Response.json({
+                features: [
+                  {
+                    type: 'Feature',
+                    geometry: { type: 'Point', coordinates: [108.459, 11.938] },
+                    properties: { name: 'Meek Home', street: 'Khe Sanh', city: 'Đà Lạt' },
+                  },
+                ],
+              })
+            : empty(url),
+      );
+      const body = (await (await resolveWith(geoEnv())).json()) as { place?: unknown };
+      expect(body.place).toBeDefined();
+      expect([...store.values()][0]!.headers.get('cache-control')).toBe('public, max-age=2592000');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('two different places a few metres apart both stay pickable', async () => {
+    route((url) =>
+      url.includes('photon')
+        ? Response.json({
+            features: [
+              ['Meek Home Garden', 11.94231],
+              ['Meek Home Cafe', 11.94234],
+            ].map(([name, lat]) => ({
+              type: 'Feature',
+              geometry: { type: 'Point', coordinates: [108.43812, lat] },
+              properties: { name, city: 'Đà Lạt' },
+            })),
+          })
+        : empty(url),
+    );
+    const body = (await (await resolveWith(geoEnv())).json()) as { candidates?: unknown[] };
+    expect(body.candidates).toHaveLength(2);
+  });
 });

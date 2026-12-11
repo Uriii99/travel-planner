@@ -7,6 +7,7 @@ import {
   GOONG_MONTHLY_CAP,
   goongPlaces,
   VIETMAP_DAILY_CAP,
+  VIETMAP_MIN_MS,
   vietmapPlaces,
 } from './providers';
 
@@ -54,7 +55,7 @@ const used = async (db: D1Database, period: string) =>
 describe('vietmapPlaces', () => {
   it('no key → skipped, no network call', async () => {
     const f = vi.spyOn(globalThis, 'fetch');
-    expect(await vietmapPlaces('x', { DB: fakeD1() }, signal())).toBe('skip');
+    expect(await vietmapPlaces('x', { DB: fakeD1() }, clock)).toBe('skip');
     expect(f).not.toHaveBeenCalled();
   });
 
@@ -71,36 +72,36 @@ describe('vietmapPlaces', () => {
         });
       throw new Error(`unexpected ${url}`);
     });
-    expect(await vietmapPlaces('44 Khe Sanh, Đà Lạt', withKeys(), signal())).toEqual([
+    expect(await vietmapPlaces('44 Khe Sanh, Đà Lạt', withKeys(), clock)).toEqual([
       { name: '44 Khe Sanh', lat: 11.9, lng: 108.4, address: '44 Khe Sanh, Xuân Hương-Đà Lạt' },
     ]);
   });
 
   it('no hits → answered with nothing (not an outage)', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(json([]));
-    expect(await vietmapPlaces('nothing', withKeys(), signal())).toEqual([]);
+    expect(await vietmapPlaces('nothing', withKeys(), clock)).toEqual([]);
   });
 
   it('HTTP error → not answered (null), so the next source is tried', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('no', { status: 503 }));
-    expect(await vietmapPlaces('x', withKeys(), signal())).toBeNull();
+    expect(await vietmapPlaces('x', withKeys(), clock)).toBeNull();
   });
 
   it('a database failure: nothing can be counted, so nothing is sent (fail closed)', async () => {
     const f = vi.spyOn(globalThis, 'fetch');
-    expect(await vietmapPlaces('x', { ...withKeys(), DB: brokenDb() }, signal())).toBe('busy');
+    expect(await vietmapPlaces('x', { ...withKeys(), DB: brokenDb() }, clock)).toBe('busy');
     expect(f).not.toHaveBeenCalled();
   });
 
   it('a 200 that is not a list (Trial limit error object) → refused (busy), no crash (review #92)', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(json({ code: 'LIMIT', message: 'over' }));
-    expect(await vietmapPlaces('x', withKeys(), signal())).toBe('busy');
+    expect(await vietmapPlaces('x', withKeys(), clock)).toBe('busy');
   });
 
   it('a quota / key refusal (429, 401, 403) is busy, not an outage (review #92)', async () => {
     for (const status of [429, 401, 403]) {
       vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('no', { status }));
-      expect(await vietmapPlaces('x', withKeys(), signal())).toBe('busy');
+      expect(await vietmapPlaces('x', withKeys(), clock)).toBe('busy');
       vi.restoreAllMocks();
     }
   });
@@ -111,7 +112,7 @@ describe('vietmapPlaces', () => {
         ? json([null, { ref_id: 'r1' }])
         : json({ name: 'X', lat: '11.9', lng: 108.4 }),
     );
-    expect(await vietmapPlaces('x', withKeys(), signal())).toEqual([
+    expect(await vietmapPlaces('x', withKeys(), clock)).toEqual([
       { name: 'X', lat: 11.9, lng: 108.4, address: undefined },
     ]);
   });
@@ -121,7 +122,7 @@ describe('vietmapPlaces', () => {
       String(input).includes('/search/v4') ? json([{ ref_id: 'r1' }]) : json({ lat: 1, lng: 2 }),
     );
     const env = withKeys();
-    await vietmapPlaces('x', env, signal());
+    await vietmapPlaces('x', env, clock);
     const row = await (env.DB as D1Database)
       .prepare('SELECT used FROM geo_quota WHERE provider = ? AND period = ?')
       .bind('vietmap', vnDay())
@@ -136,7 +137,7 @@ describe('vietmapPlaces', () => {
           ? json([{ ref_id: 'r1' }])
           : json({ name: 'X', lat, lng: '108.4' }),
       );
-      expect(await vietmapPlaces('x', withKeys(), signal())).toEqual([]);
+      expect(await vietmapPlaces('x', withKeys(), clock)).toEqual([]);
       vi.restoreAllMocks();
     }
   });
@@ -145,19 +146,19 @@ describe('vietmapPlaces', () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
       String(input).includes('/search/v4') ? json([{ ref_id: 'r1' }]) : json({ lat: 1, lng: 2 }),
     );
-    expect(await vietmapPlaces('Cà Phê Tùng Đà Lạt', withKeys(), signal())).toEqual([]);
+    expect(await vietmapPlaces('Cà Phê Tùng Đà Lạt', withKeys(), clock)).toEqual([]);
   });
 
   it('with a defer hook, the refund is handed to it, not awaited (review #92)', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(json([]));
     const defer = vi.fn();
-    await vietmapPlaces('x', { ...withKeys(), defer }, signal());
+    await vietmapPlaces('x', { ...withKeys(), defer }, clock);
     expect(defer).toHaveBeenCalledTimes(1);
   });
 
   it('spent budget (no signal) → not answered, no call', async () => {
     const f = vi.spyOn(globalThis, 'fetch');
-    expect(await vietmapPlaces('x', withKeys(), null)).toBeNull();
+    expect(await vietmapPlaces('x', withKeys(), { left: () => 0, signal: () => null })).toBeNull();
     expect(f).not.toHaveBeenCalled();
   });
 });
@@ -182,10 +183,10 @@ describe(`VietMap daily cap of ${VIETMAP_DAILY_CAP} requests`, () => {
     const db = env.DB as D1Database;
     await seed(db, VIETMAP_DAILY_CAP - 2);
     const f = found();
-    expect(await vietmapPlaces('x', env, signal())).toHaveLength(1); // 498 + 2 = 500: fits
+    expect(await vietmapPlaces('x', env, clock)).toHaveLength(1); // 498 + 2 = 500: fits
     expect(await usedBy(db, 'vietmap', vnDay())).toBe(VIETMAP_DAILY_CAP);
     f.mockClear();
-    expect(await vietmapPlaces('x', env, signal())).toBe('busy');
+    expect(await vietmapPlaces('x', env, clock)).toBe('busy');
     expect(f).not.toHaveBeenCalled();
   });
 
@@ -193,7 +194,7 @@ describe(`VietMap daily cap of ${VIETMAP_DAILY_CAP} requests`, () => {
     const env = withKeys();
     await seed(env.DB as D1Database, VIETMAP_DAILY_CAP - 1);
     const f = found();
-    expect(await vietmapPlaces('x', env, signal())).toBe('busy');
+    expect(await vietmapPlaces('x', env, clock)).toBe('busy');
     expect(f).not.toHaveBeenCalled();
   });
 
@@ -203,8 +204,8 @@ describe(`VietMap daily cap of ${VIETMAP_DAILY_CAP} requests`, () => {
     await seed(db, VIETMAP_DAILY_CAP - 3);
     found();
     const answers = await Promise.all([
-      vietmapPlaces('a', env, signal()),
-      vietmapPlaces('b', env, signal()),
+      vietmapPlaces('a', env, clock),
+      vietmapPlaces('b', env, clock),
     ]);
     expect(answers.filter((a) => a === 'busy')).toHaveLength(1);
     expect(await usedBy(db, 'vietmap', vnDay())).toBeLessThanOrEqual(VIETMAP_DAILY_CAP);
@@ -214,7 +215,7 @@ describe(`VietMap daily cap of ${VIETMAP_DAILY_CAP} requests`, () => {
     const env = withKeys();
     const db = env.DB as D1Database;
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(json([])); // no hit: no place call
-    await vietmapPlaces('x', env, signal());
+    await vietmapPlaces('x', env, clock);
     expect(await usedBy(db, 'vietmap', vnDay())).toBe(1);
     for (const reply of [
       () => new Response('no', { status: 429 }),
@@ -223,11 +224,11 @@ describe(`VietMap daily cap of ${VIETMAP_DAILY_CAP} requests`, () => {
     ]) {
       vi.restoreAllMocks();
       vi.spyOn(globalThis, 'fetch').mockImplementation(async () => reply());
-      await vietmapPlaces('x', env, signal());
+      await vietmapPlaces('x', env, clock);
     }
     vi.restoreAllMocks();
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new DOMException('t', 'TimeoutError'));
-    await vietmapPlaces('x', env, signal());
+    await vietmapPlaces('x', env, clock);
     // 1 + four searches that left the Worker (their place calls never went: given back)
     expect(await usedBy(db, 'vietmap', vnDay())).toBe(5);
   });
@@ -239,12 +240,41 @@ describe(`VietMap daily cap of ${VIETMAP_DAILY_CAP} requests`, () => {
     const f = vi
       .spyOn(globalThis, 'fetch')
       .mockImplementation(async () => new Response('down', { status: 503 }));
-    expect(await vietmapPlaces('x', env, signal())).toBeNull();
+    expect(await vietmapPlaces('x', env, clock)).toBeNull();
     expect(f).toHaveBeenCalledTimes(1); // the search went out, the place call never did
     expect(await usedBy(db, 'vietmap', vnDay())).toBe(VIETMAP_DAILY_CAP - 1);
     f.mockClear();
-    expect(await vietmapPlaces('x', env, signal())).toBe('busy'); // 1 slot left: not enough
+    expect(await vietmapPlaces('x', env, clock)).toBe('busy'); // 1 slot left: not enough
     expect(f).not.toHaveBeenCalled();
+  });
+});
+
+describe('VietMap: never counted for a request that never went out (review #92)', () => {
+  it('signal already aborted (the page pin won): nothing sent, both uses given back', async () => {
+    const f = vi.spyOn(globalThis, 'fetch');
+    const env = withKeys();
+    const aborted = { left: () => 5000, signal: () => AbortSignal.abort() };
+    expect(await vietmapPlaces('x', env, aborted)).toBeNull();
+    expect(f).not.toHaveBeenCalled();
+    expect(await usedBy(env.DB as D1Database, 'vietmap', vnDay())).toBe(0);
+  });
+
+  it(`fewer than ${VIETMAP_MIN_MS} ms left: no reservation, nothing sent`, async () => {
+    const f = vi.spyOn(globalThis, 'fetch');
+    const env = withKeys();
+    expect(await vietmapPlaces('x', env, { left: () => VIETMAP_MIN_MS - 1, signal })).toBeNull();
+    expect(f).not.toHaveBeenCalled();
+    expect(await usedBy(env.DB as D1Database, 'vietmap', vnDay())).toBe(0);
+  });
+
+  it('the reservation itself used up the time: given back, nothing sent', async () => {
+    const f = vi.spyOn(globalThis, 'fetch');
+    const env = withKeys();
+    let calls = 0;
+    const slow = { left: () => (calls++ === 0 ? 5000 : VIETMAP_MIN_MS - 1), signal };
+    expect(await vietmapPlaces('x', env, slow)).toBeNull();
+    expect(f).not.toHaveBeenCalled();
+    expect(await usedBy(env.DB as D1Database, 'vietmap', vnDay())).toBe(0);
   });
 });
 

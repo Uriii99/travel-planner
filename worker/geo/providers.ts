@@ -24,7 +24,11 @@ type Env = {
 /** Goong is sent only with at least this much time left: a request that times out is
  *  still billed (review #92). */
 export const GOONG_MIN_MS = 800;
-/** The time a Goong lookup may use: what is left, and a signal for it. */
+/** VietMap needs this much left after its reservation for a lookup (search + place) to
+ *  have a fair chance: less, and nothing is sent — a timeout stays counted (review #92). */
+export const VIETMAP_MIN_MS = 600;
+/** The time a lookup may use: what is left, and a signal for it (asked for only once the
+ *  quota is reserved, so the D1 write never hides inside a running timeout). */
 export type Clock = { left: () => number; signal: () => AbortSignal | null };
 
 /** Goong's free credit covers ~28,500 lookups; these caps keep it under ~1.75 USD a month. */
@@ -108,15 +112,17 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
  *  request never sent (no hit, so no place call) is given back, in the background when it
  *  can be. Every request that left the Worker stays counted, whatever came back (timeout,
  *  4xx/5xx, a broken body): requests sent can never pass the cap, however VietMap bills. */
-export async function vietmapPlaces(
-  query: string,
-  env: Env,
-  signal: AbortSignal | null,
-): Promise<Answer> {
+export async function vietmapPlaces(query: string, env: Env, time: Clock): Promise<Answer> {
   if (!env.VIETMAP_API_KEY || !env.DB) return 'skip';
-  if (!signal) return null;
+  if (time.left() < VIETMAP_MIN_MS) return null;
   const d = day();
   if (!(await takeQuota(env.DB, 'vietmap', d, VIETMAP_DAILY_CAP, 2))) return 'busy';
+  // The signal only now, after the D1 write, and only with enough time left (review #92).
+  const signal = time.left() >= VIETMAP_MIN_MS ? time.signal() : null;
+  if (!signal) {
+    await refundQuota(env.DB, 'vietmap', [d], 2); // never sent
+    return null;
+  }
   let billed = 0; // requests sent
   try {
     return await vietmapLookup(query, env.VIETMAP_API_KEY, signal, () => billed++);
@@ -134,6 +140,9 @@ async function vietmapLookup(
   onSend: () => void,
 ): Promise<Answer> {
   const key = encodeURIComponent(apiKey);
+  // Aborted already (the page's pin won, or the time ran out): fetch would send nothing, so
+  // it is not counted — the reserved use is given back (review #92).
+  if (signal.aborted) return null;
   onSend();
   const hits = await getJson(
     `https://maps.vietmap.vn/api/search/v4?apikey=${key}&text=${encodeURIComponent(query)}`,
@@ -145,6 +154,7 @@ async function vietmapLookup(
   if (!Array.isArray(hits.body)) return 'busy';
   const top = hits.body.find((h) => isObject(h) && typeof h.ref_id === 'string' && h.ref_id);
   if (!isObject(top)) return [];
+  if (signal.aborted) return null;
   onSend();
   const got = await getJson(
     `https://maps.vietmap.vn/api/place/v4?apikey=${key}&refid=${encodeURIComponent(String(top.ref_id))}`,

@@ -15,9 +15,11 @@ import {
 import {
   addressMatch,
   confidentMatch,
+  fold,
   isRelevant,
   mapsTextQuery,
   queryVariants,
+  sameName,
   splitMapsQuery,
 } from '../src/lib/mapsQuery';
 import type { GeoResolveResponse, HealthResponse } from '../src/types/api';
@@ -892,6 +894,19 @@ async function photonPlaces(query: string, budget: Deadline): Promise<Place[] | 
 }
 
 /**
+ * Sure from a source that gives its top hit ALONE (VietMap): the matcher's "two places fit →
+ * not sure" can never fire there, so more is asked of it (review #92). No street in the link
+ * → never sure (a chain's other branches cannot be ruled out). With a street → it must also
+ * carry the link's NAME: "on the link's street" alone may be the street itself or another
+ * shop on it.
+ */
+function topHitMatch(q: ReturnType<typeof splitMapsQuery>, hits: Place[]): Place | null {
+  if (!q.street) return null;
+  const hit = confidentMatch(q, hits);
+  return hit && sameName(q, hit) ? hit : null;
+}
+
+/**
  * Issue #2: a Google Maps URL with a name/address but no coordinates. The geocoders
  * (VietMap → Goong → Photon, issue #91) are asked the address (number street, town), then
  * name + town, then name, stopping at the first confident hit (mapsQuery.ts). Confident →
@@ -937,7 +952,7 @@ async function locateByText(
     // `topOnly`: VietMap gives its top hit alone, so "two branches fit" can never show
     // there — with no street in the link, its hit is a suggestion, never sure (review #92).
     const sources: { ask: (t: string) => Promise<Answer>; topOnly?: true; last?: true }[] = [
-      { ask: (t) => vietmapPlaces(t, env, vn.signal()), topOnly: true },
+      { ask: (t) => vietmapPlaces(t, env, { left: vn.left, signal: vn.signal }), topOnly: true },
       ...(askGoong
         ? [
             {
@@ -974,8 +989,8 @@ async function locateByText(
       found.push(...answer);
       sure =
         v.kind === 'name'
-          ? source.topOnly && !q.street
-            ? null
+          ? source.topOnly
+            ? topHitMatch(q, answer)
             : confidentMatch(q, answer)
           : v.kind === 'address'
             ? addressMatch(q, answer)
@@ -997,11 +1012,15 @@ async function locateByText(
   const relevant = (list: Place[]) =>
     list.filter((p) => {
       if (!isRelevant(q, p)) return false;
-      // 4 decimals (~11 m), like the matchers: VietMap / Goong and Photon place the same spot
-      // a few metres apart, and it must be offered once (review #92).
-      const key = `${p.lat.toFixed(4)},${p.lng.toFixed(4)}`;
-      if (seen.has(key)) return false;
-      seen.add(key);
+      // The same point (5 decimals), as before; or the same NAME within ~11 m (4 decimals):
+      // VietMap / Goong and Photon place one spot a few metres apart, and it is offered once
+      // — but two different shops in one building both stay pickable (review #92).
+      const keys = [
+        `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`,
+        `${p.lat.toFixed(4)},${p.lng.toFixed(4)},${fold(p.name)}`,
+      ];
+      if (keys.some((k) => seen.has(k))) return false;
+      for (const k of keys) seen.add(k);
       return true;
     });
   const names = relevant(byName);
