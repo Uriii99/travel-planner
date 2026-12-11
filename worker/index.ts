@@ -911,6 +911,20 @@ function metresApart(a: Place, b: Place): number {
   return Math.hypot(x, y) * 6_371_000;
 }
 
+/** The same place twice: the same point (5 decimals); or the same NAME within 15 m, by
+ *  distance — not rounded cells, which split two points either side of a boundary: VietMap /
+ *  Goong and Photon place one spot a few metres apart (review #92). */
+const isTwin = (k: Place, p: Place) =>
+  (k.lat.toFixed(5) === p.lat.toFixed(5) && k.lng.toFixed(5) === p.lng.toFixed(5)) ||
+  (fold(k.name) === fold(p.name) && metresApart(k, p) <= 15);
+
+/** Each place once: one spot from two sources is never "two places fit" (review #92). */
+function onePerPlace(list: Place[]): Place[] {
+  const kept: Place[] = [];
+  for (const p of list) if (!kept.some((k) => isTwin(k, p))) kept.push(p);
+  return kept;
+}
+
 /**
  * Sure from a source that gives its top hit ALONE (VietMap): the matcher's "two places fit →
  * not sure" can never fire there, so more is asked of it (review #92). No street in the link
@@ -926,7 +940,7 @@ function topHitMatch(
 ): Place | null {
   if (!q.street) return null;
   const hit = confidentMatch(q, hits);
-  return hit && sameName(q, hit) && confidentMatch(q, all) ? hit : null;
+  return hit && sameName(q, hit) && confidentMatch(q, onePerPlace(all)) ? hit : null;
 }
 
 /**
@@ -964,8 +978,9 @@ async function locateByText(
   let complete = true;
   let degraded = false;
   // Goong is billed: asked once per paste, on the first name variant, and only when
-  // VietMap was not sure there (review #92). A busy provider (cap, refused key, quota table,
-  // no time) is not asked again in the same paste: no more D1 writes or refused requests.
+  // VietMap was not sure there (review #92). A busy or unanswered provider (cap, refused key,
+  // quota table, no time, outage) is not asked again in the same paste: no more D1 writes,
+  // refused requests or windows spent waiting on a source that is down.
   let goongAsked = false;
   let vietmapBusy = false;
   for (const v of queryVariants(q)) {
@@ -977,17 +992,25 @@ async function locateByText(
     // full 2 s in the variant — and aborted as soon as its answer is not needed (review #92).
     const photonStop = new AbortController();
     let photonWait: Promise<Place[] | null> | undefined;
+    let photonIn!: (answer: Place[] | null) => void;
+    const photonSettled = new Promise<Place[] | null>((resolve) => (photonIn = resolve));
     const startPhoton = () =>
-      (photonWait ??= photonPlaces(v.text, until(share, photonStop.signal)));
+      (photonWait ??= photonPlaces(v.text, until(share, photonStop.signal)).then((answer) => {
+        photonIn(answer);
+        return answer;
+      }));
     const hedge = setTimeout(startPhoton, PHOTON_HEDGE_MS);
-    const vietmapTime = within(share, VIETMAP_WINDOW_MS);
+    // VietMap / Goong are cut short once Photon is sure first (review #92).
+    const vnStop = new AbortController();
+    const vnShare = until(share, vnStop.signal);
+    const vietmapTime = within(vnShare, VIETMAP_WINDOW_MS);
     const askGoong = v.kind === 'name' && !goongAsked;
     // `strict`: a source whose answer is a lone hit, where "two branches fit" can never show
     // — VietMap always (its top hit only), Goong when it gives one result (review #92).
     const sources: {
       ask: (t: string) => Promise<Answer>;
       strict?: (answer: Place[]) => boolean;
-      onBusy?: () => void;
+      onFail?: () => void;
       last?: true;
     }[] = [
       ...(vietmapBusy
@@ -997,7 +1020,7 @@ async function locateByText(
               ask: (t: string) =>
                 vietmapPlaces(t, env, { left: vietmapTime.left, signal: vietmapTime.signal }),
               strict: () => true,
-              onBusy: () => {
+              onFail: () => {
                 vietmapBusy = true;
               },
             },
@@ -1006,7 +1029,7 @@ async function locateByText(
         ? [
             {
               ask: (t: string) => {
-                const goongTime = within(share, GOONG_WINDOW_MS); // its own window, from now
+                const goongTime = within(vnShare, GOONG_WINDOW_MS); // its own window, from now
                 return goongPlaces(t, env, {
                   left: goongTime.left,
                   signal: () => {
@@ -1018,7 +1041,7 @@ async function locateByText(
                 });
               },
               strict: (answer: Place[]) => answer.length <= 1,
-              onBusy: () => {
+              onFail: () => {
                 goongAsked = true;
               },
             },
@@ -1034,37 +1057,58 @@ async function locateByText(
     ];
     const found: Place[] = [];
     let sure: Place | null = null;
+    // Sure needs THIS source's own match (a strict source's lone hit never becomes sure
+    // through another's turn), and none of what the variant found so far may disagree:
+    // a branch another source returned still makes it "not sure" (review #92).
+    const judge = (answer: Place[], strict = false, all = found) =>
+      v.kind === 'name'
+        ? strict
+          ? topHitMatch(q, answer, all)
+          : agreed(confidentMatch(q, answer), confidentMatch(q, onePerPlace(all)))
+        : v.kind === 'address'
+          ? addressMatch(q, answer)
+          : null;
     try {
       for (const source of sources) {
         if (stop.aborted) return { found: {}, complete: true };
-        const answer = await source.ask(v.text);
+        const pending = source.ask(v.text);
+        // Photon (hedged) may be in and sure while VietMap / Goong still wait: taken at once,
+        // the billed request cut short — never kept waiting up to their windows (review #92).
+        const early = source.last
+          ? null
+          : await Promise.race([
+              pending.then(() => null),
+              photonSettled.then((answer) => {
+                const at = answer && judge(answer, false, [...found, ...answer]);
+                return at ? { answer, at } : null;
+              }),
+            ]);
+        if (early) {
+          vnStop.abort();
+          await pending; // a reservation never sent is given back before we go on
+          found.push(...early.answer);
+          sure = early.at;
+          break;
+        }
+        const answer = await pending;
         if (answer === 'skip') continue;
         // Only the last resort going unanswered makes the run partial: a VietMap [] must not
         // hide a Photon outage, but a slow VietMap / Goong is no outage while Photon still
         // answers — the run is as complete as before #91 (review #92).
         if (answer === null || answer === 'busy') {
-          if (answer === 'busy') source.onBusy?.();
+          source.onFail?.();
           if (source.last) complete = false;
           else degraded = true;
           continue;
         }
         found.push(...answer);
-        // Sure needs THIS source's own match (a strict source's lone hit never becomes sure
-        // through another's turn), and none of what the variant found so far may disagree:
-        // a branch another source returned still makes it "not sure" (review #92).
-        sure =
-          v.kind === 'name'
-            ? source.strict?.(answer)
-              ? topHitMatch(q, answer, found)
-              : agreed(confidentMatch(q, answer), confidentMatch(q, found))
-            : v.kind === 'address'
-              ? addressMatch(q, answer)
-              : null;
+        sure = judge(answer, source.strict?.(answer));
         if (sure) break;
       }
     } finally {
       clearTimeout(hedge);
       photonStop.abort(); // its answer is in, or no longer needed
+      vnStop.abort();
     }
     (v.kind === 'name' ? byName : byStreet).push(...found);
     if (sure) {
@@ -1081,16 +1125,9 @@ async function locateByText(
   const relevant = (list: Place[]) =>
     list.filter((p) => {
       if (!isRelevant(q, p)) return false;
-      // The same point (5 decimals), as before; or the same NAME within 15 m, by distance —
-      // not rounded cells, which split two points either side of a boundary: VietMap / Goong
-      // and Photon place one spot a few metres apart, and it is offered once — but two
-      // different shops in one building both stay pickable (review #92).
-      const twin = kept.some(
-        (k) =>
-          (k.lat.toFixed(5) === p.lat.toFixed(5) && k.lng.toFixed(5) === p.lng.toFixed(5)) ||
-          (fold(k.name) === fold(p.name) && metresApart(k, p) <= 15),
-      );
-      if (twin) return false;
+      // One spot from two sources is offered once — but two different shops in one
+      // building both stay pickable (review #92).
+      if (kept.some((k) => isTwin(k, p))) return false;
       kept.push(p);
       return true;
     });

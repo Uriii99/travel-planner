@@ -119,7 +119,9 @@ describe('vietmapPlaces', () => {
 
   it('counts every request sent (search + place) (review #92)', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
-      String(input).includes('/search/v4') ? json([{ ref_id: 'r1' }]) : json({ lat: 1, lng: 2 }),
+      String(input).includes('/search/v4')
+        ? json([{ ref_id: 'r1' }])
+        : json({ lat: 11.94, lng: 108.44 }),
     );
     const env = withKeys();
     await vietmapPlaces('x', env, clock);
@@ -142,6 +144,15 @@ describe('vietmapPlaces', () => {
     }
   });
 
+  it('a point outside Vietnam (a record with no geometry: 0,0) is never offered (review #92)', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
+      String(input).includes('/search/v4')
+        ? json([{ ref_id: 'r1' }])
+        : json({ name: 'Win Villa', display: '44 Khe Sanh, Đà Lạt', lat: 0, lng: 0 }),
+    );
+    expect(await vietmapPlaces('x', withKeys(), clock)).toEqual([]);
+  });
+
   it('a malformed place reply (not an object) is busy, not a real miss (review #92)', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
       String(input).includes('/search/v4') ? json([{ ref_id: 'r1' }]) : json('error'),
@@ -151,7 +162,9 @@ describe('vietmapPlaces', () => {
 
   it('a place with no name and no address is dropped, never named after the query (review #92)', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
-      String(input).includes('/search/v4') ? json([{ ref_id: 'r1' }]) : json({ lat: 1, lng: 2 }),
+      String(input).includes('/search/v4')
+        ? json([{ ref_id: 'r1' }])
+        : json({ lat: 11.94, lng: 108.44 }),
     );
     expect(await vietmapPlaces('Cà Phê Tùng Đà Lạt', withKeys(), clock)).toEqual([]);
   });
@@ -189,7 +202,7 @@ describe(`VietMap daily cap of ${VIETMAP_DAILY_CAP} requests`, () => {
       .mockImplementation(async (input) =>
         String(input).includes('/search/v4')
           ? json([{ ref_id: 'r1' }])
-          : json({ name: 'X', lat: 1, lng: 2 }),
+          : json({ name: 'X', lat: 11.94, lng: 108.44 }),
       );
 
   it('both requests are reserved first: a lookup never starts unless it can finish', async () => {
@@ -293,6 +306,20 @@ describe('VietMap: never counted for a request that never went out (review #92)'
 });
 
 describe('goongPlaces', () => {
+  it('a point outside Vietnam (0,0, or out of range) is dropped (review #92)', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      json({
+        results: [
+          { name: 'A', geometry: { location: { lat: 0, lng: 0 } } },
+          { name: 'B', geometry: { location: { lat: 95, lng: 108.4 } } },
+          { name: 'C', geometry: { location: { lat: 11.94, lng: 108.44 } } },
+        ],
+      }),
+    );
+    const got = await goongPlaces('x', withKeys(), clock);
+    expect(got).toEqual([{ name: 'C', lat: 11.94, lng: 108.44, address: undefined }]);
+  });
+
   it('no key → skipped, no network call', async () => {
     const f = vi.spyOn(globalThis, 'fetch');
     expect(await goongPlaces('x', { DB: fakeD1() }, clock)).toBe('skip');
@@ -429,7 +456,7 @@ describe('goongPlaces', () => {
 
   it('a result with no name and no address is dropped (review #92)', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
-      json({ results: [{ geometry: { location: { lat: 1, lng: 2 } } }] }),
+      json({ results: [{ geometry: { location: { lat: 11.94, lng: 108.44 } } }] }),
     );
     expect(await goongPlaces('Cà Phê Tùng', withKeys(), clock)).toEqual([]);
   });

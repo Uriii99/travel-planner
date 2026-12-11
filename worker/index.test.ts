@@ -1105,4 +1105,47 @@ describe('GET /api/geo/resolve — VietMap → Goong → Photon (review #92)', (
     expect(body.place).toBeDefined();
     expect(photonAborted).toBe(true);
   });
+
+  const WIN = 'https://maps.google.com/?q=Win+Villa+Coffee,+%C4%90%C3%A0+L%E1%BA%A1t&ftid=0x1:0x4';
+
+  it('one spot from VietMap and Photon a few metres apart is one place: Photon stays sure', async () => {
+    // 11.94044 / 11.94046 round to different 4-decimal cells, ~2 m apart.
+    const win = vietmapHit('Win Villa Coffee', 'Win Villa Coffee, Đà Lạt', 11.94044, 108.45049);
+    route((url) =>
+      url.includes('vietmap')
+        ? win(url)
+        : url.includes('photon')
+          ? photonHit('Win Villa Coffee', 11.94046, 108.45049)
+          : empty(url),
+    );
+    const body = (await (await resolveWith(geoEnv(), WIN)).json()) as { place?: unknown };
+    expect(body.place).toMatchObject({ lat: 11.94046, lng: 108.45049 });
+  });
+
+  it("Photon's sure answer is not kept waiting behind a slow VietMap", async () => {
+    let vietmapAborted = false;
+    route((url, signal) => {
+      if (url.includes('vietmap'))
+        return new Promise<Response>((_, reject) =>
+          signal?.addEventListener('abort', () => {
+            vietmapAborted = true;
+            reject(signal.reason);
+          }),
+        );
+      return url.includes('photon') ? photonHit('Win Villa Coffee', 11.94, 108.45) : empty(url);
+    });
+    const start = Date.now();
+    const body = (await (await resolveWith(geoEnv(), WIN)).json()) as { place?: unknown };
+    expect(body.place).toBeDefined();
+    expect(Date.now() - start).toBeLessThan(1100); // not VietMap's 1.2 s window
+    expect(vietmapAborted).toBe(true);
+  });
+
+  it('VietMap unanswered once (outage) is not asked again in the same paste', async () => {
+    const m = route((url) =>
+      url.includes('vietmap') ? new Response('down', { status: 503 }) : empty(url),
+    );
+    expect((await resolveWith(geoEnv())).status).toBe(200);
+    expect(calls(m, 'vietmap')).toHaveLength(1);
+  });
 });

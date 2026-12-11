@@ -5,6 +5,7 @@
  * here too. Each adapter answers with the same Place[] as Photon, so the matching rules in
  * mapsQuery.ts stay put.
  */
+import { VN_BBOX } from '../../src/lib/geo';
 import type { Place } from '../../src/types/trip';
 
 /** 'skip' = not set up (no key, no database): never asked, and that will not change.
@@ -114,6 +115,16 @@ const REFUSED = new Set([401, 402, 403, 429]);
 /** A coordinate from a provider: a finite number, never "" → 0 or NaN (review #92). */
 const coord = (v: unknown): number =>
   typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
+const [MIN_LNG, MIN_LAT, MAX_LNG, MAX_LAT] = VN_BBOX.split(',').map(Number) as [
+  number,
+  number,
+  number,
+  number,
+];
+/** A usable point: inside Vietnam's box (Photon's own filter), so a (0,0) or out-of-range
+ *  point from a record with no geometry is dropped, never pinned (review #92). */
+const inVietnam = (lat: number, lng: number) =>
+  lat >= MIN_LAT && lat <= MAX_LAT && lng >= MIN_LNG && lng <= MAX_LNG;
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 
 /** VietMap search, then the place of its top hit (one extra call, so only the top one).
@@ -181,9 +192,7 @@ async function vietmapLookup(
   // Never the query as the name: the matcher would then confirm the query against itself,
   // wherever the point is. No name and no address → not a place to offer (review #92).
   const name = (typeof p.name === 'string' && p.name) || display;
-  return name && Number.isFinite(lat) && Number.isFinite(lng)
-    ? [{ name, lat, lng, address: display }]
-    : [];
+  return name && inVietnam(lat, lng) ? [{ name, lat, lng, address: display }] : [];
 }
 
 /** Goong forward geocoding: one request per lookup, counted against both caps first.
@@ -223,7 +232,7 @@ export async function goongPlaces(query: string, env: Env, time: Clock): Promise
     if (!isObject(at)) return [];
     const lat = coord(at.lat);
     const lng = coord(at.lng);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return [];
+    if (!inVietnam(lat, lng)) return []; // NaN fails too
     const address = typeof r.formatted_address === 'string' ? r.formatted_address : undefined;
     const name = (typeof r.name === 'string' && r.name) || address;
     return name ? [{ name, lat, lng, address }] : []; // never the query as the name (review #92)
