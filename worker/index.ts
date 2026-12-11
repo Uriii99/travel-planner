@@ -827,17 +827,20 @@ async function placeFromPage(
  * turn an answer that is nearly there into "không lấy được" (second review of PR #31).
  */
 // 8 s: ~2 s of the client's 10 s stay for the network round trip and the cache lookup.
-// Each of the 3 query variants gets ≤ 2.5 s for ALL its sources together, so ≤ 7.5 s,
-// shared with the redirect: VietMap + Goong ≤ 1.5 s of it, so Photon always keeps ≥ 1 s even
-// when they stall. When the budget runs out, the last variant is skipped and the answer is
-// cached briefly at most (PR #60 review, review #92).
+// Each of the 3 query variants gets ≤ 2.5 s, so ≤ 7.5 s, shared with the redirect. Within
+// it, Photon starts at once and runs ALONGSIDE VietMap → Goong, with its full 2 s as before
+// #91; VietMap gets ≤ 1.2 s, then Goong its own ≤ 1 s (≤ 2.2 s together). When the budget
+// runs out, the last variant is skipped and the answer is cached briefly at most (PR #60
+// review, review #92).
 const RESOLVE_BUDGET_MS = 8000;
 /** Each Photon call gets at most this much of the budget. */
 const PHOTON_TIMEOUT_MS = 2000;
-/** One query variant: VietMap, Goong and Photon share this, one after the other (review #92). */
+/** One query variant: all its sources, Photon in parallel with VietMap → Goong (review #92). */
 const VARIANT_TIMEOUT_MS = 2500;
-/** Of a variant's share, VietMap and Goong together get at most this (review #92). */
-const VN_GEOCODERS_MS = 1500;
+/** VietMap's window in a variant (search + place) (review #92). */
+const VIETMAP_WINDOW_MS = 1200;
+/** Goong's own window, opened when its turn comes: never only VietMap's leftovers. */
+const GOONG_WINDOW_MS = 1000;
 
 type Deadline = {
   signal: (capMs?: number) => AbortSignal | null;
@@ -891,6 +894,14 @@ async function photonPlaces(query: string, budget: Deadline): Promise<Place[] | 
   } catch {
     return null;
   }
+}
+
+/** Distance in metres between two nearby points (equirectangular: plenty for ≤ 1 km). */
+function metresApart(a: Place, b: Place): number {
+  const rad = Math.PI / 180;
+  const x = (b.lng - a.lng) * rad * Math.cos(((a.lat + b.lat) / 2) * rad);
+  const y = (b.lat - a.lat) * rad;
+  return Math.hypot(x, y) * 6_371_000;
 }
 
 /**
@@ -947,30 +958,38 @@ async function locateByText(
     // Cheapest and most trusted first; a provider that is skipped (no key, quota) or not
     // answered just passes the query on. Photon is the last resort (issue #91).
     const share = within(budget, VARIANT_TIMEOUT_MS);
-    const vn = within(share, VN_GEOCODERS_MS);
+    // Photon, the free last resort, starts now with its full time: VietMap / Goong being slow
+    // never takes from it (review #92). Its answer is read only if they are not sure.
+    const photonWait = photonPlaces(v.text, share);
+    const vietmapTime = within(share, VIETMAP_WINDOW_MS);
     const askGoong = v.kind === 'name' && !goongAsked;
     // `topOnly`: VietMap gives its top hit alone, so "two branches fit" can never show
     // there — with no street in the link, its hit is a suggestion, never sure (review #92).
     const sources: { ask: (t: string) => Promise<Answer>; topOnly?: true; last?: true }[] = [
-      { ask: (t) => vietmapPlaces(t, env, { left: vn.left, signal: vn.signal }), topOnly: true },
+      {
+        ask: (t) => vietmapPlaces(t, env, { left: vietmapTime.left, signal: vietmapTime.signal }),
+        topOnly: true,
+      },
       ...(askGoong
         ? [
             {
-              ask: (t: string) =>
-                goongPlaces(t, env, {
-                  left: vn.left,
+              ask: (t: string) => {
+                const goongTime = within(share, GOONG_WINDOW_MS); // its own window, from now
+                return goongPlaces(t, env, {
+                  left: goongTime.left,
                   signal: () => {
                     // "Asked" only once a request really goes out: with no time left on
                     // this variant, Goong keeps its turn for the next name variant.
-                    const signal = vn.signal();
+                    const signal = goongTime.signal();
                     if (signal) goongAsked = true;
                     return signal;
                   },
-                }),
+                });
+              },
             },
           ]
         : []),
-      { ask: (t) => photonPlaces(t, share), last: true },
+      { ask: () => photonWait, last: true },
     ];
     const found: Place[] = [];
     let sure: Place | null = null;
@@ -1008,19 +1027,21 @@ async function locateByText(
       };
     }
   }
-  const seen = new Set<string>();
+  const kept: Place[] = [];
   const relevant = (list: Place[]) =>
     list.filter((p) => {
       if (!isRelevant(q, p)) return false;
-      // The same point (5 decimals), as before; or the same NAME within ~11 m (4 decimals):
-      // VietMap / Goong and Photon place one spot a few metres apart, and it is offered once
-      // — but two different shops in one building both stay pickable (review #92).
-      const keys = [
-        `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`,
-        `${p.lat.toFixed(4)},${p.lng.toFixed(4)},${fold(p.name)}`,
-      ];
-      if (keys.some((k) => seen.has(k))) return false;
-      for (const k of keys) seen.add(k);
+      // The same point (5 decimals), as before; or the same NAME within 15 m, by distance —
+      // not rounded cells, which split two points either side of a boundary: VietMap / Goong
+      // and Photon place one spot a few metres apart, and it is offered once — but two
+      // different shops in one building both stay pickable (review #92).
+      const twin = kept.some(
+        (k) =>
+          (k.lat.toFixed(5) === p.lat.toFixed(5) && k.lng.toFixed(5) === p.lng.toFixed(5)) ||
+          (fold(k.name) === fold(p.name) && metresApart(k, p) <= 15),
+      );
+      if (twin) return false;
+      kept.push(p);
       return true;
     });
   const names = relevant(byName);

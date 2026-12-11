@@ -780,10 +780,10 @@ describe('GET /api/geo/resolve — VietMap → Goong → Photon (review #92)', (
     expect(body.partial).toBeUndefined();
   });
 
-  it('Goong left no time on one name variant keeps its turn for the next', async () => {
+  it("a stalled VietMap never takes Goong's time: Goong is asked on that same variant", async () => {
     let searches = 0;
     const m = route((url, signal) => {
-      // VietMap stalls on its 2nd query (the first name variant), eating that VN share.
+      // VietMap stalls on its 2nd query (the first name variant) until its window ends.
       if (url.includes('vietmap') && url.includes('/search/') && ++searches === 2)
         return new Promise<Response>((_, reject) =>
           signal?.addEventListener('abort', () => reject(signal.reason)),
@@ -793,7 +793,9 @@ describe('GET /api/geo/resolve — VietMap → Goong → Photon (review #92)', (
     expect((await resolveWith(geoEnv())).status).toBe(200);
     const goong = calls(m, 'rsapi.goong.io');
     expect(goong).toHaveLength(1);
-    expect(new URL(goong[0]!).searchParams.get('address')).toBe('Meek Home');
+    // The first name variant (name + town), not left over for the plain name.
+    expect(new URL(goong[0]!).searchParams.get('address')).not.toBe('Meek Home');
+    expect(new URL(goong[0]!).searchParams.get('address')).toMatch(/^Meek Home /);
   }, 10_000);
 
   it('VietMap and Goong stalling on every variant still leave each variant its Photon query', async () => {
@@ -953,5 +955,67 @@ describe('GET /api/geo/resolve — VietMap → Goong → Photon (review #92)', (
     );
     const body = (await (await resolveWith(geoEnv())).json()) as { candidates?: unknown[] };
     expect(body.candidates).toHaveLength(2);
+  });
+
+  it('a slow VietMap never cuts Photon short: Photon keeps its full 2 s', async () => {
+    let first = { vietmap: true, photon: true };
+    // Like a real fetch: a delay that the request's signal can cut short.
+    const after = (ms: number, signal?: AbortSignal) =>
+      new Promise<void>((resolve, reject) => {
+        const t = setTimeout(resolve, ms);
+        signal?.addEventListener('abort', () => {
+          clearTimeout(t);
+          reject(signal.reason);
+        });
+      });
+    route(async (url, signal) => {
+      if (url.includes('vietmap') && first.vietmap) {
+        first.vietmap = false;
+        await after(1100, signal); // then answers nothing
+      }
+      if (url.includes('photon') && first.photon) {
+        first.photon = false;
+        await after(1500, signal); // slower than what 2.5 - 1.1 s used to leave it
+      }
+      return empty(url);
+    });
+    const body = (await (await resolveWith(geoEnv())).json()) as { partial?: boolean };
+    expect(body.partial).toBeUndefined();
+    first = { vietmap: false, photon: false };
+  }, 10_000);
+
+  it('a missing geo_quota table is a setup skip: answers keep the normal 30-day cache', async () => {
+    const store = new Map<string, Response>();
+    vi.stubGlobal('caches', {
+      default: {
+        match: async (req: Request) => store.get(req.url)?.clone(),
+        put: async (req: Request, res: Response) => void store.set(req.url, res),
+      },
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      route((url) =>
+        url.includes('photon') ? photonHit('Meek Home', 11.938, 108.459) : empty(url),
+      );
+      // okEnv's DB has no run(): every quota write fails, as with migration 0007 missing.
+      const res = await resolveWith({ ...okEnv(), ...KEYS } as unknown as Env);
+      expect(((await res.json()) as { candidates?: unknown[] }).candidates?.length).toBe(1);
+      expect([...store.values()][0]!.headers.get('cache-control')).toBe('public, max-age=2592000');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('the same name a few metres apart across a rounding boundary is offered once', async () => {
+    const meek = vietmapHit('Meek Home', 'Meek Home, Đà Lạt', 11.94044, 108.43812);
+    route((url) =>
+      url.includes('vietmap')
+        ? meek(url)
+        : url.includes('photon')
+          ? photonHit('Meek Home', 11.94046, 108.43812) // 2 m away, other 4-decimal cell
+          : empty(url),
+    );
+    const body = (await (await resolveWith(geoEnv())).json()) as { candidates?: unknown[] };
+    expect(body.candidates).toHaveLength(1);
   });
 });
