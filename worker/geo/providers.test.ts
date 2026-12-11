@@ -89,7 +89,7 @@ describe('vietmapPlaces', () => {
 
   it('a database failure: nothing can be counted, so nothing is sent (fail closed)', async () => {
     const f = vi.spyOn(globalThis, 'fetch');
-    expect(await vietmapPlaces('x', { ...withKeys(), DB: brokenDb() }, clock)).toBe('skip');
+    expect(await vietmapPlaces('x', { ...withKeys(), DB: brokenDb() }, clock)).toBe('busy');
     expect(f).not.toHaveBeenCalled();
   });
 
@@ -142,6 +142,13 @@ describe('vietmapPlaces', () => {
     }
   });
 
+  it('a malformed place reply (not an object) is busy, not a real miss (review #92)', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
+      String(input).includes('/search/v4') ? json([{ ref_id: 'r1' }]) : json('error'),
+    );
+    expect(await vietmapPlaces('x', withKeys(), clock)).toBe('busy');
+  });
+
   it('a place with no name and no address is dropped, never named after the query (review #92)', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
       String(input).includes('/search/v4') ? json([{ ref_id: 'r1' }]) : json({ lat: 1, lng: 2 }),
@@ -149,17 +156,22 @@ describe('vietmapPlaces', () => {
     expect(await vietmapPlaces('Cà Phê Tùng Đà Lạt', withKeys(), clock)).toEqual([]);
   });
 
-  it('with a defer hook, the refund is handed to it, not awaited (review #92)', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(json([]));
-    const defer = vi.fn();
-    await vietmapPlaces('x', { ...withKeys(), defer }, clock);
-    expect(defer).toHaveBeenCalledTimes(1);
+  it('the refund is written before the lookup returns: the next one sees it (review #92)', async () => {
+    const env = withKeys();
+    const db = env.DB as D1Database;
+    await db
+      .prepare('INSERT INTO geo_quota (provider, period, used) VALUES (?, ?, ?)')
+      .bind('vietmap', vnDay(), VIETMAP_DAILY_CAP - 3)
+      .run();
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => json([])); // no hit
+    await vietmapPlaces('a', env, clock); // 497 → reserve 2 → refund 1 → 498
+    expect(await vietmapPlaces('b', env, clock)).toEqual([]); // 498 + 2 fits: not busy
   });
 
-  it('spent budget → not sent, a skip (nothing failed), no call', async () => {
+  it('spent budget → not sent, busy (not consulted: a better answer may come), no call', async () => {
     const f = vi.spyOn(globalThis, 'fetch');
     expect(await vietmapPlaces('x', withKeys(), { left: () => 0, signal: () => null })).toBe(
-      'skip',
+      'busy',
     );
     expect(f).not.toHaveBeenCalled();
   });
@@ -264,7 +276,7 @@ describe('VietMap: never counted for a request that never went out (review #92)'
   it(`fewer than ${VIETMAP_MIN_MS} ms left: no reservation, nothing sent`, async () => {
     const f = vi.spyOn(globalThis, 'fetch');
     const env = withKeys();
-    expect(await vietmapPlaces('x', env, { left: () => VIETMAP_MIN_MS - 1, signal })).toBe('skip');
+    expect(await vietmapPlaces('x', env, { left: () => VIETMAP_MIN_MS - 1, signal })).toBe('busy');
     expect(f).not.toHaveBeenCalled();
     expect(await usedBy(env.DB as D1Database, 'vietmap', vnDay())).toBe(0);
   });
@@ -274,7 +286,7 @@ describe('VietMap: never counted for a request that never went out (review #92)'
     const env = withKeys();
     let calls = 0;
     const slow = { left: () => (calls++ === 0 ? 5000 : VIETMAP_MIN_MS - 1), signal };
-    expect(await vietmapPlaces('x', env, slow)).toBe('skip');
+    expect(await vietmapPlaces('x', env, slow)).toBe('busy');
     expect(f).not.toHaveBeenCalled();
     expect(await usedBy(env.DB as D1Database, 'vietmap', vnDay())).toBe(0);
   });
@@ -326,9 +338,9 @@ describe('goongPlaces', () => {
     expect(f).not.toHaveBeenCalled();
   });
 
-  it('a database failure skips Goong, never throws (review #92)', async () => {
+  it('a database failure: Goong not sent, busy, never throws (review #92)', async () => {
     const f = vi.spyOn(globalThis, 'fetch');
-    expect(await goongPlaces('x', { ...withKeys(), DB: brokenDb() }, clock)).toBe('skip');
+    expect(await goongPlaces('x', { ...withKeys(), DB: brokenDb() }, clock)).toBe('busy');
     expect(f).not.toHaveBeenCalled();
   });
 
@@ -383,14 +395,14 @@ describe('goongPlaces', () => {
   it('no time left: nothing sent, the quota is given back (review #92)', async () => {
     const f = vi.spyOn(globalThis, 'fetch');
     const env = withKeys();
-    expect(await goongPlaces('x', env, { left: () => 5000, signal: () => null })).toBe('skip');
+    expect(await goongPlaces('x', env, { left: () => 5000, signal: () => null })).toBe('busy');
     expect(f).not.toHaveBeenCalled();
     expect(await used(env.DB as D1Database, vnDay())).toBe(0);
   });
 
   it('a malformed 200 (results not a list, null items, string coordinates) never throws (review #92)', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () => json({ results: { a: 1 } }));
-    expect(await goongPlaces('x', withKeys(), clock)).toEqual([]);
+    expect(await goongPlaces('x', withKeys(), clock)).toBe('busy'); // malformed: not a real miss
     vi.restoreAllMocks();
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
       json({
@@ -410,7 +422,7 @@ describe('goongPlaces', () => {
   it(`fewer than ${GOONG_MIN_MS} ms left: not sent, no quota taken (review #92)`, async () => {
     const f = vi.spyOn(globalThis, 'fetch');
     const env = withKeys();
-    expect(await goongPlaces('x', env, { left: () => GOONG_MIN_MS - 1, signal })).toBe('skip');
+    expect(await goongPlaces('x', env, { left: () => GOONG_MIN_MS - 1, signal })).toBe('busy');
     expect(f).not.toHaveBeenCalled();
     expect(await used(env.DB as D1Database, vnDay())).toBe(0);
   });
@@ -442,8 +454,8 @@ describe('quota table failing (review #92)', () => {
     const fresh = await import('./providers');
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     const env = { ...withKeys(), DB: brokenDb() };
-    expect(await fresh.vietmapPlaces('x', env, clock)).toBe('skip');
-    expect(await fresh.goongPlaces('x', env, clock)).toBe('skip');
+    expect(await fresh.vietmapPlaces('x', env, clock)).toBe('busy');
+    expect(await fresh.goongPlaces('x', env, clock)).toBe('busy');
     expect(log).toHaveBeenCalledTimes(1);
     expect(String(log.mock.calls[0]![0])).toMatch(/geo_quota/);
   });

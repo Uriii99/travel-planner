@@ -7,20 +7,15 @@
  */
 import type { Place } from '../../src/types/trip';
 
-/** 'skip' = not asked: not set up (no key, no database, quota table failing) or not sent for
- *  lack of time — nothing failed, nothing to wait for.
- *  'busy' = refused for now (quota or Trial spent, rate limit, key refused): maybe tomorrow.
+/** 'skip' = not set up (no key, no database): never asked, and that will not change.
+ *  'busy' = not asked or refused THIS time: cap or Trial spent, key refused, rate limit, a
+ *  malformed reply, the quota table failing, or too little time left. Not asked again in
+ *  the same paste (review #92).
  *  null = asked, NOT answered (timeout, outage).
  *  'busy' and null both mean a better answer may come later: the run's answer is then kept
  *  a day, not 30 (review #92). */
 export type Answer = Place[] | 'skip' | 'busy' | null;
-type Env = {
-  DB?: D1Database;
-  VIETMAP_API_KEY?: string;
-  GOONG_API_KEY?: string;
-  /** Keeps a background write alive after the response (executionCtx.waitUntil). */
-  defer?: (p: Promise<unknown>) => void;
-};
+type Env = { DB?: D1Database; VIETMAP_API_KEY?: string; GOONG_API_KEY?: string };
 
 /** Goong is sent only with at least this much time left: a request that times out is
  *  still billed (review #92). */
@@ -49,18 +44,17 @@ const month = () => day().slice(0, 7);
 let quotaErrorLogged = false;
 
 /** Reserve `n` uses in `period`, all or none, in ONE statement (two pastes at once can never
- *  both pass the cap): 'ok', or 'full' when they do not fit under `cap`, or 'error' when the
- *  database fails (e.g. migration 0007 not applied) — a use that cannot be counted is never
- *  sent (fail closed); the provider is then skipped as not set up, not as "busy", and the
- *  failure is logged once per isolate so the setup mistake shows (review #92). */
+ *  both pass the cap). false when they do not fit under `cap`, or when the database fails
+ *  (e.g. migration 0007 not applied): a use that cannot be counted is never sent (fail
+ *  closed), and that failure is logged once per isolate so the setup mistake shows. */
 async function takeQuota(
   db: D1Database,
   provider: string,
   period: string,
   cap: number,
   n = 1,
-): Promise<'ok' | 'full' | 'error'> {
-  if (n > cap) return 'full';
+): Promise<boolean> {
+  if (n > cap) return false;
   try {
     const r = await db
       .prepare(
@@ -68,13 +62,13 @@ async function takeQuota(
       )
       .bind(provider, period, n, n, n, cap)
       .run();
-    return r.meta.changes === 1 ? 'ok' : 'full';
+    return r.meta.changes === 1;
   } catch (e) {
     if (!quotaErrorLogged) {
       quotaErrorLogged = true;
       console.error('geo_quota unavailable (migration 0007 applied?):', String(e));
     }
-    return 'error';
+    return false;
   }
 }
 
@@ -125,29 +119,28 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 /** VietMap search, then the place of its top hit (one extra call, so only the top one).
  *  Capped at VIETMAP_DAILY_CAP requests a day: BOTH requests of a lookup are reserved before
  *  the first is sent, so a lookup never starts unless it can finish under the cap. Only a
- *  request never sent (no hit, so no place call) is given back, in the background when it
- *  can be. Every request that left the Worker stays counted, whatever came back (timeout,
+ *  request never sent (no hit, so no place call) is given back. Every request that left the Worker stays counted, whatever came back (timeout,
  *  4xx/5xx, a broken body): requests sent can never pass the cap, however VietMap bills. */
 export async function vietmapPlaces(query: string, env: Env, time: Clock): Promise<Answer> {
   if (!env.VIETMAP_API_KEY || !env.DB) return 'skip';
-  // Not sent for lack of time is a skip, not an outage: nothing failed (review #92).
-  if (time.left() < VIETMAP_MIN_MS) return 'skip';
+  // Not asked for lack of time, or a quota table that fails: VietMap was not consulted, so a
+  // better answer may come later — busy, not skip (review #92).
+  if (time.left() < VIETMAP_MIN_MS) return 'busy';
   const d = day();
-  const taken = await takeQuota(env.DB, 'vietmap', d, VIETMAP_DAILY_CAP, 2);
-  if (taken !== 'ok') return taken === 'full' ? 'busy' : 'skip';
+  if (!(await takeQuota(env.DB, 'vietmap', d, VIETMAP_DAILY_CAP, 2))) return 'busy';
   // The signal only now, after the D1 write, and only with enough time left (review #92).
   const signal = time.left() >= VIETMAP_MIN_MS ? time.signal() : null;
   if (!signal) {
     await refundQuota(env.DB, 'vietmap', [d], 2); // never sent
-    return 'skip';
+    return 'busy';
   }
   let billed = 0; // requests sent
   try {
     return await vietmapLookup(query, env.VIETMAP_API_KEY, signal, () => billed++);
   } finally {
-    const refund = refundQuota(env.DB, 'vietmap', [d], 2 - billed);
-    if (env.defer) env.defer(refund);
-    else await refund;
+    // Awaited, one D1 write: the next variant's reservation must see it, or a lookup near the
+    // cap is refused for a use already given back (review #92).
+    await refundQuota(env.DB, 'vietmap', [d], 2 - billed);
   }
 }
 
@@ -181,7 +174,7 @@ async function vietmapLookup(
   if (got === null) return null;
   if (typeof got === 'number') return REFUSED.has(got) ? 'busy' : null;
   const p = got.body;
-  if (!isObject(p)) return [];
+  if (!isObject(p)) return 'busy'; // a malformed reply is no real "nothing here" (review #92)
   const lat = coord(p.lat);
   const lng = coord(p.lng);
   const display = typeof p.display === 'string' ? p.display : undefined;
@@ -198,23 +191,21 @@ async function vietmapLookup(
  *  signal is asked for only then, and only then is Goong "asked". */
 export async function goongPlaces(query: string, env: Env, time: Clock): Promise<Answer> {
   if (!env.GOONG_API_KEY || !env.DB) return 'skip';
-  // Too late to be worth a billed request: a skip, not an outage (review #92).
-  if (time.left() < GOONG_MIN_MS) return 'skip';
+  // Too late to be worth a billed request: not consulted, so busy (review #92).
+  if (time.left() < GOONG_MIN_MS) return 'busy';
   const d = day();
   const m = month();
   // The month first: it is the cap usually reached, and a full month then never holds a
   // day use that another paste could have been refused on (review #92).
-  const month1 = await takeQuota(env.DB, 'goong', m, GOONG_MONTHLY_CAP);
-  if (month1 !== 'ok') return month1 === 'full' ? 'busy' : 'skip';
-  const day1 = await takeQuota(env.DB, 'goong', d, GOONG_DAILY_CAP);
-  if (day1 !== 'ok') {
+  if (!(await takeQuota(env.DB, 'goong', m, GOONG_MONTHLY_CAP))) return 'busy';
+  if (!(await takeQuota(env.DB, 'goong', d, GOONG_DAILY_CAP))) {
     await refundQuota(env.DB, 'goong', [m]); // the day refused: the month is not charged
-    return day1 === 'full' ? 'busy' : 'skip';
+    return 'busy';
   }
   const live = time.left() >= GOONG_MIN_MS ? time.signal() : null;
   if (!live) {
     await refundQuota(env.DB, 'goong', [d, m]); // no time left: never sent
-    return 'skip';
+    return 'busy';
   }
   const res = await getJson(
     `https://rsapi.goong.io/geocode?address=${encodeURIComponent(query)}&api_key=${encodeURIComponent(env.GOONG_API_KEY)}`,
@@ -225,7 +216,8 @@ export async function goongPlaces(query: string, env: Env, time: Clock): Promise
   if (typeof res === 'number') return REFUSED.has(res) ? 'busy' : null;
   if (res === null) return null;
   const results = isObject(res.body) ? res.body.results : undefined;
-  if (!Array.isArray(results)) return [];
+  // No `results` list (e.g. a 200 carrying an error object): not a real "nothing here".
+  if (!Array.isArray(results)) return 'busy';
   return results.flatMap((r) => {
     const at = isObject(r) && isObject(r.geometry) ? r.geometry.location : undefined;
     if (!isObject(at)) return [];

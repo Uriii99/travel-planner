@@ -828,8 +828,9 @@ async function placeFromPage(
  */
 // 8 s: ~2 s of the client's 10 s stay for the network round trip and the cache lookup.
 // Each of the 3 query variants gets ≤ 2.5 s, so ≤ 7.5 s, shared with the redirect. Within
-// it, Photon starts at once and runs ALONGSIDE VietMap → Goong, with its full 2 s as before
-// #91; VietMap gets ≤ 1.2 s, then Goong its own ≤ 1 s (≤ 2.2 s together). When the budget
+// it, VietMap gets ≤ 1.2 s, then Goong its own ≤ 1 s (≤ 2.2 s together); Photon is sent at
+// 0.5 s at the latest if they are not sure yet, alongside them, still with its full 2 s as
+// before #91. When the budget
 // runs out, the last variant is skipped and the answer is cached briefly at most (PR #60
 // review, review #92).
 const RESOLVE_BUDGET_MS = 8000;
@@ -841,6 +842,9 @@ const VARIANT_TIMEOUT_MS = 2500;
 const VIETMAP_WINDOW_MS = 1200;
 /** Goong's own window, opened when its turn comes: never only VietMap's leftovers. */
 const GOONG_WINDOW_MS = 1000;
+/** Photon (free, public, fair use) is sent only if VietMap / Goong are not sure by then;
+ *  sent this late it still has its full 2 s inside the variant's 2.5 s (review #92). */
+const PHOTON_HEDGE_MS = 500;
 
 type Deadline = {
   signal: (capMs?: number) => AbortSignal | null;
@@ -896,6 +900,9 @@ async function photonPlaces(query: string, budget: Deadline): Promise<Place[] | 
   }
 }
 
+/** `own` when the union of the variant's results agrees on one place too, else null. */
+const agreed = (own: Place | null, all: Place | null) => (own && all ? own : null);
+
 /** Distance in metres between two nearby points (equirectangular: plenty for ≤ 1 km). */
 function metresApart(a: Place, b: Place): number {
   const rad = Math.PI / 180;
@@ -911,10 +918,15 @@ function metresApart(a: Place, b: Place): number {
  * carry the link's NAME: "on the link's street" alone may be the street itself or another
  * shop on it.
  */
-function topHitMatch(q: ReturnType<typeof splitMapsQuery>, hits: Place[]): Place | null {
+function topHitMatch(
+  q: ReturnType<typeof splitMapsQuery>,
+  hits: Place[],
+  /** Everything found so far in the variant: another source's branch still blocks it. */
+  all: Place[] = hits,
+): Place | null {
   if (!q.street) return null;
   const hit = confidentMatch(q, hits);
-  return hit && sameName(q, hit) ? hit : null;
+  return hit && sameName(q, hit) && confidentMatch(q, all) ? hit : null;
 }
 
 /**
@@ -935,7 +947,7 @@ function topHitMatch(q: ReturnType<typeof splitMapsQuery>, hits: Place[]): Place
 async function locateByText(
   url: string,
   budget: Deadline,
-  env: Bindings & { defer?: (p: Promise<unknown>) => void },
+  env: Bindings,
   stop: AbortSignal,
 ): Promise<{
   found: Omit<Extract<GeoResolveResponse, { url: string }>, 'url'>;
@@ -952,24 +964,44 @@ async function locateByText(
   let complete = true;
   let degraded = false;
   // Goong is billed: asked once per paste, on the first name variant, and only when
-  // VietMap was not sure there (review #92).
+  // VietMap was not sure there (review #92). A busy provider (cap, refused key, quota table,
+  // no time) is not asked again in the same paste: no more D1 writes or refused requests.
   let goongAsked = false;
+  let vietmapBusy = false;
   for (const v of queryVariants(q)) {
     // Cheapest and most trusted first; a provider that is skipped (no key, quota) or not
     // answered just passes the query on. Photon is the last resort (issue #91).
     const share = within(budget, VARIANT_TIMEOUT_MS);
-    // Photon, the free last resort, starts now with its full time: VietMap / Goong being slow
-    // never takes from it (review #92). Its answer is read only if they are not sure.
-    const photonWait = photonPlaces(v.text, share);
+    // Photon, the free public last resort, is hedged: sent after PHOTON_HEDGE_MS if VietMap /
+    // Goong are not sure by then (at once when its turn comes sooner), so it still has its
+    // full 2 s in the variant — and aborted as soon as its answer is not needed (review #92).
+    const photonStop = new AbortController();
+    let photonWait: Promise<Place[] | null> | undefined;
+    const startPhoton = () =>
+      (photonWait ??= photonPlaces(v.text, until(share, photonStop.signal)));
+    const hedge = setTimeout(startPhoton, PHOTON_HEDGE_MS);
     const vietmapTime = within(share, VIETMAP_WINDOW_MS);
     const askGoong = v.kind === 'name' && !goongAsked;
-    // `topOnly`: VietMap gives its top hit alone, so "two branches fit" can never show
-    // there — with no street in the link, its hit is a suggestion, never sure (review #92).
-    const sources: { ask: (t: string) => Promise<Answer>; topOnly?: true; last?: true }[] = [
-      {
-        ask: (t) => vietmapPlaces(t, env, { left: vietmapTime.left, signal: vietmapTime.signal }),
-        topOnly: true,
-      },
+    // `strict`: a source whose answer is a lone hit, where "two branches fit" can never show
+    // — VietMap always (its top hit only), Goong when it gives one result (review #92).
+    const sources: {
+      ask: (t: string) => Promise<Answer>;
+      strict?: (answer: Place[]) => boolean;
+      onBusy?: () => void;
+      last?: true;
+    }[] = [
+      ...(vietmapBusy
+        ? []
+        : [
+            {
+              ask: (t: string) =>
+                vietmapPlaces(t, env, { left: vietmapTime.left, signal: vietmapTime.signal }),
+              strict: () => true,
+              onBusy: () => {
+                vietmapBusy = true;
+              },
+            },
+          ]),
       ...(askGoong
         ? [
             {
@@ -978,43 +1010,61 @@ async function locateByText(
                 return goongPlaces(t, env, {
                   left: goongTime.left,
                   signal: () => {
-                    // "Asked" only once a request really goes out: with no time left on
-                    // this variant, Goong keeps its turn for the next name variant.
+                    // "Asked" once a request really goes out.
                     const signal = goongTime.signal();
                     if (signal) goongAsked = true;
                     return signal;
                   },
                 });
               },
+              strict: (answer: Place[]) => answer.length <= 1,
+              onBusy: () => {
+                goongAsked = true;
+              },
             },
           ]
         : []),
-      { ask: () => photonWait, last: true },
+      {
+        ask: () => {
+          clearTimeout(hedge);
+          return startPhoton();
+        },
+        last: true,
+      },
     ];
     const found: Place[] = [];
     let sure: Place | null = null;
-    for (const source of sources) {
-      if (stop.aborted) return { found: {}, complete: true };
-      const answer = await source.ask(v.text);
-      if (answer === 'skip') continue;
-      // Only the last resort going unanswered makes the run partial: a VietMap [] must not
-      // hide a Photon outage, but a slow VietMap / Goong is no outage while Photon still
-      // answers — the run is as complete as before #91 (review #92).
-      if (answer === null || answer === 'busy') {
-        if (source.last) complete = false;
-        else degraded = true;
-        continue;
+    try {
+      for (const source of sources) {
+        if (stop.aborted) return { found: {}, complete: true };
+        const answer = await source.ask(v.text);
+        if (answer === 'skip') continue;
+        // Only the last resort going unanswered makes the run partial: a VietMap [] must not
+        // hide a Photon outage, but a slow VietMap / Goong is no outage while Photon still
+        // answers — the run is as complete as before #91 (review #92).
+        if (answer === null || answer === 'busy') {
+          if (answer === 'busy') source.onBusy?.();
+          if (source.last) complete = false;
+          else degraded = true;
+          continue;
+        }
+        found.push(...answer);
+        // Sure needs THIS source's own match (a strict source's lone hit never becomes sure
+        // through another's turn), and none of what the variant found so far may disagree:
+        // a branch another source returned still makes it "not sure" (review #92).
+        sure =
+          v.kind === 'name'
+            ? source.strict?.(answer)
+              ? topHitMatch(q, answer, found)
+              : agreed(confidentMatch(q, answer), confidentMatch(q, found))
+            : v.kind === 'address'
+              ? addressMatch(q, answer)
+              : null;
+        if (sure) break;
       }
-      found.push(...answer);
-      sure =
-        v.kind === 'name'
-          ? source.topOnly
-            ? topHitMatch(q, answer)
-            : confidentMatch(q, answer)
-          : v.kind === 'address'
-            ? addressMatch(q, answer)
-            : null;
-      if (sure) break;
+    } finally {
+      clearTimeout(hedge);
+      photonStop.abort(); // its answer is in, or no longer needed
     }
     (v.kind === 'name' ? byName : byStreet).push(...found);
     if (sure) {
@@ -1102,12 +1152,12 @@ app.get('/geo/resolve', async (c) => {
   // The page's pin wins → the text search stops: no more VietMap Trial or billed Goong
   // requests for an answer nobody uses (review #92).
   const stopText = new AbortController();
-  const textWait = locateByText(url, budget, { ...c.env, defer }, stopText.signal);
+  const textWait = locateByText(url, budget, c.env, stopText.signal);
   const page = await pageWait;
   const pagePlace = page === PAGE_UNANSWERED ? null : page;
   if (pagePlace) {
     stopText.abort();
-    defer(textWait); // let it wind down (its counts) after the response
+    defer(textWait); // let it wind down (its quota refunds) after the response
   }
   const { found, complete, degraded } = pagePlace
     ? { found: { place: pagePlace }, complete: true, degraded: false }
