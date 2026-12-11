@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { secureHeaders } from 'hono/secure-headers';
 import { z } from 'zod';
 import { placesFromPhoton, photonSearchUrl } from '../src/lib/geo';
+import { goongPlaces, vietmapPlaces } from './geo/providers';
 import {
   coordsFromPlaceHtml,
   isGoogleMapsUrl,
@@ -50,6 +51,8 @@ type Bindings = Env & {
   RESET_CODE?: string;
   SESSION_SECRET?: string;
   LEGACY_OWNER_USERNAME?: string;
+  VIETMAP_API_KEY?: string;
+  GOONG_API_KEY?: string;
 };
 type Variables = { user: SessionUser };
 
@@ -827,6 +830,8 @@ async function placeFromPage(
 const RESOLVE_BUDGET_MS = 8000;
 /** Each Photon call gets at most this much of the budget. */
 const PHOTON_TIMEOUT_MS = 2000;
+/** Each VietMap or Goong call gets at most this much of the budget (issue #91). */
+const PROVIDER_TIMEOUT_MS = 2500;
 
 type Deadline = { signal: (capMs?: number) => AbortSignal | null };
 function deadline(ms: number): Deadline {
@@ -871,6 +876,7 @@ async function photonPlaces(query: string, budget: Deadline): Promise<Place[] | 
 async function locateByText(
   url: string,
   budget: Deadline,
+  env: Bindings,
 ): Promise<{
   found: Omit<Extract<GeoResolveResponse, { url: string }>, 'url'>;
   complete: boolean;
@@ -882,17 +888,32 @@ async function locateByText(
   const byName: Place[] = [];
   const byStreet: Place[] = [];
   let complete = true;
+  // Cheapest and most trusted first; a provider that is skipped (no key, quota) or not
+  // answered just passes the query on. Photon is the last resort (issue #91).
+  const sources = [
+    (t: string) => vietmapPlaces(t, env, budget.signal(PROVIDER_TIMEOUT_MS)),
+    (t: string) => goongPlaces(t, env, budget.signal(PROVIDER_TIMEOUT_MS)),
+    (t: string) => photonPlaces(t, budget),
+  ];
   for (const v of queryVariants(q)) {
-    const answer = await photonPlaces(v.text, budget);
-    if (!answer) complete = false;
-    const found = answer ?? [];
+    const found: Place[] = [];
+    let answered = false;
+    let sure: Place | null = null;
+    for (const source of sources) {
+      const answer = await source(v.text);
+      if (answer === 'skip' || answer === null) continue;
+      answered = true;
+      found.push(...answer);
+      sure =
+        v.kind === 'name'
+          ? confidentMatch(q, answer)
+          : v.kind === 'address'
+            ? addressMatch(q, answer)
+            : null;
+      if (sure) break;
+    }
+    if (!answered) complete = false;
     (v.kind === 'name' ? byName : byStreet).push(...found);
-    const sure =
-      v.kind === 'name'
-        ? confidentMatch(q, found)
-        : v.kind === 'address'
-          ? addressMatch(q, found)
-          : null;
     if (sure) {
       return {
         found: {
@@ -934,8 +955,8 @@ const RESOLVE_PARTIAL_TTL_S = 10 * 60;
  * kept 30 days, and an old — possibly wrong — "sure" place would otherwise keep coming
  * back after the fix is deployed (second review of PR #31).
  */
-// v4: a place page's own pin now comes before the text guess (phase-9, issue #2).
-const RESOLVE_CACHE_VERSION = 'v4';
+// v5: VietMap and Goong answer before Photon (issue #91); an older answer may be worse.
+const RESOLVE_CACHE_VERSION = 'v5';
 const resolveCacheKey = (url: string) =>
   new Request(`https://geo-resolve.invalid/${RESOLVE_CACHE_VERSION}?u=${encodeURIComponent(url)}`);
 
@@ -959,7 +980,7 @@ app.get('/geo/resolve', async (c) => {
   const pageWait = parseGoogleMapsUrl(url)
     ? Promise.resolve(null)
     : placeFromPage(url, budget).catch((): typeof PAGE_UNANSWERED => PAGE_UNANSWERED);
-  const textWait = locateByText(url, budget);
+  const textWait = locateByText(url, budget, c.env);
   const page = await pageWait;
   const pagePlace = page === PAGE_UNANSWERED ? null : page;
   if (pagePlace) void textWait.catch(() => {}); // not needed: never left unhandled
