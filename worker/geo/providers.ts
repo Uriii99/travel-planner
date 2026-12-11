@@ -58,7 +58,8 @@ async function takeQuota(db: D1Database, provider: string, period: string, cap: 
   }
 }
 
-/** Give back `n` uses that were never billed (not sent, or refused with a reply). */
+/** Give back `n` uses that were never SENT. A request that left the Worker is never given
+ *  back, whatever came back: the caps bound what is sent, not what we hope is billed. */
 async function refundQuota(db: D1Database, provider: string, periods: string[], n = 1) {
   if (n <= 0) return;
   try {
@@ -103,9 +104,10 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 
 /** VietMap search, then the place of its top hit (one extra call, so only the top one).
  *  Capped at VIETMAP_DAILY_CAP requests a day: BOTH requests of a lookup are reserved before
- *  the first is sent, so a lookup never starts unless it can finish under the cap. Requests
- *  not sent (no hit, so no place call) or refused with a reply are given back afterwards, in
- *  the background when it can be; a timeout stays counted (it may be billed). */
+ *  the first is sent, so a lookup never starts unless it can finish under the cap. Only a
+ *  request never sent (no hit, so no place call) is given back, in the background when it
+ *  can be. Every request that left the Worker stays counted, whatever came back (timeout,
+ *  4xx/5xx, a broken body): requests sent can never pass the cap, however VietMap bills. */
 export async function vietmapPlaces(
   query: string,
   env: Env,
@@ -115,15 +117,9 @@ export async function vietmapPlaces(
   if (!signal) return null;
   const d = day();
   if (!(await takeQuota(env.DB, 'vietmap', d, VIETMAP_DAILY_CAP, 2))) return 'busy';
-  let billed = 0;
+  let billed = 0; // requests sent
   try {
-    return await vietmapLookup(
-      query,
-      env.VIETMAP_API_KEY,
-      signal,
-      () => billed++,
-      () => billed--,
-    );
+    return await vietmapLookup(query, env.VIETMAP_API_KEY, signal, () => billed++);
   } finally {
     const refund = refundQuota(env.DB, 'vietmap', [d], 2 - billed);
     if (env.defer) env.defer(refund);
@@ -136,8 +132,6 @@ async function vietmapLookup(
   apiKey: string,
   signal: AbortSignal,
   onSend: () => void,
-  /** A request that came back refused (a status, not a body): not billed. */
-  onRefused: () => void,
 ): Promise<Answer> {
   const key = encodeURIComponent(apiKey);
   onSend();
@@ -146,15 +140,9 @@ async function vietmapLookup(
     signal,
   );
   if (hits === null) return null;
-  if (typeof hits === 'number') {
-    onRefused();
-    return REFUSED.has(hits) ? 'busy' : null;
-  }
+  if (typeof hits === 'number') return REFUSED.has(hits) ? 'busy' : null;
   // A 200 that is not a list is the Trial's error object: refused, not a crash (review #92).
-  if (!Array.isArray(hits.body)) {
-    onRefused();
-    return 'busy';
-  }
+  if (!Array.isArray(hits.body)) return 'busy';
   const top = hits.body.find((h) => isObject(h) && typeof h.ref_id === 'string' && h.ref_id);
   if (!isObject(top)) return [];
   onSend();
@@ -163,10 +151,7 @@ async function vietmapLookup(
     signal,
   );
   if (got === null) return null;
-  if (typeof got === 'number') {
-    onRefused();
-    return REFUSED.has(got) ? 'busy' : null;
-  }
+  if (typeof got === 'number') return REFUSED.has(got) ? 'busy' : null;
   const p = got.body;
   if (!isObject(p)) return [];
   const lat = coord(p.lat);
@@ -202,12 +187,9 @@ export async function goongPlaces(query: string, env: Env, time: Clock): Promise
     `https://rsapi.goong.io/geocode?address=${encodeURIComponent(query)}&api_key=${encodeURIComponent(env.GOONG_API_KEY)}`,
     live,
   );
-  // Refund only a reply that says it was not served (4xx/5xx). A timeout or a network
-  // error after sending may still be billed: kept counted, the caps stay safe (review #92).
-  if (typeof res === 'number') {
-    await refundQuota(env.DB, 'goong', [d, m]);
-    return REFUSED.has(res) ? 'busy' : null;
-  }
+  // Sent = counted, whatever came back (timeout, 4xx/5xx, a broken body): never given back,
+  // so requests sent can never pass the caps, however Goong bills its errors.
+  if (typeof res === 'number') return REFUSED.has(res) ? 'busy' : null;
   if (res === null) return null;
   const results = isObject(res.body) ? res.body.results : undefined;
   if (!Array.isArray(results)) return [];

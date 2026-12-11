@@ -210,20 +210,41 @@ describe(`VietMap daily cap of ${VIETMAP_DAILY_CAP} requests`, () => {
     expect(await usedBy(db, 'vietmap', vnDay())).toBeLessThanOrEqual(VIETMAP_DAILY_CAP);
   });
 
-  it('unsent or refused requests are given back; a timeout stays counted', async () => {
+  it('only a request never sent is given back: errors and timeouts stay counted', async () => {
     const env = withKeys();
     const db = env.DB as D1Database;
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(json([])); // no hit: no place call
     await vietmapPlaces('x', env, signal());
     expect(await usedBy(db, 'vietmap', vnDay())).toBe(1);
-    vi.restoreAllMocks();
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('no', { status: 429 }));
-    await vietmapPlaces('x', env, signal());
-    expect(await usedBy(db, 'vietmap', vnDay())).toBe(1); // refused: not billed
+    for (const reply of [
+      () => new Response('no', { status: 429 }),
+      () => new Response('down', { status: 503 }),
+      () => new Response('<html>', { status: 200 }), // not JSON
+    ]) {
+      vi.restoreAllMocks();
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async () => reply());
+      await vietmapPlaces('x', env, signal());
+    }
     vi.restoreAllMocks();
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new DOMException('t', 'TimeoutError'));
     await vietmapPlaces('x', env, signal());
-    expect(await usedBy(db, 'vietmap', vnDay())).toBe(2); // the search went out: may be billed
+    // 1 + four searches that left the Worker (their place calls never went: given back)
+    expect(await usedBy(db, 'vietmap', vnDay())).toBe(5);
+  });
+
+  it('at the cap, an error never reopens a slot: nothing more is sent that day', async () => {
+    const env = withKeys();
+    const db = env.DB as D1Database;
+    await seed(db, VIETMAP_DAILY_CAP - 2);
+    const f = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async () => new Response('down', { status: 503 }));
+    expect(await vietmapPlaces('x', env, signal())).toBeNull();
+    expect(f).toHaveBeenCalledTimes(1); // the search went out, the place call never did
+    expect(await usedBy(db, 'vietmap', vnDay())).toBe(VIETMAP_DAILY_CAP - 1);
+    f.mockClear();
+    expect(await vietmapPlaces('x', env, signal())).toBe('busy'); // 1 slot left: not enough
+    expect(f).not.toHaveBeenCalled();
   });
 });
 
@@ -279,13 +300,32 @@ describe('goongPlaces', () => {
     expect(f).not.toHaveBeenCalled();
   });
 
-  it('a lookup with no answer (5xx) is given back to both caps (review #92)', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('down', { status: 503 }));
+  it('a request sent stays counted in both caps, even when Goong answers 4xx/5xx', async () => {
     const env = withKeys();
-    expect(await goongPlaces('x', env, clock)).toBeNull();
     const db = env.DB as D1Database;
-    expect(await used(db, vnDay())).toBe(0);
-    expect(await used(db, vnDay().slice(0, 7))).toBe(0);
+    for (const status of [503, 429]) {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('no', { status }));
+      await goongPlaces('x', env, clock);
+      vi.restoreAllMocks();
+    }
+    expect(await used(db, vnDay())).toBe(2);
+    expect(await used(db, vnDay().slice(0, 7))).toBe(2);
+  });
+
+  it('at the daily cap, an error never reopens a slot', async () => {
+    const env = withKeys();
+    const db = env.DB as D1Database;
+    await db
+      .prepare('INSERT INTO geo_quota (provider, period, used) VALUES (?, ?, ?)')
+      .bind('goong', vnDay(), GOONG_DAILY_CAP - 1)
+      .run();
+    const f = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async () => new Response('down', { status: 503 }));
+    expect(await goongPlaces('x', env, clock)).toBeNull(); // the last slot: sent, failed
+    f.mockClear();
+    expect(await goongPlaces('x', env, clock)).toBe('busy');
+    expect(f).not.toHaveBeenCalled();
   });
 
   it('the day is counted in Vietnam time: 18:00 UTC is already the next day (review #92)', async () => {
