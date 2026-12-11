@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import app from './index';
+import { fakeD1 } from './testutil';
 
 function mockEnv(first: () => Promise<unknown>): Env {
   const DB = { prepare: () => ({ first, bind: () => ({ first }) }) } as unknown as D1Database;
@@ -713,5 +714,729 @@ describe('#74 · trip calls from a build older than the data (426)', () => {
     expect(me.status).not.toBe(426);
     const login = await app.request('/api/auth/login', { method: 'POST' }, okEnv());
     expect(login.status).not.toBe(426);
+  });
+});
+
+describe('GET /api/geo/resolve — VietMap → Goong → Photon (review #92)', () => {
+  const SHARE =
+    'https://maps.google.com/?q=Meek+Home,+44+Khe+Sanh,+Xu%C3%A2n+H%C6%B0%C6%A1ng+-+%C4%90%C3%A0+L%E1%BA%A1t,+L%C3%A2m+%C4%90%E1%BB%93ng&ftid=0x1:0x2';
+  const KEYS = { VIETMAP_API_KEY: 'vm-key', GOONG_API_KEY: 'gg-key' };
+  /** Auth rows from the usual mock; geo_quota on a real SQLite with the migrations. */
+  const geoEnv = () => {
+    const base = okEnv();
+    const real = fakeD1();
+    const DB = {
+      prepare: (sql: string) => (sql.includes('geo_quota') ? real : base.DB).prepare(sql),
+      batch: (stmts: D1PreparedStatement[]) => real.batch(stmts),
+    } as unknown as D1Database;
+    return { ...base, ...KEYS, DB } as unknown as Env;
+  };
+  const resolveWith = async (env: Env, link = SHARE) =>
+    app.request(
+      `/api/geo/resolve?url=${encodeURIComponent(link)}`,
+      { headers: { cookie: await authCookie() } },
+      env,
+    );
+  type Route = (url: string, signal?: AbortSignal) => Response | Promise<Response>;
+  const route = (r: Route) =>
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input instanceof Request ? input.url : input);
+      return r(url, init?.signal ?? undefined);
+    });
+  const calls = (m: ReturnType<typeof route>, host: string) =>
+    m.mock.calls.map(([u]) => String(u)).filter((u) => u.includes(host));
+  const empty = (url: string) =>
+    url.includes('photon')
+      ? Response.json({ features: [] })
+      : url.includes('goong')
+        ? Response.json({ results: [] })
+        : Response.json([]);
+
+  it('a database without geo_quota (migration not applied) still answers 200 via the chain', async () => {
+    const m = route(empty);
+    // okEnv's DB has no run(): every quota write throws.
+    const res = await resolveWith({ ...okEnv(), ...KEYS } as unknown as Env);
+    expect(res.status).toBe(200);
+    expect(calls(m, 'photon').length).toBeGreaterThan(0);
+  });
+
+  it('Goong is asked once per paste, on a name variant, never the address', async () => {
+    const m = route(empty);
+    expect((await resolveWith(geoEnv())).status).toBe(200);
+    const goong = calls(m, 'rsapi.goong.io');
+    expect(goong).toHaveLength(1);
+    expect(new URL(goong[0]!).searchParams.get('address')).toMatch(/^Meek Home/);
+  });
+
+  it('VietMap answering [] does not hide a Photon outage: the run is partial', async () => {
+    route((url) => (url.includes('photon') ? new Response('busy', { status: 503 }) : empty(url)));
+    const body = (await (await resolveWith(geoEnv())).json()) as { partial?: boolean };
+    expect(body.partial).toBe(true);
+  });
+
+  it('a VietMap outage is not a partial run while Photon still answers', async () => {
+    route((url) => (url.includes('vietmap') ? new Response('down', { status: 503 }) : empty(url)));
+    const body = (await (await resolveWith(geoEnv())).json()) as { partial?: boolean };
+    expect(body.partial).toBeUndefined();
+  });
+
+  it("a stalled VietMap never takes Goong's time: Goong is asked on that same variant", async () => {
+    let searches = 0;
+    const m = route((url, signal) => {
+      // VietMap stalls on its 2nd query (the first name variant) until its window ends.
+      if (url.includes('vietmap') && url.includes('/search/') && ++searches === 2)
+        return new Promise<Response>((_, reject) =>
+          signal?.addEventListener('abort', () => reject(signal.reason)),
+        );
+      return empty(url);
+    });
+    expect((await resolveWith(geoEnv())).status).toBe(200);
+    const goong = calls(m, 'rsapi.goong.io');
+    expect(goong).toHaveLength(1);
+    // The first name variant (name + town), not left over for the plain name.
+    expect(new URL(goong[0]!).searchParams.get('address')).not.toBe('Meek Home');
+    expect(new URL(goong[0]!).searchParams.get('address')).toMatch(/^Meek Home /);
+  }, 10_000);
+
+  it('VietMap and Goong stalling on every variant still leave each variant its Photon query', async () => {
+    const m = route((url, signal) =>
+      url.includes('vietmap') || url.includes('goong')
+        ? new Promise<Response>((_, reject) =>
+            signal?.addEventListener('abort', () => reject(signal.reason)),
+          )
+        : empty(url),
+    );
+    expect((await resolveWith(geoEnv())).status).toBe(200);
+    // Before: one variant could spend ~5 s on VietMap + Goong, and the name variants
+    // never reached Photon within the 8 s budget.
+    expect(calls(m, 'photon')).toHaveLength(3);
+  }, 15_000);
+
+  const photonHit = (name: string, lat: number, lng: number) =>
+    Response.json({
+      features: [
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [lng, lat] },
+          properties: { name, city: 'Đà Lạt', state: 'Lâm Đồng' },
+        },
+      ],
+    });
+  const vietmapHit = (name: string, display: string, lat: number, lng: number) => (url: string) =>
+    url.includes('/search/')
+      ? Response.json([{ ref_id: 'r1' }])
+      : Response.json({ name, display, lat, lng });
+
+  it("a chain link with no street: VietMap's single top hit is a suggestion, never sure", async () => {
+    const CHAIN =
+      'https://maps.google.com/?q=Highlands+Coffee,+%C4%90%C3%A0+L%E1%BA%A1t&ftid=0x1:0x3';
+    const branch = vietmapHit(
+      'Highlands Coffee',
+      'Highlands Coffee, Phường 1, Đà Lạt',
+      11.94,
+      108.44,
+    );
+    route((url) => (url.includes('vietmap') ? branch(url) : empty(url)));
+    const body = (await (await resolveWith(geoEnv(), CHAIN)).json()) as {
+      place?: unknown;
+      candidates?: unknown[];
+    };
+    expect(body.place).toBeUndefined();
+    expect(body.candidates).toHaveLength(1);
+  });
+
+  it('the page pin wins: the text search stops, Goong is never asked', async () => {
+    const LINK =
+      'https://www.google.com/maps/place/Win+Villa+Coffee/data=!4m2!3m1!1s0x0:0x1?q=Win+Villa+Coffee,+%C4%90%C3%A0+L%E1%BA%A1t';
+    const m = route(async (url) => {
+      if (url.startsWith('https://www.google.com/maps/place/'))
+        return new Response('<html>"!3d11.93801!4d108.45976"</html>', {
+          headers: { 'content-type': 'text/html' },
+        });
+      if (url.includes('vietmap')) await new Promise((r) => setTimeout(r, 50));
+      return empty(url);
+    });
+    const body = (await (await resolveWith(geoEnv(), LINK)).json()) as { place?: unknown };
+    expect(body.place).toMatchObject({ lat: 11.93801, lng: 108.45976 });
+    await new Promise((r) => setTimeout(r, 100)); // let the stopped search wind down
+    expect(calls(m, 'rsapi.goong.io')).toHaveLength(0);
+  });
+
+  it('VietMap down and Photon suggestions only: cached a day, not 30', async () => {
+    const store = new Map<string, Response>();
+    vi.stubGlobal('caches', {
+      default: {
+        match: async (req: Request) => store.get(req.url)?.clone(),
+        put: async (req: Request, res: Response) => void store.set(req.url, res),
+      },
+    });
+    try {
+      route((url) =>
+        url.includes('vietmap')
+          ? new Response('down', { status: 503 })
+          : url.includes('photon')
+            ? photonHit('Meek Home', 11.938, 108.459)
+            : empty(url),
+      );
+      const body = (await (await resolveWith(geoEnv())).json()) as { candidates?: unknown[] };
+      expect(body.candidates?.length).toBeGreaterThan(0);
+      expect([...store.values()][0]!.headers.get('cache-control')).toBe('public, max-age=86400');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('the same place from VietMap and Photon a few metres apart is offered once', async () => {
+    const meek = vietmapHit('Meek Home', 'Meek Home, Đà Lạt', 11.94231, 108.43812);
+    route((url) =>
+      url.includes('vietmap')
+        ? meek(url)
+        : url.includes('photon')
+          ? photonHit('Meek Home', 11.94229, 108.43815)
+          : empty(url),
+    );
+    const body = (await (await resolveWith(geoEnv())).json()) as { candidates?: unknown[] };
+    expect(body.candidates).toHaveLength(1);
+  });
+
+  it("a link with a street: VietMap's top hit on that street but with another name is not sure", async () => {
+    const other = vietmapHit('Phở Hồng', '12 Khe Sanh, Xuân Hương - Đà Lạt', 11.9401, 108.4551);
+    route((url) => (url.includes('vietmap') ? other(url) : empty(url)));
+    const body = (await (await resolveWith(geoEnv())).json()) as { place?: unknown };
+    expect(body.place).toBeUndefined();
+  });
+
+  it('a sure place stays cached 30 days even when VietMap was down on that run', async () => {
+    const store = new Map<string, Response>();
+    vi.stubGlobal('caches', {
+      default: {
+        match: async (req: Request) => store.get(req.url)?.clone(),
+        put: async (req: Request, res: Response) => void store.set(req.url, res),
+      },
+    });
+    try {
+      route((url) =>
+        url.includes('vietmap')
+          ? new Response('down', { status: 503 })
+          : url.includes('photon')
+            ? Response.json({
+                features: [
+                  {
+                    type: 'Feature',
+                    geometry: { type: 'Point', coordinates: [108.459, 11.938] },
+                    properties: { name: 'Meek Home', street: 'Khe Sanh', city: 'Đà Lạt' },
+                  },
+                ],
+              })
+            : empty(url),
+      );
+      const body = (await (await resolveWith(geoEnv())).json()) as { place?: unknown };
+      expect(body.place).toBeDefined();
+      expect([...store.values()][0]!.headers.get('cache-control')).toBe('public, max-age=2592000');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('two different places a few metres apart both stay pickable', async () => {
+    route((url) =>
+      url.includes('photon')
+        ? Response.json({
+            features: [
+              ['Meek Home Garden', 11.94231],
+              ['Meek Home Cafe', 11.94234],
+            ].map(([name, lat]) => ({
+              type: 'Feature',
+              geometry: { type: 'Point', coordinates: [108.43812, lat] },
+              properties: { name, city: 'Đà Lạt' },
+            })),
+          })
+        : empty(url),
+    );
+    const body = (await (await resolveWith(geoEnv())).json()) as { candidates?: unknown[] };
+    expect(body.candidates).toHaveLength(2);
+  });
+
+  it('a slow VietMap never cuts Photon short: Photon keeps its full 2 s', async () => {
+    let first = { vietmap: true, photon: true };
+    // Like a real fetch: a delay that the request's signal can cut short.
+    const after = (ms: number, signal?: AbortSignal) =>
+      new Promise<void>((resolve, reject) => {
+        const t = setTimeout(resolve, ms);
+        signal?.addEventListener('abort', () => {
+          clearTimeout(t);
+          reject(signal.reason);
+        });
+      });
+    route(async (url, signal) => {
+      if (url.includes('vietmap') && first.vietmap) {
+        first.vietmap = false;
+        await after(1100, signal); // then answers nothing
+      }
+      if (url.includes('photon') && first.photon) {
+        first.photon = false;
+        await after(1500, signal); // slower than what 2.5 - 1.1 s used to leave it
+      }
+      return empty(url);
+    });
+    const body = (await (await resolveWith(geoEnv())).json()) as { partial?: boolean };
+    expect(body.partial).toBeUndefined();
+    first = { vietmap: false, photon: false };
+  }, 10_000);
+
+  it('a missing geo_quota table: VN geocoders not consulted, so a non-sure answer is kept a day', async () => {
+    const store = new Map<string, Response>();
+    vi.stubGlobal('caches', {
+      default: {
+        match: async (req: Request) => store.get(req.url)?.clone(),
+        put: async (req: Request, res: Response) => void store.set(req.url, res),
+      },
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      route((url) =>
+        url.includes('photon') ? photonHit('Meek Home', 11.938, 108.459) : empty(url),
+      );
+      // okEnv's DB has no run(): every quota write fails, as with migration 0007 missing.
+      const res = await resolveWith({ ...okEnv(), ...KEYS } as unknown as Env);
+      expect(((await res.json()) as { candidates?: unknown[] }).candidates?.length).toBe(1);
+      expect([...store.values()][0]!.headers.get('cache-control')).toBe('public, max-age=86400');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('the same name a few metres apart across a rounding boundary is offered once', async () => {
+    const meek = vietmapHit('Meek Home', 'Meek Home, Đà Lạt', 11.94044, 108.43812);
+    route((url) =>
+      url.includes('vietmap')
+        ? meek(url)
+        : url.includes('photon')
+          ? photonHit('Meek Home', 11.94046, 108.43812) // 2 m away, other 4-decimal cell
+          : empty(url),
+    );
+    const body = (await (await resolveWith(geoEnv())).json()) as { candidates?: unknown[] };
+    expect(body.candidates).toHaveLength(1);
+  });
+
+  it("Goong's lone result for a chain with no street is a suggestion, never sure", async () => {
+    const CHAIN =
+      'https://maps.google.com/?q=Highlands+Coffee,+%C4%90%C3%A0+L%E1%BA%A1t&ftid=0x1:0x3';
+    route((url) =>
+      url.includes('goong')
+        ? Response.json({
+            results: [
+              {
+                name: 'Highlands Coffee',
+                formatted_address: 'Phường 1, Đà Lạt',
+                geometry: { location: { lat: 11.94, lng: 108.44 } },
+              },
+            ],
+          })
+        : empty(url),
+    );
+    const body = (await (await resolveWith(geoEnv(), CHAIN)).json()) as {
+      place?: unknown;
+      candidates?: unknown[];
+    };
+    expect(body.place).toBeUndefined();
+    expect(body.candidates).toHaveLength(1);
+  });
+
+  it('VietMap refused once (key, cap) is not asked again in the same paste', async () => {
+    const m = route((url) =>
+      url.includes('vietmap') ? new Response('no', { status: 401 }) : empty(url),
+    );
+    expect((await resolveWith(geoEnv())).status).toBe(200);
+    expect(calls(m, 'vietmap')).toHaveLength(1);
+  });
+
+  it('Goong at its cap is not tried again on the next name variant (no more D1 writes)', async () => {
+    const base = okEnv();
+    const real = fakeD1();
+    const month = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 7);
+    await real
+      .prepare('INSERT INTO geo_quota (provider, period, used) VALUES (?, ?, ?)')
+      .bind('goong', month, 500)
+      .run();
+    let quotaWrites = 0;
+    const DB = {
+      prepare: (sql: string) => {
+        if (!sql.includes('geo_quota')) return base.DB.prepare(sql);
+        quotaWrites++;
+        return real.prepare(sql);
+      },
+      batch: (stmts: D1PreparedStatement[]) => real.batch(stmts),
+    } as unknown as D1Database;
+    const m = route(empty);
+    const env = { ...base, GOONG_API_KEY: 'gg-key', DB } as unknown as Env;
+    expect((await resolveWith(env)).status).toBe(200);
+    expect(calls(m, 'goong')).toHaveLength(0);
+    expect(quotaWrites).toBe(1); // one refused month reservation, then never again
+  });
+
+  it('Photon is not sent when VietMap is sure within the hedge delay', async () => {
+    const meek = vietmapHit('Meek Home', '44 Khe Sanh, Xuân Hương - Đà Lạt', 11.938, 108.459);
+    const m = route((url) => (url.includes('vietmap') ? meek(url) : empty(url)));
+    const body = (await (await resolveWith(geoEnv())).json()) as { place?: unknown };
+    expect(body.place).toBeDefined();
+    await new Promise((r) => setTimeout(r, 600)); // past the hedge delay
+    expect(calls(m, 'photon')).toHaveLength(0);
+  });
+
+  it('a Photon request already sent is aborted once another source is sure', async () => {
+    let photonAborted = false;
+    const meek = vietmapHit('Meek Home', '44 Khe Sanh, Xuân Hương - Đà Lạt', 11.938, 108.459);
+    route(async (url, signal) => {
+      if (url.includes('vietmap')) {
+        await new Promise((r) => setTimeout(r, 700)); // after the hedge: Photon is in flight
+        return meek(url);
+      }
+      if (url.includes('photon'))
+        return new Promise<Response>((_, reject) =>
+          signal?.addEventListener('abort', () => {
+            photonAborted = true;
+            reject(signal.reason);
+          }),
+        );
+      return empty(url);
+    });
+    const body = (await (await resolveWith(geoEnv())).json()) as { place?: unknown };
+    expect(body.place).toBeDefined();
+    expect(photonAborted).toBe(true);
+  });
+
+  const WIN = 'https://maps.google.com/?q=Win+Villa+Coffee,+%C4%90%C3%A0+L%E1%BA%A1t&ftid=0x1:0x4';
+
+  it('one spot from VietMap and Photon a few metres apart is one place: Photon stays sure', async () => {
+    // 11.94044 / 11.94046 round to different 4-decimal cells, ~2 m apart.
+    const win = vietmapHit('Win Villa Coffee', 'Win Villa Coffee, Đà Lạt', 11.94044, 108.45049);
+    route((url) =>
+      url.includes('vietmap')
+        ? win(url)
+        : url.includes('photon')
+          ? photonHit('Win Villa Coffee', 11.94046, 108.45049)
+          : empty(url),
+    );
+    const body = (await (await resolveWith(geoEnv(), WIN)).json()) as { place?: unknown };
+    expect(body.place).toMatchObject({ lat: 11.94046, lng: 108.45049 });
+  });
+
+  it("Photon's sure answer is not kept waiting behind a slow VietMap", async () => {
+    let vietmapAbort: string | undefined;
+    route((url, signal) => {
+      if (url.includes('vietmap'))
+        return new Promise<Response>((_, reject) =>
+          signal?.addEventListener('abort', () => {
+            vietmapAbort = (signal.reason as Error).name;
+            reject(signal.reason);
+          }),
+        );
+      return url.includes('photon') ? photonHit('Win Villa Coffee', 11.94, 108.45) : empty(url);
+    });
+    const body = (await (await resolveWith(geoEnv(), WIN)).json()) as { place?: unknown };
+    expect(body.place).toBeDefined();
+    // Cut short (AbortError), not left to run out its window (TimeoutError): no wall clock.
+    expect(vietmapAbort).toBe('AbortError');
+  });
+
+  it('VietMap unanswered once (outage) is not asked again in the same paste', async () => {
+    const m = route((url) =>
+      url.includes('vietmap') ? new Response('down', { status: 503 }) : empty(url),
+    );
+    expect((await resolveWith(geoEnv())).status).toBe(200);
+    expect(calls(m, 'vietmap')).toHaveLength(1);
+  });
+
+  it("Goong's window opens after its quota writes: a slow D1 does not keep it from being sent", async () => {
+    const base = okEnv();
+    const real = fakeD1();
+    const slow = <T>(p: Promise<T>) => new Promise<T>((r) => setTimeout(() => r(p), 150));
+    const DB = {
+      prepare: (sql: string) => {
+        if (!sql.includes('geo_quota')) return base.DB.prepare(sql);
+        const st = real.prepare(sql);
+        return { bind: (...a: unknown[]) => ({ run: () => slow(st.bind(...a).run()) }) };
+      },
+      batch: (stmts: D1PreparedStatement[]) => real.batch(stmts),
+    } as unknown as D1Database;
+    const m = route(empty);
+    const env = { ...base, GOONG_API_KEY: 'gg-key', DB } as unknown as Env;
+    expect((await resolveWith(env)).status).toBe(200);
+    expect(calls(m, 'rsapi.goong.io')).toHaveLength(1);
+  });
+
+  it("Goong's results in other towns do not make its lone town result sure", async () => {
+    const CHAIN =
+      'https://maps.google.com/?q=Highlands+Coffee,+%C4%90%C3%A0+L%E1%BA%A1t&ftid=0x1:0x3';
+    route((url) =>
+      url.includes('goong')
+        ? Response.json({
+            results: [
+              {
+                name: 'Highlands Coffee',
+                formatted_address: 'Phường 1, Đà Lạt',
+                geometry: { location: { lat: 11.94, lng: 108.44 } },
+              },
+              {
+                name: 'Highlands Coffee',
+                formatted_address: 'Hoàn Kiếm, Hà Nội',
+                geometry: { location: { lat: 21.03, lng: 105.85 } },
+              },
+            ],
+          })
+        : empty(url),
+    );
+    const body = (await (await resolveWith(geoEnv(), CHAIN)).json()) as { place?: unknown };
+    expect(body.place).toBeUndefined();
+  });
+
+  it("VietMap's address-only point a few metres from Photon's is one place: Photon stays sure", async () => {
+    // 12 m apart, in different 4-decimal cells; VietMap's place has no name (address only).
+    const spot = vietmapHit(
+      '12 Khe Sanh, Phường 10, Đà Lạt',
+      '12 Khe Sanh, Phường 10, Đà Lạt',
+      11.93804,
+      108.459,
+    );
+    route((url) => {
+      if (url.includes('vietmap')) return spot(url);
+      if (url.includes('photon') && new URL(url).searchParams.get('q')!.startsWith('Meek'))
+        return Response.json({
+          features: [
+            {
+              type: 'Feature',
+              geometry: { type: 'Point', coordinates: [108.459, 11.93815] },
+              properties: { name: 'Meek Home', street: 'Khe Sanh', city: 'Đà Lạt' },
+            },
+          ],
+        });
+      return empty(url);
+    });
+    const body = (await (await resolveWith(geoEnv())).json()) as { place?: unknown };
+    expect(body.place).toMatchObject({ lat: 11.93815, lng: 108.459 });
+  });
+
+  it("Photon's answer already in still blocks a later VietMap top hit (two branches on the street)", async () => {
+    const meek = vietmapHit('Meek Home', 'Khe Sanh, Xuân Hương, Đà Lạt', 11.938, 108.459);
+    const twoBranches = Response.json({
+      features: [11.938, 11.95].map((lat) => ({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [108.459, lat] },
+        properties: { name: 'Meek Home', street: 'Khe Sanh', city: 'Đà Lạt' },
+      })),
+    });
+    route(async (url) => {
+      const byName = /[?&](text|q)=Meek/.test(url);
+      if (url.includes('vietmap')) {
+        if (url.includes('/place/')) return meek(url);
+        if (!byName) return Response.json([]);
+        await new Promise((r) => setTimeout(r, 900)); // after Photon's hedge has answered
+        return meek(url);
+      }
+      if (url.includes('photon') && byName) return twoBranches.clone();
+      return empty(url);
+    });
+    const body = (await (await resolveWith(geoEnv())).json()) as { place?: unknown };
+    expect(body.place).toBeUndefined();
+  }, 10_000);
+
+  it('a link whose page has the pin never sends a billed request', async () => {
+    const LINK =
+      'https://www.google.com/maps/place/Win+Villa+Coffee/data=!4m2!3m1!1s0x0:0x1?q=Win+Villa+Coffee,+%C4%90%C3%A0+L%E1%BA%A1t';
+    const m = route(async (url) => {
+      if (url.startsWith('https://www.google.com/maps/place/')) {
+        await new Promise((r) => setTimeout(r, 300));
+        return new Response('<html>"!3d11.93801!4d108.45976"</html>', {
+          headers: { 'content-type': 'text/html' },
+        });
+      }
+      return empty(url);
+    });
+    const body = (await (await resolveWith(geoEnv(), LINK)).json()) as { place?: unknown };
+    expect(body.place).toMatchObject({ lat: 11.93801, lng: 108.45976 });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(calls(m, 'vietmap')).toHaveLength(0);
+    expect(calls(m, 'goong')).toHaveLength(0);
+  });
+
+  const meekAt = (lat: number) => ({
+    type: 'Feature',
+    geometry: { type: 'Point', coordinates: [108.459, lat] },
+    properties: { name: 'Meek Home', street: 'Khe Sanh', city: 'Đà Lạt' },
+  });
+
+  it("another source's differently named point 13 m away does not block Photon's sure answer", async () => {
+    const other = vietmapHit('Tiệm Bánh Mây', '40 Khe Sanh, Xuân Hương, Đà Lạt', 11.938, 108.459);
+    route((url) => {
+      if (url.includes('vietmap')) return other(url);
+      if (url.includes('photon') && new URL(url).searchParams.get('q')!.startsWith('Meek'))
+        return Response.json({ features: [meekAt(11.93812)] });
+      return empty(url);
+    });
+    const body = (await (await resolveWith(geoEnv())).json()) as { place?: unknown };
+    expect(body.place).toMatchObject({ lat: 11.93812 });
+  });
+
+  it('on the address variant VietMap is waited for, not cut short by an early Photon', async () => {
+    const vm = vietmapHit('44 Khe Sanh', '44 Khe Sanh, Xuân Hương, Đà Lạt', 11.9402, 108.459);
+    route(async (url) => {
+      if (url.includes('vietmap')) {
+        if (url.includes('/search/')) await new Promise((r) => setTimeout(r, 800));
+        return vm(url);
+      }
+      if (url.includes('photon') && new URL(url).searchParams.get('q')!.startsWith('44'))
+        return Response.json({
+          features: [
+            {
+              type: 'Feature',
+              geometry: { type: 'Point', coordinates: [108.459, 11.938] },
+              properties: { name: 'Nhà 44', housenumber: '44', street: 'Khe Sanh', city: 'Đà Lạt' },
+            },
+          ],
+        });
+      return empty(url);
+    });
+    const body = (await (await resolveWith(geoEnv())).json()) as { place?: unknown };
+    expect(body.place).toMatchObject({ lat: 11.9402 });
+  }, 10_000);
+
+  it("a suggestion is offered by its name, not by another source's address-only twin", async () => {
+    const spot = vietmapHit(
+      '12 Khe Sanh, Phường 10, Đà Lạt',
+      '12 Khe Sanh, Phường 10, Đà Lạt',
+      11.93807,
+      108.459,
+    );
+    route((url) => {
+      if (url.includes('vietmap')) return spot(url);
+      if (url.includes('photon') && new URL(url).searchParams.get('q')!.startsWith('Meek'))
+        return Response.json({ features: [meekAt(11.938), meekAt(11.95)] }); // two branches
+      return empty(url);
+    });
+    const body = (await (await resolveWith(geoEnv())).json()) as {
+      place?: unknown;
+      candidates?: { name: string; lat: number }[];
+    };
+    expect(body.place).toBeUndefined();
+    const names = body.candidates!.map((c) => c.name);
+    expect(names).not.toContain('12 Khe Sanh, Phường 10, Đà Lạt');
+    expect(body.candidates).toContainEqual(
+      expect.objectContaining({ name: 'Meek Home', lat: 11.938 }),
+    );
+  });
+
+  it('a slow page that runs VietMap out of time on one variant does not drop it for the paste', async () => {
+    const SLOW =
+      'https://www.google.com/maps/place/Meek+Home/?q=Meek+Home,+44+Khe+Sanh,+%C4%90%C3%A0+L%E1%BA%A1t';
+    const m = route(async (url) => {
+      if (url.startsWith('https://www.google.com/maps/place/')) {
+        await new Promise((r) => setTimeout(r, 2100)); // past the page's 2 s: unanswered
+        return new Response('<html>no pin</html>', { headers: { 'content-type': 'text/html' } });
+      }
+      return empty(url);
+    });
+    expect((await resolveWith(geoEnv(), SLOW)).status).toBe(200);
+    // The address variant had < 600 ms left for VietMap; a name variant still asks it.
+    expect(calls(m, 'vietmap').length).toBeGreaterThan(0);
+  }, 15_000);
+
+  it('one place from two sources 20 m apart under one name is offered once', async () => {
+    const CHAIN =
+      'https://maps.google.com/?q=Highlands+Coffee,+%C4%90%C3%A0+L%E1%BA%A1t&ftid=0x1:0x3';
+    const branch = vietmapHit(
+      'Highlands Coffee',
+      'Highlands Coffee, Phường 1, Đà Lạt',
+      11.94,
+      108.44,
+    );
+    route((url) => {
+      if (url.includes('vietmap')) return branch(url);
+      if (url.includes('photon'))
+        return Response.json({
+          features: [11.94018, 11.96].map((lat) => ({
+            type: 'Feature',
+            geometry: { type: 'Point', coordinates: [108.44, lat] },
+            properties: { name: 'Highlands Coffee', city: 'Đà Lạt' },
+          })),
+        });
+      return empty(url);
+    });
+    const body = (await (await resolveWith(geoEnv(), CHAIN)).json()) as {
+      place?: unknown;
+      candidates?: unknown[];
+    };
+    expect(body.place).toBeUndefined();
+    expect(body.candidates).toHaveLength(2); // 11.94 / 11.94018 (20 m) once, 11.96 apart
+  });
+
+  it('a slow page leaves VietMap its own window on the address variant', async () => {
+    const SLOW =
+      'https://www.google.com/maps/place/Meek+Home/?q=Meek+Home,+44+Khe+Sanh,+%C4%90%C3%A0+L%E1%BA%A1t';
+    const m = route(async (url) => {
+      if (url.startsWith('https://www.google.com/maps/place/')) {
+        await new Promise((r) => setTimeout(r, 2100)); // past the page's 2 s: unanswered
+        return new Response('<html>no pin</html>', { headers: { 'content-type': 'text/html' } });
+      }
+      return empty(url);
+    });
+    expect((await resolveWith(geoEnv(), SLOW)).status).toBe(200);
+    const texts = calls(m, 'vietmap').map((u) => new URL(u).searchParams.get('text'));
+    expect(texts.some((t) => t?.startsWith('44 Khe Sanh'))).toBe(true);
+  }, 15_000);
+
+  it('VietMap short of time once (a slow D1 write) is asked again on the next variant', async () => {
+    const base = okEnv();
+    const real = fakeD1();
+    let inserts = 0;
+    const DB = {
+      prepare: (sql: string) => {
+        if (!sql.includes('geo_quota')) return base.DB.prepare(sql);
+        if (!sql.startsWith('INSERT') || ++inserts > 1) return real.prepare(sql);
+        // The first reservation outlasts VietMap's 1.2 s window.
+        return {
+          bind: (...a: unknown[]) => ({
+            run: () =>
+              new Promise((r) =>
+                setTimeout(
+                  () =>
+                    r(
+                      real
+                        .prepare(sql)
+                        .bind(...a)
+                        .run(),
+                    ),
+                  1500,
+                ),
+              ),
+          }),
+        };
+      },
+      batch: (stmts: D1PreparedStatement[]) => real.batch(stmts),
+    } as unknown as D1Database;
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const m = route(empty);
+    const env = { ...base, VIETMAP_API_KEY: 'vm-key', DB } as unknown as Env;
+    expect((await resolveWith(env)).status).toBe(200);
+    expect(calls(m, 'vietmap').length).toBeGreaterThan(0);
+  }, 15_000);
+
+  it('a neighbour in the same building never hides the place itself from "sure"', async () => {
+    route((url) =>
+      url.includes('photon')
+        ? Response.json({
+            features: [
+              ['Tiệm Hoa Lan', 11.94],
+              ['Win Villa Coffee', 11.94004], // 4 m away
+            ].map(([name, lat]) => ({
+              type: 'Feature',
+              geometry: { type: 'Point', coordinates: [108.45, lat] },
+              properties: { name, city: 'Đà Lạt' },
+            })),
+          })
+        : empty(url),
+    );
+    const body = (await (await resolveWith(geoEnv(), WIN)).json()) as { place?: unknown };
+    expect(body.place).toMatchObject({ lat: 11.94004 });
   });
 });

@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { secureHeaders } from 'hono/secure-headers';
 import { z } from 'zod';
 import { placesFromPhoton, photonSearchUrl } from '../src/lib/geo';
+import { goongPlaces, vietmapPlaces, type Answer } from './geo/providers';
 import {
   coordsFromPlaceHtml,
   isGoogleMapsUrl,
@@ -14,9 +15,13 @@ import {
 import {
   addressMatch,
   confidentMatch,
+  fold,
+  hasWords,
   isRelevant,
+  linkTowns,
   mapsTextQuery,
   queryVariants,
+  sameName,
   splitMapsQuery,
 } from '../src/lib/mapsQuery';
 import type { GeoResolveResponse, HealthResponse } from '../src/types/api';
@@ -50,6 +55,8 @@ type Bindings = Env & {
   RESET_CODE?: string;
   SESSION_SECRET?: string;
   LEGACY_OWNER_USERNAME?: string;
+  VIETMAP_API_KEY?: string;
+  GOONG_API_KEY?: string;
 };
 type Variables = { user: SessionUser };
 
@@ -817,18 +824,53 @@ async function placeFromPage(
 }
 
 /**
- * One time budget for a whole /geo/resolve (redirect + up to 3 Photon calls), kept under
- * the client's wait — the import preview gives up after 10 s, so a slow Photon must not
+ * One time budget for a whole /geo/resolve (redirect + up to 3 query variants), kept under
+ * the client's wait — the import preview gives up after 10 s, so a slow geocoder must not
  * turn an answer that is nearly there into "không lấy được" (second review of PR #31).
  */
 // 8 s: ~2 s of the client's 10 s stay for the network round trip and the cache lookup.
-// The 3 Photon calls (≤ 2 s each, so ≤ 6 s) share it with the redirect; when it runs out,
-// the last query is skipped and the answer is cached briefly at most (PR #60 review).
+// Each of the 3 query variants gets ≤ 2.5 s, so ≤ 7.5 s, shared with the redirect. Within
+// it, VietMap gets ≤ 1.2 s, then Goong its own ≤ 1 s (≤ 2.2 s together); Photon is sent at
+// 0.5 s at the latest if they are not sure yet, alongside them, still with its full 2 s as
+// before #91. When the budget
+// runs out, the last variant is skipped and the answer is cached briefly at most (PR #60
+// review, review #92).
 const RESOLVE_BUDGET_MS = 8000;
 /** Each Photon call gets at most this much of the budget. */
 const PHOTON_TIMEOUT_MS = 2000;
+/** One query variant: all its sources, Photon in parallel with VietMap → Goong (review #92). */
+const VARIANT_TIMEOUT_MS = 2500;
+/** VietMap's window in a variant (search + place) (review #92). */
+const VIETMAP_WINDOW_MS = 1200;
+/** Goong's own window, opened when its turn comes: never only VietMap's leftovers. */
+const GOONG_WINDOW_MS = 1000;
+/** Photon (free, public, fair use) is sent only if VietMap / Goong are not sure by then;
+ *  sent this late it still has its full 2 s inside the variant's 2.5 s (review #92). */
+const PHOTON_HEDGE_MS = 500;
 
-type Deadline = { signal: (capMs?: number) => AbortSignal | null };
+type Deadline = {
+  signal: (capMs?: number) => AbortSignal | null;
+  /** Milliseconds left. */
+  left: () => number;
+};
+/** A share of `budget` that also ends after `ms`. */
+function within(budget: Deadline, ms: number): Deadline {
+  const end = Date.now() + ms;
+  return {
+    signal: (capMs = Infinity) => budget.signal(Math.min(capMs, end - Date.now())),
+    left: () => Math.min(budget.left(), end - Date.now()),
+  };
+}
+/** `budget`, but every signal also aborts once `stop` does (review #92). */
+function until(budget: Deadline, stop: AbortSignal): Deadline {
+  return {
+    signal: (capMs) => {
+      const s = budget.signal(capMs);
+      return s && AbortSignal.any([s, stop]);
+    },
+    left: () => (stop.aborted ? 0 : budget.left()),
+  };
+}
 function deadline(ms: number): Deadline {
   const end = Date.now() + ms;
   return {
@@ -837,6 +879,7 @@ function deadline(ms: number): Deadline {
       const left = Math.min(end - Date.now(), capMs);
       return left < 200 ? null : AbortSignal.timeout(left);
     },
+    left: () => end - Date.now(),
   };
 }
 
@@ -859,59 +902,319 @@ async function photonPlaces(query: string, budget: Deadline): Promise<Place[] | 
   }
 }
 
+/** `own` when the union of the variant's results agrees on one place too, else null. */
+const agreed = (own: Place | null, all: Place | null) => (own && all ? own : null);
+
+/** Distance in metres between two nearby points (equirectangular: plenty for ≤ 1 km). */
+function metresApart(a: Place, b: Place): number {
+  const rad = Math.PI / 180;
+  const x = (b.lng - a.lng) * rad * Math.cos(((a.lat + b.lat) / 2) * rad);
+  const y = (b.lat - a.lat) * rad;
+  return Math.hypot(x, y) * 6_371_000;
+}
+
+/** Points this close are one spot: when judging "sure" whatever their names — two sources
+ *  spell one shop differently ("Cà Phê Tùng" / "Tung Cafe") or place it 10–20 m apart, and
+ *  a chain's other branch is never this close — and, for suggestions, when their names
+ *  agree (isTwin: two different shops in one building stay pickable) (review #92). */
+const SAME_SPOT_M = 30;
+
+/** The same place twice: the same point (5 decimals); or within SAME_SPOT_M, by distance —
+ *  not rounded cells, which split two points either side of a boundary: VietMap / Goong and
+ *  Photon place one spot a few metres apart (review #92) — with one name holding the
+ *  other's whole words, or one of them only an address (VietMap's place with no name). */
+const isTwin = (k: Place, p: Place) =>
+  (k.lat.toFixed(5) === p.lat.toFixed(5) && k.lng.toFixed(5) === p.lng.toFixed(5)) ||
+  (metresApart(k, p) <= SAME_SPOT_M &&
+    (hasWords(fold(k.name), fold(p.name)) ||
+      hasWords(fold(p.name), fold(k.name)) ||
+      k.name === k.address ||
+      p.name === p.address));
+
+/** Each spot once: one place from two sources is never "two places fit" (review #92). Of
+ *  two points that close, the one named like the link is kept: a neighbour in the same
+ *  building never hides the place itself. */
+function onePerPlace(q: ReturnType<typeof splitMapsQuery>, list: Place[]): Place[] {
+  const kept: Place[] = [];
+  for (const p of list) {
+    const i = kept.findIndex((k) => metresApart(k, p) <= SAME_SPOT_M);
+    if (i < 0) kept.push(p);
+    else if (!sameName(q, kept[i]!) && sameName(q, p)) kept[i] = p;
+  }
+  return kept;
+}
+
+/** Resolves once `signal` aborts. */
+const aborted = (signal: AbortSignal) =>
+  new Promise<void>((resolve) =>
+    signal.aborted ? resolve() : signal.addEventListener('abort', () => resolve(), { once: true }),
+  );
+
 /**
- * Issue #2: a Google Maps URL with a name/address but no coordinates. Photon is asked
- * the address (number street, town), then name + town, then name, stopping at the first confident hit (mapsQuery.ts). Confident → `place` (Google's name
- * and address, Photon's point); otherwise the RELEVANT results as `candidates` (issue
- * #59: never other places that merely share a town), plus the link's `address` so the
- * app can say what it could not find. Coordinates in the URL → nothing to do here (the
- * client parses them). `complete` = Photon answered every query, so "no candidates" is
- * a real answer and not an outage or a spent budget (only then is it cached).
+ * Sure from a source that gives its top hit ALONE (VietMap): the matcher's "two places fit →
+ * not sure" can never fire there, so more is asked of it (review #92). No street in the link
+ * → never sure (a chain's other branches cannot be ruled out). With a street → it must also
+ * carry the link's NAME: "on the link's street" alone may be the street itself or another
+ * shop on it.
+ */
+function topHitMatch(
+  q: ReturnType<typeof splitMapsQuery>,
+  hits: Place[],
+  /** Everything found so far in the variant: another source's branch still blocks it. */
+  all: Place[] = hits,
+): Place | null {
+  if (!q.street) return null;
+  const hit = confidentMatch(q, hits);
+  return hit && sameName(q, hit) && confidentMatch(q, onePerPlace(q, all)) ? hit : null;
+}
+
+/**
+ * Issue #2: a Google Maps URL with a name/address but no coordinates. The geocoders
+ * (VietMap → Goong → Photon, issue #91) are asked the address (number street, town), then
+ * name + town, then name, stopping at the first confident hit (mapsQuery.ts). Confident →
+ * `place` (Google's name and address, the geocoder's point); otherwise the RELEVANT results
+ * as `candidates` (issue #59: never other places that merely share a town), plus the link's
+ * `address` so the app can say what it could not find. Coordinates in the URL → nothing to
+ * do here (the client parses them). `complete` = Photon, the last resort, answered every
+ * variant it was asked (no outage, timeout or spent budget), so "no candidates" is a real
+ * answer (only then is it cached). VietMap / Goong going unanswered or refusing (no key,
+ * quota) does not count against it: Photon still answered. `degraded` = VietMap or Goong
+ * was busy (quota, Trial) or unanswered: a better answer may come later, so the caller
+ * keeps a non-sure answer a day, not 30 — a sure one is final (review #92). `stop` ends the search early (the
+ * page's own pin won): no new request, a billed one least of all (review #92).
  */
 async function locateByText(
   url: string,
   budget: Deadline,
+  env: Bindings & { defer?: (p: Promise<unknown>) => void },
+  stop: AbortSignal,
+  /** Settles once the page step is done: VietMap / Goong wait for it — a pin there makes
+   *  their billed requests pointless (stop then aborts). Photon, free, runs at once. */
+  pageDone: Promise<unknown> = Promise.resolve(),
 ): Promise<{
   found: Omit<Extract<GeoResolveResponse, { url: string }>, 'url'>;
   complete: boolean;
+  degraded?: boolean;
 }> {
   if (parseGoogleMapsUrl(url)) return { found: {}, complete: true };
   const text = mapsTextQuery(url);
   if (!text) return { found: {}, complete: true };
+  budget = until(budget, stop);
   const q = splitMapsQuery(text);
   const byName: Place[] = [];
   const byStreet: Place[] = [];
   let complete = true;
+  let degraded = false;
+  // Goong is billed: asked once per paste, on the first name variant, and only when
+  // VietMap was not sure there (review #92). A busy or unanswered provider (cap, refused key,
+  // quota table, outage) is not asked again in the same paste: no more D1 writes, refused
+  // requests or windows spent waiting on a source that is down. One only short of time
+  // ('late') is asked again on the next variant.
+  let goongAsked = false;
+  let vietmapBusy = false;
+  let pageSettled = false;
+  void pageDone.then(() => (pageSettled = true));
+  const towns = linkTowns(q);
+  const inLinkTown = (p: Place) =>
+    towns.some((t) => hasWords(fold(`${p.name} ${p.address ?? ''}`), t));
   for (const v of queryVariants(q)) {
-    const answer = await photonPlaces(v.text, budget);
-    if (!answer) complete = false;
-    const found = answer ?? [];
-    (v.kind === 'name' ? byName : byStreet).push(...found);
-    const sure =
+    // Cheapest and most trusted first; a provider that is skipped (no key, quota) or not
+    // answered just passes the query on. Photon is the last resort (issue #91).
+    const share = within(budget, VARIANT_TIMEOUT_MS);
+    // Photon, the free public last resort, is hedged: sent after PHOTON_HEDGE_MS if VietMap /
+    // Goong are not sure by then (at once when its turn comes sooner), so it still has its
+    // full 2 s in the variant — and aborted as soon as its answer is not needed (review #92).
+    const photonStop = new AbortController();
+    let photonWait: Promise<Place[] | null> | undefined;
+    let photonGot: Place[] | null = null; // Photon's answer, once in
+    let photonIn!: (answer: Place[] | null) => void;
+    const photonSettled = new Promise<Place[] | null>((resolve) => (photonIn = resolve));
+    const startPhoton = () =>
+      (photonWait ??= photonPlaces(v.text, until(share, photonStop.signal)).then((answer) => {
+        photonGot = answer;
+        photonIn(answer);
+        return answer;
+      }));
+    const hedge = setTimeout(startPhoton, PHOTON_HEDGE_MS);
+    // VietMap / Goong are cut short once Photon is sure first (review #92).
+    const vnStop = new AbortController();
+    let vnShare = until(share, vnStop.signal);
+    // Billed sources start once the page has answered without a pin (review #92); one not
+    // set up (no key) answers 'skip' at once, never held up. Their 2.5 s opens then: a slow
+    // page never leaves VietMap too little time on the address variant.
+    const billedOpen = async (key?: string) => {
+      if (!key || !env.DB || pageSettled) return;
+      await Promise.race([pageDone, aborted(AbortSignal.any([stop, vnStop.signal]))]);
+      vnShare = until(within(budget, VARIANT_TIMEOUT_MS), vnStop.signal);
+    };
+    const askGoong = v.kind === 'name' && !goongAsked;
+    // `strict`: a source whose answer is a lone hit, where "two branches fit" can never show
+    // — VietMap always (its top hit only), Goong when it gives one result in the link's town
+    // (review #92).
+    const sources: {
+      ask: (t: string) => Promise<Answer>;
+      strict?: (answer: Place[]) => boolean;
+      onFail?: () => void;
+      last?: true;
+    }[] = [
+      ...(vietmapBusy
+        ? []
+        : [
+            {
+              ask: async (t: string) => {
+                await billedOpen(env.VIETMAP_API_KEY);
+                const vietmapTime = within(vnShare, VIETMAP_WINDOW_MS); // from now
+                return vietmapPlaces(t, env, {
+                  left: vietmapTime.left,
+                  signal: vietmapTime.signal,
+                });
+              },
+              strict: () => true,
+              onFail: () => {
+                vietmapBusy = true;
+              },
+            },
+          ]),
+      ...(askGoong
+        ? [
+            {
+              ask: async (t: string) => {
+                await billedOpen(env.GOONG_API_KEY);
+                // Its own window, opened when the request is about to go out — after the quota
+                // writes, so a slow D1 never eats it; before that, what it would get (review #92).
+                let goongTime: Deadline | undefined;
+                return goongPlaces(t, env, {
+                  left: () => (goongTime ?? within(vnShare, GOONG_WINDOW_MS)).left(),
+                  signal: () => {
+                    goongTime = within(vnShare, GOONG_WINDOW_MS);
+                    // "Asked" once a request really goes out (not with a signal aborted already).
+                    const signal = goongTime.signal();
+                    if (signal && !signal.aborted) goongAsked = true;
+                    return signal;
+                  },
+                });
+              },
+              // Results in other towns rule out no branch here: only the town's count.
+              strict: (answer: Place[]) => answer.filter(inLinkTown).length <= 1,
+              onFail: () => {
+                goongAsked = true;
+              },
+            },
+          ]
+        : []),
+      {
+        ask: () => {
+          clearTimeout(hedge);
+          return startPhoton();
+        },
+        last: true,
+      },
+    ];
+    const found: Place[] = [];
+    let sure: Place | null = null;
+    // Sure needs THIS source's own match (a strict source's lone hit never becomes sure
+    // through another's turn), and none of what the variant found so far may disagree:
+    // a branch another source returned still makes it "not sure" (review #92).
+    const judge = (answer: Place[], strict = false, all = found) =>
       v.kind === 'name'
-        ? confidentMatch(q, found)
+        ? strict
+          ? topHitMatch(q, answer, all)
+          : agreed(confidentMatch(q, answer), confidentMatch(q, onePerPlace(q, all)))
         : v.kind === 'address'
-          ? addressMatch(q, found)
+          ? addressMatch(q, answer)
           : null;
+    const photonSure = (answer: Place[] | null) => {
+      const at = answer && judge(answer, false, [...found, ...answer]);
+      return at ? { answer, at } : null;
+    };
+    try {
+      for (const source of sources) {
+        if (stop.aborted) return { found: {}, complete: true };
+        // Photon already in and sure: the next billed source is not even asked (review #92).
+        // Not on the address variant: VietMap, best with addresses, is waited for there.
+        const ready = source.last || v.kind === 'address' ? null : photonSure(photonGot);
+        if (ready) {
+          found.push(...ready.answer);
+          sure = ready.at;
+          break;
+        }
+        const pending = source.ask(v.text);
+        // Photon (hedged) may be in and sure while VietMap / Goong still wait: taken at once,
+        // the billed request cut short — never kept waiting up to their windows (review #92).
+        const early =
+          source.last || v.kind === 'address'
+            ? null
+            : await Promise.race([pending.then(() => null), photonSettled.then(photonSure)]);
+        if (early) {
+          vnStop.abort();
+          await pending; // a reservation never sent is given back before we go on
+          found.push(...early.answer);
+          sure = early.at;
+          break;
+        }
+        const answer = await pending;
+        if (answer === 'skip') continue;
+        // Only the last resort going unanswered makes the run partial: a VietMap [] must not
+        // hide a Photon outage, but a slow VietMap / Goong is no outage while Photon still
+        // answers — the run is as complete as before #91 (review #92).
+        if (answer === null || answer === 'busy' || answer === 'late') {
+          // Late (no time) counts too: that source was not consulted, so a better answer may
+          // come — kept a day (decided in review round 6). But only a refusal or an outage
+          // drops it for the paste: a later variant has its own window (review #92).
+          if (answer !== 'late') source.onFail?.();
+          if (source.last) complete = false;
+          else degraded = true;
+          continue;
+        }
+        found.push(...answer);
+        // Photon's answer already in counts too: its second branch still blocks (review #92).
+        const all = source.last || !photonGot ? found : [...found, ...photonGot];
+        sure = judge(answer, source.strict?.(answer), all);
+        if (sure) break;
+      }
+    } finally {
+      clearTimeout(hedge);
+      photonStop.abort(); // its answer is in, or no longer needed
+      vnStop.abort();
+    }
+    (v.kind === 'name' ? byName : byStreet).push(...found);
     if (sure) {
       return {
         found: {
           query: q.name,
           place: { name: q.name, lat: sure.lat, lng: sure.lng, address: q.address || sure.address },
         },
+        // Never `degraded`: a sure answer is final and kept 30 days, even when VietMap /
+        // Goong were busy or down on that run — it already matched the link's name and
+        // town; only what is NOT sure is retried sooner (review #92, decided in round 4).
         complete: true,
       };
     }
   }
-  const seen = new Set<string>();
-  const relevant = (list: Place[]) =>
-    list.filter((p) => {
-      if (!isRelevant(q, p)) return false;
-      const key = `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`;
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
+  const kept: Place[] = [];
+  const lists: Place[][] = [];
+  const relevant = (list: Place[]) => {
+    const out: Place[] = [];
+    lists.push(out);
+    for (const p of list) {
+      if (!isRelevant(q, p)) continue;
+      // One spot from two sources is offered once — but two different shops in one
+      // building both stay pickable (review #92).
+      const i = kept.findIndex((k) => isTwin(k, p));
+      if (i < 0) {
+        kept.push(p);
+        out.push(p);
+        continue;
+      }
+      // Offered by its name, not by an address-only twin (VietMap's place with no name).
+      const k = kept[i]!;
+      if (k.name === k.address && p.name !== p.address) {
+        kept[i] = p;
+        for (const l of lists) if (l.includes(k)) l[l.indexOf(k)] = p;
+      }
+    }
+    return out;
+  };
   const names = relevant(byName);
   const streets = relevant(byStreet);
   // Name matches first, but the address query's best hit (issue #59: "pin it near the
@@ -920,22 +1223,23 @@ async function locateByText(
   return {
     found: { query: q.name, address: q.address, candidates },
     complete,
+    degraded,
   };
 }
 
 /** A link's answer never changes (a short link points at one place): cached for 30 days. */
 const RESOLVE_CACHE_TTL_S = 30 * 24 * 60 * 60;
-/** "Not found" (Photon answered, nothing relevant) is kept one day only: OSM may add it. */
+/** "Not found" (every source asked answered, nothing relevant) is kept one day only: the data may grow. */
 const RESOLVE_MISS_TTL_S = 24 * 60 * 60;
-/** Suggestions from a run where some query went unanswered: only until Photon recovers. */
+/** Suggestions from a run where some query went unanswered: only until the geocoders recover. */
 const RESOLVE_PARTIAL_TTL_S = 10 * 60;
 /**
  * BUMP THIS whenever the matching rules change (mapsQuery.ts, locateByText): answers are
  * kept 30 days, and an old — possibly wrong — "sure" place would otherwise keep coming
  * back after the fix is deployed (second review of PR #31).
  */
-// v4: a place page's own pin now comes before the text guess (phase-9, issue #2).
-const RESOLVE_CACHE_VERSION = 'v4';
+// v5: VietMap and Goong answer before Photon (issue #91); an older answer may be worse.
+const RESOLVE_CACHE_VERSION = 'v5';
 const resolveCacheKey = (url: string) =>
   new Request(`https://geo-resolve.invalid/${RESOLVE_CACHE_VERSION}?u=${encodeURIComponent(url)}`);
 
@@ -953,20 +1257,38 @@ app.get('/geo/resolve', async (c) => {
   if (!url) return c.json<GeoResolveResponse>({ error: 'Could not resolve link' }, 422);
   // A link that names the place and whose page carries its pin: that pin is the answer.
   // The page and the text search run side by side, not one after the other: Google often
-  // refuses or stalls a Worker, and its 2 s must not come out of the Photon queries' share
+  // refuses or stalls a Worker, and its 2 s must not come out of the text queries' share
   // of the budget (review phase-9). The text answer is used only when the page has no pin.
   // Any throw left in the page step is a miss, never a 500 (review phase-9).
   const pageWait = parseGoogleMapsUrl(url)
     ? Promise.resolve(null)
     : placeFromPage(url, budget).catch((): typeof PAGE_UNANSWERED => PAGE_UNANSWERED);
-  const textWait = locateByText(url, budget);
+  const defer = (p: Promise<unknown>) => {
+    try {
+      c.executionCtx.waitUntil(p);
+    } catch {
+      void p.catch(() => {}); // no execution context (tests)
+    }
+  };
+  // The page's pin wins → the text search stops: no more VietMap Trial or billed Goong
+  // requests for an answer nobody uses (review #92).
+  const stopText = new AbortController();
+  // The page's answer opens (or stops) the billed sources: VietMap / Goong are never sent
+  // for a link whose page has the pin (review #92).
+  const pageDone = pageWait.then((p) => {
+    if (p && p !== PAGE_UNANSWERED) stopText.abort();
+  });
+  const textWait = locateByText(url, budget, { ...c.env, defer }, stopText.signal, pageDone);
   const page = await pageWait;
   const pagePlace = page === PAGE_UNANSWERED ? null : page;
-  if (pagePlace) void textWait.catch(() => {}); // not needed: never left unhandled
-  const { found, complete } = pagePlace
-    ? { found: { place: pagePlace }, complete: true }
+  if (pagePlace) {
+    stopText.abort();
+    defer(textWait); // let it wind down (its quota refunds) after the response
+  }
+  const { found, complete, degraded } = pagePlace
+    ? { found: { place: pagePlace }, complete: true, degraded: false }
     : await textWait;
-  // `partial`: some Photon query went unanswered (outage, spent budget). With nothing
+  // `partial`: some geocoder query went unanswered (outage, spent budget). With nothing
   // found, the app then says "try again" instead of "this place cannot be located".
   const body: GeoResolveResponse = { url, ...found, ...(complete ? {} : { partial: true }) };
   // Only answers worth keeping. A full answer: 30 days, or one day for a real "nothing
@@ -977,8 +1299,9 @@ app.get('/geo/resolve', async (c) => {
   const miss = (found.candidates?.length ?? 1) === 0;
   if (cache && (complete || !miss)) {
     // A text guess made while the page went unanswered: one day, so the exact pin gets
-    // another try soon (review phase-9).
-    const short = miss || page === PAGE_UNANSWERED;
+    // another try soon (review phase-9). Same when VietMap / Goong were busy or did not
+    // answer: tomorrow they may find the place (review #92).
+    const short = miss || page === PAGE_UNANSWERED || !!degraded;
     const ttl = !complete
       ? RESOLVE_PARTIAL_TTL_S
       : short
