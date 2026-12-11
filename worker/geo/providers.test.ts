@@ -6,6 +6,7 @@ import {
   GOONG_MIN_MS,
   GOONG_MONTHLY_CAP,
   goongPlaces,
+  VIETMAP_DAILY_CAP,
   vietmapPlaces,
 } from './providers';
 
@@ -35,6 +36,13 @@ const brokenDb = () =>
     },
   }) as unknown as D1Database;
 const vnDay = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+const usedBy = async (db: D1Database, provider: string, period: string) =>
+  (
+    await db
+      .prepare('SELECT used FROM geo_quota WHERE provider = ? AND period = ?')
+      .bind(provider, period)
+      .first<{ used: number }>()
+  )?.used ?? 0;
 const used = async (db: D1Database, period: string) =>
   (
     await db
@@ -78,9 +86,10 @@ describe('vietmapPlaces', () => {
     expect(await vietmapPlaces('x', withKeys(), signal())).toBeNull();
   });
 
-  it('a database failure does not stop VietMap (it is only counted) (review #92)', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(json([]));
-    expect(await vietmapPlaces('x', { ...withKeys(), DB: brokenDb() }, signal())).toEqual([]);
+  it('a database failure: nothing can be counted, so nothing is sent (fail closed)', async () => {
+    const f = vi.spyOn(globalThis, 'fetch');
+    expect(await vietmapPlaces('x', { ...withKeys(), DB: brokenDb() }, signal())).toBe('busy');
+    expect(f).not.toHaveBeenCalled();
   });
 
   it('a 200 that is not a list (Trial limit error object) → refused (busy), no crash (review #92)', async () => {
@@ -107,7 +116,7 @@ describe('vietmapPlaces', () => {
     ]);
   });
 
-  it('counts every request sent (search + place), after the calls (review #92)', async () => {
+  it('counts every request sent (search + place) (review #92)', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
       String(input).includes('/search/v4') ? json([{ ref_id: 'r1' }]) : json({ lat: 1, lng: 2 }),
     );
@@ -139,7 +148,7 @@ describe('vietmapPlaces', () => {
     expect(await vietmapPlaces('Cà Phê Tùng Đà Lạt', withKeys(), signal())).toEqual([]);
   });
 
-  it('with a defer hook, the count is handed to it, not awaited (review #92)', async () => {
+  it('with a defer hook, the refund is handed to it, not awaited (review #92)', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(json([]));
     const defer = vi.fn();
     await vietmapPlaces('x', { ...withKeys(), defer }, signal());
@@ -150,6 +159,71 @@ describe('vietmapPlaces', () => {
     const f = vi.spyOn(globalThis, 'fetch');
     expect(await vietmapPlaces('x', withKeys(), null)).toBeNull();
     expect(f).not.toHaveBeenCalled();
+  });
+});
+
+describe(`VietMap daily cap of ${VIETMAP_DAILY_CAP} requests`, () => {
+  const seed = async (db: D1Database, n: number) =>
+    db
+      .prepare('INSERT INTO geo_quota (provider, period, used) VALUES (?, ?, ?)')
+      .bind('vietmap', vnDay(), n)
+      .run();
+  const found = () =>
+    vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async (input) =>
+        String(input).includes('/search/v4')
+          ? json([{ ref_id: 'r1' }])
+          : json({ name: 'X', lat: 1, lng: 2 }),
+      );
+
+  it('both requests are reserved first: a lookup never starts unless it can finish', async () => {
+    const env = withKeys();
+    const db = env.DB as D1Database;
+    await seed(db, VIETMAP_DAILY_CAP - 2);
+    const f = found();
+    expect(await vietmapPlaces('x', env, signal())).toHaveLength(1); // 498 + 2 = 500: fits
+    expect(await usedBy(db, 'vietmap', vnDay())).toBe(VIETMAP_DAILY_CAP);
+    f.mockClear();
+    expect(await vietmapPlaces('x', env, signal())).toBe('busy');
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it('one slot left is not enough for a lookup (search + place): not sent', async () => {
+    const env = withKeys();
+    await seed(env.DB as D1Database, VIETMAP_DAILY_CAP - 1);
+    const f = found();
+    expect(await vietmapPlaces('x', env, signal())).toBe('busy');
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it('pastes at the same time never pass the cap together', async () => {
+    const env = withKeys();
+    const db = env.DB as D1Database;
+    await seed(db, VIETMAP_DAILY_CAP - 3);
+    found();
+    const answers = await Promise.all([
+      vietmapPlaces('a', env, signal()),
+      vietmapPlaces('b', env, signal()),
+    ]);
+    expect(answers.filter((a) => a === 'busy')).toHaveLength(1);
+    expect(await usedBy(db, 'vietmap', vnDay())).toBeLessThanOrEqual(VIETMAP_DAILY_CAP);
+  });
+
+  it('unsent or refused requests are given back; a timeout stays counted', async () => {
+    const env = withKeys();
+    const db = env.DB as D1Database;
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(json([])); // no hit: no place call
+    await vietmapPlaces('x', env, signal());
+    expect(await usedBy(db, 'vietmap', vnDay())).toBe(1);
+    vi.restoreAllMocks();
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('no', { status: 429 }));
+    await vietmapPlaces('x', env, signal());
+    expect(await usedBy(db, 'vietmap', vnDay())).toBe(1); // refused: not billed
+    vi.restoreAllMocks();
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new DOMException('t', 'TimeoutError'));
+    await vietmapPlaces('x', env, signal());
+    expect(await usedBy(db, 'vietmap', vnDay())).toBe(2); // the search went out: may be billed
   });
 });
 

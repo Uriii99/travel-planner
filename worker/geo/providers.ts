@@ -1,8 +1,9 @@
 /**
  * Vietnamese geocoders for /geo/resolve (issue #91). VietMap first: good with addresses,
- * and its Trial stops itself at 500 a day. Goong after it, for names, and only when
- * VietMap is not sure: it bills after its credit, so it is capped here. Each adapter
- * answers with the same Place[] as Photon, so the matching rules in mapsQuery.ts stay put.
+ * capped here at 500 requests a day (its Trial's limit), whatever the plan. Goong after it,
+ * for names, and only when VietMap is not sure: it bills after its credit, so it is capped
+ * here too. Each adapter answers with the same Place[] as Photon, so the matching rules in
+ * mapsQuery.ts stay put.
  */
 import type { Place } from '../../src/types/trip';
 
@@ -29,21 +30,27 @@ export type Clock = { left: () => number; signal: () => AbortSignal | null };
 /** Goong's free credit covers ~28,500 lookups; these caps keep it under ~1.75 USD a month. */
 export const GOONG_DAILY_CAP = 17;
 export const GOONG_MONTHLY_CAP = 500;
+/** VietMap requests a day (search + place each count), the Trial's own limit. A hard cap in
+ *  code too: should the key ever be on a paid plan, usage still stops here. */
+export const VIETMAP_DAILY_CAP = 500;
 
 /** Periods in Vietnam time (UTC+7, no DST): a "day" ends at local midnight, not 07:00
  *  (review #92). One row per provider and period — about 2 a day, small enough to keep. */
 const day = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
 const month = () => day().slice(0, 7);
 
-/** Count one use in `period`; false when that period's cap is already reached, or when the
- *  database fails — a D1 problem only skips the provider, never fails the request (review #92). */
-async function takeQuota(db: D1Database, provider: string, period: string, cap: number) {
+/** Reserve `n` uses in `period`, all or none, in ONE statement (two pastes at once can never
+ *  both pass the cap). false when they do not fit under `cap`, or when the database fails:
+ *  a use that cannot be counted is never sent (fail closed), the provider is skipped and the
+ *  request still answers (review #92). */
+async function takeQuota(db: D1Database, provider: string, period: string, cap: number, n = 1) {
+  if (n > cap) return false;
   try {
     const r = await db
       .prepare(
-        'INSERT INTO geo_quota (provider, period, used) VALUES (?, ?, 1) ON CONFLICT (provider, period) DO UPDATE SET used = used + 1 WHERE used < ?',
+        'INSERT INTO geo_quota (provider, period, used) VALUES (?, ?, ?) ON CONFLICT (provider, period) DO UPDATE SET used = used + ? WHERE used + ? <= ?',
       )
-      .bind(provider, period, cap)
+      .bind(provider, period, n, n, n, cap)
       .run();
     return r.meta.changes === 1;
   } catch {
@@ -51,35 +58,19 @@ async function takeQuota(db: D1Database, provider: string, period: string, cap: 
   }
 }
 
-/** Give back one use: a lookup that got no answer (timeout, 5xx) is not charged (review #92). */
-async function refundQuota(db: D1Database, provider: string, periods: string[]) {
+/** Give back `n` uses that were never billed (not sent, or refused with a reply). */
+async function refundQuota(db: D1Database, provider: string, periods: string[], n = 1) {
+  if (n <= 0) return;
   try {
     await db.batch(
       periods.map((period) =>
         db
-          .prepare(
-            'UPDATE geo_quota SET used = used - 1 WHERE provider = ? AND period = ? AND used > 0',
-          )
-          .bind(provider, period),
+          .prepare('UPDATE geo_quota SET used = MAX(used - ?, 0) WHERE provider = ? AND period = ?')
+          .bind(n, provider, period),
       ),
     );
   } catch {
-    // counted once too many: the safe side
-  }
-}
-
-/** Add `n` uses with no cap: a count to watch, never a gate. A D1 failure is ignored. */
-async function countUse(db: D1Database, provider: string, period: string, n: number) {
-  if (n <= 0) return;
-  try {
-    await db
-      .prepare(
-        'INSERT INTO geo_quota (provider, period, used) VALUES (?, ?, ?) ON CONFLICT (provider, period) DO UPDATE SET used = used + ?',
-      )
-      .bind(provider, period, n, n)
-      .run();
-  } catch {
-    // only a count
+    // counted too many: the safe side
   }
 }
 
@@ -111,8 +102,10 @@ const coord = (v: unknown): number =>
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 
 /** VietMap search, then the place of its top hit (one extra call, so only the top one).
- *  Its Trial stops itself at 500 requests a day: each request sent is counted afterwards
- *  (search and place, so the count matches the Trial's), and its refusal is a skip. */
+ *  Capped at VIETMAP_DAILY_CAP requests a day: BOTH requests of a lookup are reserved before
+ *  the first is sent, so a lookup never starts unless it can finish under the cap. Requests
+ *  not sent (no hit, so no place call) or refused with a reply are given back afterwards, in
+ *  the background when it can be; a timeout stays counted (it may be billed). */
 export async function vietmapPlaces(
   query: string,
   env: Env,
@@ -120,15 +113,21 @@ export async function vietmapPlaces(
 ): Promise<Answer> {
   if (!env.VIETMAP_API_KEY || !env.DB) return 'skip';
   if (!signal) return null;
-  let sent = 0;
+  const d = day();
+  if (!(await takeQuota(env.DB, 'vietmap', d, VIETMAP_DAILY_CAP, 2))) return 'busy';
+  let billed = 0;
   try {
-    return await vietmapLookup(query, env.VIETMAP_API_KEY, signal, () => sent++);
+    return await vietmapLookup(
+      query,
+      env.VIETMAP_API_KEY,
+      signal,
+      () => billed++,
+      () => billed--,
+    );
   } finally {
-    // After the calls, not before, and in the background when it can be: the count never
-    // takes from the network time nor delays the next source (review #92).
-    const counted = countUse(env.DB, 'vietmap', day(), sent);
-    if (env.defer) env.defer(counted);
-    else await counted;
+    const refund = refundQuota(env.DB, 'vietmap', [d], 2 - billed);
+    if (env.defer) env.defer(refund);
+    else await refund;
   }
 }
 
@@ -137,6 +136,8 @@ async function vietmapLookup(
   apiKey: string,
   signal: AbortSignal,
   onSend: () => void,
+  /** A request that came back refused (a status, not a body): not billed. */
+  onRefused: () => void,
 ): Promise<Answer> {
   const key = encodeURIComponent(apiKey);
   onSend();
@@ -145,9 +146,15 @@ async function vietmapLookup(
     signal,
   );
   if (hits === null) return null;
-  if (typeof hits === 'number') return REFUSED.has(hits) ? 'busy' : null;
+  if (typeof hits === 'number') {
+    onRefused();
+    return REFUSED.has(hits) ? 'busy' : null;
+  }
   // A 200 that is not a list is the Trial's error object: refused, not a crash (review #92).
-  if (!Array.isArray(hits.body)) return 'busy';
+  if (!Array.isArray(hits.body)) {
+    onRefused();
+    return 'busy';
+  }
   const top = hits.body.find((h) => isObject(h) && typeof h.ref_id === 'string' && h.ref_id);
   if (!isObject(top)) return [];
   onSend();
@@ -156,7 +163,10 @@ async function vietmapLookup(
     signal,
   );
   if (got === null) return null;
-  if (typeof got === 'number') return REFUSED.has(got) ? 'busy' : null;
+  if (typeof got === 'number') {
+    onRefused();
+    return REFUSED.has(got) ? 'busy' : null;
+  }
   const p = got.body;
   if (!isObject(p)) return [];
   const lat = coord(p.lat);

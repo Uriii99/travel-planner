@@ -281,7 +281,7 @@ npm run deploy
 
 Vì cookie phiên được ký bằng `SESSION_SECRET`, đổi khóa làm mọi cookie cũ không còn hợp lệ.
 
-**Tìm địa điểm từ link Google không có tọa độ (issue #91):** Worker hỏi VietMap → Goong → Photon. Hai key là tùy chọn — thiếu key thì bỏ qua nguồn đó, vẫn chạy bằng Photon. Goong bị giới hạn trong code (`GOONG_DAILY_CAP` / `GOONG_MONTHLY_CAP` ở `worker/geo/providers.ts`, tính theo giờ Việt Nam) vì tính phí sau phần miễn phí. **Chạy migration 0007 (bảng `geo_quota`) trước khi deploy bản có key**; thiếu bảng thì Goong bị bỏ qua (không đếm được hạn mức), VietMap vẫn chạy, không lỗi 500.
+**Tìm địa điểm từ link Google không có tọa độ (issue #91):** Worker hỏi VietMap → Goong → Photon. Hai key là tùy chọn — thiếu key thì bỏ qua nguồn đó, vẫn chạy bằng Photon. Cả hai bị chặn trần cứng trong code (`worker/geo/providers.ts`, tính theo giờ Việt Nam): VietMap `VIETMAP_DAILY_CAP` = 500 request/ngày (mỗi lần tra tính 2: tìm + lấy tọa độ, giữ chỗ cả 2 trước khi gửi), Goong `GOONG_DAILY_CAP` / `GOONG_MONTHLY_CAP` vì tính phí sau phần miễn phí. Request đã gửi mà hết giờ vẫn bị tính (có thể đã bị tính phí). **Chạy migration 0007 (bảng `geo_quota`) trước khi deploy bản có key**; thiếu bảng (không đếm được) thì cả VietMap và Goong đều không được gọi, chạy bằng Photon, không lỗi 500. Nên đặt thêm cảnh báo/giới hạn chi tiêu trên dashboard của hai nhà cung cấp làm chốt chặn cuối.
 
 ```bash
 npm run db:migrate:remote              # áp migration 0007_geo_quota
