@@ -820,20 +820,29 @@ async function placeFromPage(
 }
 
 /**
- * One time budget for a whole /geo/resolve (redirect + up to 3 Photon calls), kept under
- * the client's wait — the import preview gives up after 10 s, so a slow Photon must not
+ * One time budget for a whole /geo/resolve (redirect + up to 3 query variants), kept under
+ * the client's wait — the import preview gives up after 10 s, so a slow geocoder must not
  * turn an answer that is nearly there into "không lấy được" (second review of PR #31).
  */
 // 8 s: ~2 s of the client's 10 s stay for the network round trip and the cache lookup.
-// The 3 Photon calls (≤ 2 s each, so ≤ 6 s) share it with the redirect; when it runs out,
-// the last query is skipped and the answer is cached briefly at most (PR #60 review).
+// Each of the 3 query variants gets ≤ 2.5 s for ALL its sources together, so ≤ 7.5 s,
+// shared with the redirect: VietMap + Goong ≤ 1.5 s of it, so Photon always keeps ≥ 1 s even
+// when they stall. When the budget runs out, the last variant is skipped and the answer is
+// cached briefly at most (PR #60 review, review #92).
 const RESOLVE_BUDGET_MS = 8000;
 /** Each Photon call gets at most this much of the budget. */
 const PHOTON_TIMEOUT_MS = 2000;
-/** Each VietMap or Goong call gets at most this much of the budget (issue #91). */
-const PROVIDER_TIMEOUT_MS = 2500;
+/** One query variant: VietMap, Goong and Photon share this, one after the other (review #92). */
+const VARIANT_TIMEOUT_MS = 2500;
+/** Of a variant's share, VietMap and Goong together get at most this (review #92). */
+const VN_GEOCODERS_MS = 1500;
 
 type Deadline = { signal: (capMs?: number) => AbortSignal | null };
+/** A share of `budget` that also ends after `ms`. */
+function within(budget: Deadline, ms: number): Deadline {
+  const end = Date.now() + ms;
+  return { signal: (capMs = Infinity) => budget.signal(Math.min(capMs, end - Date.now())) };
+}
 function deadline(ms: number): Deadline {
   const end = Date.now() + ms;
   return {
@@ -865,13 +874,15 @@ async function photonPlaces(query: string, budget: Deadline): Promise<Place[] | 
 }
 
 /**
- * Issue #2: a Google Maps URL with a name/address but no coordinates. Photon is asked
- * the address (number street, town), then name + town, then name, stopping at the first confident hit (mapsQuery.ts). Confident → `place` (Google's name
- * and address, Photon's point); otherwise the RELEVANT results as `candidates` (issue
- * #59: never other places that merely share a town), plus the link's `address` so the
- * app can say what it could not find. Coordinates in the URL → nothing to do here (the
- * client parses them). `complete` = Photon answered every query, so "no candidates" is
- * a real answer and not an outage or a spent budget (only then is it cached).
+ * Issue #2: a Google Maps URL with a name/address but no coordinates. The geocoders
+ * (VietMap → Goong → Photon, issue #91) are asked the address (number street, town), then
+ * name + town, then name, stopping at the first confident hit (mapsQuery.ts). Confident →
+ * `place` (Google's name and address, the geocoder's point); otherwise the RELEVANT results
+ * as `candidates` (issue #59: never other places that merely share a town), plus the link's
+ * `address` so the app can say what it could not find. Coordinates in the URL → nothing to
+ * do here (the client parses them). `complete` = no source that was asked went unanswered
+ * (outage, timeout, spent budget), so "no candidates" is a real answer (only then is it
+ * cached). A source skipped on purpose (no key, quota) does not count against it.
  */
 async function locateByText(
   url: string,
@@ -888,21 +899,38 @@ async function locateByText(
   const byName: Place[] = [];
   const byStreet: Place[] = [];
   let complete = true;
-  // Cheapest and most trusted first; a provider that is skipped (no key, quota) or not
-  // answered just passes the query on. Photon is the last resort (issue #91).
-  const sources = [
-    (t: string) => vietmapPlaces(t, env, budget.signal(PROVIDER_TIMEOUT_MS)),
-    (t: string) => goongPlaces(t, env, budget.signal(PROVIDER_TIMEOUT_MS)),
-    (t: string) => photonPlaces(t, budget),
-  ];
+  // Goong is billed: asked once per paste, on the first name variant, and only when
+  // VietMap was not sure there (review #92).
+  let goongAsked = false;
   for (const v of queryVariants(q)) {
+    // Cheapest and most trusted first; a provider that is skipped (no key, quota) or not
+    // answered just passes the query on. Photon is the last resort (issue #91).
+    const share = within(budget, VARIANT_TIMEOUT_MS);
+    const vn = within(share, VN_GEOCODERS_MS);
+    const askGoong = v.kind === 'name' && !goongAsked;
+    const sources = [
+      (t: string) => vietmapPlaces(t, env, vn.signal()),
+      ...(askGoong
+        ? [
+            (t: string) => {
+              goongAsked = true;
+              return goongPlaces(t, env, vn.signal());
+            },
+          ]
+        : []),
+      (t: string) => photonPlaces(t, share),
+    ];
     const found: Place[] = [];
-    let answered = false;
     let sure: Place | null = null;
     for (const source of sources) {
       const answer = await source(v.text);
-      if (answer === 'skip' || answer === null) continue;
-      answered = true;
+      if (answer === 'skip') continue;
+      // Any source asked and not answered makes the run partial: a VietMap [] must not
+      // hide a Photon outage and get an empty answer cached as "nothing here" (review #92).
+      if (answer === null) {
+        complete = false;
+        continue;
+      }
       found.push(...answer);
       sure =
         v.kind === 'name'
@@ -912,7 +940,6 @@ async function locateByText(
             : null;
       if (sure) break;
     }
-    if (!answered) complete = false;
     (v.kind === 'name' ? byName : byStreet).push(...found);
     if (sure) {
       return {
@@ -946,9 +973,9 @@ async function locateByText(
 
 /** A link's answer never changes (a short link points at one place): cached for 30 days. */
 const RESOLVE_CACHE_TTL_S = 30 * 24 * 60 * 60;
-/** "Not found" (Photon answered, nothing relevant) is kept one day only: OSM may add it. */
+/** "Not found" (every source asked answered, nothing relevant) is kept one day only: the data may grow. */
 const RESOLVE_MISS_TTL_S = 24 * 60 * 60;
-/** Suggestions from a run where some query went unanswered: only until Photon recovers. */
+/** Suggestions from a run where some query went unanswered: only until the geocoders recover. */
 const RESOLVE_PARTIAL_TTL_S = 10 * 60;
 /**
  * BUMP THIS whenever the matching rules change (mapsQuery.ts, locateByText): answers are
@@ -974,7 +1001,7 @@ app.get('/geo/resolve', async (c) => {
   if (!url) return c.json<GeoResolveResponse>({ error: 'Could not resolve link' }, 422);
   // A link that names the place and whose page carries its pin: that pin is the answer.
   // The page and the text search run side by side, not one after the other: Google often
-  // refuses or stalls a Worker, and its 2 s must not come out of the Photon queries' share
+  // refuses or stalls a Worker, and its 2 s must not come out of the text queries' share
   // of the budget (review phase-9). The text answer is used only when the page has no pin.
   // Any throw left in the page step is a miss, never a 500 (review phase-9).
   const pageWait = parseGoogleMapsUrl(url)
@@ -987,7 +1014,7 @@ app.get('/geo/resolve', async (c) => {
   const { found, complete } = pagePlace
     ? { found: { place: pagePlace }, complete: true }
     : await textWait;
-  // `partial`: some Photon query went unanswered (outage, spent budget). With nothing
+  // `partial`: some geocoder query went unanswered (outage, spent budget). With nothing
   // found, the app then says "try again" instead of "this place cannot be located".
   const body: GeoResolveResponse = { url, ...found, ...(complete ? {} : { partial: true }) };
   // Only answers worth keeping. A full answer: 30 days, or one day for a real "nothing

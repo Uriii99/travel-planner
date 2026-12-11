@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import app from './index';
+import { fakeD1 } from './testutil';
 
 function mockEnv(first: () => Promise<unknown>): Env {
   const DB = { prepare: () => ({ first, bind: () => ({ first }) }) } as unknown as D1Database;
@@ -714,4 +715,76 @@ describe('#74 · trip calls from a build older than the data (426)', () => {
     const login = await app.request('/api/auth/login', { method: 'POST' }, okEnv());
     expect(login.status).not.toBe(426);
   });
+});
+
+describe('GET /api/geo/resolve — VietMap → Goong → Photon (review #92)', () => {
+  const SHARE =
+    'https://maps.google.com/?q=Meek+Home,+44+Khe+Sanh,+Xu%C3%A2n+H%C6%B0%C6%A1ng+-+%C4%90%C3%A0+L%E1%BA%A1t,+L%C3%A2m+%C4%90%E1%BB%93ng&ftid=0x1:0x2';
+  const KEYS = { VIETMAP_API_KEY: 'vm-key', GOONG_API_KEY: 'gg-key' };
+  /** Auth rows from the usual mock; geo_quota on a real SQLite with the migrations. */
+  const geoEnv = () => {
+    const base = okEnv();
+    const real = fakeD1();
+    const DB = {
+      prepare: (sql: string) => (sql.includes('geo_quota') ? real : base.DB).prepare(sql),
+      batch: (stmts: D1PreparedStatement[]) => real.batch(stmts),
+    } as unknown as D1Database;
+    return { ...base, ...KEYS, DB } as unknown as Env;
+  };
+  const resolveWith = async (env: Env) =>
+    app.request(
+      `/api/geo/resolve?url=${encodeURIComponent(SHARE)}`,
+      { headers: { cookie: await authCookie() } },
+      env,
+    );
+  type Route = (url: string, signal?: AbortSignal) => Response | Promise<Response>;
+  const route = (r: Route) =>
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input instanceof Request ? input.url : input);
+      return r(url, init?.signal ?? undefined);
+    });
+  const calls = (m: ReturnType<typeof route>, host: string) =>
+    m.mock.calls.map(([u]) => String(u)).filter((u) => u.includes(host));
+  const empty = (url: string) =>
+    url.includes('photon')
+      ? Response.json({ features: [] })
+      : url.includes('goong')
+        ? Response.json({ results: [] })
+        : Response.json([]);
+
+  it('a database without geo_quota (migration not applied) still answers 200 via the chain', async () => {
+    const m = route(empty);
+    // okEnv's DB has no run(): every quota write throws.
+    const res = await resolveWith({ ...okEnv(), ...KEYS } as unknown as Env);
+    expect(res.status).toBe(200);
+    expect(calls(m, 'photon').length).toBeGreaterThan(0);
+  });
+
+  it('Goong is asked once per paste, on a name variant, never the address', async () => {
+    const m = route(empty);
+    expect((await resolveWith(geoEnv())).status).toBe(200);
+    const goong = calls(m, 'rsapi.goong.io');
+    expect(goong).toHaveLength(1);
+    expect(new URL(goong[0]!).searchParams.get('address')).toMatch(/^Meek Home/);
+  });
+
+  it('VietMap answering [] does not hide a Photon outage: the run is partial', async () => {
+    route((url) => (url.includes('photon') ? new Response('busy', { status: 503 }) : empty(url)));
+    const body = (await (await resolveWith(geoEnv())).json()) as { partial?: boolean };
+    expect(body.partial).toBe(true);
+  });
+
+  it('VietMap and Goong stalling on every variant still leave each variant its Photon query', async () => {
+    const m = route((url, signal) =>
+      url.includes('vietmap') || url.includes('goong')
+        ? new Promise<Response>((_, reject) =>
+            signal?.addEventListener('abort', () => reject(signal.reason)),
+          )
+        : empty(url),
+    );
+    expect((await resolveWith(geoEnv())).status).toBe(200);
+    // Before: one variant could spend ~5 s on VietMap + Goong, and the name variants
+    // never reached Photon within the 8 s budget.
+    expect(calls(m, 'photon')).toHaveLength(3);
+  }, 15_000);
 });

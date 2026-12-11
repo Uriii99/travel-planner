@@ -14,18 +14,42 @@ type Env = { DB?: D1Database; VIETMAP_API_KEY?: string; GOONG_API_KEY?: string }
 export const GOONG_DAILY_CAP = 17;
 export const GOONG_MONTHLY_CAP = 500;
 
-const day = () => new Date().toISOString().slice(0, 10);
+/** Periods in Vietnam time (UTC+7, no DST): a "day" ends at local midnight, not 07:00
+ *  (review #92). One row per provider and period — about 2 a day, small enough to keep. */
+const day = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
 const month = () => day().slice(0, 7);
 
-/** Count one use in `period`; false when that period's cap is already reached. */
+/** Count one use in `period`; false when that period's cap is already reached, or when the
+ *  database fails — a D1 problem only skips the provider, never fails the request (review #92). */
 async function takeQuota(db: D1Database, provider: string, period: string, cap: number) {
-  const r = await db
-    .prepare(
-      'INSERT INTO geo_quota (provider, period, used) VALUES (?, ?, 1) ON CONFLICT (provider, period) DO UPDATE SET used = used + 1 WHERE used < ?',
-    )
-    .bind(provider, period, cap)
-    .run();
-  return r.meta.changes === 1;
+  try {
+    const r = await db
+      .prepare(
+        'INSERT INTO geo_quota (provider, period, used) VALUES (?, ?, 1) ON CONFLICT (provider, period) DO UPDATE SET used = used + 1 WHERE used < ?',
+      )
+      .bind(provider, period, cap)
+      .run();
+    return r.meta.changes === 1;
+  } catch {
+    return false;
+  }
+}
+
+/** Give back one use: a lookup that got no answer (timeout, 5xx) is not charged (review #92). */
+async function refundQuota(db: D1Database, provider: string, periods: string[]) {
+  try {
+    await db.batch(
+      periods.map((period) =>
+        db
+          .prepare(
+            'UPDATE geo_quota SET used = used - 1 WHERE provider = ? AND period = ? AND used > 0',
+          )
+          .bind(provider, period),
+      ),
+    );
+  } catch {
+    // counted once too many: the safe side
+  }
 }
 
 async function getJson<T>(url: string, signal: AbortSignal): Promise<T | null> {
@@ -53,13 +77,16 @@ export async function vietmapPlaces(
 ): Promise<Answer> {
   if (!env.VIETMAP_API_KEY || !env.DB) return 'skip';
   if (!signal) return null;
+  // Counted only (its Trial stops itself); a D1 failure here changes nothing.
   await takeQuota(env.DB, 'vietmap', day(), Number.MAX_SAFE_INTEGER);
   const key = encodeURIComponent(env.VIETMAP_API_KEY);
   const hits = await getJson<VietmapHit[]>(
     `https://maps.vietmap.vn/api/search/v4?apikey=${key}&text=${encodeURIComponent(query)}`,
     signal,
   );
-  if (!hits) return null;
+  // A 200 that is not a list (e.g. an error object once the Trial limit is hit) is "not
+  // answered", never a crash (review #92).
+  if (!Array.isArray(hits)) return null;
   const top = hits.find((h) => h.ref_id);
   if (!top?.ref_id) return [];
   const p = await getJson<VietmapPlace>(
@@ -67,9 +94,12 @@ export async function vietmapPlaces(
     signal,
   );
   if (!p) return null;
-  return p.lat == null || p.lng == null
-    ? []
-    : [{ name: p.name || p.display || query, lat: +p.lat, lng: +p.lng, address: p.display }];
+  // Number(), not unary +: "" must not become 0. Anything not finite → no place (review #92).
+  const lat = p.lat == null || p.lat === '' ? NaN : Number(p.lat);
+  const lng = p.lng == null || p.lng === '' ? NaN : Number(p.lng);
+  return Number.isFinite(lat) && Number.isFinite(lng)
+    ? [{ name: p.name || p.display || query, lat, lng, address: p.display }]
+    : [];
 }
 
 type GoongHit = {
@@ -86,16 +116,21 @@ export async function goongPlaces(
 ): Promise<Answer> {
   if (!env.GOONG_API_KEY || !env.DB) return 'skip';
   if (!signal) return null;
-  // The day count may run one ahead when the month cap refuses: the safe side.
-  const allowed =
-    (await takeQuota(env.DB, 'goong', day(), GOONG_DAILY_CAP)) &&
-    (await takeQuota(env.DB, 'goong', month(), GOONG_MONTHLY_CAP));
-  if (!allowed) return 'skip';
+  const d = day();
+  const m = month();
+  if (!(await takeQuota(env.DB, 'goong', d, GOONG_DAILY_CAP))) return 'skip';
+  if (!(await takeQuota(env.DB, 'goong', m, GOONG_MONTHLY_CAP))) {
+    await refundQuota(env.DB, 'goong', [d]); // the month refused: the day is not charged
+    return 'skip';
+  }
   const res = await getJson<{ results?: GoongHit[] }>(
     `https://rsapi.goong.io/geocode?address=${encodeURIComponent(query)}&api_key=${encodeURIComponent(env.GOONG_API_KEY)}`,
     signal,
   );
-  if (!res) return null;
+  if (!res) {
+    await refundQuota(env.DB, 'goong', [d, m]);
+    return null;
+  }
   return (res.results ?? [])
     .filter((r) => r.geometry?.location)
     .map((r) => ({

@@ -281,6 +281,15 @@ npm run deploy
 
 Vì cookie phiên được ký bằng `SESSION_SECRET`, đổi khóa làm mọi cookie cũ không còn hợp lệ.
 
+**Tìm địa điểm từ link Google không có tọa độ (issue #91):** Worker hỏi VietMap → Goong → Photon. Hai key là tùy chọn — thiếu key thì bỏ qua nguồn đó, vẫn chạy bằng Photon. Goong bị giới hạn trong code (`GOONG_DAILY_CAP` / `GOONG_MONTHLY_CAP` ở `worker/geo/providers.ts`, tính theo giờ Việt Nam) vì tính phí sau phần miễn phí. **Chạy migration 0007 (bảng `geo_quota`) trước khi deploy bản có key**; thiếu bảng thì Goong bị bỏ qua (không đếm được hạn mức), VietMap vẫn chạy, không lỗi 500.
+
+```bash
+npm run db:migrate:remote              # áp migration 0007_geo_quota
+npx wrangler secret put VIETMAP_API_KEY
+npx wrangler secret put GOONG_API_KEY
+npm run deploy
+```
+
 ---
 
 ## Lưu ý khi dùng dịch vụ miễn phí
