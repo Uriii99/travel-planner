@@ -115,12 +115,14 @@ describe('GET /api/geo/resolve — link that only names the place (issue #2)', (
     108.42901,
   );
 
-  /** fetch double: the short link redirects, Photon answers `photon(query)`. */
-  function network(photon: (q: string) => unknown[]) {
+  /** fetch double: the short link redirects, Photon answers `photon(query)`, the place page is `page`. */
+  function network(photon: (q: string) => unknown[], page = '<html>no pin here</html>') {
     return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input instanceof Request ? input.url : input);
       if (url.startsWith('https://maps.app.goo.gl/'))
         return new Response(null, { status: 302, headers: { location: RESOLVED } });
+      if (url.startsWith('https://www.google.com/maps/place/'))
+        return new Response(page, { headers: { 'content-type': 'text/html; charset=utf-8' } });
       if (url.startsWith('https://photon.komoot.io/api/')) {
         const q = new URL(url).searchParams.get('q') ?? '';
         return Response.json({ features: photon(q) });
@@ -358,6 +360,191 @@ describe('GET /api/geo/resolve — link that only names the place (issue #2)', (
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  describe('GET /api/geo/resolve — place page pin (issue #2, Google link)', () => {
+    const PLACE_URL = 'https://www.google.com/maps/place/Win+Villa+Coffee/data=!4m2!3m1!1s0x0:0x1';
+    it('a link that names the place takes the exact pin of its page, not a text guess', async () => {
+      const page = '<html><script>x=[[1,"!3d11.93801!4d108.45976"]]</script></html>';
+      const photon = vi.fn(() => [] as unknown[]);
+      network(photon, page);
+      const res = await app.request(
+        `/api/geo/resolve?url=${encodeURIComponent(PLACE_URL)}`,
+        { headers: { cookie: await authCookie() } },
+        okEnv(),
+      );
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { place?: unknown };
+      expect(body.place).toEqual({
+        name: 'Win Villa Coffee',
+        lat: 11.93801,
+        lng: 108.45976,
+        mapsUrl: PLACE_URL,
+      });
+      expect(photon).not.toHaveBeenCalled();
+    });
+
+    it('a redirect off Google Maps is refused: that host is never fetched (SSRF guard)', async () => {
+      const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+        const url = String(input instanceof Request ? input.url : input);
+        if (url === PLACE_URL)
+          return new Response(null, {
+            status: 302,
+            headers: { location: 'https://evil.example/pin' },
+          });
+        if (url.startsWith('https://photon.komoot.io/api/')) return Response.json({ features: [] });
+        throw new Error(`unexpected fetch ${url}`);
+      });
+      const res = await app.request(
+        `/api/geo/resolve?url=${encodeURIComponent(PLACE_URL)}`,
+        { headers: { cookie: await authCookie() } },
+        okEnv(),
+      );
+      expect(spy.mock.calls.some(([u]) => String(u).includes('evil.example'))).toBe(false);
+      expect(res.status).toBe(200);
+      expect(((await res.json()) as { place?: unknown }).place).toBeUndefined();
+    });
+
+    it('a place named "name, address" keeps them apart (review phase-9)', async () => {
+      const url =
+        'https://www.google.com/maps/place/Ph%E1%BB%9F+Th%C3%ACn,+13+L%C3%B2+%C4%90%C3%BAc,+H%C3%A0+N%E1%BB%99i/data=!4m2';
+      network(() => [], '<html>"!3d21.0153!4d105.8566"</html>');
+      const body = (await resolve(url).then((r) => r.json())) as {
+        place?: Record<string, unknown>;
+      };
+      expect(body.place).toMatchObject({ name: 'Phở Thìn', address: '13 Lò Đúc, Hà Nội' });
+    });
+
+    it('a body that errors mid-read is a miss, not a 500: the request still answers (review phase-9)', async () => {
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+        const url = String(input instanceof Request ? input.url : input);
+        if (url === PLACE_URL) {
+          const body = new ReadableStream({
+            pull(ctl) {
+              ctl.error(new DOMException('timed out', 'AbortError'));
+            },
+          });
+          return new Response(body, { headers: { 'content-type': 'text/html' } });
+        }
+        if (url.startsWith('https://photon.komoot.io/api/')) return Response.json({ features: [] });
+        throw new Error(`unexpected fetch ${url}`);
+      });
+      const res = await resolve(PLACE_URL);
+      // Before: the read's AbortError escaped placeFromPage → onError → 500.
+      expect(res.status).toBe(200);
+      expect(((await res.json()) as { place?: unknown }).place).toBeUndefined();
+    });
+
+    it('a redirect whose body cancel rejects, or a malformed Location, is a miss, not a 500 (review phase-9)', async () => {
+      for (const res302 of [
+        () =>
+          new Response(
+            new ReadableStream({
+              start: (ctl) => ctl.error(new DOMException('timed out', 'AbortError')),
+            }),
+            { status: 302, headers: { location: '/maps/place/Win+Villa+Coffee/x' } },
+          ),
+        () => new Response(null, { status: 302, headers: { location: 'https://[bad' } }),
+      ]) {
+        vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+          const url = String(input instanceof Request ? input.url : input);
+          if (url === PLACE_URL) return res302();
+          if (url.startsWith('https://photon.komoot.io/api/'))
+            return Response.json({ features: [] });
+          throw new Error(`unexpected fetch ${url}`);
+        });
+        const res = await resolve(PLACE_URL);
+        expect(res.status).toBe(200);
+        vi.restoreAllMocks();
+      }
+    });
+
+    it('a text answer found while the page went unanswered is cached a day, not 30 (review phase-9)', async () => {
+      const store = new Map<string, Response>();
+      vi.stubGlobal('caches', {
+        default: {
+          match: async (req: Request) => store.get(req.url)?.clone(),
+          put: async (req: Request, res: Response) => void store.set(req.url, res),
+        },
+      });
+      const WIN = feature({ name: 'Win Villa Coffee', city: 'Đà Lạt' }, 11.938, 108.459);
+      const ttlWith = async (page: () => Response) => {
+        store.clear();
+        vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+          const url = String(input instanceof Request ? input.url : input);
+          if (url === PLACE_URL) return page();
+          if (url.startsWith('https://photon.komoot.io/api/'))
+            return Response.json({ features: [WIN] });
+          throw new Error(`unexpected fetch ${url}`);
+        });
+        expect((await resolve(PLACE_URL)).status).toBe(200);
+        return [...store.values()][0]?.headers.get('cache-control');
+      };
+      try {
+        // Google refused the Worker: the exact pin gets another try tomorrow.
+        expect(await ttlWith(() => new Response('busy', { status: 429 }))).toBe(
+          'public, max-age=86400',
+        );
+        // The page was read and has no pin: the text answer is the answer, kept 30 days.
+        expect(
+          await ttlWith(
+            () => new Response('<html>no pin</html>', { headers: { 'content-type': 'text/html' } }),
+          ),
+        ).toBe('public, max-age=2592000');
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('the page and the text search run side by side: a slow page costs Photon nothing (review phase-9)', async () => {
+      const BOTH =
+        'https://www.google.com/maps/place/Win+Villa+Coffee/?q=Win+Villa+Coffee,+5+Khe+Sanh,+%C4%90%C3%A0+L%E1%BA%A1t';
+      let photonCalls = 0;
+      let photonBeforePage = false;
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+        const url = String(input instanceof Request ? input.url : input);
+        if (url.startsWith('https://photon.komoot.io/api/')) {
+          photonCalls++;
+          return Response.json({ features: [] });
+        }
+        if (url.startsWith('https://www.google.com/maps/place/')) {
+          // The page answers only after the text search has already asked Photon.
+          await new Promise((r) => setTimeout(r, 20));
+          photonBeforePage = photonCalls > 0;
+          return new Response('<html>no pin</html>', { headers: { 'content-type': 'text/html' } });
+        }
+        throw new Error(`unexpected fetch ${url}`);
+      });
+      const res = await resolve(BOTH);
+      expect(res.status).toBe(200);
+      expect(photonBeforePage).toBe(true);
+    });
+
+    it('a redirect to a look-alike host (google.com.xyz) is never fetched (review phase-9)', async () => {
+      const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+        const url = String(input instanceof Request ? input.url : input);
+        if (url === PLACE_URL)
+          return new Response(null, {
+            status: 302,
+            headers: { location: 'https://google.com.xyz/maps/place/X' },
+          });
+        if (url.startsWith('https://photon.komoot.io/api/')) return Response.json({ features: [] });
+        throw new Error(`unexpected fetch ${url}`);
+      });
+      await resolve(PLACE_URL);
+      expect(spy.mock.calls.some(([u]) => String(u).includes('google.com.xyz'))).toBe(false);
+    });
+
+    it('a page without a pin falls back to the text search as before', async () => {
+      network(() => [], '<html>no pin</html>');
+      const res = await app.request(
+        `/api/geo/resolve?url=${encodeURIComponent(PLACE_URL)}`,
+        { headers: { cookie: await authCookie() } },
+        okEnv(),
+      );
+      const body = (await res.json()) as { place?: unknown };
+      expect(body.place).toBeUndefined();
+    });
   });
 });
 

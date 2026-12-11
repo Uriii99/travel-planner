@@ -6,8 +6,12 @@ import {
   googleMapsUrl,
   isGoogleMapsUrl,
   isShortMapsUrl,
+  coordsFromPlaceHtml,
+  isMapsPageHost,
+  placeIdFromGoogleUrl,
   MAX_WAYPOINTS,
   parseGoogleMapsUrl,
+  placeNameFromGoogleUrl,
 } from './maps';
 
 const p = (lat: number, lng: number, name = 'P'): Place => ({ name, lat, lng });
@@ -131,5 +135,66 @@ describe('parseGoogleMapsUrl', () => {
     expect(
       parseGoogleMapsUrl('https://www.google.com/maps/place/Caf%E9/@10.7,106.7,15z'),
     ).toMatchObject({ lat: 10.7, lng: 106.7 });
+  });
+});
+
+describe('place page pin and place name (issue #2, Google link)', () => {
+  it('reads the place pin embedded in the page', () => {
+    const html = '<script>x=[[1,"!3d11.93801!4d108.45976"]]</script>';
+    expect(coordsFromPlaceHtml(html)).toEqual({ lat: 11.93801, lng: 108.45976 });
+  });
+
+  it('several distinct pins (nearby places) and no anchor: no guess (review phase-9)', () => {
+    const html = '"!3d11.93801!4d108.45976" … "!3d11.95000!4d108.43000"';
+    expect(coordsFromPlaceHtml(html)).toBeNull();
+    // the same spot repeated is still one place
+    expect(coordsFromPlaceHtml('"!3d11.93801!4d108.45976" "!3d11.938012!4d108.459761"')).toEqual({
+      lat: 11.93801,
+      lng: 108.45976,
+    });
+  });
+
+  it("the pin right after the place's own id wins over pins listed before it", () => {
+    const id = '0x317112e1:0xabc123';
+    const html = `"!1s0xother:0x1!8m2!3d11.95!4d108.43" "!1s${id}!8m2!3d11.93801!4d108.45976"`;
+    expect(coordsFromPlaceHtml(html, id)).toEqual({ lat: 11.93801, lng: 108.45976 });
+    expect(placeIdFromGoogleUrl(`https://www.google.com/maps/place/X/data=!4m2!3m1!1s${id}`)).toBe(
+      id,
+    );
+  });
+
+  it('a first mention of the id with no pin after it (link tag) does not hide a later one (review phase-9)', () => {
+    const id = '0x317112e1:0xabc123';
+    const html = `<link href="…!1s${id}"> "!1s0xother:0x1!8m2!3d11.95!4d108.43" "!1s${id}!8m2!3d11.93801!4d108.45976"`;
+    expect(coordsFromPlaceHtml(html, id)).toEqual({ lat: 11.93801, lng: 108.45976 });
+  });
+
+  it('an encoded "/" in the place name is kept, not read as a path separator (review phase-9)', () => {
+    expect(
+      placeNameFromGoogleUrl(
+        'https://www.google.com/maps/place/34%2F2+L%C3%BD+Th%C6%B0%E1%BB%9Dng+Ki%E1%BB%87t/data=!4m2',
+      ),
+    ).toBe('34/2 Lý Thường Kiệt');
+  });
+
+  it('only Google Maps hosts may serve a place page', () => {
+    expect(isMapsPageHost('www.google.com')).toBe(true);
+    expect(isMapsPageHost('maps.app.goo.gl')).toBe(true);
+    expect(isMapsPageHost('google.com.xyz')).toBe(false);
+    expect(isMapsPageHost('evil.www.google.com')).toBe(false);
+  });
+
+  it('ignores the viewport centre and invalid or missing pins', () => {
+    expect(coordsFromPlaceHtml('https://www.google.com/maps/@11.9,108.4,15z')).toBeNull();
+    expect(coordsFromPlaceHtml('!3d95.0!4d108.0')).toBeNull();
+    expect(coordsFromPlaceHtml('<html>nothing</html>')).toBeNull();
+  });
+
+  it('takes the place name from the path, decoded; null when there is none', () => {
+    expect(
+      placeNameFromGoogleUrl('https://www.google.com/maps/place/Win+Villa+Coffee/data=!4m2'),
+    ).toBe('Win Villa Coffee');
+    expect(placeNameFromGoogleUrl('https://www.google.com/maps/@11.9,108.4,15z')).toBeNull();
+    expect(placeNameFromGoogleUrl('https://example.com/place/Abc')).toBeNull();
   });
 });

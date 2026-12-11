@@ -92,6 +92,58 @@ function safeDecode(s: string): string {
 
 const LATLNG = /^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/;
 
+/** The name a place link carries in its path (`/place/<name>`), decoded; null when none. */
+export function placeNameFromGoogleUrl(input: string): string | null {
+  if (!isGoogleMapsUrl(input)) return null;
+  // Segment first, decode after: an encoded "/" in the name ("34%2F2 Lý Thường Kiệt") must
+  // not become a path separator and cut the name short (review phase-9).
+  const raw = /\/place\/([^/]+)/.exec(new URL(input.trim()).pathname)?.[1];
+  const clean = raw && safeDecode(raw.replace(/\+/g, ' ')).trim();
+  return clean && !LATLNG.test(clean) ? clean : null;
+}
+
+/**
+ * Exact coordinates of a place from the HTML of its Google Maps page, when the URL itself
+ * carries none (a link that only names the place). Only the place pin is read — the
+ * `!3d<lat>!4d<lng>` pair the page embeds — never the map viewport centre, which is not the
+ * place. null when the page has no valid pin.
+ */
+export function coordsFromPlaceHtml(
+  html: string,
+  placeId?: string | null,
+): { lat: number; lng: number } | null {
+  const PIN = /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/g;
+  const valid = [...html.matchAll(PIN)]
+    .map((m) => ({ lat: +m[1]!, lng: +m[2]! }))
+    .filter((p) => validLatLng(p.lat, p.lng));
+  // The page also embeds pins of OTHER places (nearby, "people also search for"), so the
+  // first pin is not necessarily this one (review phase-9). The pin right after the place's
+  // own id (`!1s0x…:0x…`) is; without that anchor, accept only a page with ONE place pin
+  // (same spot to ~10 m) — several distinct pins → null, and the caller's text search runs.
+  // Every mention of the id is tried: the first may be a link/meta tag with no pin after it
+  // (review phase-9).
+  if (placeId) {
+    for (let at = html.indexOf(placeId); at >= 0; at = html.indexOf(placeId, at + 1)) {
+      const own = /^[^"\]]{0,80}?!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/.exec(
+        html.slice(at + placeId.length, at + placeId.length + 200),
+      );
+      if (own && validLatLng(+own[1]!, +own[2]!)) return { lat: +own[1]!, lng: +own[2]! };
+    }
+  }
+  const spots = new Set(valid.map((p) => `${p.lat.toFixed(4)},${p.lng.toFixed(4)}`));
+  return spots.size === 1 ? valid[0]! : null;
+}
+
+/** The place's own id in a Google Maps link (`!1s0x…:0x…`), used to find its pin. */
+export function placeIdFromGoogleUrl(input: string): string | null {
+  return /!1s(0x[0-9a-f]+:0x[0-9a-f]+)/i.exec(safeDecode(input))?.[1] ?? null;
+}
+
+/** Hosts a place page may be read from (SSRF guard): Google Maps, and its short links. */
+export function isMapsPageHost(hostname: string): boolean {
+  return GOOGLE_HOST.test(hostname) || hostname === 'maps.app.goo.gl' || hostname === 'goo.gl';
+}
+
 /** Extract coordinates (and a name when present) from a full Google Maps URL. */
 export function parseGoogleMapsUrl(
   input: string,

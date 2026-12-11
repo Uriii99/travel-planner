@@ -4,6 +4,7 @@ import { EVENT_ICON, eventIconKey, type EventIconKey } from '../bookings/booking
 import { bookingEventLabel, bookingSelectId, type BookingEvent } from '../bookings/bookingTimeline';
 import { formatTimeRange } from '../../lib/dates';
 import { directionsUrl, googleMapsUrl } from '../../lib/maps';
+import { Z } from '../../lib/z';
 import type { Activity, Booking, Place } from '../../types/trip';
 import {
   bookingMarkerElement,
@@ -14,6 +15,7 @@ import {
   whenBasemapSettles,
 } from './maplibre';
 import { popupOffset, spiderfy } from './spiderfy';
+import { MyLocationButton } from './MyLocationButton';
 import { dayColorHex } from '../itinerary/dayColors';
 import { STATUS_LABEL } from '../itinerary/categories';
 
@@ -50,6 +52,8 @@ export default function TripMap({
 }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<Map | null>(null);
+  // The basemap (tiles) state, shown as a visible status: loading, ready, or failed (points still show).
+  const [basemap, setBasemap] = useState<'loading' | 'ready' | 'failed'>('loading');
   const markers = useRef(
     new globalThis.Map<
       string,
@@ -126,6 +130,7 @@ export default function TripMap({
   useEffect(() => {
     const m = createMap(container.current!, VN_VIEW);
     m.on('load', () => {
+      setBasemap('ready');
       m.addSource(ROUTE_SOURCE, { type: 'geojson', data: routeData(routeRef.current) });
       m.addLayer({
         id: ROUTE_SOURCE,
@@ -143,6 +148,16 @@ export default function TripMap({
       setMap(m);
     });
     whenBasemapSettles(m, () => setMap(m));
+    // isStyleLoaded() is also false after 'load' whenever tiles are in flight: an error then
+    // (glyph, sprite while panning offline) must not flip a working map to "failed" for good.
+    // Only an error before the first 'load' is the basemap failing (review phase-9).
+    let loaded = false;
+    m.on('load', () => {
+      loaded = true;
+    });
+    m.on('error', (e) => {
+      if (!loaded && !('sourceId' in e) && !m.isStyleLoaded()) setBasemap('failed');
+    });
     const markerMap = markers.current;
     return () => {
       markerMap.clear();
@@ -266,7 +281,8 @@ export default function TripMap({
         for (const p of pts) bounds.extend([p.lng, p.lat]);
         // Extra room at the bottom so no marker hides under the attribution box.
         map.fitBounds(bounds, {
-          padding: { top: 50, left: 50, right: 50, bottom: 80 },
+          // top/right 64: clear of the 44 px location button at 12 px (review phase-9).
+          padding: { top: 64, left: 50, right: 64, bottom: 80 },
           maxZoom: 15,
           duration: 0,
         });
@@ -300,6 +316,7 @@ export default function TripMap({
       .setLngLat(entry.marker.getLngLat())
       .setDOMContent(entry.popup())
       .addTo(map);
+    popup.getElement().style.zIndex = String(Z.mapPopup);
     return () => {
       popup.remove();
     };
@@ -324,14 +341,34 @@ export default function TripMap({
   const skippedDrawn = points.length - onMap;
   return (
     <>
-      <div
-        ref={container}
-        role="region"
-        aria-label={`Bản đồ ngày ${dayIndex + 1}: ${onMap}/${total} điểm có tọa độ${
-          skippedDrawn > 0 ? `, ${skippedDrawn} điểm bỏ qua` : ''
-        }${placedBookings.length > 0 ? `, ${placedBookings.length} đặt chỗ` : ''}`}
-        className="h-full w-full"
-      />
+      {/* `isolate`: the map's own stacking context, so the Z.map* values below never
+          compete with the page's header, nav or dialogs. */}
+      <div className="relative isolate h-full w-full">
+        <div
+          ref={container}
+          role="region"
+          aria-label={`Bản đồ ngày ${dayIndex + 1}: ${onMap}/${total} điểm có tọa độ${
+            skippedDrawn > 0 ? `, ${skippedDrawn} điểm bỏ qua` : ''
+          }${placedBookings.length > 0 ? `, ${placedBookings.length} đặt chỗ` : ''}`}
+          className="h-full w-full"
+        />
+        <MyLocationButton map={map} basemapReady={basemap === 'ready'} />
+        {basemap !== 'ready' && (
+          // A small centred chip that taps pass through: in the "failed" state it never goes
+          // away, and a pin in the bottom strip must stay tappable. 2.5 rem kept free on each
+          // side for MapLibre's attribution (i) button, and bottom-11 sits above the attribution
+          // text when it is expanded, so the OSM credit is never covered (review phase-9).
+          <p
+            role="status"
+            style={{ zIndex: Z.mapControl }}
+            className="pointer-events-none absolute bottom-11 left-1/2 max-w-[calc(100%-5rem)] -translate-x-1/2 rounded-chip bg-white/95 px-3 py-1.5 text-center text-xs text-slate-700 shadow"
+          >
+            {basemap === 'failed'
+              ? 'Không tải được nền bản đồ. Các điểm vẫn hiển thị.'
+              : 'Đang tải nền bản đồ…'}
+          </p>
+        )}
+      </div>
       <div ref={icons} hidden>
         {ICON_KEYS.map((key) => {
           const Icon = EVENT_ICON[key];
@@ -379,7 +416,7 @@ function bookingPopupContent(p: PlacedBooking, onEdit: (bookingId: string) => vo
   maps.className = 'text-brand-700 hover:underline';
   maps.textContent = 'Google Maps';
   links.append(edit, maps);
-  root.append(kind, title, sub, links);
+  root.append(kind, title, sub, links, referenceCaption());
   return root;
 }
 
@@ -391,6 +428,15 @@ function routeData(coordinates: number[][]) {
         geometry: { type: 'LineString' as const, coordinates },
       }
     : { type: 'FeatureCollection' as const, features: [] };
+}
+
+/** Muted note under every map popup: the map is a reference, the link is the route. */
+function referenceCaption(): HTMLElement {
+  const note = document.createElement('p');
+  note.className = 'mt-1 text-xs text-slate-500';
+  note.textContent =
+    'Bản đồ chỉ mang tính tham khảo — mở trong Google Maps để chỉ đường chính xác.';
+  return note;
 }
 
 /** Popup built with DOM APIs: user text goes in as textContent, never as HTML. */
@@ -418,6 +464,6 @@ function popupContent(a: Activity & { place: Place }, n: number): HTMLElement {
     link.textContent = label;
     links.append(link);
   }
-  root.append(title, sub, links);
+  root.append(title, sub, links, referenceCaption());
   return root;
 }

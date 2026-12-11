@@ -3,6 +3,12 @@
  * Order: card menu < docked bar < banners < sticky bars / bottom nav < header < FAB < toast
  * < modal. */
 export const Z = {
+  /** Trip map, inside the map box only (its own stacking context): the "Vị trí của tôi"
+   *  button and the basemap status chip sit over the markers (z auto)… */
+  mapControl: 2,
+  /** …and an open place popup sits over those controls, so one opened near the top-right
+   *  corner is never hidden under the location button (review phase-9). */
+  mapPopup: 3,
   /** ⋯ menu on a trip card — only needs to beat the sibling cards below it. */
   cardMenu: 20,
   /** ⋯ menu on an activity card (F9) — same job as cardMenu one level down: beat the

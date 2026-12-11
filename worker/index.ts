@@ -2,7 +2,15 @@ import { Hono } from 'hono';
 import { secureHeaders } from 'hono/secure-headers';
 import { z } from 'zod';
 import { placesFromPhoton, photonSearchUrl } from '../src/lib/geo';
-import { isGoogleMapsUrl, isShortMapsUrl, parseGoogleMapsUrl } from '../src/lib/maps';
+import {
+  coordsFromPlaceHtml,
+  isGoogleMapsUrl,
+  isMapsPageHost,
+  isShortMapsUrl,
+  parseGoogleMapsUrl,
+  placeIdFromGoogleUrl,
+  placeNameFromGoogleUrl,
+} from '../src/lib/maps';
 import {
   addressMatch,
   confidentMatch,
@@ -201,8 +209,10 @@ app.use(async (c, next) => {
   if (!/^\/api\/trips(\/|$)/.test(c.req.path)) return next();
   // A build sent before the header existed (pre-#74) has no version: it counts as 1. Since
   // data version 2 (#79, booking.payment) it is refused too, on purpose — it would strip the
-  // new field on push. It cannot show the update bar, but its service-worker check (#24)
-  // offers "Có bản mới". A header that is present but not a number is refused.
+  // new field on push. It cannot show the update bar, but no such build is stuck: builds
+  // before #24 use registerType 'autoUpdate' (next load is the new build), and #24 on have
+  // the "Có bản mới" prompt with a periodic update check. A header that is present but not a
+  // number is refused.
   const sent = c.req.header('x-data-version');
   const version = sent === undefined ? 1 : Number(sent);
   if (!(version >= MIN_CLIENT_DATA_VERSION)) return c.json({ error: 'upgrade' }, 426);
@@ -691,6 +701,122 @@ async function followShortLink(start: string, deadline: Deadline): Promise<strin
 }
 
 /**
+ * A place page is read only this far: two seconds and half a megabyte at most. It runs
+ * alongside the Photon text search (not before it), so a slow Google never costs the
+ * fallback its queries (review phase-9).
+ */
+const PLACE_PAGE_TIMEOUT_MS = 2000;
+const PLACE_PAGE_MAX_BYTES = 512 * 1024;
+
+/** Read at most `max` bytes of a response body as text, then stop the download. */
+async function readTextUpTo(res: Response, max: number): Promise<string> {
+  const reader = res.body?.getReader();
+  if (!reader) return '';
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (total < max) {
+    const { done, value } = await reader.read();
+    if (done || !value) break;
+    chunks.push(value);
+    total += value.byteLength;
+  }
+  await reader.cancel().catch(() => {});
+  // One copy into a preallocated buffer: spreading every byte into a JS array costs CPU
+  // time a Worker may not have (review phase-9).
+  const bytes = new Uint8Array(Math.min(total, max));
+  let at = 0;
+  for (const c of chunks) {
+    if (at >= bytes.length) break;
+    const part = c.subarray(0, bytes.length - at);
+    bytes.set(part, at);
+    at += part.length;
+  }
+  return new TextDecoder().decode(bytes);
+}
+
+/** A place page is read from Google Maps hosts only — the same list the app accepts as
+ *  Google Maps links (isMapsPageHost), never a wider pattern (SSRF guard, review phase-9). */
+const isMapsPageUrl = (u: string) => {
+  try {
+    const url = new URL(u);
+    return url.protocol === 'https:' && isMapsPageHost(url.hostname);
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * GET a Google Maps page, following redirects by hand so every hop is checked against
+ * isMapsPageHost: a redirect to any other host is refused, never fetched.
+ */
+async function fetchMapsPage(start: string, signal: AbortSignal): Promise<Response | null> {
+  let url = start;
+  // `<`, like followShortLink: at most MAX_REDIRECTS fetches (review phase-9).
+  for (let hop = 0; hop < MAX_REDIRECTS; hop++) {
+    if (!isMapsPageUrl(url)) return null;
+    const res = await fetch(url, {
+      redirect: 'manual',
+      signal,
+      headers: { accept: 'text/html', 'user-agent': 'Mozilla/5.0 (compatible; TravelPlanner/1.0)' },
+    }).catch(() => null);
+    if (!res) return null;
+    if (res.status < 300 || res.status >= 400) return res;
+    const location = res.headers.get('location');
+    // cancel() rejects once the timeout has errored the stream: still just a miss (review phase-9).
+    await res.body?.cancel().catch(() => {});
+    if (!location) return null;
+    try {
+      url = new URL(location, url).toString();
+    } catch {
+      return null; // a malformed Location header
+    }
+  }
+  return null;
+}
+
+/** The page was tried but gave no HTML (timeout, refused, consent redirect, error): unlike
+ *  a page read with no pin, the text answer is then kept a day, not 30 (review phase-9). */
+const PAGE_UNANSWERED = 'unanswered';
+
+/**
+ * A place from its Google Maps page, for a link whose URL names the place but carries no
+ * coordinates (issue #2). The page's own pin is the exact spot, so no text guess is needed.
+ * Failure (timeout, not a page, no pin) is null: the caller falls back to the text search.
+ * The HTML is never logged.
+ */
+async function placeFromPage(
+  url: string,
+  budget: Deadline,
+): Promise<Place | null | typeof PAGE_UNANSWERED> {
+  const text = placeNameFromGoogleUrl(url);
+  if (!text) return null;
+  const signal = budget.signal(PLACE_PAGE_TIMEOUT_MS);
+  if (!signal) return PAGE_UNANSWERED;
+  const res = await fetchMapsPage(url, signal);
+  if (!res) return PAGE_UNANSWERED;
+  if (!res.ok || !(res.headers.get('content-type') ?? '').includes('text/html')) {
+    await res.body?.cancel().catch(() => {});
+    return PAGE_UNANSWERED;
+  }
+  // The timeout can fire while the body streams in: that is a miss, not a 500 — the text
+  // search still runs (review phase-9).
+  const html = await readTextUpTo(res, PLACE_PAGE_MAX_BYTES).catch(() => null);
+  if (html === null) return PAGE_UNANSWERED;
+  const at = coordsFromPlaceHtml(html, placeIdFromGoogleUrl(url));
+  if (!at) return null;
+  // "Phở Thìn, 13 Lò Đúc, Hai Bà Trưng, Hà Nội": name and address apart, like the text
+  // search does (locateByText) — not the whole string as the name (review phase-9).
+  const q = splitMapsQuery(text);
+  return {
+    name: q.name,
+    lat: at.lat,
+    lng: at.lng,
+    ...(q.address ? { address: q.address } : {}),
+    mapsUrl: url,
+  };
+}
+
+/**
  * One time budget for a whole /geo/resolve (redirect + up to 3 Photon calls), kept under
  * the client's wait — the import preview gives up after 10 s, so a slow Photon must not
  * turn an answer that is nearly there into "không lấy được" (second review of PR #31).
@@ -808,7 +934,8 @@ const RESOLVE_PARTIAL_TTL_S = 10 * 60;
  * kept 30 days, and an old — possibly wrong — "sure" place would otherwise keep coming
  * back after the fix is deployed (second review of PR #31).
  */
-const RESOLVE_CACHE_VERSION = 'v3';
+// v4: a place page's own pin now comes before the text guess (phase-9, issue #2).
+const RESOLVE_CACHE_VERSION = 'v4';
 const resolveCacheKey = (url: string) =>
   new Request(`https://geo-resolve.invalid/${RESOLVE_CACHE_VERSION}?u=${encodeURIComponent(url)}`);
 
@@ -824,7 +951,21 @@ app.get('/geo/resolve', async (c) => {
   const budget = deadline(RESOLVE_BUDGET_MS);
   const url = isGoogleMapsUrl(input) ? input : await followShortLink(input, budget);
   if (!url) return c.json<GeoResolveResponse>({ error: 'Could not resolve link' }, 422);
-  const { found, complete } = await locateByText(url, budget);
+  // A link that names the place and whose page carries its pin: that pin is the answer.
+  // The page and the text search run side by side, not one after the other: Google often
+  // refuses or stalls a Worker, and its 2 s must not come out of the Photon queries' share
+  // of the budget (review phase-9). The text answer is used only when the page has no pin.
+  // Any throw left in the page step is a miss, never a 500 (review phase-9).
+  const pageWait = parseGoogleMapsUrl(url)
+    ? Promise.resolve(null)
+    : placeFromPage(url, budget).catch((): typeof PAGE_UNANSWERED => PAGE_UNANSWERED);
+  const textWait = locateByText(url, budget);
+  const page = await pageWait;
+  const pagePlace = page === PAGE_UNANSWERED ? null : page;
+  if (pagePlace) void textWait.catch(() => {}); // not needed: never left unhandled
+  const { found, complete } = pagePlace
+    ? { found: { place: pagePlace }, complete: true }
+    : await textWait;
   // `partial`: some Photon query went unanswered (outage, spent budget). With nothing
   // found, the app then says "try again" instead of "this place cannot be located".
   const body: GeoResolveResponse = { url, ...found, ...(complete ? {} : { partial: true }) };
@@ -835,7 +976,14 @@ app.get('/geo/resolve', async (c) => {
   // empty one is an outage, retried next time (PR #60 review).
   const miss = (found.candidates?.length ?? 1) === 0;
   if (cache && (complete || !miss)) {
-    const ttl = !complete ? RESOLVE_PARTIAL_TTL_S : miss ? RESOLVE_MISS_TTL_S : RESOLVE_CACHE_TTL_S;
+    // A text guess made while the page went unanswered: one day, so the exact pin gets
+    // another try soon (review phase-9).
+    const short = miss || page === PAGE_UNANSWERED;
+    const ttl = !complete
+      ? RESOLVE_PARTIAL_TTL_S
+      : short
+        ? RESOLVE_MISS_TTL_S
+        : RESOLVE_CACHE_TTL_S;
     const put = cache.put(
       key,
       new Response(JSON.stringify(body), {

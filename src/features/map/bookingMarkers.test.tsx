@@ -59,6 +59,10 @@ vi.mock('maplibre-gl', () => {
     addTo() {
       return this;
     }
+    el = document.createElement('div');
+    getElement() {
+      return this.el;
+    }
     remove() {}
   }
   class LngLatBounds {

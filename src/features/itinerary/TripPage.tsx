@@ -112,17 +112,17 @@ export function TripPage({ id }: { id: string }) {
       .getState()
       .trips.find((t) => t.id === id)
       ?.expenses.find((x) => x.id === expenseId);
+    // Only the toast's "Sửa" calls this, and that toast goes away: anchor focus on the
+    // current tab FIRST — also when the entry is gone, and on iOS Safari where a tapped
+    // button never takes focus — so it never falls to <body> (review PR #82).
+    navRef.current
+      ?.querySelector<HTMLElement>('[aria-current="true"]')
+      ?.focus({ preventScroll: true });
     // Deleted meanwhile (sync, another tab): say so instead of a tap that opens nothing.
     if (!e) {
       showToast('Không mở được — khoản chi này đã bị xóa');
       return;
     }
-    // Opened from the toast, which goes away (and auto-hides): anchor focus on the current
-    // tab first, so the form hands it back there on close, not to <body> (review PR #82).
-    if (document.activeElement?.closest('[role="status"]'))
-      navRef.current
-        ?.querySelector<HTMLElement>('[aria-current="true"]')
-        ?.focus({ preventScroll: true });
     setExpenseForm({ edit: e });
   };
   // The "Ghi chi" action outlives this page (keep: true), and the toast it then makes must

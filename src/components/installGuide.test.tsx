@@ -65,4 +65,11 @@ describe('Cài lên màn hình chính', () => {
     expect(screen.queryByRole('menuitem', { name: 'Cài lên màn hình chính' })).toBeNull();
     expect(screen.getByRole('menuitem', { name: /Xóa tài khoản/ })).toBeDefined();
   });
+
+  it('also covers a computer: Chrome / Edge steps, Firefox not supported (review PR #82)', () => {
+    render(<InstallGuideDialog open onClose={() => {}} />);
+    expect(screen.getByRole('heading', { name: 'Máy tính (Chrome / Edge)' })).toBeDefined();
+    expect(screen.getByText(/cuối thanh địa chỉ/)).toBeDefined();
+    expect(screen.getByText(/Firefox chưa hỗ trợ/)).toBeDefined();
+  });
 });
