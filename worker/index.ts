@@ -880,9 +880,10 @@ async function photonPlaces(query: string, budget: Deadline): Promise<Place[] | 
  * `place` (Google's name and address, the geocoder's point); otherwise the RELEVANT results
  * as `candidates` (issue #59: never other places that merely share a town), plus the link's
  * `address` so the app can say what it could not find. Coordinates in the URL → nothing to
- * do here (the client parses them). `complete` = no source that was asked went unanswered
- * (outage, timeout, spent budget), so "no candidates" is a real answer (only then is it
- * cached). A source skipped on purpose (no key, quota) does not count against it.
+ * do here (the client parses them). `complete` = Photon, the last resort, answered every
+ * variant it was asked (no outage, timeout or spent budget), so "no candidates" is a real
+ * answer (only then is it cached). VietMap / Goong going unanswered or refusing (no key,
+ * quota) does not count against it: Photon still answered.
  */
 async function locateByText(
   url: string,
@@ -912,23 +913,29 @@ async function locateByText(
       (t: string) => vietmapPlaces(t, env, vn.signal()),
       ...(askGoong
         ? [
-            (t: string) => {
-              goongAsked = true;
-              return goongPlaces(t, env, vn.signal());
-            },
+            (t: string) =>
+              goongPlaces(t, env, () => {
+                // "Asked" only once a request really goes out: with no time left on this
+                // variant, Goong keeps its turn for the next name variant (review #92).
+                const signal = vn.signal();
+                if (signal) goongAsked = true;
+                return signal;
+              }),
           ]
         : []),
       (t: string) => photonPlaces(t, share),
     ];
+    const lastResort = sources.at(-1);
     const found: Place[] = [];
     let sure: Place | null = null;
     for (const source of sources) {
       const answer = await source(v.text);
       if (answer === 'skip') continue;
-      // Any source asked and not answered makes the run partial: a VietMap [] must not
-      // hide a Photon outage and get an empty answer cached as "nothing here" (review #92).
+      // Only the last resort going unanswered makes the run partial: a VietMap [] must not
+      // hide a Photon outage, but a slow VietMap / Goong is no outage while Photon still
+      // answers — the run is as complete as before #91 (review #92).
       if (answer === null) {
-        complete = false;
+        if (source === lastResort) complete = false;
         continue;
       }
       found.push(...answer);

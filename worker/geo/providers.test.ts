@@ -75,9 +75,41 @@ describe('vietmapPlaces', () => {
     expect(await vietmapPlaces('x', { ...withKeys(), DB: brokenDb() }, signal())).toEqual([]);
   });
 
-  it('a 200 that is not a list (Trial limit error object) → not answered, no crash (review #92)', async () => {
+  it('a 200 that is not a list (Trial limit error object) → refused (skip), no crash (review #92)', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(json({ code: 'LIMIT', message: 'over' }));
-    expect(await vietmapPlaces('x', withKeys(), signal())).toBeNull();
+    expect(await vietmapPlaces('x', withKeys(), signal())).toBe('skip');
+  });
+
+  it('a quota / key refusal (429, 401, 403) is a skip, not an outage (review #92)', async () => {
+    for (const status of [429, 401, 403]) {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('no', { status }));
+      expect(await vietmapPlaces('x', withKeys(), signal())).toBe('skip');
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('null items in the hits never crash (review #92)', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
+      String(input).includes('/search/v4')
+        ? json([null, { ref_id: 'r1' }])
+        : json({ name: 'X', lat: '11.9', lng: 108.4 }),
+    );
+    expect(await vietmapPlaces('x', withKeys(), signal())).toEqual([
+      { name: 'X', lat: 11.9, lng: 108.4, address: undefined },
+    ]);
+  });
+
+  it('counts every request sent (search + place), after the calls (review #92)', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
+      String(input).includes('/search/v4') ? json([{ ref_id: 'r1' }]) : json({ lat: 1, lng: 2 }),
+    );
+    const env = withKeys();
+    await vietmapPlaces('x', env, signal());
+    const row = await (env.DB as D1Database)
+      .prepare('SELECT used FROM geo_quota WHERE provider = ? AND period = ?')
+      .bind('vietmap', vnDay())
+      .first<{ used: number }>();
+    expect(row?.used).toBe(2);
   });
 
   it('empty or non-numeric coordinates → no place, never (0, lng) or NaN (review #92)', async () => {
@@ -102,7 +134,7 @@ describe('vietmapPlaces', () => {
 describe('goongPlaces', () => {
   it('no key → skipped, no network call', async () => {
     const f = vi.spyOn(globalThis, 'fetch');
-    expect(await goongPlaces('x', { DB: fakeD1() }, signal())).toBe('skip');
+    expect(await goongPlaces('x', { DB: fakeD1() }, signal)).toBe('skip');
     expect(f).not.toHaveBeenCalled();
   });
 
@@ -119,7 +151,7 @@ describe('goongPlaces', () => {
         ],
       }),
     );
-    expect(await goongPlaces('Meek Home', withKeys(), signal())).toEqual([
+    expect(await goongPlaces('Meek Home', withKeys(), signal)).toEqual([
       { name: 'Meek - homencoffee', lat: 11.93833, lng: 108.45912, address: '44 Khe Sanh' },
     ]);
   });
@@ -127,9 +159,9 @@ describe('goongPlaces', () => {
   it(`daily cap of ${GOONG_DAILY_CAP}: the next lookup is skipped without a call`, async () => {
     const f = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => json({ results: [] }));
     const env = withKeys();
-    for (let i = 0; i < GOONG_DAILY_CAP; i++) await goongPlaces('x', env, signal());
+    for (let i = 0; i < GOONG_DAILY_CAP; i++) await goongPlaces('x', env, signal);
     expect(f).toHaveBeenCalledTimes(GOONG_DAILY_CAP);
-    expect(await goongPlaces('x', env, signal())).toBe('skip');
+    expect(await goongPlaces('x', env, signal)).toBe('skip');
     expect(f).toHaveBeenCalledTimes(GOONG_DAILY_CAP);
   });
 
@@ -141,20 +173,20 @@ describe('goongPlaces', () => {
       .prepare('INSERT INTO geo_quota (provider, period, used) VALUES (?, ?, ?)')
       .bind('goong', month, GOONG_MONTHLY_CAP)
       .run();
-    expect(await goongPlaces('x', env, signal())).toBe('skip');
+    expect(await goongPlaces('x', env, signal)).toBe('skip');
     expect(f).not.toHaveBeenCalled();
   });
 
   it('a database failure skips Goong, never throws (review #92)', async () => {
     const f = vi.spyOn(globalThis, 'fetch');
-    expect(await goongPlaces('x', { ...withKeys(), DB: brokenDb() }, signal())).toBe('skip');
+    expect(await goongPlaces('x', { ...withKeys(), DB: brokenDb() }, signal)).toBe('skip');
     expect(f).not.toHaveBeenCalled();
   });
 
   it('a lookup with no answer (5xx) is given back to both caps (review #92)', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('down', { status: 503 }));
     const env = withKeys();
-    expect(await goongPlaces('x', env, signal())).toBeNull();
+    expect(await goongPlaces('x', env, signal)).toBeNull();
     const db = env.DB as D1Database;
     expect(await used(db, vnDay())).toBe(0);
     expect(await used(db, vnDay().slice(0, 7))).toBe(0);
@@ -166,10 +198,44 @@ describe('goongPlaces', () => {
     try {
       vi.spyOn(globalThis, 'fetch').mockResolvedValue(json({ results: [] }));
       const env = withKeys();
-      await goongPlaces('x', env, signal());
+      await goongPlaces('x', env, signal);
       expect(await used(env.DB as D1Database, '2026-12-11')).toBe(1);
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('a timeout after sending is kept counted: it may still be billed (review #92)', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new DOMException('timed out', 'TimeoutError'));
+    const env = withKeys();
+    expect(await goongPlaces('x', env, signal)).toBeNull();
+    expect(await used(env.DB as D1Database, vnDay())).toBe(1);
+  });
+
+  it('no time left: nothing sent, the quota is given back (review #92)', async () => {
+    const f = vi.spyOn(globalThis, 'fetch');
+    const env = withKeys();
+    expect(await goongPlaces('x', env, () => null)).toBeNull();
+    expect(f).not.toHaveBeenCalled();
+    expect(await used(env.DB as D1Database, vnDay())).toBe(0);
+  });
+
+  it('a malformed 200 (results not a list, null items, string coordinates) never throws (review #92)', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => json({ results: { a: 1 } }));
+    expect(await goongPlaces('x', withKeys(), signal)).toEqual([]);
+    vi.restoreAllMocks();
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      json({
+        results: [
+          null,
+          { geometry: null },
+          { name: 'A', geometry: { location: { lat: '10.7', lng: '106.6' } } },
+          { name: 'B', geometry: { location: { lat: 'x', lng: 1 } } },
+        ],
+      }),
+    );
+    expect(await goongPlaces('x', withKeys(), signal)).toEqual([
+      { name: 'A', lat: 10.7, lng: 106.6, address: undefined },
+    ]);
   });
 });

@@ -774,6 +774,28 @@ describe('GET /api/geo/resolve — VietMap → Goong → Photon (review #92)', (
     expect(body.partial).toBe(true);
   });
 
+  it('a VietMap outage is not a partial run while Photon still answers', async () => {
+    route((url) => (url.includes('vietmap') ? new Response('down', { status: 503 }) : empty(url)));
+    const body = (await (await resolveWith(geoEnv())).json()) as { partial?: boolean };
+    expect(body.partial).toBeUndefined();
+  });
+
+  it('Goong left no time on one name variant keeps its turn for the next', async () => {
+    let searches = 0;
+    const m = route((url, signal) => {
+      // VietMap stalls on its 2nd query (the first name variant), eating that VN share.
+      if (url.includes('vietmap') && url.includes('/search/') && ++searches === 2)
+        return new Promise<Response>((_, reject) =>
+          signal?.addEventListener('abort', () => reject(signal.reason)),
+        );
+      return empty(url);
+    });
+    expect((await resolveWith(geoEnv())).status).toBe(200);
+    const goong = calls(m, 'rsapi.goong.io');
+    expect(goong).toHaveLength(1);
+    expect(new URL(goong[0]!).searchParams.get('address')).toBe('Meek Home');
+  }, 10_000);
+
   it('VietMap and Goong stalling on every variant still leave each variant its Photon query', async () => {
     const m = route((url, signal) =>
       url.includes('vietmap') || url.includes('goong')
