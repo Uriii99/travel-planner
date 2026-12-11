@@ -2,13 +2,7 @@ import { Hono } from 'hono';
 import { secureHeaders } from 'hono/secure-headers';
 import { z } from 'zod';
 import { placesFromPhoton, photonSearchUrl } from '../src/lib/geo';
-import {
-  GOONG_MIN_MS,
-  goongPlaces,
-  VIETMAP_MIN_MS,
-  vietmapPlaces,
-  type Answer,
-} from './geo/providers';
+import { goongPlaces, vietmapPlaces, type Answer } from './geo/providers';
 import {
   coordsFromPlaceHtml,
   isGoogleMapsUrl,
@@ -937,10 +931,16 @@ const isTwin = (k: Place, p: Place) =>
       k.name === k.address ||
       p.name === p.address));
 
-/** Each spot once: one place from two sources is never "two places fit" (review #92). */
-function onePerPlace(list: Place[]): Place[] {
+/** Each spot once: one place from two sources is never "two places fit" (review #92). Of
+ *  two points that close, the one named like the link is kept: a neighbour in the same
+ *  building never hides the place itself. */
+function onePerPlace(q: ReturnType<typeof splitMapsQuery>, list: Place[]): Place[] {
   const kept: Place[] = [];
-  for (const p of list) if (!kept.some((k) => metresApart(k, p) <= SAME_SPOT_M)) kept.push(p);
+  for (const p of list) {
+    const i = kept.findIndex((k) => metresApart(k, p) <= SAME_SPOT_M);
+    if (i < 0) kept.push(p);
+    else if (!sameName(q, kept[i]!) && sameName(q, p)) kept[i] = p;
+  }
   return kept;
 }
 
@@ -965,7 +965,7 @@ function topHitMatch(
 ): Place | null {
   if (!q.street) return null;
   const hit = confidentMatch(q, hits);
-  return hit && sameName(q, hit) && confidentMatch(q, onePerPlace(all)) ? hit : null;
+  return hit && sameName(q, hit) && confidentMatch(q, onePerPlace(q, all)) ? hit : null;
 }
 
 /**
@@ -1007,10 +1007,13 @@ async function locateByText(
   let degraded = false;
   // Goong is billed: asked once per paste, on the first name variant, and only when
   // VietMap was not sure there (review #92). A busy or unanswered provider (cap, refused key,
-  // quota table, no time, outage) is not asked again in the same paste: no more D1 writes,
-  // refused requests or windows spent waiting on a source that is down.
+  // quota table, outage) is not asked again in the same paste: no more D1 writes, refused
+  // requests or windows spent waiting on a source that is down. One only short of time
+  // ('late') is asked again on the next variant.
   let goongAsked = false;
   let vietmapBusy = false;
+  let pageSettled = false;
+  void pageDone.then(() => (pageSettled = true));
   const towns = linkTowns(q);
   const inLinkTown = (p: Place) =>
     towns.some((t) => hasWords(fold(`${p.name} ${p.address ?? ''}`), t));
@@ -1035,13 +1038,15 @@ async function locateByText(
     const hedge = setTimeout(startPhoton, PHOTON_HEDGE_MS);
     // VietMap / Goong are cut short once Photon is sure first (review #92).
     const vnStop = new AbortController();
-    const vnShare = until(share, vnStop.signal);
+    let vnShare = until(share, vnStop.signal);
     // Billed sources start once the page has answered without a pin (review #92); one not
-    // set up (no key) answers 'skip' at once, never held up.
-    const billedOpen = (key?: string) =>
-      key && env.DB
-        ? Promise.race([pageDone, aborted(AbortSignal.any([stop, vnStop.signal]))])
-        : undefined;
+    // set up (no key) answers 'skip' at once, never held up. Their 2.5 s opens then: a slow
+    // page never leaves VietMap too little time on the address variant.
+    const billedOpen = async (key?: string) => {
+      if (!key || !env.DB || pageSettled) return;
+      await Promise.race([pageDone, aborted(AbortSignal.any([stop, vnStop.signal]))]);
+      vnShare = until(within(budget, VARIANT_TIMEOUT_MS), vnStop.signal);
+    };
     const askGoong = v.kind === 'name' && !goongAsked;
     // `strict`: a source whose answer is a lone hit, where "two branches fit" can never show
     // — VietMap always (its top hit only), Goong when it gives one result in the link's town
@@ -1065,10 +1070,8 @@ async function locateByText(
                 });
               },
               strict: () => true,
-              // Not for running out of time (a slow page, a slow D1): the next variant has
-              // its own window, so VietMap is asked there again (review #92).
               onFail: () => {
-                if (vnShare.left() >= VIETMAP_MIN_MS) vietmapBusy = true;
+                vietmapBusy = true;
               },
             },
           ]),
@@ -1084,9 +1087,9 @@ async function locateByText(
                   left: () => (goongTime ?? within(vnShare, GOONG_WINDOW_MS)).left(),
                   signal: () => {
                     goongTime = within(vnShare, GOONG_WINDOW_MS);
-                    // "Asked" once a request really goes out.
+                    // "Asked" once a request really goes out (not with a signal aborted already).
                     const signal = goongTime.signal();
-                    if (signal) goongAsked = true;
+                    if (signal && !signal.aborted) goongAsked = true;
                     return signal;
                   },
                 });
@@ -1094,7 +1097,7 @@ async function locateByText(
               // Results in other towns rule out no branch here: only the town's count.
               strict: (answer: Place[]) => answer.filter(inLinkTown).length <= 1,
               onFail: () => {
-                if (vnShare.left() >= GOONG_MIN_MS) goongAsked = true; // same
+                goongAsked = true;
               },
             },
           ]
@@ -1116,7 +1119,7 @@ async function locateByText(
       v.kind === 'name'
         ? strict
           ? topHitMatch(q, answer, all)
-          : agreed(confidentMatch(q, answer), confidentMatch(q, onePerPlace(all)))
+          : agreed(confidentMatch(q, answer), confidentMatch(q, onePerPlace(q, all)))
         : v.kind === 'address'
           ? addressMatch(q, answer)
           : null;
@@ -1154,10 +1157,11 @@ async function locateByText(
         // Only the last resort going unanswered makes the run partial: a VietMap [] must not
         // hide a Photon outage, but a slow VietMap / Goong is no outage while Photon still
         // answers — the run is as complete as before #91 (review #92).
-        if (answer === null || answer === 'busy') {
-          // Busy for lack of time counts too: that source was not consulted, so a better
-          // answer may come — kept a day (decided in review round 6).
-          source.onFail?.();
+        if (answer === null || answer === 'busy' || answer === 'late') {
+          // Late (no time) counts too: that source was not consulted, so a better answer may
+          // come — kept a day (decided in review round 6). But only a refusal or an outage
+          // drops it for the paste: a later variant has its own window (review #92).
+          if (answer !== 'late') source.onFail?.();
           if (source.last) complete = false;
           else degraded = true;
           continue;

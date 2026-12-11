@@ -181,10 +181,10 @@ describe('vietmapPlaces', () => {
     expect(await vietmapPlaces('b', env, clock)).toEqual([]); // 498 + 2 fits: not busy
   });
 
-  it('spent budget → not sent, busy (not consulted: a better answer may come), no call', async () => {
+  it('spent budget → not sent, late (not consulted: a better answer may come), no call', async () => {
     const f = vi.spyOn(globalThis, 'fetch');
     expect(await vietmapPlaces('x', withKeys(), { left: () => 0, signal: () => null })).toBe(
-      'busy',
+      'late',
     );
     expect(f).not.toHaveBeenCalled();
   });
@@ -281,7 +281,7 @@ describe('VietMap: never counted for a request that never went out (review #92)'
     const f = vi.spyOn(globalThis, 'fetch');
     const env = withKeys();
     const aborted = { left: () => 5000, signal: () => AbortSignal.abort() };
-    expect(await vietmapPlaces('x', env, aborted)).toBeNull();
+    expect(await vietmapPlaces('x', env, aborted)).toBe('late');
     expect(f).not.toHaveBeenCalled();
     expect(await usedBy(env.DB as D1Database, 'vietmap', vnDay())).toBe(0);
   });
@@ -289,7 +289,7 @@ describe('VietMap: never counted for a request that never went out (review #92)'
   it(`fewer than ${VIETMAP_MIN_MS} ms left: no reservation, nothing sent`, async () => {
     const f = vi.spyOn(globalThis, 'fetch');
     const env = withKeys();
-    expect(await vietmapPlaces('x', env, { left: () => VIETMAP_MIN_MS - 1, signal })).toBe('busy');
+    expect(await vietmapPlaces('x', env, { left: () => VIETMAP_MIN_MS - 1, signal })).toBe('late');
     expect(f).not.toHaveBeenCalled();
     expect(await usedBy(env.DB as D1Database, 'vietmap', vnDay())).toBe(0);
   });
@@ -299,7 +299,7 @@ describe('VietMap: never counted for a request that never went out (review #92)'
     const env = withKeys();
     let calls = 0;
     const slow = { left: () => (calls++ === 0 ? 5000 : VIETMAP_MIN_MS - 1), signal };
-    expect(await vietmapPlaces('x', env, slow)).toBe('busy');
+    expect(await vietmapPlaces('x', env, slow)).toBe('late');
     expect(f).not.toHaveBeenCalled();
     expect(await usedBy(env.DB as D1Database, 'vietmap', vnDay())).toBe(0);
   });
@@ -422,7 +422,7 @@ describe('goongPlaces', () => {
   it('no time left: nothing sent, the quota is given back (review #92)', async () => {
     const f = vi.spyOn(globalThis, 'fetch');
     const env = withKeys();
-    expect(await goongPlaces('x', env, { left: () => 5000, signal: () => null })).toBe('busy');
+    expect(await goongPlaces('x', env, { left: () => 5000, signal: () => null })).toBe('late');
     expect(f).not.toHaveBeenCalled();
     expect(await used(env.DB as D1Database, vnDay())).toBe(0);
   });
@@ -449,7 +449,7 @@ describe('goongPlaces', () => {
   it(`fewer than ${GOONG_MIN_MS} ms left: not sent, no quota taken (review #92)`, async () => {
     const f = vi.spyOn(globalThis, 'fetch');
     const env = withKeys();
-    expect(await goongPlaces('x', env, { left: () => GOONG_MIN_MS - 1, signal })).toBe('busy');
+    expect(await goongPlaces('x', env, { left: () => GOONG_MIN_MS - 1, signal })).toBe('late');
     expect(f).not.toHaveBeenCalled();
     expect(await used(env.DB as D1Database, vnDay())).toBe(0);
   });
@@ -500,11 +500,11 @@ describe('a slow database never holds a paste past its time (review #92)', () =>
     return { left: () => end - Date.now(), signal };
   };
 
-  it('VietMap: the reservation is given up once its time is spent: busy, nothing sent', async () => {
+  it('VietMap: the reservation is given up once its time is spent: late, nothing sent', async () => {
     const f = vi.spyOn(globalThis, 'fetch');
     const start = Date.now();
     const env = { ...withKeys(), DB: stalledDb() };
-    expect(await vietmapPlaces('x', env, shortClock(VIETMAP_MIN_MS + 100))).toBe('busy');
+    expect(await vietmapPlaces('x', env, shortClock(VIETMAP_MIN_MS + 100))).toBe('late');
     expect(Date.now() - start).toBeLessThan(3000); // a stalled write would never return
     expect(f).not.toHaveBeenCalled();
   });
@@ -513,7 +513,7 @@ describe('a slow database never holds a paste past its time (review #92)', () =>
     const f = vi.spyOn(globalThis, 'fetch');
     const start = Date.now();
     const env = { ...withKeys(), DB: stalledDb() };
-    expect(await goongPlaces('x', env, shortClock(GOONG_MIN_MS + 100))).toBe('busy');
+    expect(await goongPlaces('x', env, shortClock(GOONG_MIN_MS + 100))).toBe('late');
     expect(Date.now() - start).toBeLessThan(3000); // a stalled write would never return
     expect(f).not.toHaveBeenCalled();
   });
@@ -536,7 +536,7 @@ describe('a reservation that lands after it was given up (review #92)', () => {
     const f = vi.spyOn(globalThis, 'fetch');
     const end = Date.now() + VIETMAP_MIN_MS + 50;
     const tight: Clock = { left: () => end - Date.now(), signal };
-    expect(await vietmapPlaces('x', { ...withKeys(), DB }, tight)).toBe('busy');
+    expect(await vietmapPlaces('x', { ...withKeys(), DB }, tight)).toBe('late');
     expect(f).not.toHaveBeenCalled();
     await new Promise((r) => setTimeout(r, 1000)); // the write lands, then the refund
     expect(await usedBy(real, 'vietmap', vnDay())).toBe(0);
@@ -550,7 +550,7 @@ describe('Goong with its signal aborted already (review #92)', () => {
     const env = withKeys();
     const db = env.DB as D1Database;
     const gone = { left: () => 5000, signal: () => AbortSignal.abort() };
-    expect(await goongPlaces('x', env, gone)).toBe('busy');
+    expect(await goongPlaces('x', env, gone)).toBe('late');
     expect(f).not.toHaveBeenCalled();
     expect(await used(db, vnDay())).toBe(0);
     expect(await used(db, vnDay().slice(0, 7))).toBe(0);
@@ -588,7 +588,7 @@ describe('review #92, round 10', () => {
     const end = Date.now() + VIETMAP_MIN_MS + 50;
     const tight: Clock = { left: () => end - Date.now(), signal };
     const env = { ...withKeys(), DB, defer: (p: Promise<unknown>) => void kept.push(p) };
-    expect(await vietmapPlaces('x', env, tight)).toBe('busy');
+    expect(await vietmapPlaces('x', env, tight)).toBe('late');
     expect(kept).toHaveLength(1);
     await kept[0];
     expect(await usedBy(real, 'vietmap', vnDay())).toBe(0);
@@ -605,5 +605,15 @@ describe('review #92, round 10', () => {
     expect(await fresh.vietmapPlaces('y', withKeys(), clock)).toBe('busy');
     expect(warn).toHaveBeenCalledTimes(1);
     expect(String(warn.mock.calls[0]![0])).toMatch(/vietmap refused the key/);
+  });
+});
+
+describe('review #92, round 11', () => {
+  it('every refund is handed to waitUntil too, not only a late reservation', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => json([])); // no hit: 1 back
+    const kept: Promise<unknown>[] = [];
+    const env = { ...withKeys(), defer: (p: Promise<unknown>) => void kept.push(p) };
+    expect(await vietmapPlaces('x', env, clock)).toEqual([]);
+    expect(kept).toHaveLength(1);
   });
 });

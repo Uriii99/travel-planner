@@ -9,13 +9,14 @@ import { VN_BBOX } from '../../src/lib/geo';
 import type { Place } from '../../src/types/trip';
 
 /** 'skip' = not set up (no key, no database): never asked, and that will not change.
- *  'busy' = not asked or refused THIS time: cap or Trial spent, key refused, rate limit, a
- *  malformed reply, the quota table failing, or too little time left. Not asked again in
- *  the same paste (review #92).
+ *  'busy' = refused THIS time: cap or Trial spent, key refused, rate limit, a malformed
+ *  reply, the quota table failing. Not asked again in the same paste (review #92).
+ *  'late' = not sent for lack of time (a slow page or D1, a spent window, aborted): the
+ *  next variant, with its own window, may ask again (review #92).
  *  null = asked, NOT answered (timeout, outage).
- *  'busy' and null both mean a better answer may come later: the run's answer is then kept
- *  a day, not 30 (review #92). */
-export type Answer = Place[] | 'skip' | 'busy' | null;
+ *  'busy', 'late' and null all mean a better answer may come later: the run's answer is
+ *  then kept a day, not 30 (review #92). */
+export type Answer = Place[] | 'skip' | 'busy' | 'late' | null;
 type Env = {
   DB?: D1Database;
   VIETMAP_API_KEY?: string;
@@ -51,9 +52,6 @@ const day = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10)
 const month = () => day().slice(0, 7);
 
 let quotaErrorLogged = false;
-
-/** A refund waits at least this long, even once the lookup's own time is spent. */
-const REFUND_WAIT_MS = 250;
 
 /** `p`, or `fallback` once `ms` pass: a slow D1 never holds a paste past its budget
  *  (review #92). The write itself may still land later: then a use is counted that was
@@ -108,10 +106,14 @@ async function reserve(
   time: Clock,
   defer: Env['defer'],
   n = 1,
-): Promise<boolean> {
+): Promise<'ok' | 'busy' | 'late'> {
   const taken = takeQuota(db, provider, period, cap, n);
-  const ok = await inTime(taken, time.left(), false);
-  if (!ok) {
+  const got = await inTime(
+    taken.then((ok) => (ok ? 'ok' : 'busy')),
+    time.left(),
+    'late' as const,
+  );
+  if (got === 'late') {
     // Kept alive past the response (waitUntil): the write may land after it.
     const late = taken.then((got) => {
       if (!got) return; // refused, or failed: nothing was taken
@@ -123,7 +125,7 @@ async function reserve(
     });
     defer?.(late);
   }
-  return ok;
+  return got;
 }
 
 /** Give back `n` uses that were never SENT. A request that left the Worker is never given
@@ -143,9 +145,21 @@ async function refundQuota(db: D1Database, provider: string, periods: string[], 
   }
 }
 
-/** refundQuota, waited for no longer than the lookup's time (at least REFUND_WAIT_MS). */
-const refund = (db: D1Database, provider: string, periods: string[], time: Clock, n = 1) =>
-  inTime(refundQuota(db, provider, periods, n), Math.max(time.left(), REFUND_WAIT_MS), undefined);
+/** refundQuota, handed to waitUntil so it always lands, and waited for only within the
+ *  lookup's time left — never past the paste's budget (review #92). With time left, the
+ *  next variant's reservation sees it. */
+function refund(
+  db: D1Database,
+  provider: string,
+  periods: string[],
+  time: Clock,
+  defer: Env['defer'],
+  n = 1,
+): Promise<void> {
+  const done = refundQuota(db, provider, periods, n);
+  defer?.(done);
+  return inTime(done, time.left(), undefined);
+}
 
 /** The JSON body of a 2xx; the status of any other reply; null when no reply came
  *  (timeout, network) or the body was not JSON. */
@@ -203,16 +217,16 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
  *  4xx/5xx, a broken body): requests sent can never pass the cap, however VietMap bills. */
 export async function vietmapPlaces(query: string, env: Env, time: Clock): Promise<Answer> {
   if (!env.VIETMAP_API_KEY || !env.DB) return 'skip';
-  // Not asked for lack of time, or a quota table that fails: VietMap was not consulted, so a
-  // better answer may come later — busy, not skip (review #92).
-  if (time.left() < VIETMAP_MIN_MS) return 'busy';
+  // Not asked for lack of time: VietMap was not consulted — late, not skip (review #92).
+  if (time.left() < VIETMAP_MIN_MS) return 'late';
   const d = day();
-  if (!(await reserve(env.DB, 'vietmap', d, VIETMAP_DAILY_CAP, time, env.defer, 2))) return 'busy';
+  const held = await reserve(env.DB, 'vietmap', d, VIETMAP_DAILY_CAP, time, env.defer, 2);
+  if (held !== 'ok') return held;
   // The signal only now, after the D1 write, and only with enough time left (review #92).
   const signal = time.left() >= VIETMAP_MIN_MS ? time.signal() : null;
   if (!signal) {
-    await refund(env.DB, 'vietmap', [d], time, 2); // never sent
-    return 'busy';
+    await refund(env.DB, 'vietmap', [d], time, env.defer, 2); // never sent
+    return 'late';
   }
   let billed = 0; // requests sent
   try {
@@ -220,7 +234,7 @@ export async function vietmapPlaces(query: string, env: Env, time: Clock): Promi
   } finally {
     // Awaited, one D1 write: the next variant's reservation must see it, or a lookup near the
     // cap is refused for a use already given back (review #92).
-    await refund(env.DB, 'vietmap', [d], time, 2 - billed);
+    await refund(env.DB, 'vietmap', [d], time, env.defer, 2 - billed);
   }
 }
 
@@ -233,7 +247,7 @@ async function vietmapLookup(
   const key = encodeURIComponent(apiKey);
   // Aborted already (the page's pin won, or the time ran out): fetch would send nothing, so
   // it is not counted — the reserved use is given back (review #92).
-  if (signal.aborted) return null;
+  if (signal.aborted) return 'late';
   onSend();
   const hits = await getJson(
     `https://maps.vietmap.vn/api/search/v4?apikey=${key}&text=${encodeURIComponent(query)}`,
@@ -269,23 +283,25 @@ async function vietmapLookup(
  *  signal is asked for only then, and only then is Goong "asked". */
 export async function goongPlaces(query: string, env: Env, time: Clock): Promise<Answer> {
   if (!env.GOONG_API_KEY || !env.DB) return 'skip';
-  // Too late to be worth a billed request: not consulted, so busy (review #92).
-  if (time.left() < GOONG_MIN_MS) return 'busy';
+  // Too late to be worth a billed request: not consulted — late (review #92).
+  if (time.left() < GOONG_MIN_MS) return 'late';
   const d = day();
   const m = month();
   // The month first: it is the cap usually reached, and a full month then never holds a
   // day use that another paste could have been refused on (review #92).
-  if (!(await reserve(env.DB, 'goong', m, GOONG_MONTHLY_CAP, time, env.defer))) return 'busy';
-  if (!(await reserve(env.DB, 'goong', d, GOONG_DAILY_CAP, time, env.defer))) {
-    await refund(env.DB, 'goong', [m], time); // the day refused: the month is not charged
-    return 'busy';
+  const monthHeld = await reserve(env.DB, 'goong', m, GOONG_MONTHLY_CAP, time, env.defer);
+  if (monthHeld !== 'ok') return monthHeld;
+  const dayHeld = await reserve(env.DB, 'goong', d, GOONG_DAILY_CAP, time, env.defer);
+  if (dayHeld !== 'ok') {
+    await refund(env.DB, 'goong', [m], time, env.defer); // the day refused: month not charged
+    return dayHeld;
   }
   const live = time.left() >= GOONG_MIN_MS ? time.signal() : null;
   // Aborted already (the page's pin won, Photon was sure): fetch would send nothing, so the
   // use is given back like any request never sent (review #92).
   if (!live || live.aborted) {
-    await refund(env.DB, 'goong', [d, m], time); // never sent
-    return 'busy';
+    await refund(env.DB, 'goong', [d, m], time, env.defer); // never sent
+    return 'late';
   }
   const res = await getJson(
     `https://rsapi.goong.io/geocode?address=${encodeURIComponent(query)}&api_key=${encodeURIComponent(env.GOONG_API_KEY)}`,

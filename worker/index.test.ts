@@ -1369,4 +1369,74 @@ describe('GET /api/geo/resolve — VietMap → Goong → Photon (review #92)', (
     expect(body.place).toBeUndefined();
     expect(body.candidates).toHaveLength(2); // 11.94 / 11.94018 (20 m) once, 11.96 apart
   });
+
+  it('a slow page leaves VietMap its own window on the address variant', async () => {
+    const SLOW =
+      'https://www.google.com/maps/place/Meek+Home/?q=Meek+Home,+44+Khe+Sanh,+%C4%90%C3%A0+L%E1%BA%A1t';
+    const m = route(async (url) => {
+      if (url.startsWith('https://www.google.com/maps/place/')) {
+        await new Promise((r) => setTimeout(r, 2100)); // past the page's 2 s: unanswered
+        return new Response('<html>no pin</html>', { headers: { 'content-type': 'text/html' } });
+      }
+      return empty(url);
+    });
+    expect((await resolveWith(geoEnv(), SLOW)).status).toBe(200);
+    const texts = calls(m, 'vietmap').map((u) => new URL(u).searchParams.get('text'));
+    expect(texts.some((t) => t?.startsWith('44 Khe Sanh'))).toBe(true);
+  }, 15_000);
+
+  it('VietMap short of time once (a slow D1 write) is asked again on the next variant', async () => {
+    const base = okEnv();
+    const real = fakeD1();
+    let inserts = 0;
+    const DB = {
+      prepare: (sql: string) => {
+        if (!sql.includes('geo_quota')) return base.DB.prepare(sql);
+        if (!sql.startsWith('INSERT') || ++inserts > 1) return real.prepare(sql);
+        // The first reservation outlasts VietMap's 1.2 s window.
+        return {
+          bind: (...a: unknown[]) => ({
+            run: () =>
+              new Promise((r) =>
+                setTimeout(
+                  () =>
+                    r(
+                      real
+                        .prepare(sql)
+                        .bind(...a)
+                        .run(),
+                    ),
+                  1500,
+                ),
+              ),
+          }),
+        };
+      },
+      batch: (stmts: D1PreparedStatement[]) => real.batch(stmts),
+    } as unknown as D1Database;
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const m = route(empty);
+    const env = { ...base, VIETMAP_API_KEY: 'vm-key', DB } as unknown as Env;
+    expect((await resolveWith(env)).status).toBe(200);
+    expect(calls(m, 'vietmap').length).toBeGreaterThan(0);
+  }, 15_000);
+
+  it('a neighbour in the same building never hides the place itself from "sure"', async () => {
+    route((url) =>
+      url.includes('photon')
+        ? Response.json({
+            features: [
+              ['Tiệm Hoa Lan', 11.94],
+              ['Win Villa Coffee', 11.94004], // 4 m away
+            ].map(([name, lat]) => ({
+              type: 'Feature',
+              geometry: { type: 'Point', coordinates: [108.45, lat] },
+              properties: { name, city: 'Đà Lạt' },
+            })),
+          })
+        : empty(url),
+    );
+    const body = (await (await resolveWith(geoEnv(), WIN)).json()) as { place?: unknown };
+    expect(body.place).toMatchObject({ lat: 11.94004 });
+  });
 });
