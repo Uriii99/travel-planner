@@ -519,6 +519,31 @@ describe('a slow database never holds a paste past its time (review #92)', () =>
   });
 });
 
+describe('a reservation that lands after it was given up (review #92)', () => {
+  it('is given back: a slow D1 never quietly lowers the cap', async () => {
+    const real = fakeD1();
+    const slow = (st: D1PreparedStatement) =>
+      new Promise((r) => setTimeout(() => r(st.run()), 900));
+    const DB = {
+      // Only the reservation (INSERT) is slow; the refund goes through at once.
+      prepare: (sql: string) =>
+        sql.startsWith('INSERT')
+          ? { bind: (...a: unknown[]) => ({ run: () => slow(real.prepare(sql).bind(...a)) }) }
+          : real.prepare(sql),
+      batch: (stmts: D1PreparedStatement[]) => real.batch(stmts),
+    } as unknown as D1Database;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const f = vi.spyOn(globalThis, 'fetch');
+    const end = Date.now() + VIETMAP_MIN_MS + 50;
+    const tight: Clock = { left: () => end - Date.now(), signal };
+    expect(await vietmapPlaces('x', { ...withKeys(), DB }, tight)).toBe('busy');
+    expect(f).not.toHaveBeenCalled();
+    await new Promise((r) => setTimeout(r, 1000)); // the write lands, then the refund
+    expect(await usedBy(real, 'vietmap', vnDay())).toBe(0);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('Goong with its signal aborted already (review #92)', () => {
   it('nothing is sent, and the reserved use is given back', async () => {
     const f = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => json({ results: [] }));

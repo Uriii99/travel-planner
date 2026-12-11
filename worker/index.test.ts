@@ -1241,4 +1241,89 @@ describe('GET /api/geo/resolve — VietMap → Goong → Photon (review #92)', (
     const body = (await (await resolveWith(geoEnv())).json()) as { place?: unknown };
     expect(body.place).toBeUndefined();
   }, 10_000);
+
+  it('a link whose page has the pin never sends a billed request', async () => {
+    const LINK =
+      'https://www.google.com/maps/place/Win+Villa+Coffee/data=!4m2!3m1!1s0x0:0x1?q=Win+Villa+Coffee,+%C4%90%C3%A0+L%E1%BA%A1t';
+    const m = route(async (url) => {
+      if (url.startsWith('https://www.google.com/maps/place/')) {
+        await new Promise((r) => setTimeout(r, 300));
+        return new Response('<html>"!3d11.93801!4d108.45976"</html>', {
+          headers: { 'content-type': 'text/html' },
+        });
+      }
+      return empty(url);
+    });
+    const body = (await (await resolveWith(geoEnv(), LINK)).json()) as { place?: unknown };
+    expect(body.place).toMatchObject({ lat: 11.93801, lng: 108.45976 });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(calls(m, 'vietmap')).toHaveLength(0);
+    expect(calls(m, 'goong')).toHaveLength(0);
+  });
+
+  const meekAt = (lat: number) => ({
+    type: 'Feature',
+    geometry: { type: 'Point', coordinates: [108.459, lat] },
+    properties: { name: 'Meek Home', street: 'Khe Sanh', city: 'Đà Lạt' },
+  });
+
+  it("another source's differently named point 13 m away does not block Photon's sure answer", async () => {
+    const other = vietmapHit('Tiệm Bánh Mây', '40 Khe Sanh, Xuân Hương, Đà Lạt', 11.938, 108.459);
+    route((url) => {
+      if (url.includes('vietmap')) return other(url);
+      if (url.includes('photon') && new URL(url).searchParams.get('q')!.startsWith('Meek'))
+        return Response.json({ features: [meekAt(11.93812)] });
+      return empty(url);
+    });
+    const body = (await (await resolveWith(geoEnv())).json()) as { place?: unknown };
+    expect(body.place).toMatchObject({ lat: 11.93812 });
+  });
+
+  it('on the address variant VietMap is waited for, not cut short by an early Photon', async () => {
+    const vm = vietmapHit('44 Khe Sanh', '44 Khe Sanh, Xuân Hương, Đà Lạt', 11.9402, 108.459);
+    route(async (url) => {
+      if (url.includes('vietmap')) {
+        if (url.includes('/search/')) await new Promise((r) => setTimeout(r, 800));
+        return vm(url);
+      }
+      if (url.includes('photon') && new URL(url).searchParams.get('q')!.startsWith('44'))
+        return Response.json({
+          features: [
+            {
+              type: 'Feature',
+              geometry: { type: 'Point', coordinates: [108.459, 11.938] },
+              properties: { name: 'Nhà 44', housenumber: '44', street: 'Khe Sanh', city: 'Đà Lạt' },
+            },
+          ],
+        });
+      return empty(url);
+    });
+    const body = (await (await resolveWith(geoEnv())).json()) as { place?: unknown };
+    expect(body.place).toMatchObject({ lat: 11.9402 });
+  }, 10_000);
+
+  it("a suggestion is offered by its name, not by another source's address-only twin", async () => {
+    const spot = vietmapHit(
+      '12 Khe Sanh, Phường 10, Đà Lạt',
+      '12 Khe Sanh, Phường 10, Đà Lạt',
+      11.93807,
+      108.459,
+    );
+    route((url) => {
+      if (url.includes('vietmap')) return spot(url);
+      if (url.includes('photon') && new URL(url).searchParams.get('q')!.startsWith('Meek'))
+        return Response.json({ features: [meekAt(11.938), meekAt(11.95)] }); // two branches
+      return empty(url);
+    });
+    const body = (await (await resolveWith(geoEnv())).json()) as {
+      place?: unknown;
+      candidates?: { name: string; lat: number }[];
+    };
+    expect(body.place).toBeUndefined();
+    const names = body.candidates!.map((c) => c.name);
+    expect(names).not.toContain('12 Khe Sanh, Phường 10, Đà Lạt');
+    expect(body.candidates).toContainEqual(
+      expect.objectContaining({ name: 'Meek Home', lat: 11.938 }),
+    );
+  });
 });

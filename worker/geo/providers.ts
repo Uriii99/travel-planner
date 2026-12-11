@@ -38,7 +38,9 @@ export const GOONG_MONTHLY_CAP = 500;
 export const VIETMAP_DAILY_CAP = 500;
 
 /** Periods in Vietnam time (UTC+7, no DST): a "day" ends at local midnight, not 07:00
- *  (review #92). One row per provider and period — about 2 a day, small enough to keep. */
+ *  (review #92). Which time zone VietMap / Goong reset their own quotas in is not verified:
+ *  if it is UTC, they may refuse with 429 near the limit → 'busy', nothing billed, only a
+ *  degraded run. One row per provider and period — about 2 a day, small enough to keep. */
 const day = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
 const month = () => day().slice(0, 7);
 
@@ -85,6 +87,33 @@ async function takeQuota(
     }
     return false;
   }
+}
+
+let slowLogged = false;
+
+/** takeQuota, given up once the lookup's time is spent ('busy', nothing sent). Should the
+ *  write land after that, the uses it took are given back — never sent — so a slow D1 does
+ *  not quietly lower the real cap; logged once per isolate (review #92). */
+async function reserve(
+  db: D1Database,
+  provider: string,
+  period: string,
+  cap: number,
+  time: Clock,
+  n = 1,
+): Promise<boolean> {
+  const taken = takeQuota(db, provider, period, cap, n);
+  const ok = await inTime(taken, time.left(), false);
+  if (!ok)
+    void taken.then((got) => {
+      if (!got) return; // refused, or failed: nothing was taken
+      if (!slowLogged) {
+        slowLogged = true;
+        console.warn('geo_quota write slower than the lookup: reservation given back');
+      }
+      return refundQuota(db, provider, [period], n);
+    });
+  return ok;
 }
 
 /** Give back `n` uses that were never SENT. A request that left the Worker is never given
@@ -156,8 +185,7 @@ export async function vietmapPlaces(query: string, env: Env, time: Clock): Promi
   // better answer may come later — busy, not skip (review #92).
   if (time.left() < VIETMAP_MIN_MS) return 'busy';
   const d = day();
-  const taken = takeQuota(env.DB, 'vietmap', d, VIETMAP_DAILY_CAP, 2);
-  if (!(await inTime(taken, time.left(), false))) return 'busy';
+  if (!(await reserve(env.DB, 'vietmap', d, VIETMAP_DAILY_CAP, time, 2))) return 'busy';
   // The signal only now, after the D1 write, and only with enough time left (review #92).
   const signal = time.left() >= VIETMAP_MIN_MS ? time.signal() : null;
   if (!signal) {
@@ -225,9 +253,8 @@ export async function goongPlaces(query: string, env: Env, time: Clock): Promise
   const m = month();
   // The month first: it is the cap usually reached, and a full month then never holds a
   // day use that another paste could have been refused on (review #92).
-  if (!(await inTime(takeQuota(env.DB, 'goong', m, GOONG_MONTHLY_CAP), time.left(), false)))
-    return 'busy';
-  if (!(await inTime(takeQuota(env.DB, 'goong', d, GOONG_DAILY_CAP), time.left(), false))) {
+  if (!(await reserve(env.DB, 'goong', m, GOONG_MONTHLY_CAP, time))) return 'busy';
+  if (!(await reserve(env.DB, 'goong', d, GOONG_DAILY_CAP, time))) {
     await refund(env.DB, 'goong', [m], time); // the day refused: the month is not charged
     return 'busy';
   }

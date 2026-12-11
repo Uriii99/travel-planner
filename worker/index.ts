@@ -925,12 +925,23 @@ const isTwin = (k: Place, p: Place) =>
       k.name === k.address ||
       p.name === p.address));
 
-/** Each place once: one spot from two sources is never "two places fit" (review #92). */
+/** Points this close are one spot when judging "sure", whatever their names: two sources
+ *  spell one shop differently ("Cà Phê Tùng" / "Tung Cafe") or place it 10–20 m apart, and
+ *  a chain's other branch is never this close (review #92). */
+const SAME_SPOT_M = 30;
+
+/** Each spot once: one place from two sources is never "two places fit" (review #92). */
 function onePerPlace(list: Place[]): Place[] {
   const kept: Place[] = [];
-  for (const p of list) if (!kept.some((k) => isTwin(k, p))) kept.push(p);
+  for (const p of list) if (!kept.some((k) => metresApart(k, p) <= SAME_SPOT_M)) kept.push(p);
   return kept;
 }
+
+/** Resolves once `signal` aborts. */
+const aborted = (signal: AbortSignal) =>
+  new Promise<void>((resolve) =>
+    signal.aborted ? resolve() : signal.addEventListener('abort', () => resolve(), { once: true }),
+  );
 
 /**
  * Sure from a source that gives its top hit ALONE (VietMap): the matcher's "two places fit →
@@ -970,6 +981,9 @@ async function locateByText(
   budget: Deadline,
   env: Bindings,
   stop: AbortSignal,
+  /** Settles once the page step is done: VietMap / Goong wait for it — a pin there makes
+   *  their billed requests pointless (stop then aborts). Photon, free, runs at once. */
+  pageDone: Promise<unknown> = Promise.resolve(),
 ): Promise<{
   found: Omit<Extract<GeoResolveResponse, { url: string }>, 'url'>;
   complete: boolean;
@@ -1015,7 +1029,12 @@ async function locateByText(
     // VietMap / Goong are cut short once Photon is sure first (review #92).
     const vnStop = new AbortController();
     const vnShare = until(share, vnStop.signal);
-    const vietmapTime = within(vnShare, VIETMAP_WINDOW_MS);
+    // Billed sources start once the page has answered without a pin (review #92); one not
+    // set up (no key) answers 'skip' at once, never held up.
+    const billedOpen = (key?: string) =>
+      key && env.DB
+        ? Promise.race([pageDone, aborted(AbortSignal.any([stop, vnStop.signal]))])
+        : undefined;
     const askGoong = v.kind === 'name' && !goongAsked;
     // `strict`: a source whose answer is a lone hit, where "two branches fit" can never show
     // — VietMap always (its top hit only), Goong when it gives one result in the link's town
@@ -1030,8 +1049,14 @@ async function locateByText(
         ? []
         : [
             {
-              ask: (t: string) =>
-                vietmapPlaces(t, env, { left: vietmapTime.left, signal: vietmapTime.signal }),
+              ask: async (t: string) => {
+                await billedOpen(env.VIETMAP_API_KEY);
+                const vietmapTime = within(vnShare, VIETMAP_WINDOW_MS); // from now
+                return vietmapPlaces(t, env, {
+                  left: vietmapTime.left,
+                  signal: vietmapTime.signal,
+                });
+              },
               strict: () => true,
               onFail: () => {
                 vietmapBusy = true;
@@ -1041,7 +1066,8 @@ async function locateByText(
       ...(askGoong
         ? [
             {
-              ask: (t: string) => {
+              ask: async (t: string) => {
+                await billedOpen(env.GOONG_API_KEY);
                 // Its own window, opened when the request is about to go out — after the quota
                 // writes, so a slow D1 never eats it; before that, what it would get (review #92).
                 let goongTime: Deadline | undefined;
@@ -1093,7 +1119,8 @@ async function locateByText(
       for (const source of sources) {
         if (stop.aborted) return { found: {}, complete: true };
         // Photon already in and sure: the next billed source is not even asked (review #92).
-        const ready = source.last ? null : photonSure(photonGot);
+        // Not on the address variant: VietMap, best with addresses, is waited for there.
+        const ready = source.last || v.kind === 'address' ? null : photonSure(photonGot);
         if (ready) {
           found.push(...ready.answer);
           sure = ready.at;
@@ -1102,9 +1129,10 @@ async function locateByText(
         const pending = source.ask(v.text);
         // Photon (hedged) may be in and sure while VietMap / Goong still wait: taken at once,
         // the billed request cut short — never kept waiting up to their windows (review #92).
-        const early = source.last
-          ? null
-          : await Promise.race([pending.then(() => null), photonSettled.then(photonSure)]);
+        const early =
+          source.last || v.kind === 'address'
+            ? null
+            : await Promise.race([pending.then(() => null), photonSettled.then(photonSure)]);
         if (early) {
           vnStop.abort();
           await pending; // a reservation never sent is given back before we go on
@@ -1118,6 +1146,8 @@ async function locateByText(
         // hide a Photon outage, but a slow VietMap / Goong is no outage while Photon still
         // answers — the run is as complete as before #91 (review #92).
         if (answer === null || answer === 'busy') {
+          // Busy for lack of time counts too: that source was not consulted, so a better
+          // answer may come — kept a day (decided in review round 6).
           source.onFail?.();
           if (source.last) complete = false;
           else degraded = true;
@@ -1149,15 +1179,29 @@ async function locateByText(
     }
   }
   const kept: Place[] = [];
-  const relevant = (list: Place[]) =>
-    list.filter((p) => {
-      if (!isRelevant(q, p)) return false;
+  const lists: Place[][] = [];
+  const relevant = (list: Place[]) => {
+    const out: Place[] = [];
+    lists.push(out);
+    for (const p of list) {
+      if (!isRelevant(q, p)) continue;
       // One spot from two sources is offered once — but two different shops in one
       // building both stay pickable (review #92).
-      if (kept.some((k) => isTwin(k, p))) return false;
-      kept.push(p);
-      return true;
-    });
+      const i = kept.findIndex((k) => isTwin(k, p));
+      if (i < 0) {
+        kept.push(p);
+        out.push(p);
+        continue;
+      }
+      // Offered by its name, not by an address-only twin (VietMap's place with no name).
+      const k = kept[i]!;
+      if (k.name === k.address && p.name !== p.address) {
+        kept[i] = p;
+        for (const l of lists) if (l.includes(k)) l[l.indexOf(k)] = p;
+      }
+    }
+    return out;
+  };
   const names = relevant(byName);
   const streets = relevant(byStreet);
   // Name matches first, but the address query's best hit (issue #59: "pin it near the
@@ -1216,7 +1260,12 @@ app.get('/geo/resolve', async (c) => {
   // The page's pin wins → the text search stops: no more VietMap Trial or billed Goong
   // requests for an answer nobody uses (review #92).
   const stopText = new AbortController();
-  const textWait = locateByText(url, budget, c.env, stopText.signal);
+  // The page's answer opens (or stops) the billed sources: VietMap / Goong are never sent
+  // for a link whose page has the pin (review #92).
+  const pageDone = pageWait.then((p) => {
+    if (p && p !== PAGE_UNANSWERED) stopText.abort();
+  });
+  const textWait = locateByText(url, budget, c.env, stopText.signal, pageDone);
   const page = await pageWait;
   const pagePlace = page === PAGE_UNANSWERED ? null : page;
   if (pagePlace) {
