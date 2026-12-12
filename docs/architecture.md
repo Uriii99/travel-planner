@@ -76,7 +76,7 @@ Serving one port (`localhost:5173`) for both parts keeps the cookie and origin b
 | :--- | :--- |
 | Registration | Username, password of at least 12 characters, and an invite code compared in constant time with the `INVITE_CODE` secret. |
 | Passwords | PBKDF2-SHA256 with 600,000 iterations in total, run as six chained 100,000-iteration steps because the Workers runtime limits a single derivation to 100,000 iterations. Stored in `users`. |
-| Login | Username lookup is case-insensitive, with a unique index on `lower(username)`. A missing user still runs a hash against a dummy value, to avoid revealing which usernames exist. |
+| Login | Usernames are case-sensitive: stored and matched exactly as typed (`WHERE username = ?`). A unique index on `lower(username)` only stops two accounts that differ in case. A missing user still runs a hash against a dummy value, to avoid revealing which usernames exist. |
 | Rate limit | 20 failed attempts per 15 minutes per IP, and 5 per 15 minutes per username (case-insensitive). Counters are atomic in D1. The same limit applies to sign-in, registration and password reset. |
 | Session | Cookie `__Host-session`: a base64 payload of user id, username, `tv` (token version) and expiry, signed with HMAC-SHA256 using `SESSION_SECRET`. `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`. |
 | Revocation | Each request checks `tv` against D1. A password reset or sign-out-everywhere increments `tv`, which invalidates every older session immediately. |
@@ -142,9 +142,7 @@ Source  ──►  Reader (worker)  ──►  Column mapping  ──►  Normal
 
 ## 9. Z-index scale
 
-All floating layers take their value from `src/lib/z.ts`:
-
-`cardMenu 20` < `dockedBar 30` < `conflictBanner 40` < `invalidBanner 45` < `stickyBar 900` = `bottomNav 900` < `header 1000` < `fab 1100` < `updatePrompt 1150` < `toast 1200` < `modal 1300`
+All floating layers take their value from `src/lib/z.ts`. The full ordered scale, with notes, is in [ui_ux_design.md §10](./ui_ux_design.md#10-z-index-scale).
 
 ## 10. Where things live
 

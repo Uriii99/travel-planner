@@ -286,7 +286,7 @@ cardMenu 20 = activityMenu 20 < dockedBar 30 < conflictBanner 40 < versionStamp 
 < updatePrompt 1150 < accountMenu 1200 = toast 1200 < modal 1300
 ```
 
-- Banner xung đột dùng chung vị trí với banner lỗi đồng bộ trong `SyncStatus`.
+- Các banner xung đột và banner dữ liệu không hợp lệ dùng chung một chồng ở `conflictBanner` (`SyncBadge`).
 - Thanh thêm món dính đáy nằm dưới banner xung đột, nên các nút xử lý xung đột luôn bấm được.
 
 ## 11. Việc còn mở

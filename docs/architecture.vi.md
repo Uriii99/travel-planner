@@ -76,7 +76,7 @@ Cả hai phần dùng chung một cổng (`localhost:5173`), nên hành vi cooki
 | :--- | :--- |
 | Đăng ký | Tên đăng nhập, mật khẩu tối thiểu 12 ký tự, và mã mời so sánh theo thời gian hằng số với secret `INVITE_CODE`. |
 | Mật khẩu | PBKDF2-SHA256 tổng cộng 600.000 vòng, chạy thành sáu bước nối tiếp mỗi bước 100.000 vòng, vì runtime Workers giới hạn một lần dẫn xuất ở 100.000 vòng. Lưu trong bảng `users`. |
-| Đăng nhập | Tra tên đăng nhập không phân biệt hoa thường, có unique index trên `lower(username)`. Tài khoản không tồn tại vẫn chạy băm với giá trị giả, để không lộ tài khoản nào có tồn tại. |
+| Đăng nhập | Tên đăng nhập phân biệt hoa thường: lưu và so khớp đúng như khi gõ (`WHERE username = ?`). Unique index trên `lower(username)` chỉ chặn hai tài khoản khác nhau mỗi chữ hoa thường. Tài khoản không tồn tại vẫn chạy băm với giá trị giả, để không lộ tài khoản nào có tồn tại. |
 | Giới hạn truy cập | 20 lần sai / 15 phút theo IP, và 5 lần / 15 phút theo tên đăng nhập (không phân biệt hoa thường). Bộ đếm nguyên tử trong D1. Áp dụng cho đăng nhập, đăng ký và đặt lại mật khẩu. |
 | Phiên | Cookie `__Host-session`: payload base64 gồm id người dùng, tên đăng nhập, `tv` (token version) và hạn dùng, ký HMAC-SHA256 bằng `SESSION_SECRET`. `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`. |
 | Thu hồi | Mỗi request kiểm tra `tv` với D1. Đặt lại mật khẩu hoặc đăng xuất mọi thiết bị sẽ tăng `tv`, vô hiệu hóa mọi phiên cũ ngay lập tức. |
@@ -143,9 +143,7 @@ Nguồn  ──►  Bộ đọc (worker)  ──►  Ánh xạ cột  ──► 
 
 ## 9. Thang z-index
 
-Mọi lớp nổi lấy giá trị từ `src/lib/z.ts`:
-
-`cardMenu 20` < `dockedBar 30` < `conflictBanner 40` < `invalidBanner 45` < `stickyBar 900` = `bottomNav 900` < `header 1000` < `fab 1100` < `updatePrompt 1150` < `toast 1200` < `modal 1300`
+Mọi lớp nổi lấy giá trị từ `src/lib/z.ts`. Thang đầy đủ theo thứ tự, kèm ghi chú, nằm ở [ui_ux_design.vi.md §10](./ui_ux_design.vi.md#10-thang-z-index).
 
 ## 10. Vị trí các thành phần
 

@@ -12,10 +12,10 @@ Dữ liệu tự đồng bộ, vẫn xem và sửa được khi mất mạng.
 ![Chi phí](https://img.shields.io/badge/chi%20phí-0đ%20(quy%20mô%20cá%20nhân)-success)
 
 <p align="center">
-  <img src="docs/screenshots/login-desktop.png" alt="Màn hình đăng nhập trên máy tính" width="720">
+  <img src="docs/screenshots/login-desktop.webp" alt="Màn hình đăng nhập trên máy tính" width="720">
 </p>
 <p align="center">
-  <img src="docs/screenshots/login-mobile.png" alt="Màn hình đăng nhập trên điện thoại" width="260">
+  <img src="docs/screenshots/login-mobile.webp" alt="Màn hình đăng nhập trên điện thoại" width="260">
 </p>
 
 > Lộ trình chi tiết: [Lộ trình](./docs/roadmap.vi.md) · Cách làm việc: [Hướng dẫn phát triển](./docs/development.vi.md) · Kiến trúc: [Kiến trúc](./docs/architecture.vi.md) · Thiết kế giao diện: [docs/ui_ux_design.md](./docs/ui_ux_design.vi.md)

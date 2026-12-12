@@ -286,7 +286,7 @@ cardMenu 20 = activityMenu 20 < dockedBar 30 < conflictBanner 40 < versionStamp 
 < updatePrompt 1150 < accountMenu 1200 = toast 1200 < modal 1300
 ```
 
-- The conflict banner shares its place with the sync-error banner in `SyncStatus`.
+- The conflict banners and the invalid-data banner share one stack at `conflictBanner` (`SyncBadge`).
 - The docked bar for adding items sits below the conflict banner, so the conflict buttons are always tappable.
 
 ## 11. Open items

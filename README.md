@@ -12,10 +12,10 @@ Data syncs automatically and stays viewable and editable when you're offline.
 ![Cost](https://img.shields.io/badge/cost-%240%20(personal%20scale)-success)
 
 <p align="center">
-  <img src="docs/screenshots/login-desktop.png" alt="Sign-in screen on desktop" width="720">
+  <img src="docs/screenshots/login-desktop.webp" alt="Sign-in screen on desktop" width="720">
 </p>
 <p align="center">
-  <img src="docs/screenshots/login-mobile.png" alt="Sign-in screen on a phone" width="260">
+  <img src="docs/screenshots/login-mobile.webp" alt="Sign-in screen on a phone" width="260">
 </p>
 
 > Detailed roadmap: [Roadmap](./docs/roadmap.md) · How we work: [Development guide](./docs/development.md) · Architecture: [Architecture](./docs/architecture.md) · UI design: [docs/ui_ux_design.md](./docs/ui_ux_design.md)
