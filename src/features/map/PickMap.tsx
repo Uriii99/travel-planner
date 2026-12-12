@@ -10,18 +10,22 @@ type Props = {
   /** Where to look when nothing is chosen yet (e.g. other places of the day). */
   near: Point | null;
   onPick: (lat: number, lng: number) => void;
+  /** Given: the marker of a chosen point can be dragged; a drag reports the new point here. */
+  onMove?: (lat: number, lng: number) => void;
 };
 
 const round = (n: number) => Math.round(n * 1e6) / 1e6;
 
-/** Small map for choosing a point by clicking/tapping. */
-export default function PickMap({ value, near, onPick }: Props) {
+/** Small map for choosing a point by clicking/tapping (and, with onMove, dragging its pin). */
+export default function PickMap({ value, near, onPick, onMove }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<Map | null>(null);
   const marker = useRef<Marker | null>(null);
   const onPickRef = useRef(onPick);
+  const onMoveRef = useRef(onMove);
   useEffect(() => {
     onPickRef.current = onPick;
+    onMoveRef.current = onMove;
   });
   const startRef = useRef(value ?? near);
 
@@ -41,6 +45,7 @@ export default function PickMap({ value, near, onPick }: Props) {
     return () => m.remove();
   }, []);
 
+  const canMove = !!onMove;
   useEffect(() => {
     if (!map) return;
     if (!value) {
@@ -48,9 +53,21 @@ export default function PickMap({ value, near, onPick }: Props) {
       marker.current = null;
       return;
     }
-    marker.current ??= new Marker({ element: markerElement(null, 'pick') });
-    marker.current.setLngLat([value.lng, value.lat]).addTo(map);
-  }, [map, value]);
+    if (!marker.current) {
+      const m = new Marker({ element: markerElement(null, 'pick') });
+      m.on('dragend', () => {
+        const p = m.getLngLat();
+        onMoveRef.current?.(round(p.lat), round(p.lng));
+      });
+      marker.current = m;
+    }
+    // Dragging needs pointer events on the pin: the static class (pointer-events: none) is
+    // swapped for a 44 px drag target only when a move is possible (issue #95).
+    const el = marker.current.getElement();
+    el.classList.toggle('mk-wrap-static', !canMove);
+    el.classList.toggle('mk-wrap-drag', canMove);
+    marker.current.setDraggable(canMove).setLngLat([value.lng, value.lat]).addTo(map);
+  }, [map, value, canMove]);
 
   return (
     <div

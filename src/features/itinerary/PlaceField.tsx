@@ -177,6 +177,13 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
     setLookup({ status: 'loading' });
   };
 
+  // A place that already exists keeps its name, address and link; only its point moves —
+  // by a drag or a click on the map (issue #95). A reverse lookup still pending is dropped.
+  const moveTo = (lat: number, lng: number) => {
+    reverseAbort.current?.abort();
+    if (value) onChange({ ...value, lat, lng });
+  };
+
   const pickOnMap = (lat: number, lng: number) => {
     const link = pendingLink.current;
     // Only a map opened by "Ghim … trên bản đồ" pins the link: a plain "Chọn trên bản đồ"
@@ -205,6 +212,7 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
       setChanging(false);
       return;
     }
+    if (value && !changing) return moveTo(lat, lng);
     const name = value && !value.mapsUrl ? value.name : fallbackName;
     onChange({ name, lat, lng });
     // Best effort: fill in the address of the clicked point.
@@ -429,10 +437,14 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
         <div className="mt-1">
           <SectionBoundary label="bản đồ chọn điểm">
             <Suspense fallback={<div className="h-60 rounded-chip bg-slate-100" />}>
-              <PickMap value={value} near={near} onPick={pickOnMap} />
+              <PickMap value={value} near={near} onPick={pickOnMap} onMove={moveTo} />
             </Suspense>
           </SectionBoundary>
-          <p className="mt-1 text-xs text-slate-500">Bấm vào bản đồ để đặt điểm.</p>
+          <p className="mt-1 text-xs text-slate-500">
+            {value
+              ? 'Kéo ghim hoặc bấm vào bản đồ để chỉnh vị trí — tên và địa chỉ giữ nguyên.'
+              : 'Bấm vào bản đồ để đặt điểm.'}
+          </p>
         </div>
       )}
     </div>

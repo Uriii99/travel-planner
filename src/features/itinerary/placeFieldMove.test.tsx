@@ -1,0 +1,152 @@
+// @vitest-environment jsdom
+/**
+ * Issue #95: a place that exists keeps its name, address and link when its point is moved
+ * (by a drag or a map click); a new point keeps the old behaviour (fallback name + reverse
+ * lookup). The map is replaced by buttons that stand for a click and a drag.
+ */
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { reversePlace } from '../../lib/geo';
+import type { Place } from '../../types/trip';
+import { PlaceField } from './PlaceField';
+
+vi.mock('../../lib/geo', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/geo')>()),
+  searchPlaces: vi.fn(async () => []),
+  reversePlace: vi.fn(async () => ({ name: 'x', lat: 0, lng: 0, address: 'Reverse lookup' })),
+}));
+// The pick-map: "điểm trên bản đồ" is a click, "kéo ghim" is a drag of the pin.
+vi.mock('../map/PickMap', () => ({
+  default: ({
+    onPick,
+    onMove,
+  }: {
+    onPick: (lat: number, lng: number) => void;
+    onMove?: (lat: number, lng: number) => void;
+  }) => (
+    <>
+      <button type="button" onClick={() => onPick(11.93712, 108.45921)}>
+        điểm trên bản đồ
+      </button>
+      <button type="button" onClick={() => onMove?.(11.938, 108.46)}>
+        kéo ghim
+      </button>
+    </>
+  ),
+}));
+
+const SAVED: Place = {
+  name: 'Win Villa Coffee',
+  lat: 11.93801,
+  lng: 108.45976,
+  address: 'Khe Sanh, Đà Lạt',
+  mapsUrl: 'https://maps.google.com/?q=Win+Villa+Coffee&ftid=0x1:0x2',
+};
+const PICKED: Place = { name: 'Quán cà phê', lat: 11.9, lng: 108.4, address: 'Khe Sanh, Đà Lạt' };
+
+let calls: (Place | null)[] = [];
+
+function Field({ initial }: { initial: Place | null }) {
+  const [value, setValue] = useState<Place | null>(initial);
+  return (
+    <PlaceField
+      value={value}
+      onChange={(p) => {
+        calls.push(p);
+        setValue(p);
+      }}
+      fallbackName="Hoạt động"
+      near={null}
+    />
+  );
+}
+const openMap = () => fireEvent.click(screen.getByRole('button', { name: 'Chọn trên bản đồ' }));
+const last = () => calls.at(-1)!;
+
+beforeEach(() => {
+  calls = [];
+  vi.mocked(reversePlace).mockClear();
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+describe('moving the pin of a place that exists (issue #95)', () => {
+  it('TC-001: a drag moves the saved point to where the pin is released', async () => {
+    render(<Field initial={SAVED} />);
+    openMap();
+    fireEvent.click(await screen.findByRole('button', { name: 'kéo ghim' }));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(last()).toMatchObject({ lat: 11.938, lng: 108.46 });
+  });
+
+  it('TC-002: a drag keeps the name, address and link (mapsUrl)', async () => {
+    render(<Field initial={SAVED} />);
+    openMap();
+    fireEvent.click(await screen.findByRole('button', { name: 'kéo ghim' }));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(last()).toEqual({ ...SAVED, lat: 11.938, lng: 108.46 });
+  });
+
+  it('TC-005: a plain "Chọn trên bản đồ" click near a saved link place keeps name, address and link', async () => {
+    render(<Field initial={SAVED} />);
+    openMap();
+    fireEvent.click(await screen.findByRole('button', { name: 'điểm trên bản đồ' }));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(last()).toEqual({ ...SAVED, lat: 11.93712, lng: 108.45921 });
+  });
+
+  it('TC-006: a place picked from the search, moved by a click: its address is not replaced', async () => {
+    render(<Field initial={PICKED} />);
+    openMap();
+    fireEvent.click(await screen.findByRole('button', { name: 'điểm trên bản đồ' }));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(last()).toEqual({ ...PICKED, lat: 11.93712, lng: 108.45921 });
+    expect(reversePlace).not.toHaveBeenCalled();
+  });
+
+  it('TC-007: no place yet, a click makes a new point named after the activity, with a reverse lookup', async () => {
+    render(<Field initial={null} />);
+    openMap();
+    fireEvent.click(await screen.findByRole('button', { name: 'điểm trên bản đồ' }));
+    expect(calls[0]).toEqual({ name: 'Hoạt động', lat: 11.93712, lng: 108.45921 });
+    await waitFor(() => expect(last()).toMatchObject({ address: 'Reverse lookup' }));
+    expect(reversePlace).toHaveBeenCalledTimes(1);
+  });
+
+  it('TC-008: a reverse lookup still pending when the pin is moved never overwrites the moved place', async () => {
+    let answer: (v: unknown) => void = () => {};
+    vi.mocked(reversePlace).mockImplementationOnce(
+      () => new Promise((resolve) => (answer = resolve)),
+    );
+    render(<Field initial={null} />);
+    openMap();
+    fireEvent.click(await screen.findByRole('button', { name: 'điểm trên bản đồ' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'kéo ghim' }));
+    expect(last()).toMatchObject({ name: 'Hoạt động', lat: 11.938, lng: 108.46 });
+    answer({ name: 'x', lat: 11.93712, lng: 108.45921, address: 'Reverse lookup' });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(last()).toMatchObject({ lat: 11.938, lng: 108.46 });
+    expect(last()).not.toHaveProperty('address', 'Reverse lookup');
+  });
+});
+
+describe('hint under the picker (issue #95)', () => {
+  it('says the pin can be dragged, and that name and address stay, when a place exists', async () => {
+    render(<Field initial={SAVED} />);
+    openMap();
+    expect(
+      await screen.findByText(
+        'Kéo ghim hoặc bấm vào bản đồ để chỉnh vị trí — tên và địa chỉ giữ nguyên.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('keeps the old text when there is no place yet', async () => {
+    render(<Field initial={null} />);
+    openMap();
+    expect(await screen.findByText('Bấm vào bản đồ để đặt điểm.')).toBeTruthy();
+  });
+});
