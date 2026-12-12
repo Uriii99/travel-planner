@@ -54,11 +54,15 @@ export async function hit(db: D1Like, key: string, windowMs: number, now: number
 }
 
 /** Take back one count for `key` — an attempt that did not happen through no fault of the
- *  caller (a report GitHub refused, issue #99 review). Never goes below zero. */
-export async function unhit(db: D1Like, key: string): Promise<void> {
+ *  caller (a report GitHub refused, issue #99 review). `countedAt` is the `now` given to
+ *  hit(): a window opened after it (the hour rolled over meanwhile) is left alone. Never
+ *  goes below zero. */
+export async function unhit(db: D1Like, key: string, countedAt: number): Promise<void> {
   await db
-    .prepare('UPDATE login_attempts SET failures = failures - 1 WHERE key = ? AND failures > 0')
-    .bind(key)
+    .prepare(
+      'UPDATE login_attempts SET failures = failures - 1 WHERE key = ? AND failures > 0 AND window_start <= ?',
+    )
+    .bind(key, countedAt)
     .run();
 }
 

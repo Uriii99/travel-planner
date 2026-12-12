@@ -1,6 +1,6 @@
 import { FEEDBACK_MAX_ERRORS, type FeedbackTech } from '../types/feedbackSchema';
 import { isStandalone } from './standalone';
-import { storageKey } from './userKey';
+import { localDataWiped, storageKey } from './userKey';
 
 /**
  * Issue #99, "Góp ý / Báo lỗi": what a report may carry besides the user's own words.
@@ -23,15 +23,26 @@ const redact = (msg: string): string =>
     .replace(/`[\s\S]*`/, '`…`')
     .replace(/'([^']*)'/g, (q, inner: string) => (/^[A-Za-z_$][\w$]*$/.test(inner) ? q : "'…'"));
 
-/** "TypeError: x is undefined · at foo (bar.js:1:2)" — name, message and the first frame. */
+/** "TypeError: x is undefined · at foo (bar.js:1:2)" — name, message and the first frame.
+ *  Never throws: the error screen calls it, and nothing above that screen catches. */
 export function errorLine(err: unknown): string {
-  const e = err instanceof Error ? err : new Error(String(err));
-  const frame = e.stack
-    ?.split('\n')
-    .map((l) => l.trim())
-    .find((l) => FRAME.test(l));
-  const line = `${e.name}: ${redact(e.message)}${frame ? ` · ${frame}` : ''}`;
-  return line.length > 300 ? `${line.slice(0, 299)}…` : line;
+  try {
+    const e = err instanceof Error ? err : new Error(String(err));
+    const message = String(e.message);
+    // Chrome's stack starts with the whole (maybe multi-line) message: search after it,
+    // so a message line that looks like a frame is never sent unredacted.
+    const header = message ? `${e.name}: ${message}` : String(e.name);
+    const stack = String(e.stack ?? '');
+    const frames = stack.startsWith(header) ? stack.slice(header.length) : stack;
+    const frame = frames
+      .split('\n')
+      .map((l) => l.trim())
+      .find((l) => FRAME.test(l));
+    const line = `${e.name}: ${redact(message)}${frame ? ` · ${frame}` : ''}`;
+    return line.length > 300 ? `${line.slice(0, 299)}…` : line;
+  } catch {
+    return 'Lỗi không đọc được';
+  }
 }
 
 /** Keep the last FEEDBACK_MAX_ERRORS client errors, newest last. */
@@ -82,6 +93,8 @@ export function readDraft(): FeedbackDraft | null {
 }
 
 export function writeDraft(draft: FeedbackDraft | null): void {
+  // "Thoát và xóa dữ liệu" in another tab: a dialog still open here must not write it back.
+  if (localDataWiped()) return;
   try {
     if (draft && draft.description !== '')
       localStorage.setItem(FEEDBACK_DRAFT_KEY, JSON.stringify(draft));

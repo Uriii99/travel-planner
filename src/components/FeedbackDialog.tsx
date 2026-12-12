@@ -6,7 +6,7 @@ import {
   Send,
   WifiOff,
 } from 'lucide-react';
-import { useId, useRef, useState } from 'react';
+import { useId, useRef, useState, useSyncExternalStore } from 'react';
 import { api, ApiError, isNetworkError } from '../lib/api';
 import { readDraft, techInfo, writeDraft } from '../lib/feedback';
 import { APP_VERSION } from '../lib/version';
@@ -31,13 +31,15 @@ const TYPES = [
   { key: 'idea', label: 'Góp ý', Icon: Lightbulb },
 ] as const;
 
-function sendErrorText(err: unknown): string {
+function sendErrorText(err: unknown, fromCrash: boolean): string {
   if (isNetworkError(err)) return 'Không kết nối được — kiểm tra mạng rồi thử lại.';
   if (err instanceof ApiError && err.status === 401)
-    return 'Phiên đăng nhập đã hết — đăng nhập lại để gửi. Nội dung vẫn được giữ.';
-  // 504 = GitHub did not answer in time: the report may well be there already.
+    return fromCrash
+      ? 'Phiên đăng nhập đã hết — bấm Tải lại, đăng nhập rồi báo lại lỗi này.'
+      : 'Phiên đăng nhập đã hết — đăng nhập lại để gửi. Nội dung vẫn được giữ.';
+  // 504 = GitHub did not answer (slow, connection dropped): the report may be there already.
   if (err instanceof ApiError && err.status === 504)
-    return 'Máy chủ phản hồi chậm — báo cáo có thể đã được gửi. Đợi vài phút rồi hãy gửi lại.';
+    return 'Chưa rõ báo cáo đã tới chưa — có thể đã được gửi. Đợi vài phút rồi hãy gửi lại.';
   if (err instanceof ApiError && err.status === 429)
     return `Bạn đã gửi ${FEEDBACK_LIMIT} báo cáo trong ${FEEDBACK_WINDOW_MS / 3_600_000} giờ — thử lại sau.`;
   // 503 = the server has no GitHub token: a setup gap, retrying will not help.
@@ -45,6 +47,26 @@ function sendErrorText(err: unknown): string {
     return 'Tính năng góp ý chưa được bật trên máy chủ. Nội dung vẫn được giữ.';
   return 'Chưa gửi được — thử lại sau ít phút. Nội dung vẫn được giữ.';
 }
+
+/** The browser's own online flag. The error screen needs it: the sync store only follows
+ *  online/offline once sync has started, which a crash on start never reaches. */
+const subscribeOnline = (cb: () => void) => {
+  window.addEventListener('online', cb);
+  window.addEventListener('offline', cb);
+  return () => {
+    window.removeEventListener('online', cb);
+    window.removeEventListener('offline', cb);
+  };
+};
+const navigatorOnline = () => navigator.onLine;
+
+/** Signed in still? 'ok' (another tab just rotated the cookie), 'expired', or 'unknown'
+ *  (offline, server error) — only 'ok' is worth sending again. */
+const sessionState = (): Promise<'ok' | 'expired' | 'unknown'> =>
+  api.me().then(
+    () => 'ok' as const,
+    (err: unknown) => (err instanceof ApiError && err.status === 401 ? 'expired' : 'unknown'),
+  );
 
 /**
  * Issue #99 "Góp ý / Báo lỗi": type, description, optional technical details (ticked by
@@ -62,7 +84,9 @@ export function FeedbackDialog({ onClose, onSent, crash }: Props) {
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
-  const online = useSync((s) => s.online);
+  const syncOnline = useSync((s) => s.online);
+  const browserOnline = useSyncExternalStore(subscribeOnline, navigatorOnline);
+  const online = fromCrash ? browserOnline : syncOnline;
   const indicator = useSync((s) => s.indicator);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const id = useId();
@@ -112,12 +136,14 @@ export function FeedbackDialog({ onClose, onSent, crash }: Props) {
       onSent();
     } catch (err) {
       // 401 goes to auth like every other one: an expired session shows the sign-in screen
-      // (the draft is kept); a cookie another tab just rotated gets one more try.
-      if (err instanceof ApiError && err.status === 401 && !retried) {
-        const expired = await useAuth.getState().expireUnlessRotated();
-        if (!expired) return send(true);
+      // (the draft is kept); a cookie another tab just rotated gets one more try. Not from
+      // the error screen: the crashed app has no sign-in screen to show — the message says.
+      if (err instanceof ApiError && err.status === 401 && !retried && !fromCrash) {
+        const session = await sessionState();
+        if (session === 'ok') return send(true);
+        if (session === 'expired') useAuth.getState().expire();
       }
-      setSendError(sendErrorText(err));
+      setSendError(sendErrorText(err, fromCrash));
       setSending(false);
     }
   };

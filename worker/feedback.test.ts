@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import app from './index';
 import { FEEDBACK_LABEL, FEEDBACK_REPO, feedbackIssue } from './feedback';
-import { sweepExpired } from './auth/rateLimit';
+import { feedbackKey, hit, sweepExpired, unhit } from './auth/rateLimit';
 import { testEnv } from './testutil';
 
 /** Issue #99: "Góp ý / Báo lỗi" → POST /api/feedback → a GitHub issue. */
@@ -148,14 +148,15 @@ describe('POST /api/feedback', () => {
     expect((await send(e, cookie)).status).toBe(429);
   });
 
-  it('GitHub refusing or unreachable → 502, the token never logged', async () => {
+  it('GitHub refusing → 502, unreachable → 504 "maybe sent"; the token never logged', async () => {
     const e = env();
     const cookie = await signedIn(e);
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('{}', { status: 422 }));
     expect((await send(e, cookie)).status).toBe(502);
+    // A dropped connection may come after GitHub got the request: never "surely failed".
     vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new TypeError('network'));
-    expect((await send(e, cookie)).status).toBe(502);
+    expect((await send(e, cookie)).status).toBe(504);
     expect(JSON.stringify(log.mock.calls)).not.toContain('gh-test-token');
   });
 
@@ -177,6 +178,17 @@ describe('POST /api/feedback', () => {
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new DOMException('slow', 'TimeoutError'));
     for (let i = 0; i < 5; i++) expect((await send(e, cookie)).status).toBe(504);
     expect((await send(e, cookie)).status).toBe(429);
+  });
+
+  it('unhit leaves a window opened after the count alone (the hour rolled over)', async () => {
+    const e = env();
+    const key = feedbackKey('u-roll');
+    const t0 = Date.now();
+    await hit(e.DB, key, 60 * 60 * 1000, t0);
+    const t1 = t0 + 60 * 60 * 1000 + 1; // a new window starts with this hit
+    expect(await hit(e.DB, key, 60 * 60 * 1000, t1)).toBe(1);
+    await unhit(e.DB, key, t0); // the old report fails now: nothing to take back any more
+    expect(await hit(e.DB, key, 60 * 60 * 1000, t1 + 1)).toBe(2);
   });
 
   it('a report GitHub did not create gives its slot back (an outage never locks out)', async () => {

@@ -538,19 +538,20 @@ app.post('/feedback', async (c) => {
   // Not configured: say so before spending the user's budget.
   if (!token) return c.json({ error: 'Feedback unavailable' }, 503);
   const key = feedbackKey(user.userId);
-  const count = await hit(c.env.DB, key, FEEDBACK_WINDOW_MS, Date.now());
+  const countedAt = Date.now();
+  const count = await hit(c.env.DB, key, FEEDBACK_WINDOW_MS, countedAt);
   if (!withinLimit(count, FEEDBACK_LIMIT)) return c.json({ error: 'Too many reports' }, 429);
   const outcome = await createFeedbackIssue(
     token,
     feedbackIssue(parsed.data, user.username, new Date()),
   );
   if (outcome === 'created') return c.json({ ok: true }, 201);
-  // No answer in time: GitHub may still create it — the slot stays spent and the client
+  // No answer (timeout, dropped connection): GitHub may still create it — the slot stays spent and the client
   // says "maybe sent" instead of inviting a retry (no duplicate issues past the limit).
   if (outcome === 'unknown') return c.json({ error: 'Feedback maybe sent' }, 504);
   // Counted before the call so parallel sends cannot slip past the limit; a report GitHub
   // surely did not create gives its slot back, so an outage never locks the user out.
-  await unhit(c.env.DB, key);
+  await unhit(c.env.DB, key, countedAt);
   // A token GitHub rejects is a setup gap like a missing one: same 503.
   return outcome === 'setup'
     ? c.json({ error: 'Feedback unavailable' }, 503)

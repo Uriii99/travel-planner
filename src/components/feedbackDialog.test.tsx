@@ -19,7 +19,15 @@ vi.mock('idb-keyval', async (orig) => ({
   del: vi.fn(() => Promise.resolve()),
 }));
 
+// "Thoát và xóa dữ liệu" in another tab, flipped per test.
+const wiped = vi.hoisted(() => ({ value: false }));
+vi.mock('../lib/userKey', async (orig) => ({
+  ...(await orig<typeof import('../lib/userKey')>()),
+  localDataWiped: () => wiped.value,
+}));
+
 beforeEach(() => {
+  wiped.value = false;
   stubMatchMedia(false);
   stubDialog();
   localStorage.clear();
@@ -155,7 +163,8 @@ describe('FeedbackDialog', () => {
 
   it('401 with an expired session: goes to auth (sign-in screen), the draft is kept', async () => {
     vi.spyOn(api, 'sendFeedback').mockRejectedValue(new ApiError(401, 'Unauthorized'));
-    const expire = vi.spyOn(useAuth.getState(), 'expireUnlessRotated').mockResolvedValue(true);
+    vi.spyOn(api, 'me').mockRejectedValue(new ApiError(401, 'Unauthorized'));
+    const expire = vi.spyOn(useAuth.getState(), 'expire');
     openDialog();
     fireEvent.change(field(), { target: { value: 'Giữ lại' } });
     await act(async () => fireEvent.click(sendBtn()));
@@ -170,12 +179,30 @@ describe('FeedbackDialog', () => {
       .spyOn(api, 'sendFeedback')
       .mockRejectedValueOnce(new ApiError(401, 'Unauthorized'))
       .mockResolvedValueOnce({ ok: true });
-    vi.spyOn(useAuth.getState(), 'expireUnlessRotated').mockResolvedValue(false);
+    vi.spyOn(api, 'me').mockResolvedValue({ user: { id: 'u1', username: 'bob' } } as never);
     const { onSent } = openDialog();
     fireEvent.change(field(), { target: { value: 'Thử lại' } });
     await act(async () => fireEvent.click(sendBtn()));
     expect(call).toHaveBeenCalledTimes(2);
     expect(onSent).toHaveBeenCalled();
+  });
+
+  it('401, then the session check itself fails: no resend, no sign-out', async () => {
+    const call = vi.spyOn(api, 'sendFeedback').mockRejectedValue(new ApiError(401, 'Unauthorized'));
+    vi.spyOn(api, 'me').mockRejectedValue(new TypeError('Failed to fetch'));
+    const expire = vi.spyOn(useAuth.getState(), 'expire');
+    openDialog();
+    fireEvent.change(field(), { target: { value: 'x' } });
+    await act(async () => fireEvent.click(sendBtn()));
+    expect(call).toHaveBeenCalledTimes(1);
+    expect(expire).not.toHaveBeenCalled();
+  });
+
+  it('a wiped account (another tab): the open dialog never writes the draft back', async () => {
+    openDialog();
+    wiped.value = true;
+    fireEvent.change(field(), { target: { value: 'sau khi xóa' } });
+    expect(localStorage.getItem(FEEDBACK_DRAFT_KEY)).toBeNull();
   });
 
   it('the draft belongs to this account and goes with "Thoát và xóa dữ liệu"', async () => {
@@ -273,6 +300,43 @@ describe('error screen entry', () => {
     expect(screen.getByRole('button', { name: 'Báo lỗi này' })).toBeDefined();
   });
 
+  it('session gone while reporting from the error screen: the dialog stays and says why', async () => {
+    vi.spyOn(api, 'sendFeedback').mockRejectedValue(new ApiError(401, 'Unauthorized'));
+    const me = vi.spyOn(api, 'me');
+    crash();
+    fireEvent.click(screen.getByRole('button', { name: 'Báo lỗi này' }));
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'đang kéo thẻ' } });
+    act(() => {
+      useAuth.setState({ status: 'guest', user: null });
+    });
+    await act(async () => fireEvent.click(sendBtn()));
+    expect(me).not.toHaveBeenCalled(); // no sign-in screen to send the user to from here
+    expect(screen.getByRole('dialog', { name: 'Báo lỗi' })).toBeDefined();
+    expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('đang kéo thẻ');
+    expect(screen.getByText(/bấm Tải lại, đăng nhập/)).toBeDefined();
+  });
+
+  it('error screen: Gửi follows the browser online flag (sync may never have started)', () => {
+    useSync.setState({ online: false });
+    crash();
+    fireEvent.click(screen.getByRole('button', { name: 'Báo lỗi này' }));
+    expect((sendBtn() as HTMLButtonElement).disabled).toBe(false); // jsdom: navigator.onLine is true
+  });
+
+  it('an error that cannot even be read still leaves the screen up', () => {
+    function Weird(): never {
+      throw Object.create(null);
+    }
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    render(
+      <AppErrorBoundary>
+        <Weird />
+      </AppErrorBoundary>,
+    );
+    expect(screen.getByRole('button', { name: 'Tải lại' })).toBeDefined();
+    expect(errorLine(Object.create(null))).toBe('Lỗi không đọc được');
+  });
+
   it('the report part failing never blanks the error screen', () => {
     crash();
     vi.spyOn(HTMLDialogElement.prototype, 'showModal').mockImplementation(() => {
@@ -304,6 +368,12 @@ describe('feedback helpers', () => {
     const ff = new Error('x');
     ff.stack = 'load@https://app.test/a.js:3:9\n';
     expect(errorLine(ff)).toBe('Error: x · load@https://app.test/a.js:3:9');
+  });
+
+  it('errorLine: a message line that looks like a frame is never taken as one (Chrome)', () => {
+    const e = new Error('liên hệ\nat nguyen@mail.vn:2');
+    e.stack = 'Error: liên hệ\nat nguyen@mail.vn:2\n    at load (app.js:3:9)';
+    expect(errorLine(e)).toBe('Error: liên hệ\nat nguyen@mail.vn:2 · at load (app.js:3:9)');
   });
 
   it('errorLine blanks quoted text that may be data, keeps code identifiers', () => {

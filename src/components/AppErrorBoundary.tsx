@@ -14,7 +14,7 @@ type State = { error: unknown };
  * Sending needs a session; the Toaster lives inside the crashed tree, so the thanks is
  * said here instead.
  */
-function CrashReport({ crash }: { crash: string }) {
+function CrashReport({ error }: { error: unknown }) {
   const authed = useAuth((s) => s.status === 'authed');
   const [reporting, setReporting] = useState(false);
   const [reported, setReported] = useState(false);
@@ -24,7 +24,9 @@ function CrashReport({ crash }: { crash: string }) {
         Đã gửi báo cáo, cảm ơn bạn!
       </p>
     );
-  if (!authed) return null;
+  // Once open, the dialog stays even if the session drops meanwhile: the words typed are
+  // not taken away without a word (it says why itself).
+  if (!authed && !reporting) return null;
   return (
     <>
       <button
@@ -37,7 +39,7 @@ function CrashReport({ crash }: { crash: string }) {
       </button>
       {reporting && (
         <FeedbackDialog
-          crash={crash}
+          crash={errorLine(error)}
           onClose={() => setReporting(false)}
           onSent={() => {
             setReporting(false);
@@ -132,7 +134,7 @@ export class AppErrorBoundary extends Component<{ children: ReactNode }, State> 
           </button>
         </div>
         <ReportGuard>
-          <CrashReport crash={errorLine(error)} />
+          <CrashReport error={error} />
         </ReportGuard>
       </div>
     );
