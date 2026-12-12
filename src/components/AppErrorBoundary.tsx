@@ -1,12 +1,71 @@
 import { LoaderCircle, MessageSquareWarning } from 'lucide-react';
-import { Component, type ReactNode } from 'react';
+import { Component, useState, type ReactNode } from 'react';
 import { isChunkError, isRecovering, markBootOk, RELOAD_FLAG, STABLE_MS } from '../lib/chunkReload';
 import { errorLine, logError } from '../lib/feedback';
 import { reloadPage } from '../lib/reload';
 import { useAuth } from '../store/auth';
 import { FeedbackDialog } from './FeedbackDialog';
 
-type State = { error: unknown; reporting: boolean; reported: boolean };
+type State = { error: unknown };
+
+/**
+ * "Báo lỗi này" on the error screen (issue #99). A function component so it follows the
+ * auth store: a crash while /auth/me is still pending shows the button once it resolves.
+ * Sending needs a session; the Toaster lives inside the crashed tree, so the thanks is
+ * said here instead.
+ */
+function CrashReport({ crash }: { crash: string }) {
+  const authed = useAuth((s) => s.status === 'authed');
+  const [reporting, setReporting] = useState(false);
+  const [reported, setReported] = useState(false);
+  if (reported)
+    return (
+      <p role="status" className="text-sm text-slate-600">
+        Đã gửi báo cáo, cảm ơn bạn!
+      </p>
+    );
+  if (!authed) return null;
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setReporting(true)}
+        className="inline-flex min-h-11 items-center gap-1.5 rounded-btn border border-slate-200 bg-white px-5 font-medium text-slate-700 hover:bg-slate-50"
+      >
+        <MessageSquareWarning size={16} aria-hidden="true" />
+        Báo lỗi này
+      </button>
+      {reporting && (
+        <FeedbackDialog
+          crash={crash}
+          onClose={() => setReporting(false)}
+          onSent={() => {
+            setReporting(false);
+            setReported(true);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+/** Nothing above the error screen catches its errors: if the report part itself throws,
+ *  only that part goes — "Tải lại" stays, the page never turns blank (fix #23). */
+class ReportGuard extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    return this.state.failed ? (
+      <p className="text-sm text-slate-500">Chưa mở được phần báo lỗi — hãy thử tải lại.</p>
+    ) : (
+      this.props.children
+    );
+  }
+}
 
 /**
  * Last line of defence (fix #23): a render error — typically a lazy chunk that could not
@@ -15,7 +74,7 @@ type State = { error: unknown; reporting: boolean; reported: boolean };
  * for a signed-in user, "Báo lỗi này" (issue #99) with the error attached.
  */
 export class AppErrorBoundary extends Component<{ children: ReactNode }, State> {
-  state: State = { error: null, reporting: false, reported: false };
+  state: State = { error: null };
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   static getDerivedStateFromError(error: unknown): Partial<State> {
@@ -37,7 +96,7 @@ export class AppErrorBoundary extends Component<{ children: ReactNode }, State> 
   }
 
   render() {
-    const { error, reporting, reported } = this.state;
+    const { error } = this.state;
     if (error === null) return this.props.children;
     if (isChunkError(error) && isRecovering()) {
       return (
@@ -72,31 +131,9 @@ export class AppErrorBoundary extends Component<{ children: ReactNode }, State> 
         >
           Tải lại
         </button>
-        {/* Sending needs a session; the Toaster lives inside the crashed tree, so the
-            thanks is said here instead. */}
-        {reported ? (
-          <p role="status" className="text-sm text-slate-600">
-            Đã gửi báo cáo, cảm ơn bạn!
-          </p>
-        ) : (
-          useAuth.getState().status === 'authed' && (
-            <button
-              type="button"
-              onClick={() => this.setState({ reporting: true })}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-btn border border-slate-200 bg-white px-5 font-medium text-slate-700 hover:bg-slate-50"
-            >
-              <MessageSquareWarning size={16} aria-hidden="true" />
-              Báo lỗi này
-            </button>
-          )
-        )}
-        {reporting && (
-          <FeedbackDialog
-            crash={errorLine(error)}
-            onClose={() => this.setState({ reporting: false })}
-            onSent={() => this.setState({ reporting: false, reported: true })}
-          />
-        )}
+        <ReportGuard>
+          <CrashReport crash={errorLine(error)} />
+        </ReportGuard>
       </div>
     );
   }

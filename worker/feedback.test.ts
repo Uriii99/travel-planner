@@ -158,6 +158,17 @@ describe('POST /api/feedback', () => {
     expect((await send(e, cookie)).status).toBe(502);
     expect(JSON.stringify(log.mock.calls)).not.toContain('gh-test-token');
   });
+
+  it('a report GitHub did not create gives its slot back (an outage never locks out)', async () => {
+    const e = env();
+    const cookie = await signedIn(e);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 500 }));
+    for (let i = 0; i < 6; i++) expect((await send(e, cookie)).status).toBe(502);
+    githubOk();
+    for (let i = 0; i < 5; i++) expect((await send(e, cookie)).status).toBe(201);
+    expect((await send(e, cookie)).status).toBe(429);
+  });
 });
 
 describe('feedbackIssue', () => {

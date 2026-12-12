@@ -3,6 +3,9 @@ import { z } from 'zod';
 /** Issue #99: one in-app report ("Góp ý / Báo lỗi"), checked the same way on both sides. */
 export const FEEDBACK_MAX_CHARS = 2000;
 export const FEEDBACK_MAX_ERRORS = 20;
+/** Reports per user per window — enforced by the worker, quoted by the dialog's 429 text. */
+export const FEEDBACK_LIMIT = 5;
+export const FEEDBACK_WINDOW_MS = 60 * 60 * 1000;
 
 /** What "Kèm thông tin kỹ thuật" sends — every field bounded, no trip content. */
 export const feedbackTechSchema = z.object({

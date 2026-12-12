@@ -12,7 +12,7 @@ import { readDraft, techInfo, writeDraft } from '../lib/feedback';
 import { APP_VERSION } from '../lib/version';
 import { useSync } from '../store/sync';
 import { INDICATOR_TEXT } from '../store/syncLogic';
-import { FEEDBACK_MAX_CHARS } from '../types/feedbackSchema';
+import { FEEDBACK_LIMIT, FEEDBACK_MAX_CHARS, FEEDBACK_WINDOW_MS } from '../types/feedbackSchema';
 import { Dialog } from './Dialog';
 import { btnPrimary, btnSecondary, INPUT_CLS, pickerCls } from './ui';
 
@@ -35,7 +35,10 @@ function sendErrorText(err: unknown): string {
   if (err instanceof ApiError && err.status === 401)
     return 'Phiên đăng nhập đã hết — đăng nhập lại để gửi. Nội dung vẫn được giữ.';
   if (err instanceof ApiError && err.status === 429)
-    return 'Bạn đã gửi 5 báo cáo trong 1 giờ — thử lại sau.';
+    return `Bạn đã gửi ${FEEDBACK_LIMIT} báo cáo trong ${FEEDBACK_WINDOW_MS / 3_600_000} giờ — thử lại sau.`;
+  // 503 = the server has no GitHub token: a setup gap, retrying will not help.
+  if (err instanceof ApiError && err.status === 503)
+    return 'Tính năng góp ý chưa được bật trên máy chủ. Nội dung vẫn được giữ.';
   return 'Chưa gửi được — thử lại sau ít phút. Nội dung vẫn được giữ.';
 }
 
@@ -72,6 +75,8 @@ export function FeedbackDialog({ onClose, onSent, crash }: Props) {
   };
 
   const tech = techInfo(indicator, online);
+  // The crash is sent on its own; do not list it again among the recent errors.
+  if (fromCrash) tech.errors = tech.errors.filter((e) => e !== crash);
   const techLines: [string, string][] = [
     ['Phiên bản', APP_VERSION],
     ['Trình duyệt', tech.browser],
@@ -106,7 +111,12 @@ export function FeedbackDialog({ onClose, onSent, crash }: Props) {
   };
 
   return (
-    <Dialog open onClose={onClose} title={fromCrash ? 'Báo lỗi' : 'Góp ý / Báo lỗi'}>
+    // While sending, closing would not stop the report — so it waits (Hủy, Esc, backdrop).
+    <Dialog
+      open
+      onClose={sending ? () => {} : onClose}
+      title={fromCrash ? 'Báo lỗi' : 'Góp ý / Báo lỗi'}
+    >
       <form
         noValidate
         onSubmit={(e) => {
@@ -226,7 +236,12 @@ export function FeedbackDialog({ onClose, onSent, crash }: Props) {
         )}
 
         <div className="flex gap-2">
-          <button type="button" onClick={onClose} className={`${btnSecondary} flex-1`}>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={sending}
+            className={`${btnSecondary} flex-1`}
+          >
             Hủy
           </button>
           <button type="submit" disabled={!online || sending} className={`${btnPrimary} flex-1`}>

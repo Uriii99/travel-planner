@@ -3,7 +3,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, ApiError } from '../lib/api';
-import { FEEDBACK_DRAFT_KEY, logError, maskRoute } from '../lib/feedback';
+import { errorLine, FEEDBACK_DRAFT_KEY, logError, maskRoute, recentErrors } from '../lib/feedback';
 import { APP_VERSION } from '../lib/version';
 import { useAuth } from '../store/auth';
 import { useSync } from '../store/sync';
@@ -131,6 +131,7 @@ describe('FeedbackDialog', () => {
     [new ApiError(429, 'Too many reports'), /5 báo cáo trong 1 giờ/],
     [new ApiError(401, 'Unauthorized'), /đăng nhập lại để gửi/],
     [new ApiError(502, 'Feedback unavailable'), /Chưa gửi được/],
+    [new ApiError(503, 'Feedback unavailable'), /chưa được bật/],
     [new TypeError('Failed to fetch'), /Không kết nối được/],
   ])('a failed send says why and keeps the text (%s)', async (err, text) => {
     vi.spyOn(api, 'sendFeedback').mockRejectedValue(err);
@@ -141,6 +142,32 @@ describe('FeedbackDialog', () => {
     expect(onSent).not.toHaveBeenCalled();
     expect((field() as HTMLTextAreaElement).value).toBe('Giữ nội dung này');
     expect((sendBtn() as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('while sending, Hủy / Esc / Đóng do not close (closing would not stop the report)', async () => {
+    let resolve!: (v: { ok: true }) => void;
+    vi.spyOn(api, 'sendFeedback').mockReturnValue(new Promise((r) => (resolve = r)));
+    const { onClose, onSent } = openDialog();
+    fireEvent.change(field(), { target: { value: 'Đang gửi' } });
+    await act(async () => fireEvent.click(sendBtn()));
+    const cancel = screen.getByRole('button', { name: 'Hủy' }) as HTMLButtonElement;
+    expect(cancel.disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Đóng' }));
+    fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true }));
+    expect(onClose).not.toHaveBeenCalled();
+    await act(async () => resolve({ ok: true }));
+    expect(onSent).toHaveBeenCalled();
+  });
+
+  it('from a crash: the crash is not listed again among the recent errors', async () => {
+    const call = vi.spyOn(api, 'sendFeedback').mockResolvedValue({ ok: true });
+    logError(new Error('dup-crash'));
+    const crash = recentErrors().at(-1)!;
+    openDialog({ crash });
+    await act(async () => fireEvent.click(sendBtn()));
+    const sent = call.mock.calls[0]![0];
+    expect(sent.crash).toBe(crash);
+    expect(sent.tech?.errors).not.toContain(crash);
   });
 
   it('from a crash: type fixed to "Báo lỗi", description optional, crash attached', async () => {
@@ -193,6 +220,26 @@ describe('error screen entry', () => {
     expect(screen.queryByRole('button', { name: 'Báo lỗi này' })).toBeNull();
   });
 
+  it('a crash while sign-in is still pending: the button appears once it resolves', () => {
+    useAuth.setState({ status: 'unknown', user: null });
+    crash();
+    expect(screen.queryByRole('button', { name: 'Báo lỗi này' })).toBeNull();
+    act(() => {
+      useAuth.setState({ status: 'authed', user: { id: 'u1', username: 'bob' } });
+    });
+    expect(screen.getByRole('button', { name: 'Báo lỗi này' })).toBeDefined();
+  });
+
+  it('the report part failing never blanks the error screen', () => {
+    crash();
+    vi.spyOn(HTMLDialogElement.prototype, 'showModal').mockImplementation(() => {
+      throw new Error('browser quirk');
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Báo lỗi này' }));
+    expect(screen.getByText(/Chưa mở được phần báo lỗi/)).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Tải lại' })).toBeDefined();
+  });
+
   it('not signed in: no report button (sending needs a session)', () => {
     useAuth.setState({ status: 'guest', user: null });
     crash();
@@ -205,6 +252,27 @@ describe('feedback helpers', () => {
   it('maskRoute hides the trip id only', () => {
     expect(maskRoute('/trip/abc-123')).toBe('/trip/…');
     expect(maskRoute('/')).toBe('/');
+  });
+
+  it('errorLine: a real frame, never the header line even with an "@" in the message', () => {
+    const e = new Error('user a@b.c not found');
+    e.stack = 'Error: user a@b.c not found\n    at load (app.js:3:9)';
+    expect(errorLine(e)).toBe('Error: user a@b.c not found · at load (app.js:3:9)');
+    const ff = new Error('x');
+    ff.stack = 'load@https://app.test/a.js:3:9\n';
+    expect(errorLine(ff)).toBe('Error: x · load@https://app.test/a.js:3:9');
+  });
+
+  it('errorLine blanks quoted text that may be data, keeps code identifiers', () => {
+    const e = new SyntaxError(`Unexpected token 'a', "{"name":"Đà Lạt"}" is not valid JSON`);
+    e.stack = '';
+    expect(errorLine(e)).toBe(`SyntaxError: Unexpected token 'a', "…" is not valid JSON`);
+    const t = new TypeError("Cannot read properties of undefined (reading 'title')");
+    t.stack = '';
+    expect(errorLine(t)).toContain("(reading 'title')");
+    const n = new Error("Không tìm thấy 'Chuyến đi Huế'");
+    n.stack = '';
+    expect(errorLine(n)).toBe("Error: Không tìm thấy '…'");
   });
 
   it('keeps the last 20 errors, newest last', async () => {

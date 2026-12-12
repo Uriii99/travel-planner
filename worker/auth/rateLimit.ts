@@ -13,6 +13,10 @@
  * The same table also counts in-app reports (issue #99): 5 per user per hour, key
  * `feedback:<userId>`. The sweep keeps those rows for their full hour.
  */
+import { FEEDBACK_LIMIT, FEEDBACK_WINDOW_MS } from '../../src/types/feedbackSchema';
+
+export { FEEDBACK_LIMIT, FEEDBACK_WINDOW_MS };
+
 export type D1Like = {
   prepare(sql: string): {
     bind(...params: unknown[]): {
@@ -27,8 +31,6 @@ export const IP_LIMIT = 20;
 export const USER_WINDOW_MS = 15 * 60 * 1000;
 export const USER_LIMIT = 5;
 const MAX_WINDOW_MS = Math.max(IP_WINDOW_MS, USER_WINDOW_MS);
-export const FEEDBACK_WINDOW_MS = 60 * 60 * 1000;
-export const FEEDBACK_LIMIT = 5;
 export const feedbackKey = (userId: string) => `feedback:${userId}`;
 
 /**
@@ -49,6 +51,15 @@ export async function hit(db: D1Like, key: string, windowMs: number, now: number
     .bind(key, now, now, windowMs, now, windowMs, now)
     .first<{ failures: number }>();
   return row?.failures ?? 1;
+}
+
+/** Take back one count for `key` — an attempt that did not happen through no fault of the
+ *  caller (a report GitHub refused, issue #99 review). Never goes below zero. */
+export async function unhit(db: D1Like, key: string): Promise<void> {
+  await db
+    .prepare('UPDATE login_attempts SET failures = failures - 1 WHERE key = ? AND failures > 0')
+    .bind(key)
+    .run();
 }
 
 /** True when the key may still try: the first `limit` attempts pass, the next are blocked. */

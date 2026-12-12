@@ -4,9 +4,23 @@ import { isStandalone } from './standalone';
 /**
  * Issue #99, "Góp ý / Báo lỗi": what a report may carry besides the user's own words.
  * Nothing here reads trip content — names, places, expenses and booking codes stay home.
+ * Error messages may quote data (JSON.parse quotes its input), so quoted text is blanked.
  */
 
 const recent: string[] = [];
+
+/** A stack frame: Chrome "at fn (file:1:2)", Firefox/Safari "fn@file:1:2" — never Chrome's
+ *  "Name: message" header, even when the message holds an "@". */
+const FRAME = /^at |^[^\s@]*@\S+:\d+/;
+
+/** Blank quoted text. "…" and `…` from the first quote to the last — a quoted JSON snippet
+ *  has quotes inside; '…' unless it is a plain identifier (Chrome's "reading 'foo'" names
+ *  code, not data). */
+const redact = (msg: string): string =>
+  msg
+    .replace(/"[\s\S]*"/, '"…"')
+    .replace(/`[\s\S]*`/, '`…`')
+    .replace(/'([^']*)'/g, (q, inner: string) => (/^[A-Za-z_$][\w$]*$/.test(inner) ? q : "'…'"));
 
 /** "TypeError: x is undefined · at foo (bar.js:1:2)" — name, message and the first frame. */
 export function errorLine(err: unknown): string {
@@ -14,8 +28,8 @@ export function errorLine(err: unknown): string {
   const frame = e.stack
     ?.split('\n')
     .map((l) => l.trim())
-    .find((l) => l.startsWith('at ') || l.includes('@'));
-  const line = `${e.name}: ${e.message}${frame ? ` · ${frame}` : ''}`;
+    .find((l) => FRAME.test(l));
+  const line = `${e.name}: ${redact(e.message)}${frame ? ` · ${frame}` : ''}`;
   return line.length > 300 ? `${line.slice(0, 299)}…` : line;
 }
 

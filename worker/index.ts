@@ -38,6 +38,7 @@ import {
   FEEDBACK_LIMIT,
   FEEDBACK_WINDOW_MS,
   feedbackKey,
+  unhit,
   hit,
   hitAuthKeys,
   withinLimit,
@@ -536,13 +537,18 @@ app.post('/feedback', async (c) => {
   const token = c.env.GITHUB_FEEDBACK_TOKEN;
   // Not configured: say so before spending the user's budget.
   if (!token) return c.json({ error: 'Feedback unavailable' }, 503);
-  const count = await hit(c.env.DB, feedbackKey(user.userId), FEEDBACK_WINDOW_MS, Date.now());
+  const key = feedbackKey(user.userId);
+  const count = await hit(c.env.DB, key, FEEDBACK_WINDOW_MS, Date.now());
   if (!withinLimit(count, FEEDBACK_LIMIT)) return c.json({ error: 'Too many reports' }, 429);
   const ok = await createFeedbackIssue(
     token,
     feedbackIssue(parsed.data, user.username, new Date()),
   );
-  return ok ? c.json({ ok: true }, 201) : c.json({ error: 'Feedback unavailable' }, 502);
+  if (ok) return c.json({ ok: true }, 201);
+  // Counted before the call so parallel sends cannot slip past the limit; a report GitHub
+  // did not create gives its slot back, so an outage never locks the user out.
+  await unhit(c.env.DB, key);
+  return c.json({ error: 'Feedback unavailable' }, 502);
 });
 
 // ---------- Trips ----------
