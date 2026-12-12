@@ -21,7 +21,7 @@ Chia theo giai đoạn, mỗi giai đoạn kết thúc bằng một bản **dùn
 - [ ] **GĐ 5. Nhập lịch trình** — Google Sheet / CSV / Excel, Word / txt / md / json — xử lý hoàn toàn trên trình duyệt → tag `v0.5` *(đọc ảnh/OCR: GĐ 9)*
 - [ ] **GĐ 6. Nâng cấp giao diện (enhance)** — bản sắc "Sổ Tay Hành Trình" (nay là "Sổ Tay Kế Hoạch"), thao tác một tay trên mobile, Hôm nay, trạng thái đồng bộ rõ; 4 đợt UI-1…UI-4 theo [docs/ui_ux_design.md](./ui_ux_design.md) → tag `v0.6` … `v0.6.3`
 - [ ] **GĐ 7. Polish giao diện toàn diện** — gom tồn đọng UI của GĐ 6 + issue người dùng báo (đăng nhập, chọn giờ 24h, hộp thoại, tràn màn nhỏ, luồng nhập) trong một PR → tag `v0.7` *(chốt 01/12/2026: nội dung AI cũ của GĐ 7 gộp vào GĐ 9)*
-- [ ] **GĐ 8. Nâng cấp UI/UX — phương án A "Hành trình trên bản đồ"** — chỉ lớp trình bày (token, trợ năng AA, dòng thời gian, màu theo ngày, chip lọc…), giữ nguyên tính năng/API/schema; 7 đợt UI-1…UI-7 theo [docs/ui-ux-plan/plan.md](./ui-ux-plan/plan.md) → tag `v0.8` … `v0.8.6`
+- [ ] **GĐ 8. Nâng cấp UI/UX — phương án A "Hành trình trên bản đồ"** — chỉ lớp trình bày (token, trợ năng AA, dòng thời gian, màu theo ngày, chip lọc…), giữ nguyên tính năng/API/schema; 7 đợt UI-1…UI-7 theo `docs/ui-ux-plan/plan.md` (đã xóa, xem lịch sử git) → tag `v0.8` … `v0.8.6`
 - [ ] **GĐ 9. AI & Smart Import + Mở rộng** — AI tạo lịch trình, AI hỗ trợ nhập văn bản không cấu trúc (dùng lại pipeline xem trước của GĐ 5); chia tiền nhóm, chia sẻ, in PDF, R2, đọc chữ từ ảnh (OCR)… → tag `v0.9` *(đổi số từ GĐ 8 ngày 04/12/2026)*
 
 ---
@@ -525,7 +525,7 @@ Soát mọi màn sau đăng nhập theo skill UI/UX (ảnh chụp từng tab, de
 
 ## Giai đoạn 8 — Nâng cấp UI/UX (phương án A "Hành trình trên bản đồ")
 
-Chốt 04/12/2026: chủ dự án chọn **phương án A** trong [docs/ui-ux-plan/plan.md](./ui-ux-plan/plan.md) (audit 24 + 5 phát hiện gắn mã quy tắc skill `ui-ux-pro-max`, mockup, phase plan). Là tính năng lớn nên thành giai đoạn riêng; AI & Smart Import lùi thành GĐ 9.
+Chốt 04/12/2026: chủ dự án chọn **phương án A** trong `docs/ui-ux-plan/plan.md` (đã xóa, xem lịch sử git) (audit 24 + 5 phát hiện gắn mã quy tắc skill `ui-ux-pro-max`, mockup, phase plan). Là tính năng lớn nên thành giai đoạn riêng; AI & Smart Import lùi thành GĐ 9.
 
 **Ràng buộc (cả giai đoạn):** chỉ lớp trình bày — **giữ nguyên 100% tính năng**, không đổi route / API / schema D1 / data model, không thêm thư viện UI, không font web, không ảnh mới, CSP như cũ, overlay dùng `src/lib/z.ts`. Mọi E2E phải pass sau mỗi đợt (đổi selector thì sửa test, không xóa).
 

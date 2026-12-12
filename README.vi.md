@@ -18,7 +18,7 @@ Dữ liệu tự đồng bộ, vẫn xem và sửa được khi mất mạng.
   <img src="docs/screenshots/login-mobile.png" alt="Màn hình đăng nhập trên điện thoại" width="260">
 </p>
 
-> Lộ trình chi tiết: [Lộ trình](./docs/roadmap.vi.md) · Cách làm việc: [Hướng dẫn phát triển](./docs/development.vi.md) · Kiến trúc: [Kiến trúc](./docs/architecture.vi.md) · Thiết kế giao diện: [docs/ui_ux_design.md](./docs/ui_ux_design.md)
+> Lộ trình chi tiết: [Lộ trình](./docs/roadmap.vi.md) · Cách làm việc: [Hướng dẫn phát triển](./docs/development.vi.md) · Kiến trúc: [Kiến trúc](./docs/architecture.vi.md) · Thiết kế giao diện: [docs/ui_ux_design.md](./docs/ui_ux_design.vi.md)
 
 ---
 
@@ -174,7 +174,7 @@ Chi tiết và cách vận hành (mã mời, mã khôi phục, giám sát): xem 
 ## 🗺️ Trạng thái & lộ trình
 
 - ✅ Lập kế hoạch, lịch trình, đặt chỗ, chi tiêu, hành lý, offline, nhập file từ Sheets/Excel/Word.
-- 🚧 Giao diện đang nâng cấp (xem [UI/UX spec](./docs/ui_ux_design.md)).
+- 🚧 Giao diện đang nâng cấp (xem [UI/UX spec](./docs/ui_ux_design.vi.md)).
 - 🔜 Chia tiền nhóm, link chia sẻ chỉ-xem, xuất PDF, đường đi thực tế, AI gợi ý và nhập bằng AI.
 
 Chi tiết từng giai đoạn: [Lộ trình](./docs/roadmap.vi.md).

@@ -39,7 +39,7 @@ import {
  * (bg-brand-400/text-brand-900, same as btnPrimary/picker active). Idle stays quiet on
  * brand-50; both states pass contrast (brand-800/brand-50 far above 4.5:1, brand-900 on
  * brand-400 ≈ 7.9:1) and share the standard focus ring. min-h-11 (44 px): the spec's
- * touch-target floor (docs/ui_ux_design.md §1) — short date chips sit close together, so
+ * touch-target floor (docs/ui_ux_design.md, section 9) — short date chips sit close together, so
  * 36 px let a tap land on the neighbour (review UI-6).
  */
 const filterChipCls = (active: boolean) =>
