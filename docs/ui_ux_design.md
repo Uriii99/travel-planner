@@ -4,7 +4,7 @@
 
 Tài liệu thiết kế giao diện cho toàn app, viết **từ ngoài vào trong**: bản sắc → quy tắc chung → từng lớp màn hình → đề xuất nâng cấp → thứ tự làm. Mỗi màn ghi **Hiện tại** (code đang chạy — cập nhật sau mỗi đợt GĐ 6) và **Đề xuất**; trạng thái từng điểm: ✅ đã làm (ghi đợt) · ⏳ chưa làm / dời đợt sau · ✖ quyết định không làm. **Cập nhật lần cuối: sau UI-4** (nhánh `phase-6-ui4` — đợt cuối GĐ 6).
 
-- Là gì / tính năng: [README.md](../README.md) · Tiến độ: [ROADMAP.md](../ROADMAP.md) · Luồng chạy, z-index: [ARCHITECTURE.md](../ARCHITECTURE.md) · Quy trình: [WORKFLOW.md](../WORKFLOW.md)
+- Là gì / tính năng: [README.md](../README.md) · Tiến độ: [Roadmap](./roadmap.md) · Luồng chạy, z-index: [Architecture](./architecture.md) · Quy trình: [Development guide](./development.md)
 - Ràng buộc không đổi: 0đ/tháng, không font web / thư viện UI mới, CSP không `unsafe-inline` (không `style=` tùy ý, màu marker qua class), offline-first theo userId, `Asia/Ho_Chi_Minh`, bản đồ chuẩn chủ quyền Việt Nam (không “đường lưỡi bò”, ghi rõ Hoàng Sa / Trường Sa).
 
 ---

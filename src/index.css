@@ -1,7 +1,7 @@
 @import 'tailwindcss';
 
 /*
- * Design tokens (docs/UI_UX_SPEC.md §1.3). "brand" = Aqua Splash of "Sổ Tay Kế Hoạch"
+ * Design tokens (docs/ui_ux_design.md §1.3). "brand" = Aqua Splash of "Sổ Tay Kế Hoạch"
  * (400 = primary fill — buttons, FAB, active pill — always with 900 ink, never white;
  * 500 = hover; 700/800 = links and brand text on light surfaces; 900 = the ink itself).
  * "paper" is the cold aqua-white canvas. Use these names — never raw hex in components.

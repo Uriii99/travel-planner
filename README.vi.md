@@ -18,7 +18,7 @@ Dữ liệu tự đồng bộ, vẫn xem và sửa được khi mất mạng.
   <img src="docs/screenshots/login-mobile.png" alt="Màn hình đăng nhập trên điện thoại" width="260">
 </p>
 
-> Lộ trình chi tiết: [ROADMAP.md](./ROADMAP.md) · Cách làm việc: [WORKFLOW.md](./WORKFLOW.md) · Kiến trúc: [ARCHITECTURE.md](./ARCHITECTURE.md) · Thiết kế giao diện: [docs/UI_UX_SPEC.md](./docs/UI_UX_SPEC.md)
+> Lộ trình chi tiết: [Lộ trình](./docs/roadmap.vi.md) · Cách làm việc: [Hướng dẫn phát triển](./docs/development.vi.md) · Kiến trúc: [Kiến trúc](./docs/architecture.vi.md) · Thiết kế giao diện: [docs/ui_ux_design.md](./docs/ui_ux_design.md)
 
 ---
 
@@ -152,7 +152,7 @@ npm run test:e2e   # kiểm thử end-to-end (Playwright)
 npm run build      # build production
 ```
 
-Cấu hình secret (`.dev.vars` cho local, `wrangler secret put` cho production) và quy trình deploy: xem [WORKFLOW.md](./WORKFLOW.md).
+Cấu hình secret (`.dev.vars` cho local, `wrangler secret put` cho production) và quy trình deploy: xem [Hướng dẫn phát triển](./docs/development.vi.md).
 
 ---
 
@@ -167,17 +167,17 @@ Cấu hình secret (`.dev.vars` cho local, `wrangler secret put` cho production)
 | Trình duyệt | CSP chặt (`default-src 'self'`), HSTS, chặn iframe. |
 | File nhập | Đọc hoàn toàn ở client, giới hạn kích thước, chặn zip bomb và XXE. |
 
-Chi tiết và cách vận hành (mã mời, mã khôi phục, giám sát): xem phần bảo mật trong [ARCHITECTURE.md](./ARCHITECTURE.md).
+Chi tiết và cách vận hành (mã mời, mã khôi phục, giám sát): xem phần bảo mật trong [Kiến trúc](./docs/architecture.vi.md).
 
 ---
 
 ## 🗺️ Trạng thái & lộ trình
 
 - ✅ Lập kế hoạch, lịch trình, đặt chỗ, chi tiêu, hành lý, offline, nhập file từ Sheets/Excel/Word.
-- 🚧 Giao diện đang nâng cấp (xem [UI/UX spec](./docs/UI_UX_SPEC.md)).
+- 🚧 Giao diện đang nâng cấp (xem [UI/UX spec](./docs/ui_ux_design.md)).
 - 🔜 Chia tiền nhóm, link chia sẻ chỉ-xem, xuất PDF, đường đi thực tế, AI gợi ý và nhập bằng AI.
 
-Chi tiết từng giai đoạn: [ROADMAP.md](./ROADMAP.md).
+Chi tiết từng giai đoạn: [Lộ trình](./docs/roadmap.vi.md).
 
 ---
 

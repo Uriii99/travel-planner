@@ -18,7 +18,7 @@ Data syncs automatically and stays viewable and editable when you're offline.
   <img src="docs/screenshots/login-mobile.png" alt="Sign-in screen on a phone" width="260">
 </p>
 
-> Detailed roadmap: [ROADMAP.md](./ROADMAP.md) · How we work: [WORKFLOW.md](./WORKFLOW.md) · Architecture: [ARCHITECTURE.md](./ARCHITECTURE.md) · UI design: [docs/UI_UX_SPEC.md](./docs/UI_UX_SPEC.md)
+> Detailed roadmap: [Roadmap](./docs/roadmap.md) · How we work: [Development guide](./docs/development.md) · Architecture: [Architecture](./docs/architecture.md) · UI design: [docs/ui_ux_design.md](./docs/ui_ux_design.md)
 
 ---
 
@@ -152,7 +152,7 @@ npm run test:e2e   # end-to-end tests (Playwright)
 npm run build      # production build
 ```
 
-Secrets (`.dev.vars` for local, `wrangler secret put` for production) and the deploy process: see [WORKFLOW.md](./WORKFLOW.md).
+Secrets (`.dev.vars` for local, `wrangler secret put` for production) and the deploy process: see [Development guide](./docs/development.md).
 
 ---
 
@@ -167,17 +167,17 @@ Secrets (`.dev.vars` for local, `wrangler secret put` for production) and the de
 | Browser | Strict CSP (`default-src 'self'`), HSTS, no iframes. |
 | File import | Read entirely on the client; size limits; zip-bomb and XXE protection. |
 
-Details and operations (invite code, reset code, monitoring): see the security section in [ARCHITECTURE.md](./ARCHITECTURE.md).
+Details and operations (invite code, reset code, monitoring): see the security section in [Architecture](./docs/architecture.md).
 
 ---
 
 ## 🗺️ Status & roadmap
 
 - ✅ Planning, itinerary, bookings, expenses, packing, offline, import from Sheets/Excel/Word.
-- 🚧 Interface upgrade in progress (see the [UI/UX spec](./docs/UI_UX_SPEC.md)).
+- 🚧 Interface upgrade in progress (see the [UI/UX spec](./docs/ui_ux_design.md)).
 - 🔜 Splitting group costs, read-only share links, PDF export, real routes, AI suggestions and AI-based import.
 
-Details per phase: [ROADMAP.md](./ROADMAP.md).
+Details per phase: [Roadmap](./docs/roadmap.md).
 
 ---
 

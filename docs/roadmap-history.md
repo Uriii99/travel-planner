@@ -1,4 +1,6 @@
-# Roadmap
+# Lịch sử lộ trình (chi tiết)
+
+> Bản đầy đủ: task, checklist nghiệm thu và quyết định của từng giai đoạn. Bản tóm tắt trạng thái: [roadmap.vi.md](./roadmap.vi.md).
 
 Chia theo giai đoạn, mỗi giai đoạn kết thúc bằng một bản **dùng được**. Thứ tự ưu tiên: lõi lập kế hoạch → đồng bộ → theo dõi hành trình → tiện ích → AI.
 
@@ -17,9 +19,9 @@ Chia theo giai đoạn, mỗi giai đoạn kết thúc bằng một bản **dùn
 - [ ] **Đi thử thực tế** — dùng app cho một chuyến thật, ghi lại góp ý *(bạn)*
 - [ ] **GĐ 4. Chi tiêu & tiện ích** — tổng kết, báo cáo, đặt chỗ, hành lý → tag `v0.4`
 - [ ] **GĐ 5. Nhập lịch trình** — Google Sheet / CSV / Excel, Word / txt / md / json — xử lý hoàn toàn trên trình duyệt → tag `v0.5` *(đọc ảnh/OCR: GĐ 9)*
-- [ ] **GĐ 6. Nâng cấp giao diện (enhance)** — bản sắc "Sổ Tay Hành Trình" (nay là "Sổ Tay Kế Hoạch"), thao tác một tay trên mobile, Hôm nay, trạng thái đồng bộ rõ; 4 đợt UI-1…UI-4 theo [docs/UI_UX_SPEC.md](./docs/UI_UX_SPEC.md) → tag `v0.6` … `v0.6.3`
+- [ ] **GĐ 6. Nâng cấp giao diện (enhance)** — bản sắc "Sổ Tay Hành Trình" (nay là "Sổ Tay Kế Hoạch"), thao tác một tay trên mobile, Hôm nay, trạng thái đồng bộ rõ; 4 đợt UI-1…UI-4 theo [docs/ui_ux_design.md](./ui_ux_design.md) → tag `v0.6` … `v0.6.3`
 - [ ] **GĐ 7. Polish giao diện toàn diện** — gom tồn đọng UI của GĐ 6 + issue người dùng báo (đăng nhập, chọn giờ 24h, hộp thoại, tràn màn nhỏ, luồng nhập) trong một PR → tag `v0.7` *(chốt 01/12/2026: nội dung AI cũ của GĐ 7 gộp vào GĐ 9)*
-- [ ] **GĐ 8. Nâng cấp UI/UX — phương án A "Hành trình trên bản đồ"** — chỉ lớp trình bày (token, trợ năng AA, dòng thời gian, màu theo ngày, chip lọc…), giữ nguyên tính năng/API/schema; 7 đợt UI-1…UI-7 theo [docs/ui-ux-plan/plan.md](./docs/ui-ux-plan/plan.md) → tag `v0.8` … `v0.8.6`
+- [ ] **GĐ 8. Nâng cấp UI/UX — phương án A "Hành trình trên bản đồ"** — chỉ lớp trình bày (token, trợ năng AA, dòng thời gian, màu theo ngày, chip lọc…), giữ nguyên tính năng/API/schema; 7 đợt UI-1…UI-7 theo [docs/ui-ux-plan/plan.md](./ui-ux-plan/plan.md) → tag `v0.8` … `v0.8.6`
 - [ ] **GĐ 9. AI & Smart Import + Mở rộng** — AI tạo lịch trình, AI hỗ trợ nhập văn bản không cấu trúc (dùng lại pipeline xem trước của GĐ 5); chia tiền nhóm, chia sẻ, in PDF, R2, đọc chữ từ ảnh (OCR)… → tag `v0.9` *(đổi số từ GĐ 8 ngày 04/12/2026)*
 
 ---
@@ -259,7 +261,7 @@ Mục tiêu: dùng thực tế trong chuyến đi.
 - [x] Các con số chính: tổng đã chi, còn lại so với ngân sách, trung bình/ngày, khoản chi lớn nhất
 - [x] Thanh tiến độ ngân sách, đổi màu từ 80% và khi vượt (`budgetLevel` tính trên số nguyên chính xác — 100,4% vẫn là "vượt")
 - [x] So sánh dự kiến (từ hoạt động + booking) vs thực tế (từ expenses), theo ngày và theo danh mục
-- [x] Biểu đồ theo danh mục + cột theo ngày — dùng CSS bars thuần, **đã gỡ Recharts** khỏi dependencies (0 KB thêm, đủ rõ trên mobile; xem ARCHITECTURE.md)
+- [x] Biểu đồ theo danh mục + cột theo ngày — dùng CSS bars thuần, **đã gỡ Recharts** khỏi dependencies (0 KB thêm, đủ rõ trên mobile; xem docs/architecture.md)
 - [x] Tổng theo hình thức thanh toán (tiền mặt / chuyển khoản / thẻ) — biết cần rút bao nhiêu tiền mặt
 - [x] Lọc danh sách chi tiêu theo ngày / danh mục / hình thức thanh toán (thanh lọc luôn hiện khi có chi tiêu, có "Xóa lọc" kể cả khi lọc ra rỗng)
 
@@ -387,7 +389,7 @@ Mục tiêu: đã có plan ở Google Sheet / Excel / Word / văn bản → đư
 
 ## Giai đoạn 6 — Nâng cấp giao diện (UI/UX enhance)
 
-Mục tiêu: không thêm tính năng dữ liệu — làm app **dễ dùng một tay khi đang đi**, nhất quán và đúng bản sắc "sổ tay hành trình + trạm điều phối thực địa". Thiết kế chi tiết, quy tắc màu/chữ/z-index và lý do từng điểm: [docs/UI_UX_SPEC.md](./docs/UI_UX_SPEC.md) (tài liệu gốc — sửa spec trước khi đổi hướng).
+Mục tiêu: không thêm tính năng dữ liệu — làm app **dễ dùng một tay khi đang đi**, nhất quán và đúng bản sắc "sổ tay hành trình + trạm điều phối thực địa". Thiết kế chi tiết, quy tắc màu/chữ/z-index và lý do từng điểm: [docs/ui_ux_design.md](./ui_ux_design.md) (tài liệu gốc — sửa spec trước khi đổi hướng).
 
 **Ràng buộc:** không thêm gói, không font web, không ảnh nền; CSP giữ nguyên (không `unsafe-inline`); không đổi Worker/D1/schema; offline-first theo userId và luồng sync giữ nguyên; bản đồ giữ chuẩn chủ quyền Việt Nam (kiểm ảnh chụp vùng Biển Đông mỗi khi đụng bản đồ).
 
@@ -499,11 +501,11 @@ Xuất phát từ quan sát của chủ dự án: lâu không vào app vẫn th�
 Định vị lại từ "Sổ Tay Hành Trình" (thuần du lịch) sang **"Sổ Tay Kế Hoạch"** — mọi loại kế hoạch (du lịch, công việc, đời sống) kèm ngân sách/chi tiêu. Ràng buộc: 0đ/tháng, không gói mới, không font web, không đổi Worker/D1/schema, CSP giữ nguyên.
 
 - [x] Tên mới ở `<title>` + `<meta name="description">`, manifest `name`/`description` (`short_name` "Sổ Tay" giữ), header danh sách, màn đăng nhập (tiêu đề, câu mô tả, icon sổ tay).
-- [x] ~~Ảnh nền đăng nhập `public/img/login-planner.webp`~~ — **đã thay sau phase-8 bằng nền CSS thuần** (`.login-scene` trong `index.css`, xem `docs/UI_UX_SPEC.md`); file ảnh đã xóa, app không còn ảnh nền nào (ảnh Hà Giang trước đó cũng đã xóa).
+- [x] ~~Ảnh nền đăng nhập `public/img/login-planner.webp`~~ — **đã thay sau phase-8 bằng nền CSS thuần** (`.login-scene` trong `index.css`, xem `docs/ui_ux_design.md`); file ảnh đã xóa, app không còn ảnh nền nào (ảnh Hà Giang trước đó cũng đã xóa).
 - [x] 3 chip: "Lịch & Việc Cần Làm" · "Quản Lý Ngân Sách" · "Hoạt Động Offline · Nhập Excel/Sheets".
 - [x] **Biểu tượng mới** (chủ dự án chọn phương án A, kiểu minh họa): sổ việc cần làm (gáy cam, 2 ô đã tick xanh) + bút chì trên ô bo góc gradient teal. **Một file nguồn** `public/icons/brand-mark.svg` cho logo đăng nhập, header, favicon; `scripts/gen-icons.mjs` vẽ ra icon PWA (any / maskable thu vào vùng an toàn) và **`apple-touch-icon.png`** từ chính file đó bằng Chrome headless (nén lại không mất dữ liệu) → icon "Thêm vào MH chính" giống logo web. Màn đăng nhập đặt hình sổ + bút (`brand-glyph.svg`, sinh từ cùng file) trên ô kính mờ pha teal thay cho ô teal đặc. `index.html` thêm `apple-touch-icon` (trước đây thiếu — iPhone lấy ảnh chụp trang làm icon), favicon SVG, `apple-mobile-web-app-title` "Sổ Tay"; SVG vào precache để logo hiện khi offline.
 - [x] Form đăng nhập (soát theo skill UI/UX, chỉ lucide-react): icon trang trí trong ô nhập (User / LockKeyhole / Ticket hoặc KeyRound), nút mắt 40×40 px có `aria-pressed`, vòng focus bàn phím cho tab/nút/link, hộp thông báo có icon (lỗi, mất mạng, hết phiên, đặt lại xong), icon trên nút chính (spinner thay icon khi đang gửi, tắt quay khi `prefers-reduced-motion`), gợi ý ô được gắn `aria-describedby`.
-- [ ] **Còn lại (chưa làm, ngoài phạm vi đổi tên):** chữ trong app vẫn xoay quanh "chuyến đi" (danh sách "Chưa có chuyến đi nào", "Tạo chuyến đi", tab Hôm nay/Đặt chỗ/Hành lý…). Đổi sang từ chung ("kế hoạch") cần quyết định riêng — chạm nhiều màn và test. Máy đã cài PWA đổi tên chậm (Android) / phải cài lại (iOS) — §3.1 UI_UX_SPEC.
+- [ ] **Còn lại (chưa làm, ngoài phạm vi đổi tên):** chữ trong app vẫn xoay quanh "chuyến đi" (danh sách "Chưa có chuyến đi nào", "Tạo chuyến đi", tab Hôm nay/Đặt chỗ/Hành lý…). Đổi sang từ chung ("kế hoạch") cần quyết định riêng — chạm nhiều màn và test. Máy đã cài PWA đổi tên chậm (Android) / phải cài lại (iOS) — §3.1 ui_ux_design.
 
 ### Polish giao diện app + bảng màu "Mực & giấy" (04/12/2026 — PR `fix: …`, ra v0.7.x)
 
@@ -523,7 +525,7 @@ Soát mọi màn sau đăng nhập theo skill UI/UX (ảnh chụp từng tab, de
 
 ## Giai đoạn 8 — Nâng cấp UI/UX (phương án A "Hành trình trên bản đồ")
 
-Chốt 04/12/2026: chủ dự án chọn **phương án A** trong [docs/ui-ux-plan/plan.md](./docs/ui-ux-plan/plan.md) (audit 24 + 5 phát hiện gắn mã quy tắc skill `ui-ux-pro-max`, mockup, phase plan). Là tính năng lớn nên thành giai đoạn riêng; AI & Smart Import lùi thành GĐ 9.
+Chốt 04/12/2026: chủ dự án chọn **phương án A** trong [docs/ui-ux-plan/plan.md](./ui-ux-plan/plan.md) (audit 24 + 5 phát hiện gắn mã quy tắc skill `ui-ux-pro-max`, mockup, phase plan). Là tính năng lớn nên thành giai đoạn riêng; AI & Smart Import lùi thành GĐ 9.
 
 **Ràng buộc (cả giai đoạn):** chỉ lớp trình bày — **giữ nguyên 100% tính năng**, không đổi route / API / schema D1 / data model, không thêm thư viện UI, không font web, không ảnh mới, CSP như cũ, overlay dùng `src/lib/z.ts`. Mọi E2E phải pass sau mỗi đợt (đổi selector thì sửa test, không xóa).
 
