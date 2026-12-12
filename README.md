@@ -1,176 +1,185 @@
-# ✈️ Travel Planner
+# ✈️ Trip Notebook
 
-**Lên kế hoạch du lịch trên laptop, theo dõi hành trình trên điện thoại.**
-Lịch trình theo ngày, bản đồ, đặt chỗ, chi phí và hành lý — một nơi thay cho Sheets + Google Maps + ghi chú rời rạc.
-Dữ liệu tự đồng bộ, vẫn xem và sửa được khi mất mạng.
+🌐 **English** · [Tiếng Việt](README.vi.md)
+
+**Plan your trip on a laptop, follow it on your phone.**
+Day-by-day itinerary, maps, bookings, expenses and packing — one place instead of Sheets + Google Maps + scattered notes.
+Data syncs automatically and stays viewable and editable when you're offline.
 
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
 ![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers%20%2B%20D1-f38020)
 ![React](https://img.shields.io/badge/React-19-61dafb)
-![Chi phí](https://img.shields.io/badge/chi%20phí-0đ%20(quy%20mô%20cá%20nhân)-success)
+![Cost](https://img.shields.io/badge/cost-%240%20(personal%20scale)-success)
 
-> Lộ trình chi tiết: [ROADMAP.md](./ROADMAP.md) · Cách làm việc: [WORKFLOW.md](./WORKFLOW.md) · Kiến trúc: [ARCHITECTURE.md](./ARCHITECTURE.md) · Thiết kế giao diện: [docs/UI_UX_SPEC.md](./docs/UI_UX_SPEC.md)
+<p align="center">
+  <img src="docs/screenshots/login-desktop.png" alt="Sign-in screen on desktop" width="720">
+</p>
+<p align="center">
+  <img src="docs/screenshots/login-mobile.png" alt="Sign-in screen on a phone" width="260">
+</p>
+
+> Detailed roadmap: [ROADMAP.md](./ROADMAP.md) · How we work: [WORKFLOW.md](./WORKFLOW.md) · Architecture: [ARCHITECTURE.md](./ARCHITECTURE.md) · UI design: [docs/UI_UX_SPEC.md](./docs/UI_UX_SPEC.md)
 
 ---
 
-## 🧭 Giới thiệu
+## 🧭 Overview
 
 | | |
 | :--- | :--- |
-| **Cho ai** | Người đi du lịch cá nhân hoặc theo nhóm nhỏ, chủ yếu trong nước. |
-| **Giải quyết gì** | Lịch trình rải rác ở nhiều nơi, không thấy cung đường, quên đặt chỗ, khó theo dõi chi tiêu khi đang đi. |
-| **Khác biệt** | Bản đồ theo ngày, đặt chỗ hiện đúng ngày, chi tiêu gắn với hoạt động, và chạy offline trên điện thoại. |
-| **Phạm vi** | Dùng cá nhân. Tiền tệ VND, múi giờ `Asia/Ho_Chi_Minh`. |
+| **Who it's for** | Travellers planning alone or with a small group, mostly within Vietnam. |
+| **What problem it solves** | Plans scattered across apps, no view of the route, forgotten bookings, hard-to-track spending on the road. |
+| **What's different** | A map per day, bookings shown on the right day, expenses tied to activities, and offline use on a phone. |
+| **Scope** | Personal use. Currency VND, time zone `Asia/Ho_Chi_Minh`. |
 
 ---
 
-## ✨ Tính năng
+## ✨ Features
 
-### 🗓️ Lên kế hoạch
-- **Chuyến đi & lịch trình theo ngày:** tạo chuyến, tự sinh danh sách ngày, thêm hoạt động có giờ, địa điểm, loại, chi phí dự kiến. Kéo thả để đổi thứ tự hoặc chuyển ngày.
-- **Bản đồ lộ trình:** marker đánh số theo thứ tự trong ngày, đường nối các điểm, bấm thẻ hoặc marker là đồng bộ hai bên.
-- **Tìm địa điểm 3 cách:** gõ tên, dán link Google Maps (lấy tọa độ tự động), hoặc chọn trực tiếp trên bản đồ.
-- **Đặt chỗ:** vé xe/tàu/máy bay, khách sạn, thuê xe — có giờ đi–đến, mã đặt chỗ (bấm để sao chép), địa điểm, giá. Hiện đúng ngày trên lịch trình.
-- **Hành lý:** checklist nhóm theo loại, lưu mẫu để dùng lại trên mọi thiết bị.
-- **Nhân bản & sao lưu:** nhân bản chuyến cũ, xuất/nhập JSON đầy đủ.
+### 🗓️ Planning
+- **Trips and day-by-day itinerary:** create a trip, days are generated from its dates, add timed activities with a place, category and planned cost. Drag to reorder or move between days.
+- **Route map:** numbered markers in day order, lines joining the stops; tapping a card or a marker selects it on both.
+- **Three ways to find a place:** type a name, paste a Google Maps link (coordinates are read automatically), or pick a point on the map.
+- **Bookings:** flights, trains, buses, hotels and car rentals — with departure and arrival times, a booking code (tap to copy), a place and a price. They appear on the right day of the itinerary.
+- **Packing list:** checklist grouped by category; save templates to reuse on any device.
+- **Duplicate and backup:** duplicate an old trip, export/import a full JSON backup.
 
-### 🧳 Theo dõi hành trình
-- **Màn "Hôm nay":** việc tiếp theo, đặt chỗ trong ngày, nút chỉ đường Google Maps.
-- **Trạng thái:** Chưa đi · Đã đi · Bỏ qua; dời nhanh hoạt động bị bỏ sang ngày khác.
-- **Nhật ký:** ghi cảm nhận sau mỗi điểm đến.
-- **Offline:** cài như app (PWA), xem và sửa khi mất mạng, tự đồng bộ khi có mạng.
+### 🧳 On the trip
+- **"Today" screen:** the next thing to do, today's bookings, and a Google Maps directions button.
+- **Status:** Not yet · Done · Skipped; quickly move a skipped activity to another day.
+- **Journal:** a note about each place you visit.
+- **Offline:** install as an app (PWA); view and edit without a connection, and sync when you're back online.
 
-### 💸 Chi tiêu
-- **Nhập nhanh:** gõ `50k`, `1tr2`, `1.5tr` → tự đổi thành số.
-- **Tổng kết:** đã chi, còn lại so với ngân sách, trung bình mỗi ngày, khoản lớn nhất; chia theo danh mục và hình thức thanh toán.
-- **Biểu đồ:** thanh tiến độ ngân sách (vàng từ 80%, đỏ khi vượt), vẽ bằng CSS thuần.
-- **Báo cáo:** sao chép tóm tắt để gửi Zalo, hoặc xuất CSV mở được bằng Excel.
+### 💸 Expenses
+- **Quick entry:** type `50k`, `1tr2`, `1.5tr` and it becomes a number.
+- **Summary:** total spent, what's left of the budget, average per day, biggest expenses; split by category and payment method.
+- **Charts:** budget progress bars (yellow from 80%, red when over), drawn with plain CSS.
+- **Reports:** copy a text summary to share, or export a CSV that opens in Excel.
 
-### 📥 Nhập lịch trình có sẵn
-- Dán từ Google Sheet/Excel, hoặc mở file `.csv`, `.xlsx`, `.docx`, `.txt`, `.md`, `.json`.
-- Tự nhận cột Ngày / Giờ / Hoạt động / Địa điểm / Chi phí; luôn có bước **xem trước** trước khi lưu.
-- File được đọc **ngay trên trình duyệt**, không gửi lên máy chủ hay dịch vụ ngoài.
-- Giới hạn: file ≤ 5 MB, ≤ 2 000 dòng. Chưa đọc chữ từ ảnh (copy bằng Google Lens rồi dán).
+### 📥 Import an existing plan
+- Paste from Google Sheets/Excel, or open a `.csv`, `.xlsx`, `.docx`, `.txt`, `.md` or `.json` file.
+- Columns (date, time, activity, place, cost) are recognised automatically; a **preview** always comes before saving.
+- Files are read **in your browser**; nothing is sent to a server or third-party service.
+- Limits: files up to 5 MB, up to 2,000 rows. Text in photos is not read yet (copy it with Google Lens, then paste).
 
 ---
 
-## 📱 Nền tảng
+## 📱 Platforms
 
-| Nền tảng | Cách dùng | Ghi chú |
+| Platform | How to use | Notes |
 | :--- | :--- | :--- |
-| 💻 Máy tính | Mở trình duyệt, đăng nhập | Hai cột: lịch trình + bản đồ |
-| 📱 Điện thoại | Mở trình duyệt, **Cài lên màn hình chính** | Thanh tab dưới, dùng một tay |
-| 🌐 Offline | Tự động sau khi đã mở một lần | Sửa khi mất mạng, đồng bộ lại sau |
+| 💻 Desktop | Open in a browser and sign in | Two columns: itinerary + map |
+| 📱 Phone | Open in a browser, **Add to Home Screen** | Bottom tab bar, one-hand use |
+| 🌐 Offline | Automatic after the first visit | Edit offline, syncs later |
 
-Không cần cài đặt từ cửa hàng ứng dụng. Chạy trên Cloudflare, không có máy chủ riêng để bảo trì.
+No app-store install needed. It runs on Cloudflare, with no server of its own to maintain.
 
 ---
 
-## 🔄 Luồng sử dụng
+## 🔄 Usage flow
 
 ```mermaid
 flowchart LR
-    A[Tạo chuyến đi] --> B[Lên lịch trình theo ngày]
-    B --> C[Thêm đặt chỗ & hành lý]
-    B --> D[Xem bản đồ & cung đường]
-    C --> E{Đi du lịch}
+    A[Create a trip] --> B[Plan the itinerary by day]
+    B --> C[Add bookings & packing]
+    B --> D[Check the map & route]
+    C --> E{On the trip}
     D --> E
-    E --> F[Hôm nay: việc tiếp theo]
-    F --> G[Đánh dấu Đã đi / Bỏ qua]
-    F --> H[Ghi chi tiêu & nhật ký]
-    H --> I[Tổng kết & xuất báo cáo]
+    E --> F[Today: what's next]
+    F --> G[Mark Done / Skipped]
+    F --> H[Log expenses & journal]
+    H --> I[Summary & export]
     G --> I
 ```
 
-Nhập sẵn lịch trình từ file: **Nhập → xem trước → gộp vào chuyến mới hoặc chuyến có sẵn**.
+To import an existing plan: **Import → preview → merge into a new trip or an existing one**.
 
 ---
 
-## 🏗️ Kiến trúc
+## 🏗️ Architecture
 
 ```mermaid
 flowchart TB
-    subgraph Browser["Trình duyệt (React PWA)"]
-        UI[Giao diện React] --> Store[Zustand]
-        Store --> IDB[(IndexedDB<br/>bản sao offline)]
+    subgraph Browser["Browser (React PWA)"]
+        UI[React UI] --> Store[Zustand]
+        Store --> IDB[(IndexedDB<br/>offline copy)]
     end
     subgraph Cloudflare["Cloudflare"]
-        Worker[Worker · Hono + Zod] --> D1[(D1 · SQLite<br/>nguồn dữ liệu chính)]
+        Worker[Worker · Hono + Zod] --> D1[(D1 · SQLite<br/>primary data)]
         Assets[Static Assets]
     end
-    Store -- "đồng bộ" --> Worker
-    Browser -. "tile bản đồ" .-> OFM[OpenFreeMap]
-    Browser -. "gợi ý địa điểm" .-> Photon[Photon / OSM]
+    Store -- "sync" --> Worker
+    Browser -. "map tiles" .-> OFM[OpenFreeMap]
+    Browser -. "place search" .-> Photon[Photon / OSM]
 ```
 
-- **D1 là nguồn dữ liệu chính.** IndexedDB chỉ là bản sao để mở nhanh và dùng offline.
-- Giao diện và API cùng một domain, phiên đăng nhập bằng cookie.
+- **D1 is the primary data store.** IndexedDB is a local copy for fast loading and offline use.
+- The UI and the API share one domain; sign-in uses a cookie session.
 
 ---
 
-## 🛠️ Công nghệ
+## 🛠️ Tech stack
 
-| Lớp | Công nghệ |
+| Layer | Technology |
 | :--- | :--- |
-| Hạ tầng | Cloudflare Workers + Static Assets, D1 (`wrangler`) |
+| Infrastructure | Cloudflare Workers + Static Assets, D1 (`wrangler`) |
 | API | Hono, Zod |
-| Giao diện | React, TypeScript, Vite, Tailwind CSS, Lucide Icons |
-| Trạng thái & offline | Zustand, IndexedDB (`idb-keyval`), `vite-plugin-pwa` |
-| Bản đồ | MapLibre GL, OpenFreeMap (dữ liệu OSM, miễn phí, không cần key) |
-| Tìm địa điểm | Photon (OSM); VietMap và Goong khi có key |
-| Nhập file | `papaparse`, `fflate`, `saxen` (chạy trong trình duyệt) |
-| Kéo thả | `@dnd-kit` |
-| Kiểm thử | Vitest, Playwright (e2e) |
+| UI | React, TypeScript, Vite, Tailwind CSS, Lucide Icons |
+| State & offline | Zustand, IndexedDB (`idb-keyval`), `vite-plugin-pwa` |
+| Maps | MapLibre GL, OpenFreeMap (OSM data, free, no key) |
+| Place search | Photon (OSM); VietMap and Goong when keys are set |
+| File import | `papaparse`, `fflate`, `saxen` (run in the browser) |
+| Drag and drop | `@dnd-kit` |
+| Testing | Vitest, Playwright (e2e) |
 
-Không thêm web font, không dùng thư viện biểu đồ: biểu đồ vẽ bằng CSS.
-
----
-
-## 🚀 Bắt đầu nhanh
-
-```bash
-npm ci                    # cài phụ thuộc (cần Node 24 trở lên)
-npm run db:migrate:local  # tạo cơ sở dữ liệu local
-npm run dev               # chạy app tại http://localhost:5173
-```
-
-Kiểm tra trước khi đẩy code:
-
-```bash
-npm run check      # typecheck + lint + format + unit test
-npm run test:e2e   # kiểm thử end-to-end (Playwright)
-npm run build      # build production
-```
-
-Cấu hình secret (`.dev.vars` cho local, `wrangler secret put` cho production) và quy trình deploy: xem [WORKFLOW.md](./WORKFLOW.md).
+No web fonts, and no chart library: charts are drawn with CSS.
 
 ---
 
-## 🔐 Bảo mật
+## 🚀 Quick start
 
-| Khía cạnh | Cách làm |
+```bash
+npm ci                    # install dependencies (Node 24 or newer)
+npm run db:migrate:local  # create the local database
+npm run dev               # run the app at http://localhost:5173
+```
+
+Checks before pushing code:
+
+```bash
+npm run check      # typecheck + lint + format + unit tests
+npm run test:e2e   # end-to-end tests (Playwright)
+npm run build      # production build
+```
+
+Secrets (`.dev.vars` for local, `wrangler secret put` for production) and the deploy process: see [WORKFLOW.md](./WORKFLOW.md).
+
+---
+
+## 🔐 Security
+
+| Area | How it works |
 | :--- | :--- |
-| Đăng nhập | Nhiều tài khoản, đăng ký cần **mã mời**. Mật khẩu ≥ 12 ký tự, băm PBKDF2-SHA256 (600k vòng) trong D1. |
-| Phiên | Cookie `__Host-session` ký HMAC, `HttpOnly`, `Secure`, `SameSite=Strict`, 30 ngày. Đặt lại mật khẩu vô hiệu mọi phiên cũ. |
-| Chống dò mật khẩu | Giới hạn theo IP và theo tên đăng nhập; thông báo lỗi giống nhau cho mọi trường hợp sai. |
-| Dữ liệu | Mọi API validate bằng Zod, truy vấn dùng prepared statement, dữ liệu lọc theo `user_id`. |
-| Trình duyệt | CSP chặt (`default-src 'self'`), HSTS, chặn iframe. |
-| File nhập | Đọc hoàn toàn ở client, giới hạn kích thước, chặn zip bomb và XXE. |
+| Sign-in | Multiple accounts; sign-up needs an **invite code**. Passwords ≥ 12 characters, hashed with PBKDF2-SHA256 (600k rounds) in D1. |
+| Session | `__Host-session` cookie, HMAC-signed, `HttpOnly`, `Secure`, `SameSite=Strict`, 30 days. A password reset invalidates all older sessions. |
+| Brute force | Rate limits per IP and per username; identical error messages for every failed case. |
+| Data | Every API input validated with Zod, prepared statements only, data filtered by `user_id`. |
+| Browser | Strict CSP (`default-src 'self'`), HSTS, no iframes. |
+| File import | Read entirely on the client; size limits; zip-bomb and XXE protection. |
 
-Chi tiết và cách vận hành (mã mời, mã khôi phục, giám sát): xem phần bảo mật trong [ARCHITECTURE.md](./ARCHITECTURE.md).
+Details and operations (invite code, reset code, monitoring): see the security section in [ARCHITECTURE.md](./ARCHITECTURE.md).
 
 ---
 
-## 🗺️ Trạng thái & lộ trình
+## 🗺️ Status & roadmap
 
-- ✅ Lập kế hoạch, lịch trình, đặt chỗ, chi tiêu, hành lý, offline, nhập file từ Sheets/Excel/Word.
-- 🚧 Giao diện đang nâng cấp (xem [UI/UX spec](./docs/UI_UX_SPEC.md)).
-- 🔜 Chia tiền nhóm, link chia sẻ chỉ-xem, xuất PDF, đường đi thực tế, AI gợi ý và nhập bằng AI.
+- ✅ Planning, itinerary, bookings, expenses, packing, offline, import from Sheets/Excel/Word.
+- 🚧 Interface upgrade in progress (see the [UI/UX spec](./docs/UI_UX_SPEC.md)).
+- 🔜 Splitting group costs, read-only share links, PDF export, real routes, AI suggestions and AI-based import.
 
-Chi tiết từng giai đoạn: [ROADMAP.md](./ROADMAP.md).
+Details per phase: [ROADMAP.md](./ROADMAP.md).
 
 ---
 
 ## 📄 License
 
-Dự án phát hành theo [GNU General Public License v3.0](LICENSE). Dữ liệu bản đồ © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
+Released under the [GNU General Public License v3.0](LICENSE). Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
