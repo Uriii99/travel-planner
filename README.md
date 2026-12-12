@@ -6,7 +6,7 @@
 Day-by-day itinerary, maps, bookings, expenses and packing — instead of Sheets + Google Maps + scattered notes.
 Data syncs automatically and stays viewable and editable when you're offline.
 
-[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
 ![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers%20%2B%20D1-f38020)
 ![React](https://img.shields.io/badge/React-19-61dafb)
 ![Cost](https://img.shields.io/badge/cost-%240%20(personal%20scale)-success)
@@ -189,4 +189,4 @@ Details per phase: [Roadmap](./docs/roadmap.md).
 
 ## 📄 License
 
-Released under the [GNU General Public License v3.0](LICENSE). Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
+Released under the [GNU General Public License v3.0 or later](LICENSE) (`GPL-3.0-or-later`). Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.

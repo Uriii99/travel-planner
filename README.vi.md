@@ -6,7 +6,7 @@
 Lịch trình theo ngày, bản đồ, đặt chỗ, chi phí và hành lý — thay cho Sheets + Google Maps + ghi chú rời rạc.
 Dữ liệu tự đồng bộ, vẫn xem và sửa được khi mất mạng.
 
-[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
 ![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers%20%2B%20D1-f38020)
 ![React](https://img.shields.io/badge/React-19-61dafb)
 ![Chi phí](https://img.shields.io/badge/chi%20phí-0đ%20(quy%20mô%20cá%20nhân)-success)
@@ -189,4 +189,4 @@ Chi tiết từng giai đoạn: [Lộ trình](./docs/roadmap.vi.md).
 
 ## 📄 License
 
-Dự án phát hành theo [GNU General Public License v3.0](LICENSE). Dữ liệu bản đồ © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
+Dự án phát hành theo [GNU General Public License v3.0 trở lên](LICENSE) (`GPL-3.0-or-later`). Dữ liệu bản đồ © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
