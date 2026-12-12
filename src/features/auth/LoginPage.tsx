@@ -526,8 +526,7 @@ function Brand({ large }: { large: boolean }) {
         <p
           className={`mx-auto max-w-md text-white/90 drop-shadow ${large ? 'mt-4 text-lg' : 'mt-1.5 text-sm'}`}
         >
-          Sắp xếp mọi kế hoạch, công việc và quản lý chi tiêu gọn gàng trên một nơi — hoạt động
-          offline.
+          Lên kế hoạch, theo dõi hành trình, mọi thứ cho chuyến đi nằm trong một nơi.
         </p>
       </div>
     </div>
