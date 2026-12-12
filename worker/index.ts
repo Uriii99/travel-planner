@@ -868,7 +868,10 @@ function withLonePin(
   // A sure text answer far from the page's pin may be another branch: then both are only
   // offered, the page's pin first (PR #96 review).
   const sure = text.found.place;
-  if (sure && metresApart(sure, pin) <= SAME_SPOT_M) return text;
+  // Near it: the same place — kept, at Google's own point (the storefront; a geocoder may sit
+  // on the street's centre line) (PR #96 review).
+  if (sure && metresApart(sure, pin) <= SAME_SPOT_M)
+    return { ...text, found: { ...text.found, place: { ...sure, lat: pin.lat, lng: pin.lng } } };
   // The text answer is offered as its geocoder named it (its own name and address), so the
   // two rows differ — not as the link's name and address again (PR #96 review).
   // The page's pin is an answer on its own: a text outage behind it is no "partial" (no Photon

@@ -1503,7 +1503,7 @@ describe('GET /api/geo/resolve — VietMap → Goong → Photon (review #92)', (
     }
   });
 
-  it('a lone page pin at the same spot as a sure text answer: the text answer is the place (PR #96 review)', async () => {
+  it('a lone page pin at the same spot as a sure text answer: the place, at the page pin (PR #96 review)', async () => {
     const LINK =
       'https://www.google.com/maps/place/Win+Villa+Coffee/data=!4m2!3m1!1s0x0:0x1?q=Win+Villa+Coffee,+%C4%90%C3%A0+L%E1%BA%A1t';
     route(async (url) => {
@@ -1515,7 +1515,8 @@ describe('GET /api/geo/resolve — VietMap → Goong → Photon (review #92)', (
       return empty(url);
     });
     const body = (await (await resolveWith(geoEnv(), LINK)).json()) as { place?: unknown };
-    expect(body.place).toMatchObject({ lat: 11.93801, lng: 108.45976 });
+    // Sure (name and town checked), at Google's own point — not the geocoder's ~5 m off.
+    expect(body.place).toMatchObject({ name: 'Win Villa Coffee', lat: 11.93805, lng: 108.45979 });
   });
 
   it('a link whose page has the pin never sends a billed request', async () => {

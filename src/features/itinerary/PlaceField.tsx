@@ -189,17 +189,20 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
     if (!value) return;
     if (clickOnly) return placeAt(lat, lng);
     reverseAbort.current?.abort();
-    // A link pinned by hand stays 'click': it has no original spot to warn about.
+    // A link pinned by hand stays 'click' (its note below says the link opens Google's spot).
     onChange({ ...value, lat, lng, pin: value.pin === 'click' ? 'click' : 'moved' });
   };
-  const movedNote =
-    value?.pin !== 'moved'
-      ? null
-      : value.mapsUrl
+  // Same rule as the card's "Google Maps (vị trí gốc)" (opensOriginalSpot): a link whose pin
+  // was set on our map, moved or pinned by hand (PR #96 review).
+  const movedNote = !value?.pin
+    ? null
+    : value.mapsUrl
+      ? value.pin === 'moved'
         ? 'Đã dời ghim — link Google Maps vẫn mở vị trí gốc.'
-        : value.address
-          ? 'Đã dời ghim — địa chỉ có thể không khớp vị trí mới.'
-          : null;
+        : 'Đã ghim tay — link Google Maps vẫn mở vị trí gốc.'
+      : value.pin === 'moved' && value.address
+        ? 'Đã dời ghim — địa chỉ có thể không khớp vị trí mới.'
+        : null;
 
   const pickOnMap = (lat: number, lng: number) => {
     const link = pendingLink.current;
