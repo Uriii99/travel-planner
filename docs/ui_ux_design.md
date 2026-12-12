@@ -138,7 +138,7 @@ Layers of the menus, banners and dialogs come from `src/lib/z.ts` only.
 
 ### 5.2 Tab order
 
-Itinerary · Today · Bookings · Expenses · Packing. Planning comes first because it is the base of the trip. An ongoing trip still opens on **Today**.
+Itinerary · Today · Bookings · Expenses · Packing (tab "Chuẩn bị"). Planning comes first because it is the base of the trip. An ongoing trip still opens on **Today**.
 
 ### 5.3 Trips list
 

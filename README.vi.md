@@ -96,6 +96,10 @@ Nhập sẵn lịch trình từ file: **Nhập → xem trước → gộp vào c
 
 ---
 
+## 📖 Hướng dẫn sử dụng
+
+Hướng dẫn từng bước cho các chức năng chính (đăng ký, chuyến đi, lịch trình, đặt chỗ, màn Hôm nay, chi tiêu, nhập và xuất file) nằm trong [docs/user-guide.vi.md](./docs/user-guide.vi.md).
+
 ## 🏗️ Kiến trúc
 
 ```mermaid

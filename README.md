@@ -96,6 +96,10 @@ To import an existing plan: **Import → preview → merge into a new trip or an
 
 ---
 
+## 📖 User guide
+
+Step-by-step instructions for the main features (sign-up, trips, itinerary, bookings, the Today screen, expenses, import and export) are in [docs/user-guide.md](./docs/user-guide.md).
+
 ## 🏗️ Architecture
 
 ```mermaid

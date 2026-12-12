@@ -138,7 +138,7 @@ Lớp của menu, banner và hộp thoại chỉ lấy từ `src/lib/z.ts`.
 
 ### 5.2 Thứ tự tab
 
-Lịch trình · Hôm nay · Đặt chỗ · Chi tiêu · Hành lý. Lập kế hoạch đứng đầu vì nó là nền của chuyến đi. Chuyến đang diễn ra vẫn mở vào **Hôm nay**.
+Lịch trình · Hôm nay · Đặt chỗ · Chi tiêu · Chuẩn bị. Lập kế hoạch đứng đầu vì nó là nền của chuyến đi. Chuyến đang diễn ra vẫn mở vào **Hôm nay**.
 
 ### 5.3 Danh sách chuyến
 
