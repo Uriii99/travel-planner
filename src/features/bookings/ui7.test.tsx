@@ -88,7 +88,7 @@ describe('import stepper anatomy', () => {
 describe('F22 — 404 page', () => {
   it('has the brand header, the mark, the message and a primary way back', () => {
     render(<NotFound message="Không tìm thấy trang này." />);
-    expect(screen.getByText('Sổ Tay Kế Hoạch')).toBeDefined();
+    expect(screen.getByText('Sổ Tay Chuyến Đi')).toBeDefined();
     // Header mark + hero mark.
     expect(document.querySelectorAll('[data-brand-mark]').length).toBe(2);
     expect(screen.getByRole('heading', { name: 'Không tìm thấy trang này.' })).toBeDefined();

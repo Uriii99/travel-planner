@@ -144,7 +144,7 @@ export function TripsPage() {
         <div className="mx-auto flex h-14 max-w-5xl items-center gap-2 px-3 max-lg:[@media(max-height:480px)]:h-10">
           <BrandMark className="h-7 w-7 shrink-0 rounded-[22%]" />
           <span className="min-w-0 flex-1 truncate font-semibold text-brand-800">
-            Sổ Tay Kế Hoạch
+            Sổ Tay Chuyến Đi
           </span>
           <SyncStatus />
           <AccountMenu />

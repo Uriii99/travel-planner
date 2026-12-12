@@ -28,10 +28,9 @@ export default defineConfig({
       // Logo SVG too: the login screen and header show it offline.
       includeAssets: ['icons/*.png', 'icons/*.svg'],
       manifest: {
-        name: 'Sổ Tay Kế Hoạch',
+        name: 'Sổ Tay Chuyến Đi',
         short_name: 'Sổ Tay',
-        description:
-          'Sắp xếp mọi kế hoạch, công việc và quản lý chi tiêu gọn gàng trên một nơi — hoạt động offline.',
+        description: 'Lên kế hoạch, theo dõi hành trình, mọi thứ cho chuyến đi nằm trong một nơi.',
         lang: 'vi',
         start_url: '/',
         scope: '/',
