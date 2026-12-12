@@ -150,13 +150,19 @@ export default function TripMap({
     whenBasemapSettles(m, () => setMap(m));
     // isStyleLoaded() is also false after 'load' whenever tiles are in flight: an error then
     // (glyph, sprite while panning offline) must not flip a working map to "failed" for good.
-    // Only an error before the first 'load' is the basemap failing (review phase-9).
+    // Only an error before the first 'load' is the basemap failing (review phase-9) — and
+    // only while the style document itself is not in: once it parsed ('style.load'), a
+    // missing sprite or glyph is not a failed basemap, 'load' still follows (PR #96 review).
     let loaded = false;
+    let styleParsed = false;
+    m.on('style.load', () => {
+      styleParsed = true;
+    });
     m.on('load', () => {
       loaded = true;
     });
     m.on('error', (e) => {
-      if (!loaded && !('sourceId' in e) && !m.isStyleLoaded()) setBasemap('failed');
+      if (!loaded && !styleParsed && !('sourceId' in e) && !m.isStyleLoaded()) setBasemap('failed');
     });
     const markerMap = markers.current;
     return () => {

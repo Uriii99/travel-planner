@@ -367,7 +367,8 @@ describe('GET /api/geo/resolve — link that only names the place (issue #2)', (
   describe('GET /api/geo/resolve — place page pin (issue #2, Google link)', () => {
     const PLACE_URL = 'https://www.google.com/maps/place/Win+Villa+Coffee/data=!4m2!3m1!1s0x0:0x1';
     it('a link that names the place takes the exact pin of its page, not a text guess', async () => {
-      const page = '<html><script>x=[[1,"!3d11.93801!4d108.45976"]]</script></html>';
+      // The pin follows the place's own id: surely this place.
+      const page = '<html><script>x=[[1,"!1s0x0:0x1!3d11.93801!4d108.45976"]]</script></html>';
       const photon = vi.fn(() => [] as unknown[]);
       network(photon, page);
       const res = await app.request(
@@ -384,6 +385,30 @@ describe('GET /api/geo/resolve — link that only names the place (issue #2)', (
         mapsUrl: PLACE_URL,
       });
       expect(photon).not.toHaveBeenCalled();
+    });
+
+    it('a lone pin without the place id is the first suggestion, not the place (PR #96 review)', async () => {
+      const page = '<html><script>x=[[1,"!3d11.93801!4d108.45976"]]</script></html>';
+      const photon = vi.fn(() => [] as unknown[]);
+      network(photon, page);
+      const res = await app.request(
+        `/api/geo/resolve?url=${encodeURIComponent(PLACE_URL)}`,
+        { headers: { cookie: await authCookie() } },
+        okEnv(),
+      );
+      const body = (await res.json()) as {
+        place?: unknown;
+        candidates?: unknown[];
+        query?: string;
+      };
+      expect(body.place).toBeUndefined();
+      expect(body.query).toBe('Win Villa Coffee'); // the app's "chọn đúng địa điểm" list
+      expect(body.candidates?.[0]).toEqual({
+        name: 'Win Villa Coffee',
+        lat: 11.93801,
+        lng: 108.45976,
+        mapsUrl: PLACE_URL,
+      });
     });
 
     it('a redirect off Google Maps is refused: that host is never fetched (SSRF guard)', async () => {
@@ -412,9 +437,13 @@ describe('GET /api/geo/resolve — link that only names the place (issue #2)', (
         'https://www.google.com/maps/place/Ph%E1%BB%9F+Th%C3%ACn,+13+L%C3%B2+%C4%90%C3%BAc,+H%C3%A0+N%E1%BB%99i/data=!4m2';
       network(() => [], '<html>"!3d21.0153!4d105.8566"</html>');
       const body = (await resolve(url).then((r) => r.json())) as {
-        place?: Record<string, unknown>;
+        candidates?: Record<string, unknown>[];
       };
-      expect(body.place).toMatchObject({ name: 'Phở Thìn', address: '13 Lò Đúc, Hà Nội' });
+      // A lone pin (no place id) is offered as the first suggestion (PR #96 review).
+      expect(body.candidates?.[0]).toMatchObject({
+        name: 'Phở Thìn',
+        address: '13 Lò Đúc, Hà Nội',
+      });
     });
 
     it('a body that errors mid-read is a miss, not a 500: the request still answers (review phase-9)', async () => {
@@ -858,7 +887,7 @@ describe('GET /api/geo/resolve — VietMap → Goong → Photon (review #92)', (
       'https://www.google.com/maps/place/Win+Villa+Coffee/data=!4m2!3m1!1s0x0:0x1?q=Win+Villa+Coffee,+%C4%90%C3%A0+L%E1%BA%A1t';
     const m = route(async (url) => {
       if (url.startsWith('https://www.google.com/maps/place/'))
-        return new Response('<html>"!3d11.93801!4d108.45976"</html>', {
+        return new Response('<html>"!1s0x0:0x1!3d11.93801!4d108.45976"</html>', {
           headers: { 'content-type': 'text/html' },
         });
       if (url.includes('vietmap')) await new Promise((r) => setTimeout(r, 50));
@@ -1249,13 +1278,28 @@ describe('GET /api/geo/resolve — VietMap → Goong → Photon (review #92)', (
     expect(body.place).toBeUndefined();
   }, 10_000);
 
+  it('a lone page pin (no place id) loses to a sure text answer (PR #96 review)', async () => {
+    const LINK =
+      'https://www.google.com/maps/place/Win+Villa+Coffee/data=!4m2!3m1!1s0x0:0x1?q=Win+Villa+Coffee,+%C4%90%C3%A0+L%E1%BA%A1t';
+    route(async (url) => {
+      if (url.startsWith('https://www.google.com/maps/place/'))
+        return new Response('<html>"!3d10.77!4d106.7"</html>', {
+          headers: { 'content-type': 'text/html' },
+        });
+      if (url.includes('photon')) return photonHit('Win Villa Coffee', 11.93801, 108.45976);
+      return empty(url);
+    });
+    const body = (await (await resolveWith(geoEnv(), LINK)).json()) as { place?: unknown };
+    expect(body.place).toMatchObject({ lat: 11.93801, lng: 108.45976 });
+  });
+
   it('a link whose page has the pin never sends a billed request', async () => {
     const LINK =
       'https://www.google.com/maps/place/Win+Villa+Coffee/data=!4m2!3m1!1s0x0:0x1?q=Win+Villa+Coffee,+%C4%90%C3%A0+L%E1%BA%A1t';
     const m = route(async (url) => {
       if (url.startsWith('https://www.google.com/maps/place/')) {
         await new Promise((r) => setTimeout(r, 300));
-        return new Response('<html>"!3d11.93801!4d108.45976"</html>', {
+        return new Response('<html>"!1s0x0:0x1!3d11.93801!4d108.45976"</html>', {
           headers: { 'content-type': 'text/html' },
         });
       }

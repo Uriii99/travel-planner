@@ -130,16 +130,28 @@ export function coordsFromPlaceHtml(
   // (same spot to ~10 m) — several distinct pins → null, and the caller's text search runs.
   // Every mention of the id is tried: the first may be a link/meta tag with no pin after it
   // (review phase-9).
-  if (placeId) {
-    for (let at = html.indexOf(placeId); at >= 0; at = html.indexOf(placeId, at + 1)) {
-      const own = /^[^"\]]{0,80}?!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/.exec(
-        html.slice(at + placeId.length, at + placeId.length + 200),
-      );
-      if (own && validLatLng(+own[1]!, +own[2]!)) return { lat: +own[1]!, lng: +own[2]! };
-    }
-  }
+  const own = placeId ? ownPinFromPlaceHtml(html, placeId) : null;
+  if (own) return own;
   const spots = new Set(valid.map((p) => `${p.lat.toFixed(4)},${p.lng.toFixed(4)}`));
   return spots.size === 1 ? valid[0]! : null;
+}
+
+/**
+ * The pin right after the place's own id (`!1s0x…:0x…`) on its page — the only pin that is
+ * surely this place. A lone pin on a page without that anchor may be Google's top hit for
+ * the name, another branch (PR #96 review). Every mention of the id is tried.
+ */
+export function ownPinFromPlaceHtml(
+  html: string,
+  placeId: string,
+): { lat: number; lng: number } | null {
+  for (let at = html.indexOf(placeId); at >= 0; at = html.indexOf(placeId, at + 1)) {
+    const own = /^[^"\]]{0,80}?!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/.exec(
+      html.slice(at + placeId.length, at + placeId.length + 200),
+    );
+    if (own && validLatLng(+own[1]!, +own[2]!)) return { lat: +own[1]!, lng: +own[2]! };
+  }
+  return null;
 }
 
 /** The place's own id in a Google Maps link (`!1s0x…:0x…`), used to find its pin. */

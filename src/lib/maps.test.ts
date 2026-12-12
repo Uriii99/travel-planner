@@ -9,6 +9,7 @@ import {
   isGoogleMapsUrl,
   isShortMapsUrl,
   coordsFromPlaceHtml,
+  ownPinFromPlaceHtml,
   isMapsPageHost,
   placeIdFromGoogleUrl,
   MAX_WAYPOINTS,
@@ -174,6 +175,19 @@ describe('place page pin and place name (issue #2, Google link)', () => {
     expect(placeIdFromGoogleUrl(`https://www.google.com/maps/place/X/data=!4m2!3m1!1s${id}`)).toBe(
       id,
     );
+  });
+
+  it('ownPinFromPlaceHtml: only the pin after the id; a lone pin without it is not "own" (PR #96 review)', () => {
+    const id = '0x317112e1:0xabc123';
+    expect(ownPinFromPlaceHtml(`"!1s${id}!8m2!3d11.93801!4d108.45976"`, id)).toEqual({
+      lat: 11.93801,
+      lng: 108.45976,
+    });
+    expect(ownPinFromPlaceHtml('"!3d11.93801!4d108.45976"', id)).toBeNull();
+    expect(coordsFromPlaceHtml('"!3d11.93801!4d108.45976"', id)).toEqual({
+      lat: 11.93801,
+      lng: 108.45976,
+    });
   });
 
   it('a first mention of the id with no pin after it (link tag) does not hide a later one (review phase-9)', () => {
