@@ -53,6 +53,15 @@ describe('TripHeaderActions (issue #94)', () => {
     expect(onImport).toHaveBeenCalledTimes(1);
   });
 
+  it('choosing an item gives focus back to the trigger (PR #96 review)', () => {
+    const { trigger } = setup();
+    fireEvent.click(trigger);
+    const item = within(screen.getByRole('menu')).getByRole('menuitem', { name: /Xuất Excel/ });
+    item.focus();
+    fireEvent.click(item);
+    expect(document.activeElement).toBe(trigger);
+  });
+
   it('Escape closes the menu and gives focus back to the trigger', () => {
     const { trigger } = setup();
     fireEvent.click(trigger);

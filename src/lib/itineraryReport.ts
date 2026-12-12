@@ -10,6 +10,7 @@ import {
   mergeTimeline,
   type BookingEvent,
 } from '../features/bookings/bookingTimeline';
+import { timeOf } from '../features/bookings/bookingTypes';
 import { CATEGORIES, STATUS_LABEL } from '../features/itinerary/categories';
 import type { Activity, Place, Trip } from '../types/trip';
 import { googleMapsUrl } from './maps';
@@ -59,12 +60,18 @@ function activityRow(dayNo: number, date: string, a: Activity): Row {
 
 function bookingRow(dayNo: number | '', date: string, ev: BookingEvent): Row {
   const b = ev.booking;
+  // A trip (flight, train, bus, other) keeps its arrival: same day → "Giờ kết thúc",
+  // another day → "đến dd/mm hh:mm" in "Thông tin" (PR #96 review).
+  const arrival = ev.kind === 'depart' && b.end ? b.end : '';
+  const sameDay = arrival.slice(0, 10) === b.start.slice(0, 10);
   const info = [
     ev.kind === 'checkin' && b.end
       ? `đến ${ddmm(b.end)}`
       : ev.kind === 'checkout'
         ? `nhận ${ddmm(b.start)}`
-        : '',
+        : arrival && !sameDay
+          ? `đến ${ddmm(arrival)}${timeOf(arrival) ? ` ${timeOf(arrival)}` : ''}`
+          : '',
     b.code ? `Mã ${b.code}` : '',
     movedLink(b.place),
   ]
@@ -74,7 +81,7 @@ function bookingRow(dayNo: number | '', date: string, ev: BookingEvent): Row {
     dayNo,
     ddmmyyyy(date),
     ev.time,
-    '',
+    arrival && sameDay ? timeOf(arrival) : '',
     `Đặt chỗ · ${bookingEventLabel(ev)}`,
     b.title,
     info,

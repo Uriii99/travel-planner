@@ -55,8 +55,10 @@ export default function PickMap({ value, near, onPick, onMove }: Props) {
     if (!value) {
       marker.current?.remove();
       marker.current = null;
+      dragging.current = false; // a drag cut short never sends dragend
       return;
     }
+    const fresh = !marker.current;
     if (!marker.current) {
       const m = new Marker({ element: markerElement(null, 'pick') });
       m.on('dragstart', () => (dragging.current = true));
@@ -74,8 +76,10 @@ export default function PickMap({ value, near, onPick, onMove }: Props) {
     el.classList.toggle('mk-wrap-drag', canMove);
     // A value that lands mid-drag (e.g. the address of the previous drop) must not snap the
     // pin back under the finger; the drop reports the new point anyway (PR #96 review).
+    // A pin made static mid-drag never sends dragend either; a new pin always needs a point.
+    if (!canMove) dragging.current = false;
     marker.current.setDraggable(canMove);
-    if (!dragging.current) marker.current.setLngLat([value.lng, value.lat]);
+    if (fresh || !dragging.current) marker.current.setLngLat([value.lng, value.lat]);
     marker.current.addTo(map);
   }, [map, value, canMove]);
 

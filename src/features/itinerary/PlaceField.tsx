@@ -189,7 +189,8 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
     if (!value) return;
     if (clickOnly) return placeAt(lat, lng);
     reverseAbort.current?.abort();
-    onChange({ ...value, lat, lng, pin: 'moved' });
+    // A link pinned by hand stays 'click': it has no original spot to warn about.
+    onChange({ ...value, lat, lng, pin: value.pin === 'click' ? 'click' : 'moved' });
   };
   const movedNote =
     value?.pin !== 'moved'
@@ -220,6 +221,8 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
         lng,
         ...(link.address ? { address: link.address } : {}),
         mapsUrl: link.url,
+        // The link had no location: its point is the user's click (PR #96 review).
+        pin: 'click',
       });
       link.pinned = true;
       // Like choose(): no stale search text or results when "Đổi địa điểm" reopens it.

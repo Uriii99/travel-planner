@@ -85,8 +85,11 @@ function ActionsMenu({
   const onClose = useCallback(() => setOpen(false), []);
   useMenuKeyboard({ open, onClose, rootRef, triggerRef });
 
+  // The chosen item disappears with the menu: focus goes back to the trigger, which also
+  // shows the export's busy state (PR #96 review).
   const pick = (action: () => void) => {
     setOpen(false);
+    triggerRef.current?.focus();
     action();
   };
 

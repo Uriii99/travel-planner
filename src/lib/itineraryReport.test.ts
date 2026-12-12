@@ -75,6 +75,30 @@ describe('itinerary rows (issue #94)', () => {
     expect(col(bRow, 'Link')).toBe('');
   });
 
+  it('a trip booking keeps its arrival: same day in "Giờ kết thúc", next day in "Thông tin"', () => {
+    let t = createTrip({ name: 'Bay', startDate: '2027-01-15', endDate: '2027-01-16' });
+    t = addBooking(t, {
+      type: 'flight',
+      title: 'VN123',
+      start: '2027-01-15T08:00',
+      end: '2027-01-15T10:15',
+    });
+    t = addBooking(t, {
+      type: 'bus',
+      title: 'Xe đêm',
+      start: '2027-01-15T22:00',
+      end: '2027-01-16T05:30',
+      code: 'AB1',
+    });
+    const rows = itineraryRows(t);
+    const fly = rows.find((r) => col(r, 'Hoạt động') === 'VN123')!;
+    expect(col(fly, 'Giờ bắt đầu')).toBe('08:00');
+    expect(col(fly, 'Giờ kết thúc')).toBe('10:15');
+    const bus = rows.find((r) => col(r, 'Hoạt động') === 'Xe đêm')!;
+    expect(col(bus, 'Giờ kết thúc')).toBe('');
+    expect(col(bus, 'Thông tin')).toBe('đến 16/01 05:30 · Mã AB1');
+  });
+
   it('a link place whose pin was moved says so in "Thông tin" (PR #96 review)', () => {
     let t = createTrip({ name: 'Dời', startDate: '2027-01-15', endDate: '2027-01-15' });
     const place = { name: 'Quán A', lat: 11.9, lng: 108.4, mapsUrl: 'https://maps.app.goo.gl/x' };

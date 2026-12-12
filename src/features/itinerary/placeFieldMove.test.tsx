@@ -225,6 +225,15 @@ describe('a moved pin of a link place (PR #96, option c)', () => {
     expect(await screen.findByText(NOTE)).toBeTruthy();
   });
 
+  it('a link pinned by hand (pin "click") moved again: link kept, no "original spot" note', async () => {
+    render(<Field initial={{ ...SAVED, pin: 'click' }} />);
+    openMap();
+    fireEvent.click(await screen.findByRole('button', { name: 'kéo ghim' }));
+    expect(last()).toEqual({ ...SAVED, lat: 11.938, lng: 108.46, pin: 'click' });
+    expect(reversePlace).not.toHaveBeenCalled();
+    expect(screen.queryByText(NOTE)).toBeNull();
+  });
+
   it('the note is saved with the place: it is there again when the form reopens', () => {
     render(<Field initial={{ ...SAVED, pin: 'moved' }} />);
     expect(screen.getByText(NOTE)).toBeTruthy();

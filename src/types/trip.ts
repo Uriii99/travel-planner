@@ -37,8 +37,9 @@ export type Place = {
   lng: number;
   address?: string;
   mapsUrl?: string;
-  /** How the pin was set (PR #96 review): 'click' = a plain click on the pick map, so a move
-   *  looks the address up again; 'moved' = a searched or linked place whose pin was moved, so
+  /** How the pin was set (PR #96 review): 'click' = a click on the pick map (a plain click,
+   *  so a move looks the address up again; or a link pinned by hand, which keeps its name,
+   *  address and link but has no original spot); 'moved' = a searched or linked place whose pin was moved, so
    *  its address or link may no longer match the point. Absent: untouched. */
   pin?: 'click' | 'moved';
 };

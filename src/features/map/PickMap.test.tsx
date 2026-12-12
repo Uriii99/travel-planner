@@ -131,6 +131,19 @@ describe('PickMap pin (issue #95)', () => {
     expect(m.ll).toEqual([108.5, 12]);
   });
 
+  it('a drag cut short (pin made static or removed) does not freeze the pin (PR #96 review)', async () => {
+    const { rerender } = render(
+      <PickMap value={VALUE} near={null} onPick={() => {}} onMove={() => {}} />,
+    );
+    await waitFor(() => expect(markers).toHaveLength(1));
+    markers[0]!.handlers.dragstart!(); // no dragend follows
+    rerender(<PickMap value={{ lat: 11.95, lng: 108.45 }} near={null} onPick={() => {}} />);
+    expect(markers[0]!.ll).toEqual([108.45, 11.95]);
+    rerender(<PickMap value={null} near={null} onPick={() => {}} />);
+    rerender(<PickMap value={VALUE} near={null} onPick={() => {}} onMove={() => {}} />);
+    expect(markers.at(-1)!.ll).toEqual([108.4, 11.9]);
+  });
+
   it('TC-004: the draggable pin is a 44 px touch target and the page does not scroll under it', () => {
     const css = readFileSync(join(import.meta.dirname, '..', '..', 'index.css'), 'utf8');
     const rule = css.match(/\.mk-wrap-drag\s*\{([^}]*)\}/)?.[1] ?? '';
