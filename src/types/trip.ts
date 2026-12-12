@@ -37,6 +37,10 @@ export type Place = {
   lng: number;
   address?: string;
   mapsUrl?: string;
+  /** How the pin was set (PR #96 review): 'click' = a plain click on the pick map, so a move
+   *  looks the address up again; 'moved' = a searched or linked place whose pin was moved, so
+   *  its address or link may no longer match the point. Absent: untouched. */
+  pin?: 'click' | 'moved';
 };
 
 export type BookingType = 'flight' | 'train' | 'bus' | 'hotel' | 'rental' | 'other';

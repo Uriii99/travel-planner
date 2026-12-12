@@ -87,7 +87,7 @@ describe('moving the pin of a place that exists (issue #95)', () => {
     openMap();
     fireEvent.click(await screen.findByRole('button', { name: 'kéo ghim' }));
     await waitFor(() => expect(calls).toHaveLength(1));
-    expect(last()).toEqual({ ...SAVED, lat: 11.938, lng: 108.46 });
+    expect(last()).toEqual({ ...SAVED, lat: 11.938, lng: 108.46, pin: 'moved' });
   });
 
   it('TC-005: a plain "Chọn trên bản đồ" click near a saved link place keeps name, address and link', async () => {
@@ -95,7 +95,7 @@ describe('moving the pin of a place that exists (issue #95)', () => {
     openMap();
     fireEvent.click(await screen.findByRole('button', { name: 'điểm trên bản đồ' }));
     await waitFor(() => expect(calls).toHaveLength(1));
-    expect(last()).toEqual({ ...SAVED, lat: 11.93712, lng: 108.45921 });
+    expect(last()).toEqual({ ...SAVED, lat: 11.93712, lng: 108.45921, pin: 'moved' });
   });
 
   it('TC-006: a place picked from the search, moved by a click: its address is not replaced', async () => {
@@ -103,7 +103,7 @@ describe('moving the pin of a place that exists (issue #95)', () => {
     openMap();
     fireEvent.click(await screen.findByRole('button', { name: 'điểm trên bản đồ' }));
     await waitFor(() => expect(calls).toHaveLength(1));
-    expect(last()).toEqual({ ...PICKED, lat: 11.93712, lng: 108.45921 });
+    expect(last()).toEqual({ ...PICKED, lat: 11.93712, lng: 108.45921, pin: 'moved' });
     expect(reversePlace).not.toHaveBeenCalled();
   });
 
@@ -111,7 +111,7 @@ describe('moving the pin of a place that exists (issue #95)', () => {
     render(<Field initial={null} />);
     openMap();
     fireEvent.click(await screen.findByRole('button', { name: 'điểm trên bản đồ' }));
-    expect(calls[0]).toEqual({ name: 'Hoạt động', lat: 11.93712, lng: 108.45921 });
+    expect(calls[0]).toEqual({ name: 'Hoạt động', lat: 11.93712, lng: 108.45921, pin: 'click' });
     await waitFor(() => expect(last()).toMatchObject({ address: 'Reverse lookup' }));
     expect(reversePlace).toHaveBeenCalledTimes(1);
   });
@@ -148,7 +148,7 @@ describe('moving a point that is only an earlier click (PR #96 review)', () => {
     rerender(<Field initial={null} title="Ăn trưa" />);
     vi.mocked(reversePlace).mockClear();
     fireEvent.click(screen.getByRole('button', { name: 'kéo ghim' }));
-    expect(last()).toEqual({ name: 'Hoạt động', lat: 11.938, lng: 108.46 });
+    expect(last()).toEqual({ name: 'Hoạt động', lat: 11.938, lng: 108.46, pin: 'click' });
     await waitFor(() => expect(reversePlace).toHaveBeenCalledTimes(1));
   });
 
@@ -156,16 +156,27 @@ describe('moving a point that is only an earlier click (PR #96 review)', () => {
     render(<Field initial={PICKED} title={PICKED.name} />);
     openMap();
     fireEvent.click(await screen.findByRole('button', { name: 'kéo ghim' }));
-    expect(last()).toEqual({ ...PICKED, lat: 11.938, lng: 108.46 });
+    expect(last()).toEqual({ ...PICKED, lat: 11.938, lng: 108.46, pin: 'moved' });
     expect(reversePlace).not.toHaveBeenCalled();
   });
 
-  it('a drag while "Đổi địa điểm" is open makes a new place, like a click there', async () => {
+  it('no drag while "Đổi địa điểm" is open: the old place is not touched', async () => {
     render(<Field initial={SAVED} />);
     fireEvent.click(screen.getByRole('button', { name: 'Đổi địa điểm' }));
     openMap();
     fireEvent.click(await screen.findByRole('button', { name: 'kéo ghim' }));
-    expect(calls[0]).toEqual({ name: 'Hoạt động', lat: 11.938, lng: 108.46 });
+    expect(calls).toHaveLength(0);
+  });
+
+  it('a saved click place, reopened, still gets a fresh address when moved', async () => {
+    render(
+      <Field
+        initial={{ name: 'Ăn trưa', lat: 10.77, lng: 106.7, address: 'Phường X', pin: 'click' }}
+      />,
+    );
+    openMap();
+    fireEvent.click(await screen.findByRole('button', { name: 'kéo ghim' }));
+    expect(last()).toEqual({ name: 'Ăn trưa', lat: 11.938, lng: 108.46, pin: 'click' });
     await waitFor(() => expect(last()).toMatchObject({ address: 'Reverse lookup' }));
   });
 
@@ -192,7 +203,7 @@ describe('moving a point that is only an earlier click (PR #96 review)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'điểm trên bản đồ' }));
     await waitFor(() => expect(last()).toMatchObject({ address: 'Quận 1' }));
     fireEvent.click(screen.getByRole('button', { name: 'kéo ghim' }));
-    expect(last()).toEqual({ name: 'Hoạt động', lat: 11.938, lng: 108.46 });
+    expect(last()).toEqual({ name: 'Hoạt động', lat: 11.938, lng: 108.46, pin: 'click' });
     await waitFor(() => expect(last()).toMatchObject({ address: 'Reverse lookup' }));
     expect(
       await screen.findByText(
@@ -214,11 +225,18 @@ describe('a moved pin of a link place (PR #96, option c)', () => {
     expect(await screen.findByText(NOTE)).toBeTruthy();
   });
 
-  it('no note for a moved place without a link', async () => {
+  it('the note is saved with the place: it is there again when the form reopens', () => {
+    render(<Field initial={{ ...SAVED, pin: 'moved' }} />);
+    expect(screen.getByText(NOTE)).toBeTruthy();
+  });
+
+  it('a searched place moved: the card says its address may not match', async () => {
     render(<Field initial={PICKED} />);
     openMap();
     fireEvent.click(await screen.findByRole('button', { name: 'kéo ghim' }));
-    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(
+      await screen.findByText('Đã dời ghim — địa chỉ có thể không khớp vị trí mới.'),
+    ).toBeTruthy();
     expect(screen.queryByText(NOTE)).toBeNull();
   });
 });

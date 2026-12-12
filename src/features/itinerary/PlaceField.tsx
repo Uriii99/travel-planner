@@ -48,13 +48,6 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
   // Issue #4: once a place is chosen the search box is hidden — it read as a stray second
   // empty field. It comes back after ✕ (no place) or "Đổi địa điểm" on the place card.
   const [changing, setChanging] = useState(false);
-  // The point a plain map click last placed (placeAt). The place is "only a click" while it
-  // still sits there without a link — not judged by its name, which follows the title as the
-  // user types (PR #96 review).
-  const [clickPoint, setClickPoint] = useState<{ lat: number; lng: number } | null>(null);
-  // Where the pin of a place with a Google Maps link was moved to: the link still opens the
-  // original spot, and the card says so while the place sits there (PR #96, owner's option c).
-  const [linkMovedTo, setLinkMovedTo] = useState<{ lat: number; lng: number } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const showSearch = !value || changing;
   const reverseAbort = useRef<AbortController | null>(null);
@@ -186,19 +179,24 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
 
   // A named place (from search or a link) keeps its name, address and link; only its point
   // moves — by a drag or a click on the map (issue #95). A place that is only an earlier
-  // click (fallback name, no link) is placed again, so its address follows the new point
-  // (PR #96 review).
-  const clickOnly =
-    !!value && !value.mapsUrl && value.lat === clickPoint?.lat && value.lng === clickPoint.lng;
+  // click (`pin: 'click'`, saved with the place) is placed again, so its address follows the
+  // new point; a named place is marked `pin: 'moved'` so the card can say what may no longer
+  // match (PR #96 review).
+  const clickOnly = value?.pin === 'click' && !value.mapsUrl;
   const moveTo = (lat: number, lng: number) => {
     if (!value) return;
     if (clickOnly) return placeAt(lat, lng);
     reverseAbort.current?.abort();
-    if (value.mapsUrl) setLinkMovedTo({ lat, lng });
-    onChange({ ...value, lat, lng });
+    onChange({ ...value, lat, lng, pin: 'moved' });
   };
-  const linkMoved =
-    !!value?.mapsUrl && value.lat === linkMovedTo?.lat && value.lng === linkMovedTo.lng;
+  const movedNote =
+    value?.pin !== 'moved'
+      ? null
+      : value.mapsUrl
+        ? 'Đã dời ghim — link Google Maps vẫn mở vị trí gốc.'
+        : value.address
+          ? 'Đã dời ghim — địa chỉ có thể không khớp vị trí mới.'
+          : null;
 
   const pickOnMap = (lat: number, lng: number) => {
     const link = pendingLink.current;
@@ -235,8 +233,7 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
   // A place of its own at the clicked point.
   const placeAt = (lat: number, lng: number) => {
     const name = value && !value.mapsUrl ? value.name : fallbackName;
-    setClickPoint({ lat, lng });
-    onChange({ name, lat, lng });
+    onChange({ name, lat, lng, pin: 'click' });
     // Best effort: fill in the address of the clicked point.
     reverseAbort.current?.abort();
     const controller = new AbortController();
@@ -273,11 +270,7 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
               {value.lat.toFixed(5)}, {value.lng.toFixed(5)}
               {value.mapsUrl ? ' · từ link Google Maps' : ''}
             </div>
-            {linkMoved && (
-              <div className="px-1.5 text-xs text-amber-800">
-                Đã dời ghim — link Google Maps vẫn mở vị trí gốc.
-              </div>
-            )}
+            {movedNote && <div className="px-1.5 text-xs text-amber-800">{movedNote}</div>}
             {!changing && (
               <button
                 type="button"
@@ -464,7 +457,14 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
         <div className="mt-1">
           <SectionBoundary label="bản đồ chọn điểm">
             <Suspense fallback={<div className="h-60 rounded-chip bg-slate-100" />}>
-              <PickMap value={value} near={near} onPick={pickOnMap} onMove={pickOnMap} />
+              <PickMap
+                value={value}
+                near={near}
+                onPick={pickOnMap}
+                // No drag while "Đổi địa điểm" is open: that pin is the old place, and a new
+                // one is chosen by a click or the search (PR #96 review).
+                onMove={changing ? undefined : pickOnMap}
+              />
             </Suspense>
           </SectionBoundary>
           <p className="mt-1 text-xs text-slate-500">
