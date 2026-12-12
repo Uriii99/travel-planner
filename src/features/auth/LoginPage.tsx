@@ -496,9 +496,9 @@ export function LoginPage() {
 }
 
 const FEATURES = [
-  { icon: CalendarClock, label: 'Lịch & Việc Cần Làm' },
-  { icon: WalletCards, label: 'Quản Lý Ngân Sách' },
-  { icon: WifiOff, label: 'Hoạt Động Offline · Nhập Excel/Sheets' },
+  { icon: CalendarClock, label: 'Lịch trình theo ngày' },
+  { icon: WalletCards, label: 'Chi tiêu & tổng kết' },
+  { icon: WifiOff, label: 'Dùng offline · nhập từ Excel, Sheets' },
 ] as const;
 
 function Brand({ large }: { large: boolean }) {
@@ -521,7 +521,7 @@ function Brand({ large }: { large: boolean }) {
       </span>
       <div>
         <h1 className={`font-bold tracking-tight drop-shadow ${large ? 'text-5xl' : 'text-3xl'}`}>
-          Sổ Tay Kế Hoạch
+          Sổ Tay Chuyến Đi
         </h1>
         <p
           className={`mx-auto max-w-md text-white/90 drop-shadow ${large ? 'mt-4 text-lg' : 'mt-1.5 text-sm'}`}

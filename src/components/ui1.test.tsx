@@ -143,13 +143,13 @@ describe('trips list grouped by phase', () => {
   });
 });
 
-describe('login — Sổ Tay Kế Hoạch', () => {
+describe('login — Sổ Tay Chuyến Đi', () => {
   // Phone layout (issue #16): photo full-screen behind the card.
   beforeEach(() => stubMatchMedia(false));
 
   it('brand, pure-CSS scene (no image file), tabs and the switch link', () => {
     render(<LoginPage />);
-    expect(screen.getByRole('heading', { name: 'Sổ Tay Kế Hoạch' })).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Sổ Tay Chuyến Đi' })).toBeDefined();
     // The desk scene is 100% CSS — decorative, aria-hidden, and not a single <img>.
     const scene = document.querySelector('.login-scene')!;
     expect(scene.getAttribute('aria-hidden')).toBe('true');
