@@ -757,10 +757,28 @@ const isMapsPageUrl = (u: string) => {
  * GET a Google Maps page, following redirects by hand so every hop is checked against
  * isMapsPageHost: a redirect to any other host is refused, never fetched.
  */
-async function fetchMapsPage(start: string, signal: AbortSignal): Promise<Response | null> {
-  let url = start;
+/** Google sent the Worker to its cookie-consent page: the place page is not readable here,
+ *  and asking again tomorrow gets the same — a page without a pin, not an outage (PR #96). */
+const PAGE_CONSENT = 'consent';
+const isConsentHost = (u: string) => {
+  try {
+    return /^consent\.google\./.test(new URL(u).hostname);
+  } catch {
+    return false;
+  }
+};
+/** http: on a Maps page host becomes https: (the page guard only fetches https). */
+const httpsUp = (u: string) =>
+  u.startsWith('http://') && isMapsPageUrl(`https://${u.slice(7)}`) ? `https://${u.slice(7)}` : u;
+
+async function fetchMapsPage(
+  start: string,
+  signal: AbortSignal,
+): Promise<Response | null | typeof PAGE_CONSENT> {
+  let url = httpsUp(start);
   // `<`, like followShortLink: at most MAX_REDIRECTS fetches (review phase-9).
   for (let hop = 0; hop < MAX_REDIRECTS; hop++) {
+    if (isConsentHost(url)) return PAGE_CONSENT;
     if (!isMapsPageUrl(url)) return null;
     const res = await fetch(url, {
       redirect: 'manual',
@@ -774,7 +792,7 @@ async function fetchMapsPage(start: string, signal: AbortSignal): Promise<Respon
     await res.body?.cancel().catch(() => {});
     if (!location) return null;
     try {
-      url = new URL(location, url).toString();
+      url = httpsUp(new URL(location, url).toString());
     } catch {
       return null; // a malformed Location header
     }
@@ -782,7 +800,7 @@ async function fetchMapsPage(start: string, signal: AbortSignal): Promise<Respon
   return null;
 }
 
-/** The page was tried but gave no HTML (timeout, refused, consent redirect, error): unlike
+/** The page was tried but gave no HTML (timeout, refused, error): unlike
  *  a page read with no pin, the text answer is then kept a day, not 30 (review phase-9). */
 const PAGE_UNANSWERED = 'unanswered';
 
@@ -801,6 +819,7 @@ async function placeFromPage(
   const signal = budget.signal(PLACE_PAGE_TIMEOUT_MS);
   if (!signal) return PAGE_UNANSWERED;
   const res = await fetchMapsPage(url, signal);
+  if (res === PAGE_CONSENT) return null; // read as "no pin": the text answer stands
   if (!res) return PAGE_UNANSWERED;
   if (!res.ok || !(res.headers.get('content-type') ?? '').includes('text/html')) {
     await res.body?.cancel().catch(() => {});
@@ -1079,7 +1098,9 @@ async function locateByText(
       await Promise.race([pageDone, aborted(AbortSignal.any([stop, vnStop.signal]))]);
       vnShare = until(within(budget, VARIANT_TIMEOUT_MS), vnStop.signal);
     };
-    const askGoong = v.kind === 'name' && !goongAsked;
+    // No town in the link: no source can be sure (confidentMatch needs a town), so the
+    // billed Goong request could only add suggestions VietMap / Photon give too (PR #96).
+    const askGoong = v.kind === 'name' && !goongAsked && towns.length > 0;
     // `strict`: a source whose answer is a lone hit, where "two branches fit" can never show
     // — VietMap always (its top hit only), Goong when it gives one result in the link's town
     // (review #92).
@@ -1336,7 +1357,10 @@ app.get('/geo/resolve', async (c) => {
     // A text guess made while the page went unanswered: one day, so the exact pin gets
     // another try soon (review phase-9). Same when VietMap / Goong were busy or did not
     // answer: tomorrow they may find the place (review #92).
-    const short = miss || page === PAGE_UNANSWERED || !!degraded;
+    // A sure place is final (30 days) even when the page went unanswered: Google often
+    // refuses a Worker, and a daily re-run would spend VietMap / Goong quota on the same
+    // answer (PR #96 review, decided by the owner). Suggestions and misses stay short.
+    const short = !found.place && (miss || page === PAGE_UNANSWERED || !!degraded);
     const ttl = !complete
       ? RESOLVE_PARTIAL_TTL_S
       : short

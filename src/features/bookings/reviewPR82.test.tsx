@@ -384,6 +384,10 @@ describe('review round 4 (PR #82 nits, fixed in PR #90)', () => {
     expect(toast()!.message).toMatch(/^Đã cập nhật khoản chi/);
     toast()!.action!.onClick(); // Đổi sang Thẻ
     expect(useTrips.getState().trips[0]!.expenses[0]!.paymentMethod).toBe('card');
+    // Its "Hoàn tác" undoes the booking edit too, and the toast says so (PR #96 review).
+    expect(toast()!.message).toBe(
+      'Đã đổi khoản chi sang Thẻ · Hoàn tác trả lại cả lần sửa đặt chỗ',
+    );
     toast()!.undo!();
     const back = useTrips.getState().trips[0]!;
     expect(back.expenses[0]!.paymentMethod).toBe('cash');

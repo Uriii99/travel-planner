@@ -923,6 +923,89 @@ describe('GET /api/geo/resolve — VietMap → Goong → Photon (review #92)', (
     }
   });
 
+  const NAMED =
+    'https://www.google.com/maps/place/Win+Villa+Coffee/data=!4m2?q=Win+Villa+Coffee,+%C4%90%C3%A0+L%E1%BA%A1t';
+  const withCache = async (run: (store: Map<string, Response>) => Promise<void>) => {
+    const store = new Map<string, Response>();
+    vi.stubGlobal('caches', {
+      default: {
+        match: async (req: Request) => store.get(req.url)?.clone(),
+        put: async (req: Request, res: Response) => void store.set(req.url, res),
+      },
+    });
+    try {
+      await run(store);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  };
+  const ttl = (store: Map<string, Response>) =>
+    [...store.values()][0]!.headers.get('cache-control');
+
+  it('a sure text answer is kept 30 days even when the Google page went unanswered (PR #96)', async () => {
+    await withCache(async (store) => {
+      route((url) =>
+        url.startsWith('https://www.google.com/maps/place/')
+          ? new Response('busy', { status: 503 })
+          : url.includes('photon')
+            ? photonHit('Win Villa Coffee', 11.93801, 108.45976)
+            : empty(url),
+      );
+      const body = (await (await resolveWith(geoEnv(), NAMED)).json()) as { place?: unknown };
+      expect(body.place).toMatchObject({ lat: 11.93801, lng: 108.45976 });
+      expect(ttl(store)).toBe('public, max-age=2592000');
+    });
+  });
+
+  it('a consent redirect is a page without a pin, not an outage: never fetched (PR #96)', async () => {
+    await withCache(async (store) => {
+      const two = Response.json({
+        features: [
+          {
+            type: 'Feature',
+            geometry: { type: 'Point', coordinates: [108.45976, 11.93801] },
+            properties: { name: 'Win Villa Coffee', city: 'Đà Lạt' },
+          },
+          {
+            type: 'Feature',
+            geometry: { type: 'Point', coordinates: [108.43, 11.95] },
+            properties: { name: 'Win Villa Coffee', city: 'Đà Lạt' },
+          },
+        ],
+      });
+      const m = route((url) =>
+        url.startsWith('https://www.google.com/maps/place/')
+          ? new Response(null, {
+              status: 302,
+              headers: { location: 'https://consent.google.com/ml?continue=x' },
+            })
+          : url.includes('photon')
+            ? two.clone()
+            : empty(url),
+      );
+      const body = (await (await resolveWith(geoEnv(), NAMED)).json()) as {
+        candidates?: unknown[];
+      };
+      expect(body.candidates?.length).toBe(2); // two branches: suggestions, not sure
+      expect(calls(m, 'consent.google')).toHaveLength(0);
+      expect(ttl(store)).toBe('public, max-age=2592000');
+    });
+  });
+
+  it('a link with no town never asks the billed Goong: it could not be sure (PR #96)', async () => {
+    const m = route((url) =>
+      url.startsWith('https://www.google.com/maps/place/')
+        ? new Response('<html>no pin</html>', { headers: { 'content-type': 'text/html' } })
+        : empty(url),
+    );
+    const res = await resolveWith(
+      geoEnv(),
+      'https://www.google.com/maps/place/Ph%E1%BB%9F+Th%C3%ACn/data=!4m2',
+    );
+    expect(calls(m, 'goong')).toHaveLength(0);
+    expect(res.status).toBe(200);
+  });
+
   it('the same place from VietMap and Photon a few metres apart is offered once', async () => {
     const meek = vietmapHit('Meek Home', 'Meek Home, Đà Lạt', 11.94231, 108.43812);
     route((url) =>

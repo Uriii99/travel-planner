@@ -362,7 +362,10 @@ function methodSwitch(
         showToast('Không đổi được — khoản chi đã thay đổi');
         return;
       }
-      showToast(`Đã đổi khoản chi sang ${paymentMethodLabel(to)}`, () => {
+      // Its "Hoàn tác" also undoes the booking edit (withUndo): the toast says so, or a tap
+      // meant for the method alone would silently put the price back too (PR #96 review).
+      const what = `Đã đổi khoản chi sang ${paymentMethodLabel(to)}`;
+      showToast(withUndo ? `${what} · Hoàn tác trả lại cả lần sửa đặt chỗ` : what, () => {
         update((t) =>
           // Same guard as the switch itself: still linked to this booking (review phase-9).
           t.expenses.some(
