@@ -21,7 +21,7 @@ Trạng thái tính đến **12/12/2026**. "Đã phát hành" nghĩa là đã c�
 | 6 | Nâng cấp giao diện: khung thương hiệu teal, thanh tab dưới, luồng nhập trên điện thoại | `v0.6` – `v0.6.4` | Đã phát hành |
 | 7 | Hoàn thiện giao diện: đăng nhập, chọn giờ, hộp thoại, điều khiển phiên, sửa lỗi | `v0.7` – `v0.7.9` | Đã phát hành |
 | 8 | Thiết kế lại giao diện "Hành trình trên bản đồ": token thiết kế, dòng thời gian, màu theo ngày, trợ năng | `v0.8` – `v0.8.12` | Đã phát hành |
-| 9 (bản đồ) | Nâng cấp bản đồ và địa điểm: tra cứu VietMap và Goong, chọn điểm, kéo ghim | `v0.9` – `v0.9.3` | Đã phát hành |
+| 9 (bản đồ) | Nâng cấp bản đồ và địa điểm: tra cứu VietMap và Goong, chọn điểm, kéo ghim | `v0.9` – `v0.9.4` | Đã phát hành |
 | 9 (xuất) | Xuất lịch trình ra Excel, mỗi ngày một màu | `v0.9.2` | Đã phát hành |
 | 9A | Gợi ý lịch trình bằng AI, nhập văn bản không cấu trúc bằng AI | — | Chưa bắt đầu |
 | 9B | Chia tiền nhóm, link chia sẻ, xuất PDF, đính kèm file (R2), đọc chữ từ ảnh (OCR) | — | Chưa bắt đầu |

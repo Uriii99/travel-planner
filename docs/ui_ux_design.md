@@ -4,7 +4,7 @@
 
 This document is the design reference for the Sổ Tay Chuyến Đi interface: principles, visual tokens, components, screens, states and accessibility rules. It describes the product as it is built today. Work that is planned but not done is listed in [§11](#11-open-items). The history of how each part was delivered is kept in [roadmap-history](roadmap-history.md).
 
-**Last updated:** 12 Dec 2026, against release `v0.9.3`.
+**Last updated:** 12 Dec 2026, against release `v0.9.4`.
 
 Related documents: [README](../README.md) · [Roadmap](roadmap.md) · [Architecture](architecture.md) · [Development guide](development.md)
 

@@ -6,6 +6,7 @@ Lịch sử các bản phát hành, bản mới nhất ở trên. Mỗi phiên b
 
 ## v0.9
 
+- **12/12/2026 · v0.9.4** — Câu mô tả ở màn đăng nhập, trang và app nói rõ app làm gì cho chuyến đi: lên kế hoạch, ghi lại đặt chỗ, theo dõi chi tiêu. Rollback về bản cũ không còn báo "Đã cập nhật lên …". Sắp xếp lại tài liệu trong `docs/`, viết lại README, thêm giấy phép GPL-3.0. ([#97](https://github.com/Uriii99/travel-planner/pull/97))
 - **12/12/2026 · v0.9.3** — Đổi tên app thành *Sổ Tay Chuyến Đi*. Chip tính năng ở màn đăng nhập rõ hơn. App xác nhận khi có bản cập nhật: sau khi bản mới tải xong, hiện "Đã cập nhật lên vX.Y.Z" một lần. ([#98](https://github.com/Uriii99/travel-planner/pull/98))
 - **12/12/2026 · v0.9.2** — Form đặt chỗ: nhãn bắt đầu và kết thúc trung tính cho loại "Khác". Kéo ghim địa điểm đã chọn trên bản đồ mà không mất tên, địa chỉ hoặc link. Xuất lịch trình ra Excel (`.xlsx`), mỗi ngày một màu. Tag được tạo trên commit của [#96](https://github.com/Uriii99/travel-planner/pull/96), PR này có `[skip release]`. ([#93](https://github.com/Uriii99/travel-planner/issues/93), [#94](https://github.com/Uriii99/travel-planner/issues/94), [#95](https://github.com/Uriii99/travel-planner/issues/95))
 - **11/12/2026 · v0.9.1** — Link chia sẻ Google Maps được tra cứu qua VietMap và Goong trước, sau đó mới tới Photon. ([#91](https://github.com/Uriii99/travel-planner/issues/91), [#92](https://github.com/Uriii99/travel-planner/pull/92))

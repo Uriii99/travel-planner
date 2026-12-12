@@ -4,7 +4,7 @@
 
 Tài liệu này là tham chiếu thiết kế cho giao diện Sổ Tay Chuyến Đi: nguyên tắc, token màu và chữ, thành phần, màn hình, trạng thái và quy tắc trợ năng. Tài liệu mô tả sản phẩm đúng như đang được xây dựng. Việc đã lên kế hoạch nhưng chưa làm nằm ở [mục 11](#11-việc-còn-mở). Lịch sử từng đợt làm được giữ trong [lịch sử lộ trình](roadmap-history.md).
 
-**Cập nhật lần cuối:** 12/12/2026, theo bản phát hành `v0.9.3`.
+**Cập nhật lần cuối:** 12/12/2026, theo bản phát hành `v0.9.4`.
 
 Tài liệu liên quan: [README](../README.vi.md) · [Lộ trình](roadmap.vi.md) · [Kiến trúc](architecture.vi.md) · [Hướng dẫn phát triển](development.vi.md)
 
