@@ -1,9 +1,9 @@
-# ✈️ Trip Notebook
+# ✈️ Sổ Tay Chuyến Đi
 
 🌐 **Tiếng Việt** · [English](README.md)
 
-**Lên kế hoạch du lịch trên laptop, theo dõi hành trình trên điện thoại.**
-Lịch trình theo ngày, bản đồ, đặt chỗ, chi phí và hành lý — một nơi thay cho Sheets + Google Maps + ghi chú rời rạc.
+**Lên kế hoạch, theo dõi hành trình, mọi thứ cho chuyến đi nằm trong một nơi.**
+Lịch trình theo ngày, bản đồ, đặt chỗ, chi phí và hành lý — thay cho Sheets + Google Maps + ghi chú rời rạc.
 Dữ liệu tự đồng bộ, vẫn xem và sửa được khi mất mạng.
 
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
@@ -48,6 +48,7 @@ Dữ liệu tự đồng bộ, vẫn xem và sửa được khi mất mạng.
 - **Trạng thái:** Chưa đi · Đã đi · Bỏ qua; dời nhanh hoạt động bị bỏ sang ngày khác.
 - **Nhật ký:** ghi cảm nhận sau mỗi điểm đến.
 - **Offline:** cài như app (PWA), xem và sửa khi mất mạng, tự đồng bộ khi có mạng.
+- **Cập nhật:** sau khi app được cập nhật, hiện thông báo "Đã cập nhật lên vX.Y.Z" một lần.
 
 ### 💸 Chi tiêu
 - **Nhập nhanh:** gõ `50k`, `1tr2`, `1.5tr` → tự đổi thành số.

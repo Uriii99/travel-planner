@@ -1,9 +1,9 @@
-# ✈️ Trip Notebook
+# ✈️ Sổ Tay Chuyến Đi (Trip Notebook)
 
 🌐 **English** · [Tiếng Việt](README.vi.md)
 
-**Plan your trip on a laptop, follow it on your phone.**
-Day-by-day itinerary, maps, bookings, expenses and packing — one place instead of Sheets + Google Maps + scattered notes.
+**Plan your trip, follow it on the road — everything for the journey in one place.**
+Day-by-day itinerary, maps, bookings, expenses and packing — instead of Sheets + Google Maps + scattered notes.
 Data syncs automatically and stays viewable and editable when you're offline.
 
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
@@ -48,6 +48,7 @@ Data syncs automatically and stays viewable and editable when you're offline.
 - **Status:** Not yet · Done · Skipped; quickly move a skipped activity to another day.
 - **Journal:** a note about each place you visit.
 - **Offline:** install as an app (PWA); view and edit without a connection, and sync when you're back online.
+- **Updates:** after the app updates, it shows "Đã cập nhật lên vX.Y.Z" once.
 
 ### 💸 Expenses
 - **Quick entry:** type `50k`, `1tr2`, `1.5tr` and it becomes a number.
