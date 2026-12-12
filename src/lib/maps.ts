@@ -10,6 +10,11 @@ const coords = (p: Pick<Place, 'lat' | 'lng'>) => `${p.lat},${p.lng}`;
  *  original spot, not the point on our map (PR #96, owner's option c). */
 export const opensOriginalSpot = (p: Place): boolean => !!p.mapsUrl && p.pin === 'moved';
 
+/** A Google Maps URL for the pin itself: a moved link place is opened at its moved point
+ *  (by coordinates), not at Google's original spot (PR #96 review). */
+export const pinMapsUrl = (p: Place): string =>
+  googleMapsUrl(opensOriginalSpot(p) ? { ...p, mapsUrl: undefined } : p);
+
 /** Text of a "Google Maps" link to a place: says when it opens the original spot. */
 export const googleMapsLabel = (p: Place): string =>
   opensOriginalSpot(p) ? 'Google Maps (vị trí gốc)' : 'Google Maps';
@@ -38,7 +43,8 @@ export function directionsUrl(place: Place): string {
 export function dayRouteUrls(places: Place[]): string[] {
   const pts = places.filter(hasCoords);
   if (pts.length === 0) return [];
-  if (pts.length === 1) return [googleMapsUrl(pts[0]!)];
+  // One place: the pin itself, like the multi-stop route (coordinates) — PR #96 review.
+  if (pts.length === 1) return [pinMapsUrl(pts[0]!)];
   const perLink = MAX_WAYPOINTS + 2;
   const urls: string[] = [];
   for (let i = 0; i < pts.length - 1; i += perLink - 1) {

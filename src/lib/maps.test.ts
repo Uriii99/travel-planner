@@ -6,6 +6,7 @@ import {
   googleMapsLabel,
   googleMapsUrl,
   opensOriginalSpot,
+  pinMapsUrl,
   isGoogleMapsUrl,
   isShortMapsUrl,
   coordsFromPlaceHtml,
@@ -18,6 +19,17 @@ import {
 } from './maps';
 
 const p = (lat: number, lng: number, name = 'P'): Place => ({ name, lat, lng });
+
+describe('pinMapsUrl / one-place day route (PR #96 review)', () => {
+  const link = { ...p(11.9, 108.4), mapsUrl: 'https://maps.app.goo.gl/x' };
+  it('a moved link place opens its moved point; any other place opens as before', () => {
+    const at = 'https://www.google.com/maps/search/?api=1&query=11.9%2C108.4';
+    expect(pinMapsUrl({ ...link, pin: 'moved' })).toBe(at);
+    expect(dayRouteUrls([{ ...link, pin: 'moved' }])).toEqual([at]);
+    expect(pinMapsUrl(link)).toBe(link.mapsUrl);
+    expect(dayRouteUrls([link])).toEqual([link.mapsUrl]);
+  });
+});
 
 describe('a moved link place (PR #96, option c)', () => {
   const link = { ...p(11.9, 108.4), mapsUrl: 'https://maps.app.goo.gl/x' };

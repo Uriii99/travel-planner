@@ -12,8 +12,8 @@ import {
 } from '../features/bookings/bookingTimeline';
 import { timeOf } from '../features/bookings/bookingTypes';
 import { CATEGORIES, STATUS_LABEL } from '../features/itinerary/categories';
-import type { Activity, Place, Trip } from '../types/trip';
-import { googleMapsUrl, opensOriginalSpot } from './maps';
+import type { Activity, Trip } from '../types/trip';
+import { pinMapsUrl } from './maps';
 import { formatVnd } from './money';
 import { bookingDates, isOutsideTrip } from './tripRange';
 
@@ -37,9 +37,6 @@ type Row = (string | number)[];
 
 const ddmmyyyy = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
 const ddmm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
-/** A link place whose pin was moved: the Link column still opens Google's original spot. */
-const MOVED_LINK = 'Đã dời ghim — link mở vị trí gốc';
-const movedLink = (p: Place | undefined) => (p && opensOriginalSpot(p) ? MOVED_LINK : '');
 
 function activityRow(dayNo: number, date: string, a: Activity): Row {
   return [
@@ -49,13 +46,15 @@ function activityRow(dayNo: number, date: string, a: Activity): Row {
     a.endTime ?? '',
     `Hoạt động · ${CATEGORIES[a.category].label}`,
     a.title,
-    movedLink(a.place),
+    '',
     a.place?.name ?? '',
     a.place?.address ?? '',
     a.plannedCost ?? '',
     STATUS_LABEL[a.status],
     a.note ?? '',
-    a.place ? googleMapsUrl(a.place) : '',
+    // The pin's own spot: a moved link place is exported at its moved point, so re-importing
+    // the file pins it there, not at Google's original spot (PR #96 review).
+    a.place ? pinMapsUrl(a.place) : '',
   ];
 }
 
@@ -78,7 +77,6 @@ function bookingRow(dayNo: number | '', date: string, ev: BookingEvent): Row {
     // The price goes in "Thông tin" (not read by the importer), not "Chi phí": re-importing
     // the file must not add the booking's price again as an activity cost (PR #96 review).
     cost ? `Giá ${formatVnd(cost)}` : '',
-    movedLink(b.place),
   ]
     .filter(Boolean)
     .join(' · ');
@@ -95,7 +93,7 @@ function bookingRow(dayNo: number | '', date: string, ev: BookingEvent): Row {
     '',
     'Đã đặt',
     b.note ?? '',
-    b.place ? googleMapsUrl(b.place) : '',
+    b.place ? pinMapsUrl(b.place) : '',
   ];
 }
 

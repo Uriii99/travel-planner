@@ -116,7 +116,7 @@ describe('itinerary rows (issue #94)', () => {
     expect(col(bus, 'Thông tin')).toBe('đến 16/01 05:30 · Mã AB1');
   });
 
-  it('a link place whose pin was moved says so in "Thông tin" (PR #96 review)', () => {
+  it('a moved link place is exported at its moved point; an unmoved one keeps its link (PR #96 review)', () => {
     let t = createTrip({ name: 'Dời', startDate: '2027-01-15', endDate: '2027-01-15' });
     const place = { name: 'Quán A', lat: 11.9, lng: 108.4, mapsUrl: 'https://maps.app.goo.gl/x' };
     t = addActivity(t, t.days[0]!.id, {
@@ -132,18 +132,15 @@ describe('itinerary rows (issue #94)', () => {
       place,
     } as never);
     const rows = itineraryRows(t);
-    expect(
-      col(
-        rows.find((r) => col(r, 'Hoạt động') === 'Ăn')!,
-        'Thông tin',
-      ),
-    ).toBe('Đã dời ghim — link mở vị trí gốc');
+    const moved = rows.find((r) => col(r, 'Hoạt động') === 'Ăn')!;
+    expect(col(moved, 'Link')).toBe('https://www.google.com/maps/search/?api=1&query=11.9%2C108.4');
+    expect(col(moved, 'Thông tin')).toBe('');
     expect(
       col(
         rows.find((r) => col(r, 'Hoạt động') === 'Uống')!,
-        'Thông tin',
+        'Link',
       ),
-    ).toBe('');
+    ).toBe(place.mapsUrl);
   });
 
   it('TC-007: the headers are read back by the importer into the same fields', () => {
