@@ -11,6 +11,8 @@ import {
 
 type AuthStatus = 'unknown' | 'authed' | 'guest';
 
+let checkInFlight: Promise<void> | null = null;
+
 type AuthState = {
   status: AuthStatus;
   user: AuthUser | null;
@@ -84,8 +86,9 @@ async function wipeLocalData(): Promise<void> {
   // First: other open tabs of this account stop writing (and reload) before the delete.
   markLocalDataWiped();
   try {
-    const { FEEDBACK_DRAFT_KEY } = await import('../lib/feedback');
-    localStorage.removeItem(FEEDBACK_DRAFT_KEY);
+    // = FEEDBACK_DRAFT_KEY (lib/feedback), named here like the keys below: no import of
+    // the feedback module just for its name.
+    localStorage.removeItem(storageKey('travel-planner:feedback-draft'));
   } catch {
     /* private mode */
   }
@@ -115,54 +118,59 @@ export const useAuth = create<AuthState>()((set, get) => ({
   user: null,
   unreachable: false,
   serverError: false,
-  check: async () => {
-    try {
-      const { user } = await api.me();
-      const pinned = cachedUserId();
-      if (pinned && pinned !== user.id) {
-        // The cookie belongs to a DIFFERENT account than this page-load's namespace
-        // (another tab signed out and into another account). Continuing would push this
-        // namespace's data into the wrong account — reload onto the right namespace first.
-        setCachedUser(user.id, user.username);
-        if (typeof location !== 'undefined') location.reload();
-        return;
-      }
-      setCachedUser(user.id, user.username);
-      set({ status: 'authed', user, unreachable: false, serverError: false });
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        // Not remembered (S2): the browser-session cookie is gone — forget the account pin
-        // too. IndexedDB is NOT wiped: unsynced work must survive until the next sign-in
-        // sends it ("Thoát và xóa dữ liệu" is the explicit wipe).
-        if (isEphemeralUser()) clearCachedUser();
-        set({ status: 'guest', user: null, unreachable: false, serverError: false });
-      } else if (isNetworkError(err)) {
-        // Offline-open (review 1.4): the whole point of the app is working without signal.
-        // With a cached user, enter an offline-authed session — local IndexedDB data is
-        // fully usable, sync simply waits for the network. Without one, nothing local
-        // belongs to anybody, so the login screen is correct.
-        // Not remembered (S2): never open the device data without the server's word —
-        // the login screen, which says a connection is needed.
-        const id = isEphemeralUser() ? null : cachedUserId();
-        if (id && get().status !== 'authed') {
-          set({
-            status: 'authed',
-            user: { id, username: cachedUsername() ?? '?' },
-            unreachable: true,
-            serverError: false,
-          });
-        } else {
-          // Already inside the app: a network blip never signs anybody out.
-          const keep = id || get().status === 'authed';
-          set({ unreachable: true, serverError: false, ...(keep ? {} : { status: 'guest' }) });
+  // One /me at a time: App and the error screen may both ask (issue #99 review) — a
+  // second caller shares the answer instead of running its side effects twice.
+  check: () =>
+    (checkInFlight ??= (async () => {
+      try {
+        const { user } = await api.me();
+        const pinned = cachedUserId();
+        if (pinned && pinned !== user.id) {
+          // The cookie belongs to a DIFFERENT account than this page-load's namespace
+          // (another tab signed out and into another account). Continuing would push this
+          // namespace's data into the wrong account — reload onto the right namespace first.
+          setCachedUser(user.id, user.username);
+          if (typeof location !== 'undefined') location.reload();
+          return;
         }
-      } else {
-        // 5xx or anything unexpected (review 1.10): say so and offer a retry instead of
-        // silently degrading to the login screen.
-        set({ serverError: true, unreachable: false });
+        setCachedUser(user.id, user.username);
+        set({ status: 'authed', user, unreachable: false, serverError: false });
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          // Not remembered (S2): the browser-session cookie is gone — forget the account pin
+          // too. IndexedDB is NOT wiped: unsynced work must survive until the next sign-in
+          // sends it ("Thoát và xóa dữ liệu" is the explicit wipe).
+          if (isEphemeralUser()) clearCachedUser();
+          set({ status: 'guest', user: null, unreachable: false, serverError: false });
+        } else if (isNetworkError(err)) {
+          // Offline-open (review 1.4): the whole point of the app is working without signal.
+          // With a cached user, enter an offline-authed session — local IndexedDB data is
+          // fully usable, sync simply waits for the network. Without one, nothing local
+          // belongs to anybody, so the login screen is correct.
+          // Not remembered (S2): never open the device data without the server's word —
+          // the login screen, which says a connection is needed.
+          const id = isEphemeralUser() ? null : cachedUserId();
+          if (id && get().status !== 'authed') {
+            set({
+              status: 'authed',
+              user: { id, username: cachedUsername() ?? '?' },
+              unreachable: true,
+              serverError: false,
+            });
+          } else {
+            // Already inside the app: a network blip never signs anybody out.
+            const keep = id || get().status === 'authed';
+            set({ unreachable: true, serverError: false, ...(keep ? {} : { status: 'guest' }) });
+          }
+        } else {
+          // 5xx or anything unexpected (review 1.10): say so and offer a retry instead of
+          // silently degrading to the login screen.
+          set({ serverError: true, unreachable: false });
+        }
       }
-    }
-  },
+    })().finally(() => {
+      checkInFlight = null;
+    })),
   login: async (username, password, remember = true) => {
     try {
       const { user } = await api.login(username, password, remember);

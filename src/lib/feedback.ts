@@ -1,5 +1,6 @@
 import { FEEDBACK_MAX_ERRORS, type FeedbackTech } from '../types/feedbackSchema';
 import { isStandalone } from './standalone';
+import { matchRoute } from './router';
 import { localDataWiped, storageKey } from './userKey';
 
 /**
@@ -26,18 +27,33 @@ const redact = (msg: string): string =>
       /^[A-Za-z_$][\w$]*$/.test(inner) ? q : `${pre}'…'`,
     );
 
+/** A thrown non-Error: an object with a string message (a library's {code, message})
+ *  keeps it and its name; anything else is just its text. */
+function asError(err: unknown): Error {
+  const o = err as { message?: unknown; name?: unknown } | null;
+  if (typeof o === 'object' && o !== null && typeof o.message === 'string') {
+    const e = new Error(o.message);
+    if (typeof o.name === 'string' && o.name) e.name = o.name;
+    return e;
+  }
+  return new Error(String(err));
+}
+
 /** "TypeError: x is undefined · at foo (bar.js:1:2)" — name, message and the first frame.
  *  Never throws: the error screen calls it, and nothing above that screen catches. */
 export function errorLine(err: unknown): string {
   try {
-    const e = err instanceof Error ? err : new Error(String(err));
+    const e = err instanceof Error ? err : asError(err);
     const message = String(e.message);
-    // Chrome's stack starts with the whole (maybe multi-line) message: search after it,
-    // so a message line that looks like a frame is never sent unredacted.
-    const header = message ? `${e.name}: ${message}` : String(e.name);
     // A thrown string has no stack of its own: the one made here would point at this file.
     const stack = err instanceof Error ? String(e.stack ?? '') : '';
-    const frames = stack.startsWith(header) ? stack.slice(header.length) : stack;
+    // Chrome's stack starts with the whole (maybe multi-line) message — under the name the
+    // error had when created, which a subclass may change later. When the message starts
+    // on the first line, search after it, so a message line that looks like a frame is
+    // never sent unredacted.
+    const at = message ? stack.indexOf(message) : -1;
+    const header = at >= 0 && !stack.slice(0, at).includes('\n');
+    const frames = header ? stack.slice(at + message.length) : stack;
     const frame = frames
       .split('\n')
       .map((l) => l.trim())
@@ -63,9 +79,14 @@ export function captureErrors(): void {
   window.addEventListener('unhandledrejection', (e) => logError(e.reason));
 }
 
-/** "/trip/abc123" → "/trip/…": the path says which screen, never which trip. */
-export const maskRoute = (pathname: string): string =>
-  pathname.replace(/^\/trip\/[^/]+/, '/trip/…');
+/** Which screen, never which trip: "/", "/trip/…", or "(trang không tồn tại)" — a mistyped
+ *  or old link is not echoed back. */
+export function maskRoute(pathname: string): string {
+  const route = matchRoute(pathname);
+  if (route.name === 'trips') return '/';
+  if (route.name === 'trip') return '/trip/…';
+  return '(trang không tồn tại)';
+}
 
 export function techInfo(sync: string, online: boolean): FeedbackTech {
   return {

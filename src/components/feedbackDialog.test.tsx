@@ -197,6 +197,15 @@ describe('FeedbackDialog', () => {
     expect(screen.getByRole('alert').textContent).toMatch(/Chưa gửi được/);
   });
 
+  it('401, then /me fails: "try later", never "sign in again" (nothing to sign in to)', async () => {
+    vi.spyOn(api, 'sendFeedback').mockRejectedValue(new ApiError(401, 'Unauthorized'));
+    vi.spyOn(api, 'me').mockRejectedValue(new ApiError(503, 'Unavailable'));
+    openDialog();
+    fireEvent.change(field(), { target: { value: 'x' } });
+    await act(async () => fireEvent.click(sendBtn()));
+    expect(screen.getByRole('alert').textContent).toMatch(/Chưa gửi được/);
+  });
+
   it('401, then the session check itself fails: no resend, no sign-out', async () => {
     const call = vi.spyOn(api, 'sendFeedback').mockRejectedValue(new ApiError(401, 'Unauthorized'));
     vi.spyOn(api, 'me').mockRejectedValue(new TypeError('Failed to fetch'));
@@ -300,15 +309,24 @@ describe('error screen entry', () => {
     expect(screen.queryByRole('button', { name: 'Báo lỗi này' })).toBeNull();
   });
 
-  it('a crash while sign-in is still pending: the button appears once it resolves', () => {
+  it('a crash while sign-in is still pending: one /me for both, the button once it answers', async () => {
     useAuth.setState({ status: 'unknown', user: null });
-    vi.spyOn(api, 'me').mockReturnValue(new Promise(() => {})); // App's own check in flight
+    let answer!: (v: { user: { id: string; username: string } }) => void;
+    const me = vi.spyOn(api, 'me').mockReturnValue(new Promise((r) => (answer = r)));
+    void useAuth.getState().check(); // App's own check, still waiting
     crash();
     expect(screen.queryByRole('button', { name: 'Báo lỗi này' })).toBeNull();
-    act(() => {
-      useAuth.setState({ status: 'authed', user: { id: 'u1', username: 'bob' } });
-    });
+    expect(me).toHaveBeenCalledTimes(1); // the error screen shares it, no second /me
+    await act(async () => answer({ user: { id: 'u1', username: 'bob' } }));
     expect(screen.getByRole('button', { name: 'Báo lỗi này' })).toBeDefined();
+  });
+
+  it('after sending from the error screen, focus lands on the thanks, not on the page', async () => {
+    vi.spyOn(api, 'sendFeedback').mockResolvedValue({ ok: true });
+    crash();
+    fireEvent.click(screen.getByRole('button', { name: 'Báo lỗi này' }));
+    await act(async () => fireEvent.click(sendBtn()));
+    expect(document.activeElement).toBe(screen.getByText('Đã gửi báo cáo, cảm ơn bạn!'));
   });
 
   it('session gone while reporting from the error screen: the dialog stays and says why', async () => {
@@ -396,9 +414,11 @@ describe('error screen entry', () => {
 });
 
 describe('feedback helpers', () => {
-  it('maskRoute hides the trip id only', () => {
+  it('maskRoute says which screen, never which trip — mistyped links included', () => {
     expect(maskRoute('/trip/abc-123')).toBe('/trip/…');
     expect(maskRoute('/')).toBe('/');
+    expect(maskRoute('//trip/Da-Lat-cuoi-tuan')).toBe('(trang không tồn tại)');
+    expect(maskRoute('/trips/ten-chuyen-di')).toBe('(trang không tồn tại)');
   });
 
   it('errorLine: a real frame, never the header line even with an "@" in the message', () => {
@@ -423,6 +443,23 @@ describe('feedback helpers', () => {
     const plain = new Error("Couldn't load");
     plain.stack = '';
     expect(errorLine(plain)).toBe("Error: Couldn't load");
+  });
+
+  it('errorLine: a subclass renamed after super() still has its message skipped (Chrome)', () => {
+    class AppErr extends Error {
+      constructor(m: string) {
+        super(m);
+        this.name = 'AppErr';
+      }
+    }
+    const e = new AppErr('Lỗi lưu\nat Hà Nội cùng gia đình');
+    e.stack = 'Error: Lỗi lưu\nat Hà Nội cùng gia đình\n    at save (app.js:9:1)';
+    expect(errorLine(e)).toBe('AppErr: Lỗi lưu\nat Hà Nội cùng gia đình · at save (app.js:9:1)');
+  });
+
+  it('errorLine: a thrown {code, message} object keeps its message', () => {
+    expect(errorLine({ code: 'E1', message: 'quota exceeded' })).toBe('Error: quota exceeded');
+    expect(errorLine({ name: 'QuotaError', message: 'full' })).toBe('QuotaError: full');
   });
 
   it('errorLine: a thrown string gets no frame pointing into this module', () => {

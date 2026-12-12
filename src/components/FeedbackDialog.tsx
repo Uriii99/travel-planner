@@ -31,13 +31,14 @@ const TYPES = [
   { key: 'idea', label: 'Góp ý', Icon: Lightbulb },
 ] as const;
 
-function sendErrorText(err: unknown, fromCrash: boolean, retried: boolean): string {
+function sendErrorText(err: unknown, fromCrash: boolean, expired: boolean): string {
   // The error screen keeps no draft: the text lives only while the dialog is open.
   const kept = fromCrash ? '' : ' Nội dung vẫn được giữ.';
   if (isNetworkError(err)) return 'Không kết nối được — kiểm tra mạng rồi thử lại.';
-  // A 401 again right after /me said the session is fine: not "sign in again" (there is
-  // nothing to sign in to) — the generic "try later" below.
-  if (err instanceof ApiError && err.status === 401 && !retried)
+  // "Sign in again" only when /me confirmed it (the app now shows the sign-in screen), or
+  // from the error screen, which never asks. Otherwise — /me failed, or said the session is
+  // fine — there is nothing to sign in to: the generic "try later" below.
+  if (err instanceof ApiError && err.status === 401 && (fromCrash || expired))
     return fromCrash
       ? 'Phiên đăng nhập đã hết — bấm Tải lại, đăng nhập rồi báo lại lỗi này.'
       : 'Phiên đăng nhập đã hết — đăng nhập lại để gửi. Nội dung vẫn được giữ.';
@@ -134,13 +135,15 @@ export function FeedbackDialog({ onClose, onSent, crash }: Props) {
       // 401 goes to auth like every other one: an expired session shows the sign-in screen
       // (the draft is kept); a cookie another tab just rotated gets one more try. Not from
       // the error screen: the crashed app has no sign-in screen to show — the message says.
+      let expired = false;
       if (err instanceof ApiError && err.status === 401 && !retried && !fromCrash) {
         // Only 'ok' (another tab just rotated the cookie) is worth sending again.
         const session = await useAuth.getState().checkSession();
         if (session === 'ok') return send(true);
-        if (session === 'expired') useAuth.getState().expire();
+        expired = session === 'expired';
+        if (expired) useAuth.getState().expire();
       }
-      setSendError(sendErrorText(err, fromCrash, retried));
+      setSendError(sendErrorText(err, fromCrash, expired));
       setSending(false);
     }
   };

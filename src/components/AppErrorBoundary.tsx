@@ -25,7 +25,13 @@ function CrashReport({ error }: { error: unknown }) {
   const [reported, setReported] = useState(false);
   if (reported)
     return (
-      <p role="status" className="text-sm text-slate-600">
+      // The button that opened the dialog is gone: focus lands here, not on <body>.
+      <p
+        role="status"
+        tabIndex={-1}
+        ref={(el) => el?.focus()}
+        className="text-sm text-slate-600 outline-none"
+      >
         Đã gửi báo cáo, cảm ơn bạn!
       </p>
     );
