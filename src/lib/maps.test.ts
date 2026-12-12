@@ -27,6 +27,8 @@ describe('pinMapsUrl / one-place day route (PR #96 review)', () => {
     expect(pinMapsUrl({ ...link, pin: 'moved' })).toBe(at);
     expect(dayRouteUrls([{ ...link, pin: 'moved' }])).toEqual([at]);
     expect(pinMapsUrl(link)).toBe(link.mapsUrl);
+    // A link pinned by hand (could not be located): its pin, by coordinates.
+    expect(pinMapsUrl({ ...link, pin: 'click' })).toBe(at);
     expect(dayRouteUrls([link])).toEqual([link.mapsUrl]);
   });
 });
@@ -196,6 +198,11 @@ describe('place page pin and place name (issue #2, Google link)', () => {
       lng: 108.45976,
     });
     expect(ownPinFromPlaceHtml('"!3d11.93801!4d108.45976"', id)).toBeNull();
+    // Hex case may differ between the link and the page.
+    expect(ownPinFromPlaceHtml(`"!1s${id}!8m2!3d11.93801!4d108.45976"`, id.toUpperCase())).toEqual({
+      lat: 11.93801,
+      lng: 108.45976,
+    });
     expect(coordsFromPlaceHtml('"!3d11.93801!4d108.45976"', id)).toEqual({
       lat: 11.93801,
       lng: 108.45976,

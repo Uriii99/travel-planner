@@ -757,8 +757,8 @@ const isMapsPageUrl = (u: string) => {
  * GET a Google Maps page, following redirects by hand so every hop is checked against
  * isMapsPageHost: a redirect to any other host is refused, never fetched.
  */
-/** Google sent the Worker to its cookie-consent page: the place page is not readable here,
- *  and asking again tomorrow gets the same — a page without a pin, not an outage (PR #96). */
+/** Google sent the Worker to its cookie-consent page: the place page is not readable here
+ *  (often only from this colo, for now) — the consent page itself is never fetched (PR #96). */
 const PAGE_CONSENT = 'consent';
 const isConsentHost = (u: string) => {
   try {
@@ -819,7 +819,9 @@ async function placeFromPage(
   const signal = budget.signal(PLACE_PAGE_TIMEOUT_MS);
   if (!signal) return PAGE_UNANSWERED;
   const res = await fetchMapsPage(url, signal);
-  if (res === PAGE_CONSENT) return null; // read as "no pin": the text answer stands
+  // Consent depends on the colo and its cookies, so it is often passing: like an unanswered
+  // page (a non-sure answer kept a day), but never fetched (PR #96 review).
+  if (res === PAGE_CONSENT) return PAGE_UNANSWERED;
   if (!res) return PAGE_UNANSWERED;
   if (!res.ok || !(res.headers.get('content-type') ?? '').includes('text/html')) {
     await res.body?.cancel().catch(() => {});
@@ -862,7 +864,19 @@ function withLonePin(
   pin: Place,
   text: Awaited<ReturnType<typeof locateByText>>,
 ): Awaited<ReturnType<typeof locateByText>> {
-  if (text.found.place) return text;
+  // A sure text answer far from the page's pin may be another branch: then both are only
+  // offered, the page's pin first (PR #96 review).
+  const sure = text.found.place;
+  if (sure && metresApart(sure, pin) <= SAME_SPOT_M) return text;
+  if (sure)
+    return {
+      ...text,
+      found: {
+        query: text.found.query ?? pin.name,
+        address: pin.address ?? '',
+        candidates: [pin, sure],
+      },
+    };
   const others = (text.found.candidates ?? []).filter((c) => metresApart(c, pin) > SAME_SPOT_M);
   return {
     ...text,
@@ -1293,7 +1307,9 @@ const RESOLVE_PARTIAL_TTL_S = 10 * 60;
  */
 // v5: VietMap and Goong answer before Photon (issue #91); an older answer may be worse.
 // v6: a lone page pin without the place's id is a suggestion, no longer the place (PR #96).
-const RESOLVE_CACHE_VERSION = 'v6';
+// v7: a sure text answer far from a lone page pin is a suggestion; the page id is matched
+// ignoring case (PR #96).
+const RESOLVE_CACHE_VERSION = 'v7';
 const resolveCacheKey = (url: string) =>
   new Request(`https://geo-resolve.invalid/${RESOLVE_CACHE_VERSION}?u=${encodeURIComponent(url)}`);
 

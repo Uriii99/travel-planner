@@ -10,10 +10,11 @@ const coords = (p: Pick<Place, 'lat' | 'lng'>) => `${p.lat},${p.lng}`;
  *  original spot, not the point on our map (PR #96, owner's option c). */
 export const opensOriginalSpot = (p: Place): boolean => !!p.mapsUrl && p.pin === 'moved';
 
-/** A Google Maps URL for the pin itself: a moved link place is opened at its moved point
- *  (by coordinates), not at Google's original spot (PR #96 review). */
+/** A Google Maps URL for the pin itself: a link place whose pin was set or moved on our map
+ *  (`pin` 'moved', or 'click' = pinned by hand, the link could not be located) is opened at
+ *  that point by coordinates, not by its Google link (PR #96 review). */
 export const pinMapsUrl = (p: Place): string =>
-  googleMapsUrl(opensOriginalSpot(p) ? { ...p, mapsUrl: undefined } : p);
+  googleMapsUrl(p.mapsUrl && p.pin ? { ...p, mapsUrl: undefined } : p);
 
 /** Text of a "Google Maps" link to a place: says when it opens the original spot. */
 export const googleMapsLabel = (p: Place): string =>
@@ -151,9 +152,12 @@ export function ownPinFromPlaceHtml(
   html: string,
   placeId: string,
 ): { lat: number; lng: number } | null {
-  for (let at = html.indexOf(placeId); at >= 0; at = html.indexOf(placeId, at + 1)) {
+  // Hex case may differ between the link and the page (PR #96 review): matched ignoring case.
+  const id = new RegExp(placeId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+  for (const m of html.matchAll(id)) {
+    const end = m.index + m[0].length;
     const own = /^[^"\]]{0,80}?!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/.exec(
-      html.slice(at + placeId.length, at + placeId.length + 200),
+      html.slice(end, end + 200),
     );
     if (own && validLatLng(+own[1]!, +own[2]!)) return { lat: +own[1]!, lng: +own[2]! };
   }

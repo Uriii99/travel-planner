@@ -46,7 +46,9 @@ function activityRow(dayNo: number, date: string, a: Activity): Row {
     a.endTime ?? '',
     `Hoạt động · ${CATEGORIES[a.category].label}`,
     a.title,
-    '',
+    // The activity's own link (a ticket page…) goes in "Link" when there is no place;
+    // next to a place it is kept here, as the Link column holds the place (PR #96 review).
+    a.place && a.link ? `Link: ${a.link}` : '',
     a.place?.name ?? '',
     a.place?.address ?? '',
     a.plannedCost ?? '',
@@ -54,7 +56,7 @@ function activityRow(dayNo: number, date: string, a: Activity): Row {
     a.note ?? '',
     // The pin's own spot: a moved link place is exported at its moved point, so re-importing
     // the file pins it there, not at Google's original spot (PR #96 review).
-    a.place ? pinMapsUrl(a.place) : '',
+    a.place ? pinMapsUrl(a.place) : (a.link ?? ''),
   ];
 }
 

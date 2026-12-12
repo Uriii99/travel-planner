@@ -143,6 +143,30 @@ describe('itinerary rows (issue #94)', () => {
     ).toBe(place.mapsUrl);
   });
 
+  it("an activity's own link: in Link without a place, in Thông tin next to a place (PR #96)", () => {
+    let t = createTrip({ name: 'Vé', startDate: '2027-01-15', endDate: '2027-01-15' });
+    t = addActivity(t, t.days[0]!.id, {
+      title: 'Show',
+      category: 'sight',
+      status: 'planned',
+      link: 'https://ve.vn/abc',
+    } as never);
+    t = addActivity(t, t.days[0]!.id, {
+      title: 'Bảo tàng',
+      category: 'sight',
+      status: 'planned',
+      link: 'https://ve.vn/xyz',
+      place: { name: 'Bảo tàng', lat: 11.9, lng: 108.4 },
+    } as never);
+    const rows = itineraryRows(t);
+    const show = rows.find((r) => col(r, 'Hoạt động') === 'Show')!;
+    expect(col(show, 'Link')).toBe('https://ve.vn/abc');
+    expect(col(show, 'Thông tin')).toBe('');
+    const museum = rows.find((r) => col(r, 'Hoạt động') === 'Bảo tàng')!;
+    expect(col(museum, 'Link')).toMatch(/^https:\/\/www\.google\.com\/maps\//);
+    expect(col(museum, 'Thông tin')).toBe('Link: https://ve.vn/xyz');
+  });
+
   it('TC-007: the headers are read back by the importer into the same fields', () => {
     expect(fieldForHeader('Ngày')).toBe('date');
     expect(fieldForHeader('Giờ bắt đầu')).toBe('start');

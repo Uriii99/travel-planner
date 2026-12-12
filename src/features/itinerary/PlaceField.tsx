@@ -233,6 +233,13 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
     }
     if (value && !changing) return moveTo(lat, lng);
     placeAt(lat, lng);
+    // A click in "Đổi địa điểm" is a choice, like a search pick: the mode closes, so the new
+    // pin can be dragged and the hint fits again (PR #96 review).
+    if (changing) {
+      setChanging(false);
+      setQuery('');
+      setLookup({ status: 'idle' });
+    }
   };
 
   // A place of its own at the clicked point. Only a click place keeps its (maybe edited)

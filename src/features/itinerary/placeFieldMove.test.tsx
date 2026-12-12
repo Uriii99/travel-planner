@@ -266,6 +266,16 @@ describe('"Đổi địa điểm" with the pick map (PR #96 review)', () => {
     expect(calls[0]).toEqual({ name: 'Hoạt động', lat: 11.93712, lng: 108.45921, pin: 'click' });
   });
 
+  it('a click there closes "Đổi địa điểm": the new pin can be dragged again', async () => {
+    render(<Field initial={PICKED} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Đổi địa điểm' }));
+    openMap();
+    fireEvent.click(await screen.findByRole('button', { name: 'điểm trên bản đồ' }));
+    expect(screen.getByRole('button', { name: 'Đổi địa điểm' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'kéo ghim' }));
+    expect(last()).toMatchObject({ lat: 11.938, lng: 108.46 });
+  });
+
   it('a click place keeps its edited name when moved', async () => {
     const mine: Place = { name: 'Chỗ hẹn', lat: 10.77, lng: 106.7, pin: 'click' };
     render(<Field initial={mine} />);

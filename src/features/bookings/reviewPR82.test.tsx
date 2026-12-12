@@ -370,6 +370,28 @@ describe('review round 4 (PR #82 nits, fixed in PR #90)', () => {
     expect(localStorage.getItem('travel-planner:last-payment-method')).toBe('transfer');
   });
 
+  it('"Hoàn tác" after "Đổi sang Thẻ" when the entry changed meanwhile undoes nothing, the booking edit included (PR #96)', () => {
+    const prev = logged();
+    const id = prev.bookings[0]!.id;
+    const next = updateBooking(prev, id, { payment: 'card', cost: 1_000_000 });
+    useTrips.setState({ trips: [next], hydrated: true });
+    const live = (fn: (t: Trip) => Trip) => {
+      act(() => {
+        useTrips.setState({ trips: [fn(useTrips.getState().trips[0]!)] });
+      });
+    };
+    announceLinkedChange(live, linkedChange(prev, next, id));
+    toast()!.action!.onClick(); // Đổi sang Thẻ
+    const undo = toast()!.undo!;
+    // Meanwhile the entry's method is set by hand.
+    live((t) => ({ ...t, expenses: t.expenses.map((e) => ({ ...e, paymentMethod: 'transfer' })) }));
+    undo();
+    const after = useTrips.getState().trips[0]!;
+    expect(after.expenses[0]!.paymentMethod).toBe('transfer');
+    expect(after.bookings[0]!.cost).toBe(1_000_000); // the booking edit stays
+    expect(toast()!.message).toBe('Không hoàn tác được — khoản chi đã thay đổi');
+  });
+
   it('"Đổi sang Thẻ" on an update toast keeps its booking undo: "Hoàn tác" puts both back (review phase-9)', () => {
     const prev = logged();
     const id = prev.bookings[0]!.id;

@@ -366,14 +366,24 @@ function methodSwitch(
       // meant for the method alone would silently put the price back too (PR #96 review).
       const what = `Đã đổi khoản chi sang ${paymentMethodLabel(to)}`;
       showToast(withUndo ? `${what} · Hoàn tác trả lại cả lần sửa đặt chỗ` : what, () => {
-        update((t) =>
+        const back = { done: false };
+        update((t) => {
           // Same guard as the switch itself: still linked to this booking (review phase-9).
-          t.expenses.some(
-            (e) => e.id === expenseId && e.bookingId === bookingId && e.paymentMethod === to,
+          if (
+            !t.expenses.some(
+              (e) => e.id === expenseId && e.bookingId === bookingId && e.paymentMethod === to,
+            )
           )
-            ? updateExpense(t, expenseId, { paymentMethod: from })
-            : t,
-        );
+            return t;
+          back.done = true;
+          return updateExpense(t, expenseId, { paymentMethod: from });
+        });
+        // The entry changed meanwhile: nothing is undone — not the booking edit either, which
+        // would move that entry again (PR #96 review).
+        if (!back.done) {
+          showToast('Không hoàn tác được — khoản chi đã thay đổi');
+          return;
+        }
         withUndo?.();
       });
     },
