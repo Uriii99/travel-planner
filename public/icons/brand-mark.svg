@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <!-- "Sổ Tay Kế Hoạch" brand mark: a to-do notebook with a pencil on the sea-cyan tile
+  <!-- "Sổ Tay Chuyến Đi" brand mark: a to-do notebook with a pencil on the sea-cyan tile
        ("Biển & hoàng hôn" palette: sea, sunset, sand, palm on cream — src/index.css).
        Single source for the login logo, the header, the favicon AND the PWA / iPhone icons
        (scripts/gen-icons.mjs rasterises this file and derives brand-glyph.svg from it — the

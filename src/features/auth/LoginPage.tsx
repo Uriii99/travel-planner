@@ -526,7 +526,7 @@ function Brand({ large }: { large: boolean }) {
         <p
           className={`mx-auto max-w-md text-white/90 drop-shadow ${large ? 'mt-4 text-lg' : 'mt-1.5 text-sm'}`}
         >
-          Lên kế hoạch, theo dõi hành trình, mọi thứ cho chuyến đi nằm trong một nơi.
+          Lên kế hoạch, ghi lại đặt chỗ và theo dõi chi tiêu cho mỗi chuyến đi.
         </p>
       </div>
     </div>
@@ -626,7 +626,7 @@ function Scene() {
 }
 
 /**
- * "Sổ Tay Kế Hoạch" entrance, following the owner's mockup (mockup/login-css-art.html).
+ * "Sổ Tay Chuyến Đi" entrance, following the owner's mockup (mockup/login-css-art.html).
  * - The CSS desk scene is the FULL-BLEED background of the whole screen on both layouts
  *   (fixed, negative z) — it spans under the form column too, no longer a split with a
  *   separate photo panel. One `login-veil` overlay darkens it uniformly.

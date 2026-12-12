@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 /**
- * GĐ 8 UI-1 (docs/ui-ux-plan §3): the colour tokens in src/index.css keep WCAG AA for the
+ * GĐ 8 UI-1 (docs/ui_ux_design.md, section 2): the colour tokens in src/index.css keep WCAG AA for the
  * pairs the app actually renders — text ≥ 4.5:1, form-control borders / icons ≥ 3:1. Reads
  * the real @theme values, so a later palette tweak that drops below AA fails here.
  */

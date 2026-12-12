@@ -1,7 +1,7 @@
 @import 'tailwindcss';
 
 /*
- * Design tokens (docs/UI_UX_SPEC.md §1.3). "brand" = Aqua Splash of "Sổ Tay Kế Hoạch"
+ * Design tokens (docs/ui_ux_design.md, section 2). "brand" = Aqua Splash of "Sổ Tay Chuyến Đi"
  * (400 = primary fill — buttons, FAB, active pill — always with 900 ink, never white;
  * 500 = hover; 700/800 = links and brand text on light surfaces; 900 = the ink itself).
  * "paper" is the cold aqua-white canvas. Use these names — never raw hex in components.
@@ -94,7 +94,7 @@
      surface the app uses (paper, white, slate-50/100, brand/sage/accent-50). */
   --color-slate-500: #5f6e82;
 
-  /* GĐ 8 UI-1 · type scale (docs/ui-ux-plan §3; skill font-scale 12·14·16·20·28):
+  /* GĐ 8 UI-1 · type scale (docs/ui_ux_design.md, section 3.2; 12·14·16·20·28):
      text-caption is the smallest size anywhere — no more 9/10/11 px. */
   --text-display: 1.75rem;
   --text-display--line-height: 2.125rem;

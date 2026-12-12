@@ -61,7 +61,7 @@ jobs:
 
       # Migrations are additive-only and idempotent (d1_migrations tracking), so they
       # run before the code that expects them. Destructive schema changes must never
-      # ship this way — see WORKFLOW.md §5.
+      # ship this way — see docs/development.md §7.1.
       - run: npm run db:migrate:remote
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

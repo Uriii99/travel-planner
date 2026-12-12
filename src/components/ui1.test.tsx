@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * GĐ 6 UI-1: toast + undo, sync status panel, offline strip, trips grouped by phase with
- * a ⋯ menu, the "Sổ Tay Kế Hoạch" login screen and the install hint.
+ * a ⋯ menu, the "Sổ Tay Chuyến Đi" login screen and the install hint.
  */
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
