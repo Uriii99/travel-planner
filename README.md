@@ -2,7 +2,7 @@
 
 🌐 **English** · [Tiếng Việt](README.vi.md)
 
-**Plan your trip, follow it on the road — everything for the journey in one place.**
+**Plan the trip, keep its bookings and track its spending — one notebook per journey.**
 Day-by-day itinerary, maps, bookings, expenses and packing — instead of Sheets + Google Maps + scattered notes.
 Data syncs automatically and stays viewable and editable when you're offline.
 

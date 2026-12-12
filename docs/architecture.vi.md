@@ -125,6 +125,7 @@ Nguồn  ──►  Bộ đọc (worker)  ──►  Ánh xạ cột  ──► 
 
 - `vite-plugin-pwa` sinh service worker ở chế độ `generateSW` và precache phần khung ứng dụng.
 - Cập nhật theo chiến lược `prompt`. Service worker mới chờ tới khi người dùng chọn "Tải lại". Cách này tránh màn hình trắng khi các chunk cũ bị xóa trong lúc một `index.html` cũ còn mở.
+- Sau khi tải lại, lần mở đầu tiên trên một bản phát hành mới hơn hiện thông báo "Đã cập nhật lên vX.Y.Z" một lần (`src/lib/updatedNote.ts`). Bản đã mở gần nhất được lưu theo thiết bị trong `localStorage` (`travel-planner:seen-version`). Lần chạy đầu trên máy, bản `dev` và khi rollback về tag cũ hơn thì không hiện gì.
 - Tile bản đồ dùng `CacheFirst` (chỉ tile có phiên bản). Tệp kiểu và font dùng `StaleWhileRevalidate`. Tìm địa điểm không bao giờ được lưu cache.
 - `/api/*` bị loại khỏi fallback điều hướng, nên API không bao giờ trả về khung ứng dụng.
 - Nếu một chunk lazy không tải được (ví dụ sau khi deploy), app tự tải lại một lần và hiện thông báo thử lại. Bản đồ có error boundary riêng, nên lỗi bản đồ không che mất lịch trình.

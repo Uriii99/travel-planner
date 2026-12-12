@@ -30,7 +30,7 @@ export default defineConfig({
       manifest: {
         name: 'Sổ Tay Chuyến Đi',
         short_name: 'Sổ Tay',
-        description: 'Lên kế hoạch, theo dõi hành trình, mọi thứ cho chuyến đi nằm trong một nơi.',
+        description: 'Lên kế hoạch, ghi lại đặt chỗ và theo dõi chi tiêu cho mỗi chuyến đi.',
         lang: 'vi',
         start_url: '/',
         scope: '/',

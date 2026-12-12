@@ -254,7 +254,7 @@ Copy: short and active, says what the user can do. Errors never blame the user a
 ## 8. Login and account
 
 - The sign-in screen is a full-bleed scene drawn with CSS only (desk, notebook, pencil, map, notes). The app ships no background image.
-- Title "Sổ Tay Chuyến Đi", tagline "Lên kế hoạch, theo dõi hành trình, mọi thứ cho chuyến đi nằm trong một nơi."
+- Title "Sổ Tay Chuyến Đi", tagline "Lên kế hoạch, ghi lại đặt chỗ và theo dõi chi tiêu cho mỗi chuyến đi."
 - Three feature chips: "Lịch trình theo ngày", "Chi tiêu & tổng kết", "Dùng offline · nhập từ Excel, Sheets".
 - On phones, the form card is centred, the "Bảo mật & Offline" label is half-sunk into its bottom edge, and the chips sit below. On desktop the form is on the right.
 - Tabs "Đăng nhập" and "Tạo tài khoản". "Quên mật khẩu?" sits on the same row as the "Ghi nhớ trên máy này" checkbox. The reset screen asks for a recovery code held by the app's administrator.

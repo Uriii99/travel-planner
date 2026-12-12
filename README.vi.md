@@ -2,7 +2,7 @@
 
 🌐 **Tiếng Việt** · [English](README.md)
 
-**Lên kế hoạch, theo dõi hành trình, mọi thứ cho chuyến đi nằm trong một nơi.**
+**Lên kế hoạch, ghi lại đặt chỗ và theo dõi chi tiêu cho mỗi chuyến đi.**
 Lịch trình theo ngày, bản đồ, đặt chỗ, chi phí và hành lý — thay cho Sheets + Google Maps + ghi chú rời rạc.
 Dữ liệu tự đồng bộ, vẫn xem và sửa được khi mất mạng.
 

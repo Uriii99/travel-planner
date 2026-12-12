@@ -124,6 +124,7 @@ Source  ──►  Reader (worker)  ──►  Column mapping  ──►  Normal
 
 - `vite-plugin-pwa` generates the service worker in `generateSW` mode and precaches the application shell.
 - Updates use the `prompt` strategy. A new service worker waits until the user chooses "Tải lại". This avoids a blank page when old chunks are removed while an old `index.html` is open.
+- After the reload, the first start on a newer release shows the toast "Đã cập nhật lên vX.Y.Z" once (`src/lib/updatedNote.ts`). The release seen last is kept per device in `localStorage` (`travel-planner:seen-version`). The first run on a device, `dev` builds and a rollback to an older tag show nothing.
 - Map tiles are cached with `CacheFirst` (versioned tiles only). Style and font files use `StaleWhileRevalidate`. Place search is never cached.
 - `/api/*` is excluded from the navigation fallback, so the API never returns the app shell.
 - If a lazy chunk fails to load (for example after a deploy), the app reloads once and shows a retry message. The map has its own error boundary, so a map failure does not hide the itinerary.

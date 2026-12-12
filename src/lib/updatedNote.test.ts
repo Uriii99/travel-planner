@@ -16,6 +16,19 @@ describe('updatedNote', () => {
     expect(updatedNote('v0.9.2')).toBeNull();
   });
 
+  it('compares releases as numbers, not text', () => {
+    localStorage.setItem(SEEN_VERSION_KEY, 'v0.9.3');
+    expect(updatedNote('v0.10')).toBe('Đã cập nhật lên v0.10');
+  });
+
+  it('says nothing on a rollback to an older release, but records it', () => {
+    localStorage.setItem(SEEN_VERSION_KEY, 'v0.9.2');
+    expect(updatedNote('v0.9.1')).toBeNull();
+    expect(localStorage.getItem(SEEN_VERSION_KEY)).toBe('v0.9.1');
+    // Deploying the newer tag again is an update once more.
+    expect(updatedNote('v0.9.2')).toBe('Đã cập nhật lên v0.9.2');
+  });
+
   it('ignores dev builds and leaves the recorded release alone', () => {
     localStorage.setItem(SEEN_VERSION_KEY, 'v0.9.1');
     expect(updatedNote('dev')).toBeNull();

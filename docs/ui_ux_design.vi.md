@@ -254,7 +254,7 @@ Câu chữ: ngắn, chủ động, nói người dùng làm được gì. Lỗi 
 ## 8. Đăng nhập và tài khoản
 
 - Màn đăng nhập là một cảnh toàn màn vẽ hoàn toàn bằng CSS (bàn làm việc, sổ, bút chì, bản đồ, ghi chú). App không có ảnh nền.
-- Tiêu đề "Sổ Tay Chuyến Đi", câu mô tả "Lên kế hoạch, theo dõi hành trình, mọi thứ cho chuyến đi nằm trong một nơi."
+- Tiêu đề "Sổ Tay Chuyến Đi", câu mô tả "Lên kế hoạch, ghi lại đặt chỗ và theo dõi chi tiêu cho mỗi chuyến đi."
 - Ba chip tính năng: "Lịch trình theo ngày", "Chi tiêu & tổng kết", "Dùng offline · nhập từ Excel, Sheets".
 - Trên điện thoại, thẻ form ở giữa, nhãn "Bảo mật & Offline" nằm nửa chìm ở mép dưới thẻ, các chip ở dưới. Trên máy tính, form nằm bên phải.
 - Hai tab "Đăng nhập" và "Tạo tài khoản". "Quên mật khẩu?" nằm cùng hàng với ô "Ghi nhớ trên máy này". Màn đặt lại mật khẩu yêu cầu mã khôi phục do người quản lý app giữ.
