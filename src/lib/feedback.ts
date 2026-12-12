@@ -14,14 +14,17 @@ const recent: string[] = [];
  *  "Name: message" header, even when the message holds an "@". */
 const FRAME = /^at |^[^\s@]*@\S+:\d+/;
 
-/** Blank quoted text. "…" and `…` from the first quote to the last — a quoted JSON snippet
- *  has quotes inside; '…' unless it is a plain identifier (Chrome's "reading 'foo'" names
+/** Blank quoted text, from the first quote to the last (a quoted snippet may hold quotes).
+ *  A single quote opens only after a space or punctuation — the apostrophe in "Couldn't" is
+ *  not one — and '…' stays when it is a plain identifier (Chrome's "reading 'foo'" names
  *  code, not data). */
 const redact = (msg: string): string =>
   msg
     .replace(/"[\s\S]*"/, '"…"')
     .replace(/`[\s\S]*`/, '`…`')
-    .replace(/'([^']*)'/g, (q, inner: string) => (/^[A-Za-z_$][\w$]*$/.test(inner) ? q : "'…'"));
+    .replace(/(^|[\s(:,=[{])'([\s\S]*)'/, (q, pre: string, inner: string) =>
+      /^[A-Za-z_$][\w$]*$/.test(inner) ? q : `${pre}'…'`,
+    );
 
 /** "TypeError: x is undefined · at foo (bar.js:1:2)" — name, message and the first frame.
  *  Never throws: the error screen calls it, and nothing above that screen catches. */

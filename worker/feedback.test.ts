@@ -206,6 +206,31 @@ describe('POST /api/feedback', () => {
     },
   );
 
+  it('a 403 that says "rate limit" in its message only is still "try later" (502)', async () => {
+    const e = env();
+    const cookie = await signedIn(e);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      async () =>
+        new Response('{"message":"You have exceeded a secondary rate limit."}', { status: 403 }),
+    );
+    expect((await send(e, cookie)).status).toBe(502);
+  });
+
+  it('a refused (429) send is not counted: a late refund never leaves one too many', async () => {
+    const e = env();
+    const cookie = await signedIn(e);
+    const me = await app.request('/api/auth/me', { headers: { ...same, cookie } }, e);
+    const { user } = (await me.json()) as { user: { id: string } };
+    githubOk();
+    for (let i = 0; i < 5; i++) expect((await send(e, cookie)).status).toBe(201);
+    for (let i = 0; i < 3; i++) expect((await send(e, cookie)).status).toBe(429);
+    // A report counted earlier is refunded late (GitHub said 422 after these 429s).
+    await unhit(e.DB, feedbackKey(user.id), Date.now());
+    expect((await send(e, cookie)).status).toBe(201);
+    expect((await send(e, cookie)).status).toBe(429);
+  });
+
   it('the GitHub answer body is always released', async () => {
     const e = env();
     const cookie = await signedIn(e);

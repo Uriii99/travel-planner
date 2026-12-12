@@ -1,5 +1,5 @@
 import { LoaderCircle, MessageSquareWarning } from 'lucide-react';
-import { Component, useState, type ReactNode } from 'react';
+import { Component, useEffect, useState, type ReactNode } from 'react';
 import { isChunkError, isRecovering, markBootOk, RELOAD_FLAG, STABLE_MS } from '../lib/chunkReload';
 import { errorLine, logError } from '../lib/feedback';
 import { reloadPage } from '../lib/reload';
@@ -16,6 +16,11 @@ type State = { error: unknown };
  */
 function CrashReport({ error }: { error: unknown }) {
   const authed = useAuth((s) => s.status === 'authed');
+  // A crash on the very first render means App's effect never ran check(): ask here, once,
+  // or the status stays 'unknown' and the button never shows.
+  useEffect(() => {
+    if (useAuth.getState().status === 'unknown') void useAuth.getState().check();
+  }, []);
   const [reporting, setReporting] = useState(false);
   const [reported, setReported] = useState(false);
   if (reported)

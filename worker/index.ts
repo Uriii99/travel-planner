@@ -540,7 +540,12 @@ app.post('/feedback', async (c) => {
   const key = feedbackKey(user.userId);
   const countedAt = Date.now();
   const count = await hit(c.env.DB, key, FEEDBACK_WINDOW_MS, countedAt);
-  if (!withinLimit(count, FEEDBACK_LIMIT)) return c.json({ error: 'Too many reports' }, 429);
+  if (!withinLimit(count, FEEDBACK_LIMIT)) {
+    // A refused send is not a report: the counter keeps counting real sends only, so a
+    // later refund never leaves it one too high.
+    await unhit(c.env.DB, key, countedAt);
+    return c.json({ error: 'Too many reports' }, 429);
+  }
   const outcome = await createFeedbackIssue(
     token,
     feedbackIssue(parsed.data, user.username, new Date()),

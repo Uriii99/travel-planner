@@ -11,6 +11,7 @@ import { useToast } from '../store/toast';
 import { stubDialog, stubMatchMedia } from '../test/jsdom';
 import { AccountMenu } from './AccountMenu';
 import { AppErrorBoundary } from './AppErrorBoundary';
+import { SectionBoundary } from './SectionBoundary';
 import { FeedbackDialog } from './FeedbackDialog';
 
 // jsdom has no IndexedDB: "Thoát và xóa dữ liệu" deletes the trips there, irrelevant here.
@@ -187,6 +188,15 @@ describe('FeedbackDialog', () => {
     expect(onSent).toHaveBeenCalled();
   });
 
+  it('401 again right after /me said the session is fine: "try later", not "sign in"', async () => {
+    vi.spyOn(api, 'sendFeedback').mockRejectedValue(new ApiError(401, 'Unauthorized'));
+    vi.spyOn(api, 'me').mockResolvedValue({ user: { id: 'u1', username: 'bob' } } as never);
+    openDialog();
+    fireEvent.change(field(), { target: { value: 'x' } });
+    await act(async () => fireEvent.click(sendBtn()));
+    expect(screen.getByRole('alert').textContent).toMatch(/Chưa gửi được/);
+  });
+
   it('401, then the session check itself fails: no resend, no sign-out', async () => {
     const call = vi.spyOn(api, 'sendFeedback').mockRejectedValue(new ApiError(401, 'Unauthorized'));
     vi.spyOn(api, 'me').mockRejectedValue(new TypeError('Failed to fetch'));
@@ -292,6 +302,7 @@ describe('error screen entry', () => {
 
   it('a crash while sign-in is still pending: the button appears once it resolves', () => {
     useAuth.setState({ status: 'unknown', user: null });
+    vi.spyOn(api, 'me').mockReturnValue(new Promise(() => {})); // App's own check in flight
     crash();
     expect(screen.queryByRole('button', { name: 'Báo lỗi này' })).toBeNull();
     act(() => {
@@ -345,6 +356,27 @@ describe('error screen entry', () => {
     expect(errorLine(Object.create(null))).toBe('Lỗi không đọc được');
   });
 
+  it('a crash on the very first render: the error screen asks who is signed in itself', async () => {
+    useAuth.setState({ status: 'unknown', user: null });
+    const me = vi.spyOn(api, 'me').mockResolvedValue({ user: { id: 'u1', username: 'bob' } });
+    await act(async () => crash());
+    expect(me).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Báo lỗi này' })).toBeDefined();
+  });
+
+  it('an error a section boundary catches is listed among the recent errors', () => {
+    function Map(): never {
+      throw new Error('map-chunk-failed');
+    }
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    render(
+      <SectionBoundary label="bản đồ">
+        <Map />
+      </SectionBoundary>,
+    );
+    expect(recentErrors().at(-1)).toMatch(/^Error: map-chunk-failed/);
+  });
+
   it('the report part failing never blanks the error screen', () => {
     crash();
     vi.spyOn(HTMLDialogElement.prototype, 'showModal').mockImplementation(() => {
@@ -382,6 +414,15 @@ describe('feedback helpers', () => {
     const e = new Error('liên hệ\nat nguyen@mail.vn:2');
     e.stack = 'Error: liên hệ\nat nguyen@mail.vn:2\n    at load (app.js:3:9)';
     expect(errorLine(e)).toBe('Error: liên hệ\nat nguyen@mail.vn:2 · at load (app.js:3:9)');
+  });
+
+  it('errorLine: an apostrophe is not an opening quote — the data after it is still blanked', () => {
+    const e = new Error("Couldn't parse 'Hà Nội – mã đặt ABC123'");
+    e.stack = '';
+    expect(errorLine(e)).toBe("Error: Couldn't parse '…'");
+    const plain = new Error("Couldn't load");
+    plain.stack = '';
+    expect(errorLine(plain)).toBe("Error: Couldn't load");
   });
 
   it('errorLine: a thrown string gets no frame pointing into this module', () => {

@@ -31,11 +31,13 @@ const TYPES = [
   { key: 'idea', label: 'Góp ý', Icon: Lightbulb },
 ] as const;
 
-function sendErrorText(err: unknown, fromCrash: boolean): string {
+function sendErrorText(err: unknown, fromCrash: boolean, retried: boolean): string {
   // The error screen keeps no draft: the text lives only while the dialog is open.
   const kept = fromCrash ? '' : ' Nội dung vẫn được giữ.';
   if (isNetworkError(err)) return 'Không kết nối được — kiểm tra mạng rồi thử lại.';
-  if (err instanceof ApiError && err.status === 401)
+  // A 401 again right after /me said the session is fine: not "sign in again" (there is
+  // nothing to sign in to) — the generic "try later" below.
+  if (err instanceof ApiError && err.status === 401 && !retried)
     return fromCrash
       ? 'Phiên đăng nhập đã hết — bấm Tải lại, đăng nhập rồi báo lại lỗi này.'
       : 'Phiên đăng nhập đã hết — đăng nhập lại để gửi. Nội dung vẫn được giữ.';
@@ -138,7 +140,7 @@ export function FeedbackDialog({ onClose, onSent, crash }: Props) {
         if (session === 'ok') return send(true);
         if (session === 'expired') useAuth.getState().expire();
       }
-      setSendError(sendErrorText(err, fromCrash));
+      setSendError(sendErrorText(err, fromCrash, retried));
       setSending(false);
     }
   };
