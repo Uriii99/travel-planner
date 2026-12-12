@@ -299,7 +299,7 @@ These items are planned or known, but not yet built:
 | :--- | :--- | :--- |
 | Visual check of the fixed-column desktop table | To verify | Done in code, needs a screenshot pass on a real desktop |
 | Dark mode | Deferred | Build once through the tokens, not per component |
-| Reading text from photos | Planned (phase 9A) | Needs an in-browser OCR engine; the import pipeline does not read images yet |
+| Reading text from photos | Planned (phase 12) | Needs an in-browser OCR engine; the import pipeline does not read images yet |
 | Collapsed map above the itinerary list on phones | Not planned | Rejected: the map canvas captures vertical scrolls and uses a lot of battery |
 | Wording: trip-only terms ("Chuyến đi", "Tạo chuyến đi") still appear in several places | Open | A wording decision is needed before changing it everywhere |
 | Installed PWA name | Depends on the device | Android updates the name after the new service worker runs; iOS needs a fresh install from Safari |

@@ -297,7 +297,7 @@ cardMenu 20 = activityMenu 20 < dockedBar 30 < conflictBanner 40 < versionStamp 
 | :--- | :--- | :--- |
 | Kiểm tra trực quan bảng máy tính có cột cố định | Cần kiểm tra | Đã làm trong code, cần chụp ảnh trên máy tính thật |
 | Chế độ tối | Hoãn | Làm một lần qua token, không làm từng thành phần |
-| Đọc chữ từ ảnh | Dự kiến (giai đoạn 9A) | Cần bộ OCR chạy trong trình duyệt; bộ nhập chưa đọc ảnh |
+| Đọc chữ từ ảnh | Dự kiến (giai đoạn 12) | Cần bộ OCR chạy trong trình duyệt; bộ nhập chưa đọc ảnh |
 | Bản đồ thu gọn phía trên danh sách trên điện thoại | Không làm | Bị loại: canvas bản đồ nuốt cuộn dọc và tốn pin |
 | Câu chữ: các từ "chuyến đi" vẫn xuất hiện ở nhiều nơi | Còn mở | Cần quyết định câu chữ trước khi đổi đồng loạt |
 | Tên PWA đã cài trên máy | Phụ thuộc thiết bị | Android đổi tên sau khi service worker mới chạy; iOS cần cài lại từ Safari |

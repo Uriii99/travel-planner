@@ -23,13 +23,14 @@ Status as of **12 Dec 2026**. "Released" means a tag `v*` exists and production 
 | 8 | UI/UX redesign "Trip on the map": design tokens, timeline, day colours, accessibility | `v0.8` – `v0.8.12` | Released |
 | 9 (map) | Map and place upgrade: VietMap and Goong lookups, place picking, draggable pins | `v0.9` – `v0.9.4` | Released |
 | 9 (export) | Itinerary export to Excel with one colour per day | `v0.9.2` | Released |
-| 9A | AI itinerary suggestions and AI-assisted import of unstructured text | — | Not started |
-| 9B | Split costs, share links, PDF export, file attachments (R2), OCR for photos | — | Not started |
+| 12 | Split costs, share links, PDF export, file attachments (R2), OCR for photos | — | Not started |
+| 10 | AI itinerary suggestions and AI-assisted import of unstructured text | — | Not started |
+| 11 | Wider sign-up and passwords: Google sign-in, Cloudflare Turnstile on every sign-up path, daily and total sign-up limits, set or change password (design to be approved first) | — | Not started |
 
 ## Next up
 
 1. Use the app on a real trip and record the problems found.
-2. Phase 9A and 9B are planned after that feedback. Scope is set when work starts.
+2. Phases 10, 11 and 12 are planned after that feedback. Scope is set when work starts.
 
 ## Working agreements
 
