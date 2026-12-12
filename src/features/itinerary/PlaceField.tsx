@@ -52,6 +52,9 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
   // still sits there without a link — not judged by its name, which follows the title as the
   // user types (PR #96 review).
   const [clickPoint, setClickPoint] = useState<{ lat: number; lng: number } | null>(null);
+  // Where the pin of a place with a Google Maps link was moved to: the link still opens the
+  // original spot, and the card says so while the place sits there (PR #96, owner's option c).
+  const [linkMovedTo, setLinkMovedTo] = useState<{ lat: number; lng: number } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const showSearch = !value || changing;
   const reverseAbort = useRef<AbortController | null>(null);
@@ -191,8 +194,11 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
     if (!value) return;
     if (clickOnly) return placeAt(lat, lng);
     reverseAbort.current?.abort();
+    if (value.mapsUrl) setLinkMovedTo({ lat, lng });
     onChange({ ...value, lat, lng });
   };
+  const linkMoved =
+    !!value?.mapsUrl && value.lat === linkMovedTo?.lat && value.lng === linkMovedTo.lng;
 
   const pickOnMap = (lat: number, lng: number) => {
     const link = pendingLink.current;
@@ -267,6 +273,11 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
               {value.lat.toFixed(5)}, {value.lng.toFixed(5)}
               {value.mapsUrl ? ' · từ link Google Maps' : ''}
             </div>
+            {linkMoved && (
+              <div className="px-1.5 text-xs text-amber-800">
+                Đã dời ghim — link Google Maps vẫn mở vị trí gốc.
+              </div>
+            )}
             {!changing && (
               <button
                 type="button"

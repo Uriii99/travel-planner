@@ -202,6 +202,27 @@ describe('moving a point that is only an earlier click (PR #96 review)', () => {
   });
 });
 
+describe('a moved pin of a link place (PR #96, option c)', () => {
+  const NOTE = 'Đã dời ghim — link Google Maps vẫn mở vị trí gốc.';
+
+  it('keeps the link and says it still opens the original spot', async () => {
+    render(<Field initial={SAVED} />);
+    expect(screen.queryByText(NOTE)).toBeNull();
+    openMap();
+    fireEvent.click(await screen.findByRole('button', { name: 'kéo ghim' }));
+    expect(last()).toMatchObject({ mapsUrl: SAVED.mapsUrl });
+    expect(await screen.findByText(NOTE)).toBeTruthy();
+  });
+
+  it('no note for a moved place without a link', async () => {
+    render(<Field initial={PICKED} />);
+    openMap();
+    fireEvent.click(await screen.findByRole('button', { name: 'kéo ghim' }));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(screen.queryByText(NOTE)).toBeNull();
+  });
+});
+
 describe('hint under the picker (issue #95)', () => {
   it('says the pin can be dragged, and that name and address stay, when a place exists', async () => {
     render(<Field initial={SAVED} />);
