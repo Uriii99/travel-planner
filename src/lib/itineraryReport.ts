@@ -1,7 +1,7 @@
-/**
- * Issue #94: the whole itinerary as a CSV table — one row per activity and per booking row,
+﻿/**
+ * Issue #94: the whole itinerary as table rows — one row per activity and per booking row,
  * in the order the screen shows. Headers are the ones the importer reads back
- * (lib/import/columns.ts); cells go through csvCell (quoted, formula-safe).
+ * (lib/import/columns.ts).
  */
 import {
   bookingEventCost,
@@ -12,7 +12,6 @@ import {
 } from '../features/bookings/bookingTimeline';
 import { CATEGORIES, STATUS_LABEL } from '../features/itinerary/categories';
 import type { Activity, Trip } from '../types/trip';
-import { csvCell } from './expenseReport';
 import { googleMapsUrl } from './maps';
 import { bookingDates, isOutsideTrip } from './tripRange';
 
@@ -123,10 +122,4 @@ export function itineraryRows(trip: Trip): Row[] {
     for (const ev of bookingEventsOn(trip.bookings, date)) rows.push(bookingRow('', date, ev));
   }
   return rows;
-}
-
-/** The whole trip as CSV: UTF-8 BOM (Excel reads Vietnamese), CRLF line ends. */
-export function itineraryCsv(trip: Trip): string {
-  const lines = [ITINERARY_HEADER, ...itineraryRows(trip)].map((r) => r.map(csvCell).join(','));
-  return '\uFEFF' + lines.join('\r\n');
 }

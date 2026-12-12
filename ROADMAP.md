@@ -541,9 +541,9 @@ Chốt 04/12/2026: chủ dự án chọn **phương án A** trong [docs/ui-ux-pl
 
 ---
 
-### Xuất lịch trình ra CSV (issue #94, 12/12/2026 — PR `fix: …`, [skip release])
+### Xuất lịch trình ra Excel, mỗi ngày một màu (issue #94, 12/12/2026 — PR `fix: …`, [skip release])
 
-- [ ] Nút "Xuất lịch trình (CSV)" trong header chuyến, cạnh "Nhập lịch trình": tải cả chuyến (ngày, hoạt động, đặt chỗ, booking ngoài kế hoạch) theo thứ tự màn hình; tên cột khớp bộ nhập; không lộ tọa độ, có link Google Maps. Hộp thoại chọn XLSX có màu theo ngày là việc riêng (cần bộ ghi XLSX trên `fflate`).
+- [ ] Nút "Xuất lịch trình (Excel)" trong header chuyến, cạnh "Nhập lịch trình": tải file `.xlsx` cả chuyến (ngày, hoạt động, đặt chỗ, booking ngoài kế hoạch) theo thứ tự màn hình; mỗi ngày một màu nhạt (4 màu ngày của app, lặp lại từ ngày 5); hàng tiêu đề in đậm và cố định; tên cột khớp bộ nhập; có link Google Maps, không có tọa độ. Bộ ghi XLSX tự viết bằng `fflate`, tải lazy khi bấm. Hộp thoại chọn định dạng là việc riêng.
 
 ## Giai đoạn 9 (phần A) — AI & Smart Import *(GĐ 7 cũ, gộp vào GĐ 8 ngày 01/12/2026 — số 7 đã dùng cho bản polish giao diện `v0.7`; **đổi thành GĐ 9 ngày 04/12/2026** khi đợt nâng cấp UI/UX lên GĐ 8)*
 

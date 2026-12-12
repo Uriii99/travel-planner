@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest';
+﻿import { describe, expect, it } from 'vitest';
 import { addActivity, addBooking, createTrip } from '../store/tripOps';
 import type { Trip } from '../types/trip';
 import { fieldForHeader } from './import/columns';
-import { ITINERARY_HEADER, itineraryCsv, itineraryRows } from './itineraryReport';
+import { ITINERARY_HEADER, itineraryRows } from './itineraryReport';
 
 const PLACE = { name: 'Cà phê Tùng', lat: 11.94, lng: 108.44, address: 'Đà Lạt' };
 
@@ -72,38 +72,6 @@ describe('itinerary rows (issue #94)', () => {
     const b = addBooking(t, { type: 'bus', title: 'Xe', start: '2027-01-15T07:00' });
     const bRow = itineraryRows(b).find((r) => col(r, 'Hoạt động') === 'Xe')!;
     expect(col(bRow, 'Link')).toBe('');
-  });
-
-  it('TC-004: a trip with no days exports the header only', () => {
-    const t = {
-      ...createTrip({ name: 'x', startDate: '2027-01-15', endDate: '2027-01-15' }),
-      days: [],
-    };
-    const csv = itineraryCsv(t);
-    expect(csv.split('\r\n')).toHaveLength(1);
-    expect(csv).toContain(ITINERARY_HEADER.map((h) => `"${h}"`).join(','));
-  });
-});
-
-describe('itinerary CSV file (issue #94)', () => {
-  it('TC-002: a UTF-8 BOM first, CRLF line ends, cells quoted', () => {
-    const csv = itineraryCsv(trip());
-    expect(csv.charCodeAt(0)).toBe(0xfeff);
-    expect(csv).toContain('\r\n');
-    expect(csv).toContain('"Phương Trang chiều đi"');
-  });
-
-  it('TC-003: a title or note starting with = is neutralised, not a formula', () => {
-    let t = trip();
-    t = addActivity(t, t.days[0]!.id, {
-      title: '=HYPERLINK("https://x.y")',
-      category: 'other',
-      status: 'planned',
-      note: '+1 bạn',
-    } as never);
-    const csv = itineraryCsv(t);
-    expect(csv).toContain(`"'=HYPERLINK(""https://x.y"")"`);
-    expect(csv).toContain(`"'+1 bạn"`);
   });
 
   it('TC-007: the headers are read back by the importer into the same fields', () => {

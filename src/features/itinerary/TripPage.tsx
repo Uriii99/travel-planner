@@ -1,11 +1,11 @@
-import {
+﻿import {
   ArrowLeft,
   Backpack,
   CalendarPlus,
   CalendarCheck,
   CalendarX,
   Check,
-  FileDown,
+  FileSpreadsheet,
   FileUp,
   List,
   Map as MapIcon,
@@ -84,8 +84,8 @@ import { btnPrimary, btnSecondary } from '../../components/ui';
 import { EmptyState } from '../../components/EmptyState';
 import { StartSkeleton } from '../../components/StartSkeleton';
 import { safeHttpUrl } from '../../lib/url';
-import { downloadText, safeFilename } from '../../lib/download';
-import { itineraryCsv, itineraryRows } from '../../lib/itineraryReport';
+import { downloadFile } from '../../lib/download';
+import { itineraryRows } from '../../lib/itineraryReport';
 import { getTripPhase } from '../../lib/tripPhase';
 import { TodayView } from '../today/TodayView';
 import { BookingsView } from '../bookings/BookingsView';
@@ -673,18 +673,21 @@ function TripHeader({ trip }: { trip: Trip }) {
         </button>
         <button
           type="button"
-          onClick={() => {
-            const file = `${safeFilename(trip.name)}-lich-trinh.csv`;
-            downloadText(file, itineraryCsv(trip), 'text/csv;charset=utf-8');
+          onClick={async () => {
+            // The Excel writer is loaded only when the button is pressed (issue #94).
+            const { XLSX_MIME, itineraryXlsx, itineraryXlsxName } =
+              await import('../../lib/itineraryXlsx');
+            const file = itineraryXlsxName(trip);
+            downloadFile(file, itineraryXlsx(trip), XLSX_MIME);
             showToast(
               `Đã xuất lịch trình: ${file} — ${trip.days.length} ngày, ${itineraryRows(trip).length} dòng`,
             );
           }}
           className="rounded-chip p-2 text-slate-500 hover:bg-slate-100"
-          title="Xuất lịch trình (CSV)"
-          aria-label="Xuất lịch trình (CSV)"
+          title="Xuất lịch trình (Excel)"
+          aria-label="Xuất lịch trình (Excel)"
         >
-          <FileDown size={18} />
+          <FileSpreadsheet size={18} />
         </button>
         <SyncStatus />
         <AccountMenu />
