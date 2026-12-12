@@ -157,12 +157,12 @@ describe('Tạo tài khoản / Đặt lại mật khẩu (issue #17, T3)', () =>
 describe('layout (issue #16, option A)', () => {
   it('phone: brand above the card, the three feature chips and "Bảo mật & Offline" below', () => {
     render(<LoginPage />);
-    expect(screen.getAllByRole('heading', { name: 'Sổ Tay Kế Hoạch' })).toHaveLength(1);
+    expect(screen.getAllByRole('heading', { name: 'Sổ Tay Chuyến Đi' })).toHaveLength(1);
     const chips = within(screen.getByRole('list', { name: 'Tính năng' }));
     expect(chips.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
-      'Lịch & Việc Cần Làm',
-      'Quản Lý Ngân Sách',
-      'Hoạt Động Offline · Nhập Excel/Sheets',
+      'Lịch trình theo ngày',
+      'Chi tiêu & tổng kết',
+      'Dùng offline · nhập từ Excel, Sheets',
     ]);
     expect(screen.getByText('Bảo mật & Offline')).toBeDefined();
     // The desk scene is a fixed full-screen CSS background (no image file), out of the
@@ -182,7 +182,7 @@ describe('layout (issue #16, option A)', () => {
   it('desktop: brand on the left over the same full-bleed scene', () => {
     stubMatchMedia(true);
     render(<LoginPage />);
-    expect(screen.getAllByRole('heading', { name: 'Sổ Tay Kế Hoạch' })).toHaveLength(1);
+    expect(screen.getAllByRole('heading', { name: 'Sổ Tay Chuyến Đi' })).toHaveLength(1);
     expect(document.querySelector('.login-scene')).toBeTruthy();
     expect(document.querySelector('img:not([data-brand-mark])')).toBeNull();
     expect(screen.getAllByRole('listitem')).toHaveLength(3);

@@ -11,8 +11,11 @@ import { TripPage } from './features/itinerary/TripPage';
 import { TripsPage } from './features/trips/TripsPage';
 import { matchRoute, usePathname } from './lib/router';
 import { useFreshStart } from './lib/useFreshStart';
+import { updatedNote } from './lib/updatedNote';
+import { APP_VERSION } from './lib/version';
 import { useAuth } from './store/auth';
 import { startSync } from './store/sync';
+import { showToast } from './store/toast';
 import { useTrips } from './store/trips';
 
 export default function App() {
@@ -34,6 +37,13 @@ export default function App() {
   // Sync starts once both the local data and the session are ready.
   useEffect(() => {
     if (hydrated && authStatus === 'authed') startSync();
+  }, [hydrated, authStatus]);
+
+  // "Tải lại" on the update bar just reloads: once the new release is up, confirm it.
+  useEffect(() => {
+    if (!hydrated || authStatus !== 'authed') return;
+    const note = updatedNote(APP_VERSION);
+    if (note) showToast(note);
   }, [hydrated, authStatus]);
 
   if (!hydrated || authStatus === 'unknown') return <StartSkeleton />;
