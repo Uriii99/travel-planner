@@ -1,6 +1,7 @@
 import { LoaderCircle } from 'lucide-react';
 import { Component, type ReactNode } from 'react';
 import { isChunkError, isRecovering } from '../lib/chunkReload';
+import { logError } from '../lib/feedback';
 import { reloadPage } from '../lib/reload';
 
 type State = { error: unknown };
@@ -16,6 +17,11 @@ export class SectionBoundary extends Component<{ label: string; children: ReactN
 
   static getDerivedStateFromError(error: unknown): State {
     return { error };
+  }
+
+  // A caught error never reaches window 'error': list it for "Lỗi gần đây" (issue #99).
+  componentDidCatch(error: unknown) {
+    logError(error);
   }
 
   render() {

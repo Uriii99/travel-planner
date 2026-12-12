@@ -163,6 +163,9 @@ Inside a trip, tap **Xuất Excel** in the header. On a phone, open the **Nhập
 
 ## 13. Frequently asked questions
 
+**How do I report a bug or suggest something?**
+Account menu (your avatar) → **Góp ý / Báo lỗi**. Choose **Báo lỗi** or **Góp ý**, describe what happened and tap **Gửi**. **Kèm thông tin kỹ thuật** is ticked by default; tap **Xem sẽ gửi gì** to see exactly what goes with it (app version, browser, screen, recent error lines; trip data is not read). Up to 5 reports an hour. Offline, the text is kept until you can send it. If the app shows an error screen, **Báo lỗi này** sends the error with your report.
+
 **I forgot my password and I do not have the recovery code.**
 Ask the administrator of the app to reset it. There is no way to recover it without that code.
 

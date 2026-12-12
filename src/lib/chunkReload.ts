@@ -55,9 +55,15 @@ export function markBootOk(storage: RecoverDeps['storage'] = safeSession()): voi
   storage.removeItem(RELOAD_FLAG);
 }
 
-/** Errors browsers raise for a module chunk that could not be fetched. */
+/** Errors browsers raise for a module chunk that could not be fetched. Never throws: the
+ *  error screen asks it, and a thrown value with no toString must not blank the page. */
 export function isChunkError(err: unknown): boolean {
-  const msg = err instanceof Error ? `${err.name} ${err.message}` : String(err);
+  let msg: string;
+  try {
+    msg = err instanceof Error ? `${err.name} ${err.message}` : String(err);
+  } catch {
+    return false;
+  }
   return /dynamically imported module|Importing a module script failed|Unable to preload|ChunkLoadError|Loading (CSS )?chunk/i.test(
     msg,
   );

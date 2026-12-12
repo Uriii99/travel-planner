@@ -44,6 +44,8 @@ describe('S1 · Thoát trên các thiết bị khác', () => {
   it('sits between "Thoát" and "Thoát và xóa dữ liệu"', () => {
     openMenu();
     expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual([
+      // Issue #99: "Góp ý / Báo lỗi" first, ruled off from the sign-out group.
+      'Góp ý / Báo lỗi',
       'Thoát',
       expect.stringMatching(/^Thoát trên các thiết bị khác/),
       expect.stringMatching(/^Thoát và xóa dữ liệu/),

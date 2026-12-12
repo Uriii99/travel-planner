@@ -301,9 +301,13 @@ describe('shared menu keyboard (GĐ 8 UI-3)', () => {
       .getAllByRole('menuitem')
       .filter((el) => !(el as HTMLButtonElement).disabled);
     // focus starts on the first actionable item; ArrowDown must land on the NEXT non-disabled one
+    // (issue #99 put "Góp ý / Báo lỗi" first: the disabled item now follows "Thoát").
     expect(document.activeElement).toBe(items[0]);
     fireEvent.keyDown(document, { key: 'ArrowDown' });
     expect(document.activeElement).toBe(items[1]);
+    expect(document.activeElement?.textContent).toBe('Thoát');
+    fireEvent.keyDown(document, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(items[2]);
     expect((document.activeElement as HTMLButtonElement).disabled).toBe(false);
   });
 

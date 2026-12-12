@@ -21,7 +21,7 @@ Status as of **12 Dec 2026**. "Released" means a tag `v*` exists and production 
 | 6 | UI upgrade: teal brand shell, bottom navigation, mobile import flow | `v0.6` – `v0.6.4` | Released |
 | 7 | UI polish: login, time picker, dialogs, session controls, bug fixes | `v0.7` – `v0.7.9` | Released |
 | 8 | UI/UX redesign "Trip on the map": design tokens, timeline, day colours, accessibility | `v0.8` – `v0.8.12` | Released |
-| 9 | Map and place upgrade (VietMap and Goong lookups, place picking, draggable pins), itinerary export to Excel, rename and update notice | `v0.9` – `v0.9.4` | Released |
+| 9 | Map and place upgrade (VietMap and Goong lookups, place picking, draggable pins), itinerary export to Excel, rename and update notice, in-app feedback | `v0.9` – `v0.9.5` | Released |
 | 10 | AI itinerary suggestions and AI-assisted import of unstructured text | — | Not started |
 | 11 | Wider sign-up and passwords: Google sign-in, Cloudflare Turnstile on every sign-up path, daily and total sign-up limits, set or change password (design to be approved first) | — | Not started |
 | 12 | Split costs, share links, PDF export, file attachments (R2), OCR for photos | — | Not started |

@@ -9,7 +9,14 @@
  *  - per-username  5 attempts / 15 min  (the actual brute-force wall)
  * There is deliberately NO global lockout: 20 junk requests must never lock the whole
  * family out (the previous global key did exactly that).
+ *
+ * The same table also counts in-app reports (issue #99): 5 per user per hour, key
+ * `feedback:<userId>`. The sweep keeps those rows for their full hour.
  */
+import { FEEDBACK_LIMIT, FEEDBACK_WINDOW_MS } from '../../src/types/feedbackSchema';
+
+export { FEEDBACK_LIMIT, FEEDBACK_WINDOW_MS };
+
 export type D1Like = {
   prepare(sql: string): {
     bind(...params: unknown[]): {
@@ -24,6 +31,7 @@ export const IP_LIMIT = 20;
 export const USER_WINDOW_MS = 15 * 60 * 1000;
 export const USER_LIMIT = 5;
 const MAX_WINDOW_MS = Math.max(IP_WINDOW_MS, USER_WINDOW_MS);
+export const feedbackKey = (userId: string) => `feedback:${userId}`;
 
 /**
  * Atomically count one attempt for `key` and return the count inside the current window.
@@ -43,6 +51,19 @@ export async function hit(db: D1Like, key: string, windowMs: number, now: number
     .bind(key, now, now, windowMs, now, windowMs, now)
     .first<{ failures: number }>();
   return row?.failures ?? 1;
+}
+
+/** Take back one count for `key` — an attempt that did not happen through no fault of the
+ *  caller (a report GitHub refused, issue #99 review). `countedAt` is the `now` given to
+ *  hit(): a window opened after it (the hour rolled over meanwhile) is left alone. Never
+ *  goes below zero. */
+export async function unhit(db: D1Like, key: string, countedAt: number): Promise<void> {
+  await db
+    .prepare(
+      'UPDATE login_attempts SET failures = failures - 1 WHERE key = ? AND failures > 0 AND window_start <= ?',
+    )
+    .bind(key, countedAt)
+    .run();
 }
 
 /** True when the key may still try: the first `limit` attempts pass, the next are blocked. */
@@ -74,11 +95,14 @@ export async function hitAuthKeys(
   return !(withinLimit(ipCount, IP_LIMIT) && withinLimit(userCount, USER_LIMIT));
 }
 
-/** Delete rows whose window has fully expired — they can never influence a decision again. */
+/** Delete rows whose window has fully expired — they can never influence a decision again.
+ *  Report counters live an hour, so they are only swept after theirs (issue #99). */
 export async function sweepExpired(db: D1Like, now: number): Promise<void> {
   await db
-    .prepare('DELETE FROM login_attempts WHERE window_start < ?')
-    .bind(now - MAX_WINDOW_MS)
+    .prepare(
+      "DELETE FROM login_attempts WHERE window_start < ? AND (key NOT LIKE 'feedback:%' OR window_start < ?)",
+    )
+    .bind(now - MAX_WINDOW_MS, now - FEEDBACK_WINDOW_MS)
     .run();
 }
 

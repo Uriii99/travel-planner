@@ -28,11 +28,21 @@ import {
 } from '../src/lib/mapsQuery';
 import type { GeoResolveResponse, HealthResponse } from '../src/types/api';
 import { MIN_CLIENT_DATA_VERSION } from '../src/types/dataVersion';
+import { feedbackSchema } from '../src/types/feedbackSchema';
 import type { Place } from '../src/types/trip';
 import { tripSchema } from '../src/types/tripSchema';
 import { templateSchema } from '../src/types/templateSchema';
 import { constantTimeEqual, hashPassword, verifyPassword } from './auth/password';
-import { clearAuthKeys, hitAuthKeys } from './auth/rateLimit';
+import {
+  clearAuthKeys,
+  FEEDBACK_LIMIT,
+  FEEDBACK_WINDOW_MS,
+  feedbackKey,
+  unhit,
+  hit,
+  hitAuthKeys,
+  withinLimit,
+} from './auth/rateLimit';
 import {
   createSessionToken,
   SESSION_MAX_MS,
@@ -40,6 +50,7 @@ import {
   verifySessionToken,
   type SessionUser,
 } from './auth/session';
+import { createFeedbackIssue, feedbackIssue } from './feedback';
 
 const MAX_REDIRECTS = 3;
 const MAX_BODY_BYTES = 1_000_000;
@@ -59,6 +70,8 @@ type Bindings = Env & {
   LEGACY_OWNER_USERNAME?: string;
   VIETMAP_API_KEY?: string;
   GOONG_API_KEY?: string;
+  /** Issue #99: fine-grained token, this repo only, Issues read/write. Unset = 503. */
+  GITHUB_FEEDBACK_TOKEN?: string;
 };
 type Variables = { user: SessionUser };
 
@@ -509,6 +522,45 @@ app.post('/auth/delete-account', async (c) => {
 app.get('/auth/me', (c) => {
   const user = c.get('user');
   return c.json({ user: { id: user.userId, username: user.username } });
+});
+
+// ---------- Feedback (issue #99) ----------
+
+// "Góp ý / Báo lỗi": signed-in users only (auth middleware), 5 reports per hour each,
+// turned into a GitHub issue. Nothing is stored here besides the rate-limit counter.
+app.post('/feedback', async (c) => {
+  const user = c.get('user');
+  const raw = await readJson(c);
+  if (raw === null) return c.json({ error: 'Invalid body' }, 400);
+  const parsed = feedbackSchema.safeParse(raw);
+  if (!parsed.success) return c.json({ error: 'Invalid body' }, 400);
+  const token = c.env.GITHUB_FEEDBACK_TOKEN;
+  // Not configured: say so before spending the user's budget.
+  if (!token) return c.json({ error: 'Feedback unavailable' }, 503);
+  const key = feedbackKey(user.userId);
+  const countedAt = Date.now();
+  const count = await hit(c.env.DB, key, FEEDBACK_WINDOW_MS, countedAt);
+  if (!withinLimit(count, FEEDBACK_LIMIT)) {
+    // A refused send is not a report: the counter keeps counting real sends only, so a
+    // later refund never leaves it one too high.
+    await unhit(c.env.DB, key, countedAt);
+    return c.json({ error: 'Too many reports' }, 429);
+  }
+  const outcome = await createFeedbackIssue(
+    token,
+    feedbackIssue(parsed.data, user.username, new Date()),
+  );
+  if (outcome === 'created') return c.json({ ok: true }, 201);
+  // No clear answer (5xx, timeout, dropped connection): GitHub may still have created it — the slot stays spent and the client
+  // says "maybe sent" instead of inviting a retry (no duplicate issues past the limit).
+  if (outcome === 'unknown') return c.json({ error: 'Feedback maybe sent' }, 504);
+  // Counted before the call so parallel sends cannot slip past the limit; a report GitHub
+  // surely did not create gives its slot back, so an outage never locks the user out.
+  await unhit(c.env.DB, key, countedAt);
+  // A token GitHub rejects is a setup gap like a missing one: same 503.
+  return outcome === 'setup'
+    ? c.json({ error: 'Feedback unavailable' }, 503)
+    : c.json({ error: 'Feedback unavailable' }, 502);
 });
 
 // ---------- Trips ----------
