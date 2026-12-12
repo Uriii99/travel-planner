@@ -132,7 +132,7 @@ flowchart TB
 | Giao diện | React, TypeScript, Vite, Tailwind CSS, Lucide Icons |
 | Trạng thái & offline | Zustand, IndexedDB (`idb-keyval`), `vite-plugin-pwa` |
 | Bản đồ | MapLibre GL, OpenFreeMap (dữ liệu OSM, miễn phí, không cần key) |
-| Tìm địa điểm | Photon (OSM); VietMap và Goong khi có key |
+| Tìm địa điểm | Photon (OSM) trên trình duyệt; tra link Google Maps ở Worker: VietMap → Goong (khi có key) → Photon |
 | Nhập file | `papaparse`, `fflate`, `saxen` (chạy trong trình duyệt) |
 | Kéo thả | `@dnd-kit` |
 | Kiểm thử | Vitest, Playwright (e2e) |

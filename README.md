@@ -132,7 +132,7 @@ flowchart TB
 | UI | React, TypeScript, Vite, Tailwind CSS, Lucide Icons |
 | State & offline | Zustand, IndexedDB (`idb-keyval`), `vite-plugin-pwa` |
 | Maps | MapLibre GL, OpenFreeMap (OSM data, free, no key) |
-| Place search | Photon (OSM); VietMap and Goong when keys are set |
+| Place search | Photon (OSM) in the browser; Google Maps link lookup in the Worker: VietMap → Goong (when keys are set) → Photon |
 | File import | `papaparse`, `fflate`, `saxen` (run in the browser) |
 | Drag and drop | `@dnd-kit` |
 | Testing | Vitest, Playwright (e2e) |

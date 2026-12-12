@@ -78,9 +78,9 @@ Cả hai phần dùng chung một cổng (`localhost:5173`), nên hành vi cooki
 | Mật khẩu | PBKDF2-SHA256 tổng cộng 600.000 vòng, chạy thành sáu bước nối tiếp mỗi bước 100.000 vòng, vì runtime Workers giới hạn một lần dẫn xuất ở 100.000 vòng. Lưu trong bảng `users`. |
 | Đăng nhập | Tên đăng nhập phân biệt hoa thường: lưu và so khớp đúng như khi gõ (`WHERE username = ?`). Unique index trên `lower(username)` chỉ chặn hai tài khoản khác nhau mỗi chữ hoa thường. Tài khoản không tồn tại vẫn chạy băm với giá trị giả, để không lộ tài khoản nào có tồn tại. |
 | Giới hạn truy cập | 20 lần sai / 15 phút theo IP, và 5 lần / 15 phút theo tên đăng nhập (không phân biệt hoa thường). Bộ đếm nguyên tử trong D1. Áp dụng cho đăng nhập, đăng ký và đặt lại mật khẩu. |
-| Phiên | Cookie `__Host-session`: payload base64 gồm id người dùng, tên đăng nhập, `tv` (token version) và hạn dùng, ký HMAC-SHA256 bằng `SESSION_SECRET`. `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`. |
-| Thu hồi | Mỗi request kiểm tra `tv` với D1. Đặt lại mật khẩu hoặc đăng xuất mọi thiết bị sẽ tăng `tv`, vô hiệu hóa mọi phiên cũ ngay lập tức. |
-| Gia hạn | Phiên được gia hạn khi còn dưới 7 ngày, và không vượt hạn tuyệt đối (30 ngày kể từ lúc đăng nhập). |
+| Phiên | Cookie `__Host-session`: payload base64 gồm `sid` (id dòng phiên), id người dùng, tên đăng nhập, `tv` (token version), hạn dùng và `rm` (có ghi nhớ hay không), ký HMAC-SHA256 bằng `SESSION_SECRET`. `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`. Cookie sống 30 ngày (`SESSION_TTL_MS`); phiên không ghi nhớ trên máy thì không có `Max-Age`. |
+| Thu hồi | Mỗi request đọc dòng `sessions` theo `sid` cùng `tv` của người dùng trong D1. Đăng xuất xóa dòng đó, nên cookie hết hiệu lực cả phía server. Đặt lại mật khẩu hoặc "thoát trên các thiết bị khác" tăng `tv` và xóa các dòng phiên (mọi dòng khi đặt lại mật khẩu, các dòng của thiết bị khác khi thoát thiết bị khác), vô hiệu hóa mọi phiên cũ ngay lập tức. |
+| Gia hạn | Khi còn dưới 7 ngày, cookie được cấp lại tối đa thêm 30 ngày, nhưng không vượt hạn tuyệt đối của dòng phiên: 90 ngày kể từ lúc đăng nhập (`SESSION_MAX_MS`). |
 | Truy cập dữ liệu | Mọi câu truy vấn lọc theo `user_id` lấy từ phiên, chặn truy cập dữ liệu người khác (IDOR). |
 
 ## 5. Mô hình dữ liệu và đồng bộ
@@ -104,7 +104,7 @@ Các thay đổi khi offline nằm trong hàng đợi và được gửi khi có
 ### 5.3 Nhập, xuất và sao lưu
 
 - **Nhập** (Excel, Sheets, Word, CSV, văn bản, JSON) chạy trong trình duyệt, trong Web Worker. File không rời thiết bị. Kết quả được xem trước rồi lưu như một lần sửa chuyến đi thông thường. Chi tiết ở mục 6.
-- **Xuất** là JSON để sao lưu đầy đủ, hoặc CSV và Excel để đọc. File CSV chi tiêu dùng UTF-8 có BOM và kết thúc dòng CRLF. Ô bắt đầu bằng `=`, `+`, `-` hoặc `@` được đặt trong dấu ngoặc kép để phần mềm bảng tính không coi là công thức. File Excel được ghi thủ công (SpreadsheetML trong file zip, dùng `fflate`), mỗi ngày một màu.
+- **Xuất** là JSON để sao lưu đầy đủ, hoặc CSV và Excel để đọc. File CSV chi tiêu dùng UTF-8 có BOM và kết thúc dòng CRLF. Mọi ô đều đặt trong dấu ngoặc kép, và ô bắt đầu bằng `=`, `+`, `-`, `@`, tab hoặc CR được thêm dấu nháy đơn phía trước, để phần mềm bảng tính không chạy nó như công thức (`csvCell` trong `src/lib/expenseReport.ts`). File Excel được ghi thủ công (SpreadsheetML trong file zip, dùng `fflate`), mỗi ngày một màu.
 - **Khôi phục** kiểm tra JSON bằng schema Zod dùng chung, và cấp id mới cho mọi bản ghi trước khi lưu, nên chuyến gốc không bị ghi đè.
 
 ## 6. Đường nhập dữ liệu

@@ -10,6 +10,8 @@ Chia theo giai đoạn, mỗi giai đoạn kết thúc bằng một bản **dùn
 
 ## Tổng quan A → Z
 
+> Danh sách dưới đây là bản ghi lịch sử, ô tick không còn được cập nhật. Trạng thái thật theo tag nằm ở [roadmap.vi.md](./roadmap.vi.md): GĐ 1 và 4–8 đã phát hành; tag `v0.9` thực tế là nâng cấp bản đồ, còn phần "GĐ 9. AI & Smart Import" bên dưới nay là GĐ 9A và 9B (chưa bắt đầu).
+
 - [x] **Lên kế hoạch** — README, ROADMAP, mockup giao diện (local), khởi tạo git
 - [x] **A. Chuẩn bị** — cài Node.js, tài khoản Cloudflare, repo GitHub *(bạn)*
 - [x] **GĐ 0. Khởi tạo** — khung dự án, D1, deploy bản trống → tag `v0.0`

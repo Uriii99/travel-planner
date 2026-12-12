@@ -166,7 +166,7 @@ Itinerary · Today · Bookings · Expenses · Packing (tab "Chuẩn bị"). Plan
 - **Table (desktop):** fixed-width columns with the name column widest. Long text wraps. The table scrolls inside its frame below 56 rem rather than the page scrolling.
 - **Map:** numbered markers in the order of the selected day, lines joining the stops, fit to bounds. Selecting a card highlights its marker and the reverse. On phones the page switches between the list and the map with one control. A line above the list summarises the map ("3/4 places on the map · 1 without coordinates · View map").
 - Activities without coordinates are listed under the map with "Open link" and "Find coordinates" actions.
-- **Route button:** "Open whole day route" builds one directions link from the day's stops in order.
+- **Route button:** "Lộ trình cả ngày" builds one directions link from the day's stops in order (skipped activities left out). A long day is split into "Lộ trình: Chặng 1, Chặng 2…", each leg starting where the previous one ended.
 - **Empty day:** "No activity on this day" with "Add activity" and "Import into this day".
 - Drag and drop reorders within a day and moves between days. Only the handle starts a drag.
 

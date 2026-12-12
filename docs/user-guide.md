@@ -65,7 +65,7 @@ Open a trip and choose the **Lịch trình** tab. Each day has a tab at the top;
 
 **Map:** places are numbered in the order of the selected day. Selecting a card highlights its point on the map, and the other way round. On a phone, use the switch to view the map.
 
-**Navigate:** **Mở lộ trình cả ngày** (open the whole day's route) creates one directions link through all the stops of the day. **Chỉ đường** on an activity opens Google Maps for that place.
+**Navigate:** **Lộ trình cả ngày** (the whole day's route) opens one directions link through the day's stops in order; skipped activities are left out. A long day is split into several links, **Lộ trình: Chặng 1, Chặng 2…**, each starting where the previous one ended. **Chỉ đường** on an activity opens Google Maps for that place.
 
 An empty day says "Chưa có hoạt động" with **Thêm hoạt động** and **Nhập vào ngày này** (import into this day).
 

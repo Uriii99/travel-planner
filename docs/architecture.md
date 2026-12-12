@@ -78,9 +78,9 @@ Serving one port (`localhost:5173`) for both parts keeps the cookie and origin b
 | Passwords | PBKDF2-SHA256 with 600,000 iterations in total, run as six chained 100,000-iteration steps because the Workers runtime limits a single derivation to 100,000 iterations. Stored in `users`. |
 | Login | Usernames are case-sensitive: stored and matched exactly as typed (`WHERE username = ?`). A unique index on `lower(username)` only stops two accounts that differ in case. A missing user still runs a hash against a dummy value, to avoid revealing which usernames exist. |
 | Rate limit | 20 failed attempts per 15 minutes per IP, and 5 per 15 minutes per username (case-insensitive). Counters are atomic in D1. The same limit applies to sign-in, registration and password reset. |
-| Session | Cookie `__Host-session`: a base64 payload of user id, username, `tv` (token version) and expiry, signed with HMAC-SHA256 using `SESSION_SECRET`. `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`. |
-| Revocation | Each request checks `tv` against D1. A password reset or sign-out-everywhere increments `tv`, which invalidates every older session immediately. |
-| Renewal | A session is extended while it has less than 7 days left, and never beyond its absolute expiry (30 days from sign-in). |
+| Session | Cookie `__Host-session`: a base64 payload of `sid` (session row id), user id, username, `tv` (token version), expiry and `rm` (remembered or not), signed with HMAC-SHA256 using `SESSION_SECRET`. `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`. The cookie lasts 30 days (`SESSION_TTL_MS`); a session not remembered on the device gets no `Max-Age`. |
+| Revocation | Each request reads the `sessions` row named by `sid` together with the user's `tv` from D1. Sign-out deletes that row, so the cookie stops working on the server too. A password reset or "sign out other devices" increments `tv` and deletes the session rows (every row on a reset, the other devices' rows otherwise), which invalidates every older session immediately. |
+| Renewal | While it has less than 7 days left, the cookie is re-issued for up to another 30 days, but never beyond the session row's absolute expiry: 90 days from sign-in (`SESSION_MAX_MS`). |
 | Data access | Every query filters by the `user_id` taken from the session, which prevents access to other users' records (IDOR). |
 
 ## 5. Data model and sync
@@ -104,7 +104,7 @@ Offline edits stay in the queue and are sent when the connection returns. Login 
 ### 5.3 Import, export and backup
 
 - **Import** (Excel, Sheets, Word, CSV, text, JSON) runs in the browser inside a Web Worker. Files never leave the device. The result is previewed and then saved as an ordinary trip edit. Details in §6.
-- **Export** is JSON for full backup, or CSV and Excel for reading. Expense CSV files use UTF-8 with a BOM and CRLF line endings. Cells that start with `=`, `+`, `-` or `@` are quoted so spreadsheet programs do not treat them as formulas. The Excel file is written by hand (SpreadsheetML in a zip, using `fflate`), with one colour per day.
+- **Export** is JSON for full backup, or CSV and Excel for reading. Expense CSV files use UTF-8 with a BOM and CRLF line endings. Every cell is quoted, and a cell that starts with `=`, `+`, `-`, `@`, a tab or a CR gets an apostrophe in front, so spreadsheet programs do not run it as a formula (`csvCell` in `src/lib/expenseReport.ts`). The Excel file is written by hand (SpreadsheetML in a zip, using `fflate`), with one colour per day.
 - **Restore** validates the JSON with the shared Zod schema and gives every record a new id before saving, so the original trip is not overwritten.
 
 ## 6. Import pipeline

@@ -65,7 +65,7 @@ Mở chuyến, chọn tab **Lịch trình**. Mỗi ngày có một tab ở trên
 
 **Bản đồ:** các điểm được đánh số theo thứ tự của ngày đang chọn. Chọn một thẻ thì điểm tương ứng trên bản đồ được làm nổi bật, và ngược lại. Trên điện thoại, dùng nút chuyển để xem bản đồ.
 
-**Đi theo lộ trình:** nút **Mở lộ trình cả ngày** tạo một liên kết chỉ đường qua tất cả các điểm trong ngày. Nút **Chỉ đường** trên từng hoạt động mở đúng điểm đó trong Google Maps.
+**Đi theo lộ trình:** nút **Lộ trình cả ngày** mở một liên kết chỉ đường qua các điểm trong ngày theo thứ tự, bỏ qua hoạt động đã bỏ. Ngày có nhiều điểm được chia thành nhiều liên kết **Lộ trình: Chặng 1, Chặng 2…**, mỗi chặng bắt đầu ở điểm cuối của chặng trước. Nút **Chỉ đường** trên từng hoạt động mở đúng điểm đó trong Google Maps.
 
 Một ngày trống hiện "Chưa có hoạt động" kèm nút **Thêm hoạt động** và **Nhập vào ngày này**.
 

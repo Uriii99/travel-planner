@@ -166,7 +166,7 @@ Lịch trình · Hôm nay · Đặt chỗ · Chi tiêu · Chuẩn bị. Lập k�
 - **Bảng (máy tính):** cột có độ rộng cố định, cột tên rộng nhất. Chữ dài xuống dòng. Bảng cuộn trong khung của nó dưới 56 rem, thay vì cả trang cuộn.
 - **Bản đồ:** marker đánh số theo thứ tự của ngày đang chọn, đường nối các điểm, tự khớp khung nhìn. Chọn thẻ thì marker tương ứng được làm nổi bật, và ngược lại. Trên điện thoại, một nút chuyển giữa danh sách và bản đồ. Một dòng phía trên danh sách tóm tắt bản đồ ("3/4 điểm trên bản đồ · 1 chưa có tọa độ · Xem bản đồ").
 - Hoạt động chưa có tọa độ được liệt kê dưới bản đồ, có nút "Mở link" và "Tìm tọa độ".
-- **Nút lộ trình:** "Mở lộ trình cả ngày" tạo một liên kết chỉ đường gồm các điểm của ngày theo thứ tự.
+- **Nút lộ trình:** "Lộ trình cả ngày" tạo một liên kết chỉ đường gồm các điểm của ngày theo thứ tự (bỏ qua hoạt động đã bỏ). Ngày dài chia thành "Lộ trình: Chặng 1, Chặng 2…", mỗi chặng nối tiếp chặng trước.
 - **Ngày trống:** "Chưa có hoạt động trong ngày này", kèm "Thêm hoạt động" và "Nhập vào ngày này".
 - Kéo thả để đổi thứ tự trong ngày và chuyển sang ngày khác. Chỉ tay kéo mới bắt đầu được thao tác kéo.
 
