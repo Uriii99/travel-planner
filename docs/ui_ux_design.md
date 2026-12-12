@@ -8,6 +8,8 @@ This document is the design reference for the Sổ Tay Chuyến Đi interface: p
 
 Related documents: [README](../README.md) · [Roadmap](roadmap.md) · [Architecture](architecture.md) · [Development guide](development.md)
 
+> **Older code comments** cite `spec §x.y` or `ROADMAP`. Those point to the former `docs/UI_UX_SPEC.md` and `ROADMAP.md`, whose section numbers differ from this document. Read them at the last release that had them: `git show v0.9.3:docs/UI_UX_SPEC.md`, `git show v0.9.3:ROADMAP.md` (the roadmap's content now lives in [roadmap-history](roadmap-history.md)).
+
 ## Constraints
 
 These are fixed and every change is checked against them:
@@ -243,7 +245,7 @@ Figures use the exact amount. Only estimated per-day values carry "~".
 | Empty because of a filter | One sentence and "Clear filter" | "No expenses match this filter · [Clear filter]" |
 | Network failure for an online feature | Message where it happened, with "Try again"; the rest of the screen still works | "Could not find the place (offline?) · [Try again]" |
 | Offline | `warn` bar and badge; the feature that needs the network is disabled with the reason | "Save template" disabled: "Needs a connection to save templates" |
-| Sync conflict | `danger` banner with two clear choices | "Keep my copy" / "Use the server copy" |
+| Sync conflict | `danger` banner with two clear choices | "Giữ bản của tôi" / "Dùng bản server" |
 | Validation | Under the field, in Vietnamese, with the fix | "End time must be after start time" |
 | Opening with no network and no local data | Server error screen with "Try again" and, when a signed-in copy exists, "Open data on this device" | — |
 | Loading for the first time | Grey placeholder cards with `aria-busy` | — |

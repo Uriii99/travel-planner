@@ -150,14 +150,16 @@ Trong một chuyến, bấm **Xuất Excel** trên đầu trang (trên điện t
 - Khi mất mạng, thanh **Đang offline** hiện trên đầu. Bạn vẫn xem và sửa được mọi thứ.
 - Thay đổi được lưu trên máy ngay và tự gửi khi có mạng lại.
 - Nút trạng thái đồng bộ trên đầu trang cho biết đã lưu, đang lưu, chờ gửi hay có lỗi. Bấm để xem lần đồng bộ thành công gần nhất và bấm **Đồng bộ ngay**.
-- Nếu cùng một chuyến bị sửa ở hai nơi, app báo **xung đột**. Chọn **Giữ bản của tôi** hoặc **Dùng bản trên máy chủ**.
+- Nếu cùng một chuyến bị sửa ở hai nơi, app báo **xung đột**. Chọn **Giữ bản của tôi** hoặc **Dùng bản server**. Nếu nơi kia đã xóa chuyến, hai lựa chọn là **Khôi phục bản của tôi** và **Chấp nhận xóa**.
 - Bản đồ đã xem khi có mạng vẫn hiện được khi mất mạng.
 
 ## 12. Sao lưu và nhân bản chuyến đi
 
-- **Xuất JSON:** bấm ⋯ trên thẻ chuyến → **Xuất JSON** để tải file sao lưu đầy đủ.
+- **Xuất JSON:** bấm ⋯ trên thẻ chuyến → **Xuất file JSON** để tải file sao lưu đầy đủ.
 - **Nhập lại JSON:** dùng nút nhập ở màn danh sách, chọn file đã xuất. Chuyến được tạo mới, chuyến cũ không bị đụng tới.
-- **Nhân bản:** bấm ⋯ → **Nhân bản** để tạo chuyến mới từ chuyến cũ. Bạn chọn ngày bắt đầu và kết thúc mới. Trạng thái hoạt động, nhật ký, chi tiêu và tick hành lý được làm mới. Mã đặt chỗ không được chép.
+- **Nhân bản:** bấm ⋯ → **Nhân bản** để tạo chuyến mới từ chuyến cũ. Bạn chọn ngày bắt đầu và kết thúc mới. Trạng thái hoạt động, nhật ký và tick hành lý được làm mới. Mã đặt chỗ không được chép.
+  - Chi tiêu: **Chỉ lấy làm mẫu** (mặc định) không chép khoản chi, chuyến mới bắt đầu từ 0đ. **Giữ các khoản đã ghi chi của đặt chỗ** chép thêm khoản chi gắn với đặt chỗ; khoản chi khác (ăn uống, mua sắm…) không chép.
+  - Khi đổi ngày bắt đầu mà chuyến có đặt chỗ có ngày, tick **Dời cả đặt chỗ…** sẽ dời đặt chỗ (và khoản chi được giữ) theo cùng số ngày. Không tick thì chỉ lịch trình được dời.
 
 ## 13. Câu hỏi thường gặp
 

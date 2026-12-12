@@ -8,6 +8,8 @@ Tài liệu này là tham chiếu thiết kế cho giao diện Sổ Tay Chuyến
 
 Tài liệu liên quan: [README](../README.vi.md) · [Lộ trình](roadmap.vi.md) · [Kiến trúc](architecture.vi.md) · [Hướng dẫn phát triển](development.vi.md)
 
+> **Comment code cũ** ghi `spec §x.y` hoặc `ROADMAP`. Đó là `docs/UI_UX_SPEC.md` và `ROADMAP.md` trước đây, đánh số mục khác tài liệu này. Đọc lại ở bản phát hành cuối còn chúng: `git show v0.9.3:docs/UI_UX_SPEC.md`, `git show v0.9.3:ROADMAP.md` (nội dung roadmap nay nằm ở [roadmap-history](roadmap-history.md)).
+
 ## Ràng buộc
 
 Các điều dưới đây cố định, mọi thay đổi đều được kiểm tra theo:
@@ -243,7 +245,7 @@ Số liệu dùng đúng giá trị thật. Chỉ con số ước tính mới c�
 | Trống do bộ lọc | Một câu và "Xóa lọc" | "Không có khoản chi nào khớp bộ lọc · [Xóa lọc]" |
 | Lỗi mạng với tính năng cần mạng | Thông báo tại chỗ, có "Thử lại"; phần còn lại vẫn dùng được | "Không tìm được địa điểm (mất mạng?) · [Thử lại]" |
 | Offline | Thanh `warn` và nhãn; tính năng cần mạng bị tắt kèm lý do | Nút "Lưu mẫu" tắt: "Cần mạng để lưu mẫu" |
-| Xung đột đồng bộ | Banner `danger` với hai lựa chọn rõ | "Giữ bản của tôi" / "Dùng bản trên máy chủ" |
+| Xung đột đồng bộ | Banner `danger` với hai lựa chọn rõ | "Giữ bản của tôi" / "Dùng bản server" |
 | Kiểm tra dữ liệu | Dưới ô, tiếng Việt, kèm cách sửa | "Giờ kết thúc phải sau giờ bắt đầu" |
 | Mở app khi không có mạng và không có dữ liệu trên máy | Màn lỗi máy chủ với "Thử lại"; nếu có tài khoản trên máy thì thêm "Mở dữ liệu trên máy" | — |
 | Đang tải lần đầu | Thẻ xám giữ chỗ với `aria-busy` | — |

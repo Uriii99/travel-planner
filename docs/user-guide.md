@@ -150,14 +150,16 @@ Inside a trip, tap **Xuất Excel** in the header. On a phone, open the **Nhập
 - When you lose the connection, a **Đang offline** bar appears at the top. You can still view and edit everything.
 - Changes are saved on the device straight away and sent automatically when you are back online.
 - The sync indicator at the top shows whether everything is saved, saving, waiting to send, or has an error. Tap it to see the last successful sync, and **Đồng bộ ngay** (sync now) to send changes at once.
-- If the same trip was changed in two places, the app shows a **conflict**. Choose **Giữ bản của tôi** (keep my copy) or **Dùng bản trên máy chủ** (use the server copy).
+- If the same trip was changed in two places, the app shows a **conflict**. Choose **Giữ bản của tôi** (keep my copy) or **Dùng bản server** (use the server copy). When the other side deleted the trip, the choices are **Khôi phục bản của tôi** (restore my copy) and **Chấp nhận xóa** (accept the deletion).
 - Maps you have already viewed while online still show when you are offline.
 
 ## 12. Back up and duplicate a trip
 
-- **Export JSON:** on the trip card, use ⋯ → **Xuất JSON** to download a full backup.
+- **Export JSON:** on the trip card, use ⋯ → **Xuất file JSON** to download a full backup.
 - **Import a JSON backup:** use the import button on the trips list and choose the file. It creates a new trip and does not change existing ones.
-- **Duplicate:** use ⋯ → **Nhân bản** to create a new trip from an old one. You choose the new start and end dates. Activity status, journal entries, expenses and ticked packing items are reset. Booking codes are never copied.
+- **Duplicate:** use ⋯ → **Nhân bản** to create a new trip from an old one. You choose the new start and end dates. Activity status, journal entries and ticked packing items are reset. Booking codes are never copied.
+  - Expenses: **Chỉ lấy làm mẫu** (template only, the default) copies no expenses, so the new trip starts at 0đ. **Giữ các khoản đã ghi chi của đặt chỗ** also copies the expenses linked to bookings; other expenses (food, shopping…) are not copied.
+  - When the start date moves and the trip has dated bookings, ticking **Dời cả đặt chỗ…** moves the bookings (and their kept expenses) by the same number of days. Unticked, only the itinerary moves.
 
 ## 13. Frequently asked questions
 

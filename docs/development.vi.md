@@ -150,8 +150,9 @@ Tạo API token Cloudflare tại *My Profile → API Tokens*, với quyền Work
 1. Thêm một file đánh số trong `migrations/`, ví dụ `0008_add_something.sql`. **Không bao giờ sửa migration đã chạy trên production.**
 2. Áp dụng cục bộ: `npm run db:migrate:local`. Test bằng `npm run dev`.
 3. Nếu production có dữ liệu thật, sao lưu trước (mục 7.2).
-4. Áp dụng lên production: `npm run db:migrate:remote`.
-5. Deploy code dùng cấu trúc mới.
+4. Merge PR release. `deploy.yml` chạy `npm run db:migrate:remote` trước `wrangler deploy`, nên cấu trúc mới có trước code dùng nó. Chỉ chạy tay khi deploy khẩn cấp từ máy (mục 8).
+
+Migration phải **chỉ thêm và chạy lại được (idempotent)**: thêm bảng, cột hoặc index, không xóa hay đổi tên. Bản cũ vẫn chạy tới khi deploy xong, nên phải còn chạy được trên cấu trúc mới. Thay đổi phá hủy cần kế hoạch riêng (sao lưu, một bản ngừng dùng cột cũ, rồi mới tới migration sau).
 
 ### 7.2 Sao lưu
 

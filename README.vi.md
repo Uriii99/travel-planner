@@ -115,6 +115,7 @@ flowchart TB
     Store -- "đồng bộ" --> Worker
     Browser -. "tile bản đồ" .-> OFM[OpenFreeMap]
     Browser -. "gợi ý địa điểm" .-> Photon[Photon / OSM]
+    Worker -. "tra link Google Maps<br/>(/api/geo/resolve)" .-> Geo[VietMap → Goong → Photon]
 ```
 
 - **D1 là nguồn dữ liệu chính.** IndexedDB chỉ là bản sao để mở nhanh và dùng offline.
@@ -178,7 +179,8 @@ Chi tiết và cách vận hành (mã mời, mã khôi phục, giám sát): xem 
 ## 🗺️ Trạng thái & lộ trình
 
 - ✅ Lập kế hoạch, lịch trình, đặt chỗ, chi tiêu, hành lý, offline, nhập file từ Sheets/Excel/Word.
-- 🚧 Giao diện đang nâng cấp (xem [UI/UX spec](./docs/ui_ux_design.vi.md)).
+- ✅ Làm lại giao diện (giai đoạn 8), nâng cấp bản đồ và xuất Excel (giai đoạn 9), xem [thiết kế UI/UX](./docs/ui_ux_design.vi.md).
+- 🚧 Tiếp theo: dùng app cho một chuyến đi thật và ghi nhận góp ý.
 - 🔜 Chia tiền nhóm, link chia sẻ chỉ-xem, xuất PDF, đường đi thực tế, AI gợi ý và nhập bằng AI.
 
 Chi tiết từng giai đoạn: [Lộ trình](./docs/roadmap.vi.md).

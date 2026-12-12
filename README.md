@@ -115,6 +115,7 @@ flowchart TB
     Store -- "sync" --> Worker
     Browser -. "map tiles" .-> OFM[OpenFreeMap]
     Browser -. "place search" .-> Photon[Photon / OSM]
+    Worker -. "Google Maps link lookup<br/>(/api/geo/resolve)" .-> Geo[VietMap → Goong → Photon]
 ```
 
 - **D1 is the primary data store.** IndexedDB is a local copy for fast loading and offline use.
@@ -178,7 +179,8 @@ Details and operations (invite code, reset code, monitoring): see the security s
 ## 🗺️ Status & roadmap
 
 - ✅ Planning, itinerary, bookings, expenses, packing, offline, import from Sheets/Excel/Word.
-- 🚧 Interface upgrade in progress (see the [UI/UX spec](./docs/ui_ux_design.md)).
+- ✅ UI/UX redesign (phase 8) and map upgrade with Excel export (phase 9), see the [UI/UX design](./docs/ui_ux_design.md).
+- 🚧 Next: use the app on a real trip and collect feedback.
 - 🔜 Splitting group costs, read-only share links, PDF export, real routes, AI suggestions and AI-based import.
 
 Details per phase: [Roadmap](./docs/roadmap.md).

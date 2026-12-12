@@ -150,8 +150,9 @@ Create the Cloudflare API token under *My Profile → API Tokens* with permissio
 1. Add a new numbered file in `migrations/`, for example `0008_add_something.sql`. **Never edit a migration that has run in production.**
 2. Apply it locally: `npm run db:migrate:local`. Test with `npm run dev`.
 3. Back up production first if it holds real data (§7.2).
-4. Apply it to production: `npm run db:migrate:remote`.
-5. Deploy the code that uses the new schema.
+4. Merge the release pull request. `deploy.yml` runs `npm run db:migrate:remote` before `wrangler deploy`, so the schema is in place before the code that uses it. Run it by hand only for an emergency deploy from your machine (§8).
+
+Migrations must be **additive-only and idempotent**: add tables, columns or indexes, never drop or rename. The previous release keeps running until the deploy finishes, so it must still work on the new schema. A destructive change needs its own plan (backup, a release that stops using the old column, then a later migration).
 
 ### 7.2 Backup
 
