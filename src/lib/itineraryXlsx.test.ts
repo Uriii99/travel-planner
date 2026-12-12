@@ -118,6 +118,18 @@ describe('itinerary Excel file (issue #94)', () => {
     expect(rows.some((r) => r.includes('Phương Trang chiều đi'))).toBe(true);
   });
 
+  it('TC-003: <, &, quotes and a leading - or @ are stored as plain, escaped text', () => {
+    let t = trip();
+    t = addActivity(t, t.days[0]!.id, {
+      title: 'A < B & C - 1 @x',
+      category: 'other',
+      status: 'planned',
+    } as never);
+    const xml = sheetXml(itineraryXlsx(t));
+    expect(xml).toContain('<is><t xml:space="preserve">A &lt; B &amp; C - 1 @x</t></is>');
+    expect(xml).not.toContain('<f>');
+  });
+
   it('file name is the trip name, ascii, .xlsx', () => {
     expect(itineraryXlsxName(trip())).toBe('da-lat-lich-trinh.xlsx');
   });

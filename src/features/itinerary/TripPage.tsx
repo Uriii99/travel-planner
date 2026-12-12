@@ -5,7 +5,6 @@
   CalendarCheck,
   CalendarX,
   Check,
-  FileSpreadsheet,
   FileUp,
   List,
   Map as MapIcon,
@@ -85,6 +84,7 @@ import { EmptyState } from '../../components/EmptyState';
 import { StartSkeleton } from '../../components/StartSkeleton';
 import { safeHttpUrl } from '../../lib/url';
 import { downloadFile } from '../../lib/download';
+import { TripHeaderActions } from './TripHeaderActions';
 import { itineraryRows } from '../../lib/itineraryReport';
 import { getTripPhase } from '../../lib/tripPhase';
 import { TodayView } from '../today/TodayView';
@@ -641,6 +641,22 @@ export function TripPage({ id }: { id: string }) {
 
 function TripHeader({ trip }: { trip: Trip }) {
   const [importing, setImporting] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const exportTrip = async () => {
+    setExporting(true);
+    try {
+      // The Excel writer is loaded only when the button is pressed (issue #94).
+      const { XLSX_MIME, itineraryXlsx, itineraryXlsxName } =
+        await import('../../lib/itineraryXlsx');
+      const file = itineraryXlsxName(trip);
+      downloadFile(file, itineraryXlsx(trip), XLSX_MIME);
+      showToast(
+        `Đã xuất lịch trình: ${file} — ${trip.days.length} ngày, ${itineraryRows(trip).length} dòng`,
+      );
+    } finally {
+      setExporting(false);
+    }
+  };
   return (
     <header
       className="sticky top-0 border-b border-slate-200 bg-white"
@@ -662,33 +678,11 @@ function TripHeader({ trip }: { trip: Trip }) {
             {formatDateRange(trip.startDate, trip.endDate)} · {trip.days.length} ngày
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => setImporting(true)}
-          className="rounded-chip p-2 text-slate-500 hover:bg-slate-100"
-          title="Nhập lịch trình vào kế hoạch này (Google Sheet, Excel, Word, văn bản)"
-          aria-label="Nhập lịch trình"
-        >
-          <FileUp size={18} />
-        </button>
-        <button
-          type="button"
-          onClick={async () => {
-            // The Excel writer is loaded only when the button is pressed (issue #94).
-            const { XLSX_MIME, itineraryXlsx, itineraryXlsxName } =
-              await import('../../lib/itineraryXlsx');
-            const file = itineraryXlsxName(trip);
-            downloadFile(file, itineraryXlsx(trip), XLSX_MIME);
-            showToast(
-              `Đã xuất lịch trình: ${file} — ${trip.days.length} ngày, ${itineraryRows(trip).length} dòng`,
-            );
-          }}
-          className="rounded-chip p-2 text-slate-500 hover:bg-slate-100"
-          title="Xuất lịch trình (Excel)"
-          aria-label="Xuất lịch trình (Excel)"
-        >
-          <FileSpreadsheet size={18} />
-        </button>
+        <TripHeaderActions
+          exporting={exporting}
+          onImport={() => setImporting(true)}
+          onExport={exportTrip}
+        />
         <SyncStatus />
         <AccountMenu />
       </div>
