@@ -16,7 +16,7 @@ import { EmptyState } from '../../components/EmptyState';
 import { btnPrimary, CARD_CLS } from '../../components/ui';
 import { formatDayMonth, nowInVietnamLocal, weekdayVi } from '../../lib/dates';
 import { bookingDays, isStayLike } from '../../lib/bookingSpread';
-import { googleMapsUrl } from '../../lib/maps';
+import { googleMapsUrl, opensOriginalSpot } from '../../lib/maps';
 import { formatVnd } from '../../lib/money';
 import { bookingOutsideTrip } from '../../lib/tripRange';
 import {
@@ -485,6 +485,9 @@ function TicketCard({
               >
                 <MapPin size={13} />
                 <span className="max-w-48 truncate">{b.place.name}</span>
+                {opensOriginalSpot(b.place) && (
+                  <span className="shrink-0 font-normal">(vị trí gốc)</span>
+                )}
               </a>
             )}
             {b.cost != null && b.cost > 0 && (

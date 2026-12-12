@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import app from './index';
 import { testEnv } from './testutil';
+import { DATA_VERSION } from '../src/types/dataVersion';
 
 /** Real D1 (migrations applied) + direct session tokens — same auth path as production. */
 async function authFor(env: ReturnType<typeof testEnv>, userId: string, username: string) {
@@ -29,7 +30,7 @@ async function authFor(env: ReturnType<typeof testEnv>, userId: string, username
     'content-type': 'application/json',
     origin: 'http://localhost',
     host: 'localhost',
-    'x-data-version': '2',
+    'x-data-version': String(DATA_VERSION),
   };
 }
 

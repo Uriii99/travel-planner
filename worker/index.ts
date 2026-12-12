@@ -5,9 +5,11 @@ import { placesFromPhoton, photonSearchUrl } from '../src/lib/geo';
 import { goongPlaces, vietmapPlaces, type Answer } from './geo/providers';
 import {
   coordsFromPlaceHtml,
+  ownPinFromPlaceHtml,
   isGoogleMapsUrl,
   isMapsPageHost,
   isShortMapsUrl,
+  metresApart,
   parseGoogleMapsUrl,
   placeIdFromGoogleUrl,
   placeNameFromGoogleUrl,
@@ -756,10 +758,28 @@ const isMapsPageUrl = (u: string) => {
  * GET a Google Maps page, following redirects by hand so every hop is checked against
  * isMapsPageHost: a redirect to any other host is refused, never fetched.
  */
-async function fetchMapsPage(start: string, signal: AbortSignal): Promise<Response | null> {
-  let url = start;
+/** Google sent the Worker to its cookie-consent page: the place page is not readable here
+ *  (often only from this colo, for now) — the consent page itself is never fetched (PR #96). */
+const PAGE_CONSENT = 'consent';
+const isConsentHost = (u: string) => {
+  try {
+    return /^consent\.google\./.test(new URL(u).hostname);
+  } catch {
+    return false;
+  }
+};
+/** http: on a Maps page host becomes https: (the page guard only fetches https). */
+const httpsUp = (u: string) =>
+  u.startsWith('http://') && isMapsPageUrl(`https://${u.slice(7)}`) ? `https://${u.slice(7)}` : u;
+
+async function fetchMapsPage(
+  start: string,
+  signal: AbortSignal,
+): Promise<Response | null | typeof PAGE_CONSENT> {
+  let url = httpsUp(start);
   // `<`, like followShortLink: at most MAX_REDIRECTS fetches (review phase-9).
   for (let hop = 0; hop < MAX_REDIRECTS; hop++) {
+    if (isConsentHost(url)) return PAGE_CONSENT;
     if (!isMapsPageUrl(url)) return null;
     const res = await fetch(url, {
       redirect: 'manual',
@@ -773,7 +793,7 @@ async function fetchMapsPage(start: string, signal: AbortSignal): Promise<Respon
     await res.body?.cancel().catch(() => {});
     if (!location) return null;
     try {
-      url = new URL(location, url).toString();
+      url = httpsUp(new URL(location, url).toString());
     } catch {
       return null; // a malformed Location header
     }
@@ -781,7 +801,7 @@ async function fetchMapsPage(start: string, signal: AbortSignal): Promise<Respon
   return null;
 }
 
-/** The page was tried but gave no HTML (timeout, refused, consent redirect, error): unlike
+/** The page was tried but gave no HTML (timeout, refused, error): unlike
  *  a page read with no pin, the text answer is then kept a day, not 30 (review phase-9). */
 const PAGE_UNANSWERED = 'unanswered';
 
@@ -794,12 +814,15 @@ const PAGE_UNANSWERED = 'unanswered';
 async function placeFromPage(
   url: string,
   budget: Deadline,
-): Promise<Place | null | typeof PAGE_UNANSWERED> {
+): Promise<PagePin | null | typeof PAGE_UNANSWERED> {
   const text = placeNameFromGoogleUrl(url);
   if (!text) return null;
   const signal = budget.signal(PLACE_PAGE_TIMEOUT_MS);
   if (!signal) return PAGE_UNANSWERED;
   const res = await fetchMapsPage(url, signal);
+  // Consent depends on the colo and its cookies, so it is often passing: like an unanswered
+  // page (a non-sure answer kept a day), but never fetched (PR #96 review).
+  if (res === PAGE_CONSENT) return PAGE_UNANSWERED;
   if (!res) return PAGE_UNANSWERED;
   if (!res.ok || !(res.headers.get('content-type') ?? '').includes('text/html')) {
     await res.body?.cancel().catch(() => {});
@@ -809,17 +832,69 @@ async function placeFromPage(
   // search still runs (review phase-9).
   const html = await readTextUpTo(res, PLACE_PAGE_MAX_BYTES).catch(() => null);
   if (html === null) return PAGE_UNANSWERED;
-  const at = coordsFromPlaceHtml(html, placeIdFromGoogleUrl(url));
+  // Sure only when the pin follows the place's own id; a lone pin without it is offered
+  // as a suggestion instead (PR #96 review).
+  const id = placeIdFromGoogleUrl(url);
+  const own = id ? ownPinFromPlaceHtml(html, id) : null;
+  const at = own ?? coordsFromPlaceHtml(html);
   if (!at) return null;
   // "Phở Thìn, 13 Lò Đúc, Hai Bà Trưng, Hà Nội": name and address apart, like the text
   // search does (locateByText) — not the whole string as the name (review phase-9).
   const q = splitMapsQuery(text);
   return {
-    name: q.name,
-    lat: at.lat,
-    lng: at.lng,
-    ...(q.address ? { address: q.address } : {}),
-    mapsUrl: url,
+    sure: !!own,
+    place: {
+      name: q.name,
+      lat: at.lat,
+      lng: at.lng,
+      ...(q.address ? { address: q.address } : {}),
+      mapsUrl: url,
+    },
+  };
+}
+
+/** A pin read from a place page; `sure` = it follows the place's own id. */
+type PagePin = { place: Place; sure: boolean };
+
+/**
+ * A lone page pin (no id anchor) next to the text search: a sure text answer (name and town
+ * checked) wins; otherwise the pin leads the suggestions, so the user picks the branch —
+ * never a guess kept as the place for 30 days (PR #96 review).
+ */
+function withLonePin(
+  pin: Place,
+  text: Awaited<ReturnType<typeof locateByText>>,
+): Awaited<ReturnType<typeof locateByText>> {
+  // A sure text answer far from the page's pin may be another branch: then both are only
+  // offered, the page's pin first (PR #96 review).
+  const sure = text.found.place;
+  // Near it: the same place — kept, at Google's own point (the storefront; a geocoder may sit
+  // on the street's centre line) (PR #96 review).
+  if (sure && metresApart(sure, pin) <= SAME_SPOT_M)
+    return { ...text, found: { ...text.found, place: { ...sure, lat: pin.lat, lng: pin.lng } } };
+  // The text answer is offered as its geocoder named it (its own name and address), so the
+  // two rows differ — not as the link's name and address again (PR #96 review).
+  // A text outage stays "partial" (`complete` kept): the pin is offered, but the branch the
+  // search would have found may be missing — "try again" and 10 minutes, not a day (PR #96).
+  if (sure)
+    return {
+      ...text,
+      found: {
+        query: text.found.query ?? pin.name,
+        address: pin.address ?? '',
+        candidates: [pin, text.hit ?? sure],
+      },
+    };
+  // The pin's own twin is dropped; another name within a few metres stays pickable — a
+  // neighbour in the same building, maybe the place itself (isTwin, PR #96 review).
+  const others = (text.found.candidates ?? []).filter((c) => !isTwin(c, pin));
+  return {
+    ...text,
+    found: {
+      query: text.found.query ?? pin.name,
+      address: text.found.address ?? pin.address ?? '',
+      candidates: [pin, ...others].slice(0, 5),
+    },
   };
 }
 
@@ -832,7 +907,9 @@ async function placeFromPage(
 // Each of the 3 query variants gets ≤ 2.5 s, so ≤ 7.5 s, shared with the redirect. Within
 // it, VietMap gets ≤ 1.2 s, then Goong its own ≤ 1 s (≤ 2.2 s together); Photon is sent at
 // 0.5 s at the latest if they are not sure yet, alongside them, still with its full 2 s as
-// before #91. When the budget
+// before #91. Billed sources wait for the page (≤ 2 s, review #92) and then get their own
+// window, so the variant that waited can run past 2.5 s — the address one, VietMap only:
+// ≤ ~3.2 s — and the last variant gets what is left (PR #96 review). When the budget
 // runs out, the last variant is skipped and the answer is cached briefly at most (PR #60
 // review, review #92).
 const RESOLVE_BUDGET_MS = 8000;
@@ -904,14 +981,6 @@ async function photonPlaces(query: string, budget: Deadline): Promise<Place[] | 
 
 /** `own` when the union of the variant's results agrees on one place too, else null. */
 const agreed = (own: Place | null, all: Place | null) => (own && all ? own : null);
-
-/** Distance in metres between two nearby points (equirectangular: plenty for ≤ 1 km). */
-function metresApart(a: Place, b: Place): number {
-  const rad = Math.PI / 180;
-  const x = (b.lng - a.lng) * rad * Math.cos(((a.lat + b.lat) / 2) * rad);
-  const y = (b.lat - a.lat) * rad;
-  return Math.hypot(x, y) * 6_371_000;
-}
 
 /** Points this close are one spot: when judging "sure" whatever their names — two sources
  *  spell one shop differently ("Cà Phê Tùng" / "Tung Cafe") or place it 10–20 m apart, and
@@ -995,6 +1064,7 @@ async function locateByText(
   found: Omit<Extract<GeoResolveResponse, { url: string }>, 'url'>;
   complete: boolean;
   degraded?: boolean;
+  hit?: Place;
 }> {
   if (parseGoogleMapsUrl(url)) return { found: {}, complete: true };
   const text = mapsTextQuery(url);
@@ -1047,7 +1117,9 @@ async function locateByText(
       await Promise.race([pageDone, aborted(AbortSignal.any([stop, vnStop.signal]))]);
       vnShare = until(within(budget, VARIANT_TIMEOUT_MS), vnStop.signal);
     };
-    const askGoong = v.kind === 'name' && !goongAsked;
+    // No town in the link: no source can be sure (confidentMatch needs a town), so the
+    // billed Goong request could only add suggestions VietMap / Photon give too (PR #96).
+    const askGoong = v.kind === 'name' && !goongAsked && towns.length > 0;
     // `strict`: a source whose answer is a lone hit, where "two branches fit" can never show
     // — VietMap always (its top hit only), Goong when it gives one result in the link's town
     // (review #92).
@@ -1063,10 +1135,12 @@ async function locateByText(
             {
               ask: async (t: string) => {
                 await billedOpen(env.VIETMAP_API_KEY);
-                const vietmapTime = within(vnShare, VIETMAP_WINDOW_MS); // from now
+                // Its window opens with the signal — after the quota write, so a slow D1 never
+                // eats it (as Goong's below); before that, what it would get (PR #96 review).
+                let vietmapTime: Deadline | undefined;
                 return vietmapPlaces(t, env, {
-                  left: vietmapTime.left,
-                  signal: vietmapTime.signal,
+                  left: () => (vietmapTime ?? within(vnShare, VIETMAP_WINDOW_MS)).left(),
+                  signal: () => (vietmapTime = within(vnShare, VIETMAP_WINDOW_MS)).signal(),
                 });
               },
               strict: () => true,
@@ -1095,6 +1169,9 @@ async function locateByText(
                 });
               },
               // Results in other towns rule out no branch here: only the town's count.
+              // Intended trade-off: a lone hit in town cannot show a second branch, so it is
+              // held to topHitMatch (street + name) like VietMap; with 2+ in town, the others
+              // are seen and confidentMatch can rule them out (review #92, kept in PR #96).
               strict: (answer: Place[]) => answer.filter(inLinkTown).length <= 1,
               onFail: () => {
                 goongAsked = true;
@@ -1184,10 +1261,13 @@ async function locateByText(
           query: q.name,
           place: { name: q.name, lat: sure.lat, lng: sure.lng, address: q.address || sure.address },
         },
-        // Never `degraded`: a sure answer is final and kept 30 days, even when VietMap /
-        // Goong were busy or down on that run — it already matched the link's name and
-        // town; only what is NOT sure is retried sooner (review #92, decided in round 4).
+        // A sure answer is final and kept 30 days even when VietMap / Goong were busy or down
+        // on that run (review #92, round 4): the caller ignores `degraded` for a place. It is
+        // still reported, for when a lone page pin turns this answer into suggestions (PR #96).
         complete: true,
+        degraded,
+        // The geocoder's own hit (its name and address), to offer it apart from the page pin.
+        hit: sure,
       };
     }
   }
@@ -1239,7 +1319,10 @@ const RESOLVE_PARTIAL_TTL_S = 10 * 60;
  * back after the fix is deployed (second review of PR #31).
  */
 // v5: VietMap and Goong answer before Photon (issue #91); an older answer may be worse.
-const RESOLVE_CACHE_VERSION = 'v5';
+// v6: a lone page pin without the place's id is a suggestion, no longer the place (PR #96).
+// v7: a sure text answer far from a lone page pin is a suggestion; the page id is matched
+// ignoring case (PR #96).
+const RESOLVE_CACHE_VERSION = 'v7';
 const resolveCacheKey = (url: string) =>
   new Request(`https://geo-resolve.invalid/${RESOLVE_CACHE_VERSION}?u=${encodeURIComponent(url)}`);
 
@@ -1276,18 +1359,32 @@ app.get('/geo/resolve', async (c) => {
   // The page's answer opens (or stops) the billed sources: VietMap / Goong are never sent
   // for a link whose page has the pin (review #92).
   const pageDone = pageWait.then((p) => {
-    if (p && p !== PAGE_UNANSWERED) stopText.abort();
+    if (p && p !== PAGE_UNANSWERED && p.sure) stopText.abort();
   });
-  const textWait = locateByText(url, budget, { ...c.env, defer }, stopText.signal, pageDone);
+  // Caught at once: it may fail while the page is still awaited (no handler yet → an
+  // unhandled rejection, a 500). A failure is an unanswered search: never cached (PR #96 review).
+  const textWait = locateByText(url, budget, { ...c.env, defer }, stopText.signal, pageDone).catch(
+    (err: unknown): Awaited<ReturnType<typeof locateByText>> => {
+      console.error('geo text search failed', err);
+      // The link's name and no suggestions: the app says "try again", not "this link has no
+      // name" — and an empty partial answer is never cached (PR #96 review).
+      const text = mapsTextQuery(url);
+      if (!text) return { found: {}, complete: false };
+      const q = splitMapsQuery(text);
+      return { found: { query: q.name, address: q.address, candidates: [] }, complete: false };
+    },
+  );
   const page = await pageWait;
-  const pagePlace = page === PAGE_UNANSWERED ? null : page;
-  if (pagePlace) {
+  const pagePin = page === PAGE_UNANSWERED ? null : page;
+  if (pagePin?.sure) {
     stopText.abort();
     defer(textWait); // let it wind down (its quota refunds) after the response
   }
-  const { found, complete, degraded } = pagePlace
-    ? { found: { place: pagePlace }, complete: true, degraded: false }
-    : await textWait;
+  const { found, complete, degraded } = pagePin?.sure
+    ? { found: { place: pagePin.place }, complete: true, degraded: false }
+    : pagePin
+      ? withLonePin(pagePin.place, await textWait)
+      : await textWait;
   // `partial`: some geocoder query went unanswered (outage, spent budget). With nothing
   // found, the app then says "try again" instead of "this place cannot be located".
   const body: GeoResolveResponse = { url, ...found, ...(complete ? {} : { partial: true }) };
@@ -1301,7 +1398,12 @@ app.get('/geo/resolve', async (c) => {
     // A text guess made while the page went unanswered: one day, so the exact pin gets
     // another try soon (review phase-9). Same when VietMap / Goong were busy or did not
     // answer: tomorrow they may find the place (review #92).
-    const short = miss || page === PAGE_UNANSWERED || !!degraded;
+    // A sure place is final (30 days) even when the page went unanswered: Google often
+    // refuses a Worker, and a daily re-run would spend VietMap / Goong quota on the same
+    // answer (PR #96 review, decided by the owner). Misses stay short, and so do suggestions
+    // made while the page went unanswered or a source was busy; complete suggestions (a lone
+    // page pin, with or without text answers) are kept 30 days like a place.
+    const short = !found.place && (miss || page === PAGE_UNANSWERED || !!degraded);
     const ttl = !complete
       ? RESOLVE_PARTIAL_TTL_S
       : short

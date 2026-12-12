@@ -12,7 +12,7 @@ import {
   reversePlace,
   searchPlaces,
 } from '../../lib/geo';
-import { googleMapsUrl } from '../../lib/maps';
+import { googleMapsUrl, opensOriginalSpot } from '../../lib/maps';
 import { fold } from '../../lib/mapsQuery';
 import type { Place } from '../../types/trip';
 
@@ -177,6 +177,33 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
     setLookup({ status: 'loading' });
   };
 
+  // A named place (from search or a link) keeps its name, address and link; only its point
+  // moves — by a drag or a click on the map (issue #95). A place that is only an earlier
+  // click (`pin: 'click'`, saved with the place) is placed again, so its address follows the
+  // new point; a named place is marked `pin: 'moved'` so the card can say what may no longer
+  // match (PR #96 review).
+  // A place saved before `pin` existed counts as a named place: it cannot be told apart from a
+  // searched place that happens to carry the title as its name (PR #96 review).
+  const clickOnly = !!value && !value.mapsUrl && value.pin === 'click';
+  const moveTo = (lat: number, lng: number) => {
+    if (!value) return;
+    if (clickOnly) return placeAt(lat, lng);
+    reverseAbort.current?.abort();
+    // A link pinned by hand stays 'click' (its note below says the link opens Google's spot).
+    onChange({ ...value, lat, lng, pin: value.pin === 'click' ? 'click' : 'moved' });
+  };
+  // Same rule as the card's "Google Maps (vị trí gốc)" (opensOriginalSpot): a link whose pin
+  // was set on our map, moved or pinned by hand (PR #96 review).
+  const movedNote = !value?.pin
+    ? null
+    : value.mapsUrl
+      ? value.pin === 'moved'
+        ? 'Đã dời ghim — link Google Maps vẫn mở vị trí gốc.'
+        : 'Đã ghim tay — link Google Maps vẫn mở vị trí gốc.'
+      : value.pin === 'moved' && value.address
+        ? 'Đã dời ghim — địa chỉ có thể không khớp vị trí mới.'
+        : null;
+
   const pickOnMap = (lat: number, lng: number) => {
     const link = pendingLink.current;
     // Only a map opened by "Ghim … trên bản đồ" pins the link: a plain "Chọn trên bản đồ"
@@ -197,6 +224,8 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
         lng,
         ...(link.address ? { address: link.address } : {}),
         mapsUrl: link.url,
+        // The link had no location: its point is the user's click (PR #96 review).
+        pin: 'click',
       });
       link.pinned = true;
       // Like choose(): no stale search text or results when "Đổi địa điểm" reopens it.
@@ -205,8 +234,23 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
       setChanging(false);
       return;
     }
-    const name = value && !value.mapsUrl ? value.name : fallbackName;
-    onChange({ name, lat, lng });
+    if (value && !changing) return moveTo(lat, lng);
+    placeAt(lat, lng);
+    // A click in "Đổi địa điểm" is a choice, like a search pick: the mode closes, so the new
+    // pin can be dragged and the hint fits again (PR #96 review).
+    if (changing) {
+      setChanging(false);
+      setQuery('');
+      setLookup({ status: 'idle' });
+    }
+  };
+
+  // A place of its own at the clicked point. Only a click place keeps its (maybe edited)
+  // name; a searched place replaced via "Đổi địa điểm" does not lend its name to the new
+  // point (PR #96 review).
+  const placeAt = (lat: number, lng: number) => {
+    const name = clickOnly ? value.name : fallbackName;
+    onChange({ name, lat, lng, pin: 'click' });
     // Best effort: fill in the address of the clicked point.
     reverseAbort.current?.abort();
     const controller = new AbortController();
@@ -243,6 +287,7 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
               {value.lat.toFixed(5)}, {value.lng.toFixed(5)}
               {value.mapsUrl ? ' · từ link Google Maps' : ''}
             </div>
+            {movedNote && <div className="px-1.5 text-xs text-amber-800">{movedNote}</div>}
             {!changing && (
               <button
                 type="button"
@@ -262,7 +307,7 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
             target="_blank"
             rel="noopener"
             className="rounded-chip p-1.5 text-slate-500 hover:bg-white"
-            title="Xem trên Google Maps"
+            title={`Xem trên Google Maps${opensOriginalSpot(value) ? ' (vị trí gốc)' : ''}`}
           >
             <ExternalLink size={16} />
           </a>
@@ -429,10 +474,25 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
         <div className="mt-1">
           <SectionBoundary label="bản đồ chọn điểm">
             <Suspense fallback={<div className="h-60 rounded-chip bg-slate-100" />}>
-              <PickMap value={value} near={near} onPick={pickOnMap} />
+              <PickMap
+                value={value}
+                near={near}
+                onPick={pickOnMap}
+                // No drag while "Đổi địa điểm" is open: that pin is the old place, and a new
+                // one is chosen by a click or the search (PR #96 review).
+                onMove={changing ? undefined : pickOnMap}
+              />
             </Suspense>
           </SectionBoundary>
-          <p className="mt-1 text-xs text-slate-500">Bấm vào bản đồ để đặt điểm.</p>
+          <p className="mt-1 text-xs text-slate-500">
+            {!value
+              ? 'Bấm vào bản đồ để đặt điểm.'
+              : changing
+                ? 'Bấm vào bản đồ để đặt điểm mới.'
+                : clickOnly
+                  ? 'Kéo ghim hoặc bấm vào bản đồ để chỉnh vị trí — địa chỉ cập nhật theo điểm mới.'
+                  : 'Kéo ghim hoặc bấm vào bản đồ để chỉnh vị trí — tên và địa chỉ giữ nguyên.'}
+          </p>
         </div>
       )}
     </div>

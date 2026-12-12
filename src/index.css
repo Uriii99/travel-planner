@@ -231,6 +231,20 @@ body {
 .mk-wrap-static {
   pointer-events: none;
 }
+/* A draggable pick pin (issue #95): 44 px target with the 28 px dot centred; touch-action
+   stops the page from scrolling while the pin is dragged. */
+.mk-wrap-drag {
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  touch-action: none;
+}
+.mk-wrap-drag:active {
+  cursor: grabbing;
+}
 .mk-wrap-sel {
   z-index: 2;
 }

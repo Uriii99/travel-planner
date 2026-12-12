@@ -18,7 +18,12 @@ export function safeFilename(name: string, fallback = 'chuyen-di'): string {
 /** Trigger a client-side download. Revoking the object URL is deferred: revoking right
  * after click() cancels the download in Safari/Firefox. */
 export function downloadText(filename: string, text: string, mime: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: mime }));
+  downloadFile(filename, new TextEncoder().encode(text), mime);
+}
+
+/** Same as downloadText, for binary files (e.g. an .xlsx). */
+export function downloadFile(filename: string, data: Uint8Array, mime: string): void {
+  const url = URL.createObjectURL(new Blob([data as BlobPart], { type: mime }));
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;

@@ -541,6 +541,10 @@ Chốt 04/12/2026: chủ dự án chọn **phương án A** trong [docs/ui-ux-pl
 
 ---
 
+### Xuất lịch trình ra Excel, mỗi ngày một màu (issue #94, 12/12/2026 — PR #96, [skip release])
+
+- [ ] Nút "Xuất lịch trình (Excel)" trong header chuyến, cạnh "Nhập lịch trình": tải file `.xlsx` cả chuyến (ngày, hoạt động, đặt chỗ, booking ngoài kế hoạch) theo thứ tự màn hình; mỗi ngày một màu nhạt (4 màu ngày của app, lặp lại từ ngày 5); hàng tiêu đề in đậm và cố định; tên cột khớp bộ nhập; có link Google Maps, không có tọa độ. Bộ ghi XLSX tự viết bằng `fflate`, tải lazy khi bấm. Trên điện thoại (dưới `lg`), "Nhập" và "Xuất" gộp vào một nút menu ở header; từ `lg` là hai nút có chữ. Hộp thoại chọn định dạng là việc riêng.
+
 ## Giai đoạn 9 (phần A) — AI & Smart Import *(GĐ 7 cũ, gộp vào GĐ 8 ngày 01/12/2026 — số 7 đã dùng cho bản polish giao diện `v0.7`; **đổi thành GĐ 9 ngày 04/12/2026** khi đợt nâng cấp UI/UX lên GĐ 8)*
 
 Dùng lại toàn bộ pipeline của GĐ 5 (đọc nguồn → `ImportRow` → Xem trước → `applyImport`); AI chỉ thay bước *chuẩn hóa* cho văn bản/ảnh không có cấu trúc mà parser thường không hiểu.
@@ -618,7 +622,7 @@ Dùng lại nguyên pipeline của GĐ 5: ảnh → dòng văn bản → `linesT
 | Chi tiêu | Nhập nhanh ở GĐ3, tổng kết + báo cáo ở GĐ4 | Có dữ liệu thật từ chuyến đầu tiên rồi mới làm báo cáo |
 | Lưu tiền | Số nguyên VND | Tránh lỗi làm tròn số thực |
 | Chia tiền nhóm | Giai đoạn 9 | Chưa cần ngay; schema `Expense` mở rộng thêm trường được |
-| Bản đồ trong app | MapLibre GL + bản đồ vector OpenFreeMap (style `positron`), chỉnh style cho Việt Nam; bỏ Leaflet | Tile ảnh OSM vẽ đường tranh chấp và nhãn tiếng Trung ở Biển Đông, không sửa được. Vector cho phép bỏ mọi ranh giới tranh chấp/trên biển, nhãn tiếng Việt, ghi rõ Hoàng Sa/Trường Sa thuộc Việt Nam. Miễn phí, không key. Chỉ đường giao cho Google Maps |
+| Bản đồ trong app | MapLibre GL + bản đồ vector OpenFreeMap (style `bright`, trước là `positron` — PR #96), chỉnh style cho Việt Nam; bỏ Leaflet | Tile ảnh OSM vẽ đường tranh chấp và nhãn tiếng Trung ở Biển Đông, không sửa được. Vector cho phép bỏ mọi ranh giới tranh chấp/trên biển, nhãn tiếng Việt, ghi rõ Hoàng Sa/Trường Sa thuộc Việt Nam. Miễn phí, không key. Chỉ đường giao cho Google Maps |
 | Nguồn bản đồ chuẩn (Vietmap) | Để sau | Có key + chưa rõ phí sau 2 tháng miễn phí; khi tích hợp sẽ có dự phòng quay về OpenFreeMap |
 | Tìm địa điểm | Photon `lang=default` + `bbox` Việt Nam; địa chỉ ghi theo 2 cấp (phường/xã, tỉnh/thành) từ 1/7/2025 | Photon không hỗ trợ `lang=vi` (trả 400); `default` cho tên tiếng Việt ở VN |
 | Router | Tự viết (History API + `useSyncExternalStore`) | Chỉ 2 route, không cần thêm thư viện |

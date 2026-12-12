@@ -6,6 +6,21 @@ export const MAX_WAYPOINTS = 9;
 
 const coords = (p: Pick<Place, 'lat' | 'lng'>) => `${p.lat},${p.lng}`;
 
+/** A Google Maps link whose pin was set on our map — moved after it was saved, or pinned by
+ *  hand ('click') when the link could not be located: the link still opens Google's original
+ *  spot, not the point on our map (PR #96, owner's option c). Same rule as pinMapsUrl. */
+export const opensOriginalSpot = (p: Place): boolean => !!p.mapsUrl && !!p.pin;
+
+/** A Google Maps URL for the pin itself: a link place whose pin was set or moved on our map
+ *  (`pin` 'moved', or 'click' = pinned by hand, the link could not be located) is opened at
+ *  that point by coordinates, not by its Google link (PR #96 review). */
+export const pinMapsUrl = (p: Place): string =>
+  googleMapsUrl(p.mapsUrl && p.pin ? { ...p, mapsUrl: undefined } : p);
+
+/** Text of a "Google Maps" link to a place: says when it opens the original spot. */
+export const googleMapsLabel = (p: Place): string =>
+  opensOriginalSpot(p) ? 'Google Maps (vị trí gốc)' : 'Google Maps';
+
 function hasCoords(p: Place): boolean {
   return Number.isFinite(p.lat) && Number.isFinite(p.lng);
 }
@@ -30,7 +45,8 @@ export function directionsUrl(place: Place): string {
 export function dayRouteUrls(places: Place[]): string[] {
   const pts = places.filter(hasCoords);
   if (pts.length === 0) return [];
-  if (pts.length === 1) return [googleMapsUrl(pts[0]!)];
+  // One place: the pin itself, like the multi-stop route (coordinates) — PR #96 review.
+  if (pts.length === 1) return [pinMapsUrl(pts[0]!)];
   const perLink = MAX_WAYPOINTS + 2;
   const urls: string[] = [];
   for (let i = 0; i < pts.length - 1; i += perLink - 1) {
@@ -90,6 +106,20 @@ function safeDecode(s: string): string {
   }
 }
 
+/** Pins of a place page this close are one pin (the old 4-decimal cell was ~11 m). */
+const ONE_PIN_M = 12;
+
+/** Distance in metres between two nearby points (equirectangular: plenty for ≤ 1 km). */
+export function metresApart(
+  a: { lat: number; lng: number },
+  b: { lat: number; lng: number },
+): number {
+  const rad = Math.PI / 180;
+  const x = (b.lng - a.lng) * rad * Math.cos(((a.lat + b.lat) / 2) * rad);
+  const y = (b.lat - a.lat) * rad;
+  return Math.hypot(x, y) * 6_371_000;
+}
+
 const LATLNG = /^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/;
 
 /** The name a place link carries in its path (`/place/<name>`), decoded; null when none. */
@@ -122,16 +152,33 @@ export function coordsFromPlaceHtml(
   // (same spot to ~10 m) — several distinct pins → null, and the caller's text search runs.
   // Every mention of the id is tried: the first may be a link/meta tag with no pin after it
   // (review phase-9).
-  if (placeId) {
-    for (let at = html.indexOf(placeId); at >= 0; at = html.indexOf(placeId, at + 1)) {
-      const own = /^[^"\]]{0,80}?!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/.exec(
-        html.slice(at + placeId.length, at + placeId.length + 200),
-      );
-      if (own && validLatLng(+own[1]!, +own[2]!)) return { lat: +own[1]!, lng: +own[2]! };
-    }
+  const own = placeId ? ownPinFromPlaceHtml(html, placeId) : null;
+  if (own) return own;
+  // By distance, not rounded cells: two mentions a few metres apart may sit either side of a
+  // cell boundary (review #92's rule, PR #96 review).
+  const first = valid[0];
+  return first && valid.every((p) => metresApart(first, p) <= ONE_PIN_M) ? first : null;
+}
+
+/**
+ * The pin right after the place's own id (`!1s0x…:0x…`) on its page — the only pin that is
+ * surely this place. A lone pin on a page without that anchor may be Google's top hit for
+ * the name, another branch (PR #96 review). Every mention of the id is tried.
+ */
+export function ownPinFromPlaceHtml(
+  html: string,
+  placeId: string,
+): { lat: number; lng: number } | null {
+  // Hex case may differ between the link and the page (PR #96 review): matched ignoring case.
+  const id = new RegExp(placeId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+  for (const m of html.matchAll(id)) {
+    const end = m.index + m[0].length;
+    const own = /^[^"\]]{0,80}?!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/.exec(
+      html.slice(end, end + 200),
+    );
+    if (own && validLatLng(+own[1]!, +own[2]!)) return { lat: +own[1]!, lng: +own[2]! };
   }
-  const spots = new Set(valid.map((p) => `${p.lat.toFixed(4)},${p.lng.toFixed(4)}`));
-  return spots.size === 1 ? valid[0]! : null;
+  return null;
 }
 
 /** The place's own id in a Google Maps link (`!1s0x…:0x…`), used to find its pin. */

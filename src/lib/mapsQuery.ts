@@ -1,5 +1,5 @@
 import type { Place } from '../types/trip';
-import { isGoogleMapsUrl } from './maps';
+import { isGoogleMapsUrl, parseGoogleMapsUrl, placeNameFromGoogleUrl } from './maps';
 
 /**
  * Issue #2: Google's share links now resolve to `maps.google.com/?q=<name, address>&ftid=…`
@@ -9,7 +9,11 @@ import { isGoogleMapsUrl } from './maps';
  * VIEWER's IP location). Pure helpers, shared by the Worker (/api/geo/resolve) and tests.
  */
 
-/** The `?q=` / `query=` text of a Google Maps link when it is a name/address, not "lat,lng". */
+/**
+ * The `?q=` / `query=` text of a Google Maps link when it is a name/address, not "lat,lng";
+ * else the name of a `/place/<name>` link that carries no coordinates (PR #96 review: such
+ * a link was located by its page pin only, never by its name).
+ */
 export function mapsTextQuery(input: string): string | null {
   if (!isGoogleMapsUrl(input)) return null;
   const url = new URL(input.trim());
@@ -17,7 +21,9 @@ export function mapsTextQuery(input: string): string | null {
     const v = url.searchParams.get(key)?.replace(/\s+/g, ' ').trim();
     if (v && !/^-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?$/.test(v)) return v.slice(0, 300);
   }
-  return null;
+  // A link with coordinates needs no search; its path name is only a label then.
+  if (parseGoogleMapsUrl(input)) return null;
+  return placeNameFromGoogleUrl(input)?.replace(/\s+/g, ' ').slice(0, 300) || null;
 }
 
 export type MapsQuery = {

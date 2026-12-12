@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { EVENT_ICON, eventIconKey, type EventIconKey } from '../bookings/bookingIcons';
 import { bookingEventLabel, bookingSelectId, type BookingEvent } from '../bookings/bookingTimeline';
 import { formatTimeRange } from '../../lib/dates';
-import { directionsUrl, googleMapsUrl } from '../../lib/maps';
+import { directionsUrl, googleMapsLabel, googleMapsUrl } from '../../lib/maps';
 import { Z } from '../../lib/z';
 import type { Activity, Booking, Place } from '../../types/trip';
 import {
@@ -150,13 +150,19 @@ export default function TripMap({
     whenBasemapSettles(m, () => setMap(m));
     // isStyleLoaded() is also false after 'load' whenever tiles are in flight: an error then
     // (glyph, sprite while panning offline) must not flip a working map to "failed" for good.
-    // Only an error before the first 'load' is the basemap failing (review phase-9).
+    // Only an error before the first 'load' is the basemap failing (review phase-9) — and
+    // only while the style document itself is not in: once it parsed ('style.load'), a
+    // missing sprite or glyph is not a failed basemap, 'load' still follows (PR #96 review).
     let loaded = false;
+    let styleParsed = false;
+    m.on('style.load', () => {
+      styleParsed = true;
+    });
     m.on('load', () => {
       loaded = true;
     });
     m.on('error', (e) => {
-      if (!loaded && !('sourceId' in e) && !m.isStyleLoaded()) setBasemap('failed');
+      if (!loaded && !styleParsed && !('sourceId' in e) && !m.isStyleLoaded()) setBasemap('failed');
     });
     const markerMap = markers.current;
     return () => {
@@ -414,7 +420,7 @@ function bookingPopupContent(p: PlacedBooking, onEdit: (bookingId: string) => vo
   maps.target = '_blank';
   maps.rel = 'noopener';
   maps.className = 'text-brand-700 hover:underline';
-  maps.textContent = 'Google Maps';
+  maps.textContent = googleMapsLabel(p.b.place);
   links.append(edit, maps);
   root.append(kind, title, sub, links, referenceCaption());
   return root;
@@ -453,7 +459,7 @@ function popupContent(a: Activity & { place: Place }, n: number): HTMLElement {
   const links = document.createElement('div');
   links.className = 'mt-1 flex gap-3';
   for (const [label, href] of [
-    ['Google Maps', googleMapsUrl(a.place)],
+    [googleMapsLabel(a.place), googleMapsUrl(a.place)],
     ['Chỉ đường', directionsUrl(a.place)],
   ] as const) {
     const link = document.createElement('a');

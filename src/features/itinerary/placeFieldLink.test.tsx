@@ -48,7 +48,7 @@ const paste = async (text: string) => {
     await vi.advanceTimersByTimeAsync(400); // debounce + mocked network
   });
 };
-const mapsHref = () => screen.getByTitle('Xem trên Google Maps').getAttribute('href');
+const mapsHref = () => screen.getByTitle(/^Xem trên Google Maps/).getAttribute('href');
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
@@ -169,6 +169,9 @@ describe('<PlaceField> a link whose address cannot be located (issue #59)', () =
       screen.getByText(`${ADDRESS} · 11.93712, 108.45921 · từ link Google Maps`),
     ).toBeDefined();
     expect(mapsHref()).toBe(MEEK_SHORT);
+    // Same rule as the card's "Google Maps (vị trí gốc)" (PR #96 review).
+    expect(screen.getByText('Đã ghim tay — link Google Maps vẫn mở vị trí gốc.')).toBeDefined();
+    expect(screen.getByTitle('Xem trên Google Maps (vị trí gốc)')).toBeDefined();
   });
 
   it('from the suggestions too: "Không có ở trên — ghim trên bản đồ"', async () => {

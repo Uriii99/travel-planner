@@ -47,6 +47,7 @@ const place = z.object({
   lng: z.number().min(-180).max(180),
   address: z.string().max(1000).optional(),
   mapsUrl: z.string().max(2000).optional(),
+  pin: z.enum(['click', 'moved']).optional(),
 });
 
 const activity = z.object({

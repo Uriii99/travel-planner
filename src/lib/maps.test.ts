@@ -3,10 +3,14 @@ import type { Place } from '../types/trip';
 import {
   dayRouteUrls,
   directionsUrl,
+  googleMapsLabel,
   googleMapsUrl,
+  opensOriginalSpot,
+  pinMapsUrl,
   isGoogleMapsUrl,
   isShortMapsUrl,
   coordsFromPlaceHtml,
+  ownPinFromPlaceHtml,
   isMapsPageHost,
   placeIdFromGoogleUrl,
   MAX_WAYPOINTS,
@@ -15,6 +19,31 @@ import {
 } from './maps';
 
 const p = (lat: number, lng: number, name = 'P'): Place => ({ name, lat, lng });
+
+describe('pinMapsUrl / one-place day route (PR #96 review)', () => {
+  const link = { ...p(11.9, 108.4), mapsUrl: 'https://maps.app.goo.gl/x' };
+  it('a moved link place opens its moved point; any other place opens as before', () => {
+    const at = 'https://www.google.com/maps/search/?api=1&query=11.9%2C108.4';
+    expect(pinMapsUrl({ ...link, pin: 'moved' })).toBe(at);
+    expect(dayRouteUrls([{ ...link, pin: 'moved' }])).toEqual([at]);
+    expect(pinMapsUrl(link)).toBe(link.mapsUrl);
+    // A link pinned by hand (could not be located): its pin, by coordinates.
+    expect(pinMapsUrl({ ...link, pin: 'click' })).toBe(at);
+    expect(dayRouteUrls([link])).toEqual([link.mapsUrl]);
+  });
+});
+
+describe('a moved link place (PR #96, option c)', () => {
+  const link = { ...p(11.9, 108.4), mapsUrl: 'https://maps.app.goo.gl/x' };
+  it('says the link opens the original spot only for a link place whose pin was set on our map', () => {
+    expect(googleMapsLabel({ ...link, pin: 'moved' })).toBe('Google Maps (vị trí gốc)');
+    expect(opensOriginalSpot({ ...link, pin: 'moved' })).toBe(true);
+    expect(googleMapsLabel(link)).toBe('Google Maps');
+    // Pinned by hand: the link opens Google's spot too, not our pin (PR #96 review).
+    expect(googleMapsLabel({ ...link, pin: 'click' })).toBe('Google Maps (vị trí gốc)');
+    expect(googleMapsLabel({ ...p(11.9, 108.4), pin: 'moved' })).toBe('Google Maps');
+  });
+});
 
 describe('googleMapsUrl', () => {
   it('prefers the pasted link', () => {
@@ -154,6 +183,14 @@ describe('place page pin and place name (issue #2, Google link)', () => {
     });
   });
 
+  it('one pin mentioned twice a few metres apart is one place, across a 4-decimal cell edge (PR #96 review)', () => {
+    // 10.77694 → cell 10.7769, 10.77702 → cell 10.7770: ~9 m apart.
+    const html = '"!3d10.77694!4d106.70095" "!3d10.77702!4d106.70095"';
+    expect(coordsFromPlaceHtml(html)).toEqual({ lat: 10.77694, lng: 106.70095 });
+    // ~30 m apart: two places, no guess.
+    expect(coordsFromPlaceHtml('"!3d10.77694!4d106.70095" "!3d10.77721!4d106.70095"')).toBeNull();
+  });
+
   it("the pin right after the place's own id wins over pins listed before it", () => {
     const id = '0x317112e1:0xabc123';
     const html = `"!1s0xother:0x1!8m2!3d11.95!4d108.43" "!1s${id}!8m2!3d11.93801!4d108.45976"`;
@@ -161,6 +198,24 @@ describe('place page pin and place name (issue #2, Google link)', () => {
     expect(placeIdFromGoogleUrl(`https://www.google.com/maps/place/X/data=!4m2!3m1!1s${id}`)).toBe(
       id,
     );
+  });
+
+  it('ownPinFromPlaceHtml: only the pin after the id; a lone pin without it is not "own" (PR #96 review)', () => {
+    const id = '0x317112e1:0xabc123';
+    expect(ownPinFromPlaceHtml(`"!1s${id}!8m2!3d11.93801!4d108.45976"`, id)).toEqual({
+      lat: 11.93801,
+      lng: 108.45976,
+    });
+    expect(ownPinFromPlaceHtml('"!3d11.93801!4d108.45976"', id)).toBeNull();
+    // Hex case may differ between the link and the page.
+    expect(ownPinFromPlaceHtml(`"!1s${id}!8m2!3d11.93801!4d108.45976"`, id.toUpperCase())).toEqual({
+      lat: 11.93801,
+      lng: 108.45976,
+    });
+    expect(coordsFromPlaceHtml('"!3d11.93801!4d108.45976"', id)).toEqual({
+      lat: 11.93801,
+      lng: 108.45976,
+    });
   });
 
   it('a first mention of the id with no pin after it (link tag) does not hide a later one (review phase-9)', () => {

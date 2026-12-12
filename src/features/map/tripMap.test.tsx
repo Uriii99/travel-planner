@@ -167,6 +167,24 @@ describe('TripMap (review UI-3)', () => {
     expect(screen.queryByText(/Không tải được nền bản đồ/)).toBeNull();
   });
 
+  it('a sprite or glyph error after the style parsed, before "load", does not show "failed" (PR #96 review)', () => {
+    render(<TripMap {...props} dayIndex={0} activities={[stop(21, 105.8)]} />);
+    act(() => {
+      for (const fn of fake.handlers['style.load'] ?? []) fn();
+      for (const fn of fake.handlers.error ?? []) fn({ error: new Error('sprite') });
+    });
+    expect(screen.queryByText(/Không tải được nền bản đồ/)).toBeNull();
+    expect(screen.getByRole('status').textContent).toMatch(/Đang tải nền bản đồ/);
+  });
+
+  it('the style document failing (error before it parsed) still shows "failed"', () => {
+    render(<TripMap {...props} dayIndex={0} activities={[stop(21, 105.8)]} />);
+    act(() => {
+      for (const fn of fake.handlers.error ?? []) fn({ error: new Error('style') });
+    });
+    expect(screen.getByText(/Không tải được nền bản đồ/)).toBeTruthy();
+  });
+
   it('a route layer added after an early hand-over takes the CURRENT day colour', () => {
     // Style error hands the map over first; the style then loads late on day 3.
     render(<TripMap {...props} dayIndex={2} activities={[stop(21, 105.8)]} />);

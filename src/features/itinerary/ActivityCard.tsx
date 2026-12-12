@@ -22,7 +22,7 @@ import {
   type Ref,
 } from 'react';
 import { hasHiddenMore, isClamped } from '../../lib/clamp';
-import { directionsUrl, googleMapsUrl } from '../../lib/maps';
+import { directionsUrl, googleMapsLabel, googleMapsUrl } from '../../lib/maps';
 import { formatVndShort } from '../../lib/money';
 import { safeHttpUrl } from '../../lib/url';
 import { LG_QUERY } from '../../lib/useMediaQuery';
@@ -407,11 +407,11 @@ export function ActivityCard({
                         href={googleMapsUrl(a.place)}
                         target="_blank"
                         rel="noopener"
-                        aria-label="Google Maps"
+                        aria-label={googleMapsLabel(a.place)}
                         className={`${menuItemCls('default')} items-center text-slate-700`}
                         onClick={closeMenu}
                       >
-                        <ExternalLink size={16} aria-hidden="true" /> Google Maps
+                        <ExternalLink size={16} aria-hidden="true" /> {googleMapsLabel(a.place)}
                       </a>
                     )}
                     {link && (

@@ -370,6 +370,77 @@ describe('review round 4 (PR #82 nits, fixed in PR #90)', () => {
     expect(localStorage.getItem('travel-planner:last-payment-method')).toBe('transfer');
   });
 
+  it('"Hoàn tác" after "Đổi sang Thẻ" when the entry changed meanwhile undoes nothing, the booking edit included (PR #96)', () => {
+    const prev = logged();
+    const id = prev.bookings[0]!.id;
+    const next = updateBooking(prev, id, { payment: 'card', cost: 1_000_000 });
+    useTrips.setState({ trips: [next], hydrated: true });
+    const live = (fn: (t: Trip) => Trip) => {
+      act(() => {
+        useTrips.setState({ trips: [fn(useTrips.getState().trips[0]!)] });
+      });
+    };
+    announceLinkedChange(live, linkedChange(prev, next, id));
+    toast()!.action!.onClick(); // Đổi sang Thẻ
+    const undo = toast()!.undo!;
+    // Meanwhile the entry's method is set by hand.
+    live((t) => ({ ...t, expenses: t.expenses.map((e) => ({ ...e, paymentMethod: 'transfer' })) }));
+    undo();
+    const after = useTrips.getState().trips[0]!;
+    expect(after.expenses[0]!.paymentMethod).toBe('transfer');
+    expect(after.bookings[0]!.cost).toBe(1_000_000); // the booking edit stays
+    expect(toast()!.message).toBe('Không hoàn tác được — khoản chi đã thay đổi');
+  });
+
+  it('"Hoàn tác" after "Đổi sang Thẻ" when the booking was saved again changes nothing at all (PR #96)', () => {
+    const prev = logged();
+    const id = prev.bookings[0]!.id;
+    const next = updateBooking(prev, id, { payment: 'card', cost: 1_000_000 });
+    useTrips.setState({ trips: [next], hydrated: true });
+    const live = (fn: (t: Trip) => Trip) => {
+      act(() => {
+        useTrips.setState({ trips: [fn(useTrips.getState().trips[0]!)] });
+      });
+    };
+    announceLinkedChange(live, linkedChange(prev, next, id));
+    toast()!.action!.onClick(); // Đổi sang Thẻ
+    const undo = toast()!.undo!;
+    // The booking is saved again with a change that moves no entry field.
+    live((t) => updateBooking(t, id, { note: 'ghi chú mới' }));
+    undo();
+    const after = useTrips.getState().trips[0]!;
+    expect(after.expenses[0]!.paymentMethod).toBe('card'); // not half undone
+    expect(after.bookings[0]!.cost).toBe(1_000_000);
+    expect(toast()!.message).toBe('Không hoàn tác được — đặt chỗ đã được sửa tiếp');
+  });
+
+  it('"Hoàn tác" after "Đổi sang Thẻ" puts back the method set by hand, not the booking old method (PR #96)', () => {
+    // Booking paid cash; its entry set to transfer by hand.
+    const t0 = addBooking(base(), { ...RENTAL, payment: 'cash' });
+    const logged0 = logBookingExpenseOnce(t0, t0.bookings[0]!);
+    const prev = {
+      ...logged0,
+      expenses: logged0.expenses.map((e) => ({ ...e, paymentMethod: 'transfer' as const })),
+    };
+    const id = prev.bookings[0]!.id;
+    const next = updateBooking(prev, id, { payment: 'card', cost: 1_000_000 });
+    useTrips.setState({ trips: [next], hydrated: true });
+    const live = (fn: (t: Trip) => Trip) => {
+      act(() => {
+        useTrips.setState({ trips: [fn(useTrips.getState().trips[0]!)] });
+      });
+    };
+    announceLinkedChange(live, linkedChange(prev, next, id));
+    expect(toast()!.action?.label).toBe('Đổi sang Thẻ');
+    toast()!.action!.onClick();
+    expect(useTrips.getState().trips[0]!.expenses[0]!.paymentMethod).toBe('card');
+    toast()!.undo!();
+    const back = useTrips.getState().trips[0]!;
+    expect(back.expenses[0]!.paymentMethod).toBe('transfer'); // before: cash
+    expect(back.bookings[0]!.payment).toBe('cash');
+    expect(back.bookings[0]!.cost).toBe(900_000);
+  });
+
   it('"Đổi sang Thẻ" on an update toast keeps its booking undo: "Hoàn tác" puts both back (review phase-9)', () => {
     const prev = logged();
     const id = prev.bookings[0]!.id;
@@ -384,6 +455,10 @@ describe('review round 4 (PR #82 nits, fixed in PR #90)', () => {
     expect(toast()!.message).toMatch(/^Đã cập nhật khoản chi/);
     toast()!.action!.onClick(); // Đổi sang Thẻ
     expect(useTrips.getState().trips[0]!.expenses[0]!.paymentMethod).toBe('card');
+    // Its "Hoàn tác" undoes the booking edit too, and the toast says so (PR #96 review).
+    expect(toast()!.message).toBe(
+      'Đã đổi khoản chi sang Thẻ · Hoàn tác trả lại cả lần sửa đặt chỗ',
+    );
     toast()!.undo!();
     const back = useTrips.getState().trips[0]!;
     expect(back.expenses[0]!.paymentMethod).toBe('cash');

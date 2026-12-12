@@ -83,6 +83,8 @@ import { btnPrimary, btnSecondary } from '../../components/ui';
 import { EmptyState } from '../../components/EmptyState';
 import { StartSkeleton } from '../../components/StartSkeleton';
 import { safeHttpUrl } from '../../lib/url';
+import { downloadFile } from '../../lib/download';
+import { TripHeaderActions } from './TripHeaderActions';
 import { getTripPhase } from '../../lib/tripPhase';
 import { TodayView } from '../today/TodayView';
 import { BookingsView } from '../bookings/BookingsView';
@@ -638,6 +640,25 @@ export function TripPage({ id }: { id: string }) {
 
 function TripHeader({ trip }: { trip: Trip }) {
   const [importing, setImporting] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const exportTrip = async () => {
+    setExporting(true);
+    try {
+      // The Excel writer is loaded only when the button is pressed (issue #94).
+      const { XLSX_MIME, itineraryXlsx, itineraryXlsxName } =
+        await import('../../lib/itineraryXlsx');
+      const file = itineraryXlsxName(trip);
+      downloadFile(file, itineraryXlsx(trip), XLSX_MIME);
+      showToast(
+        `Đã xuất lịch trình: ${file} — ${trip.days.length} ngày, ${trip.days.reduce((n, d) => n + d.activities.length, 0)} hoạt động, ${trip.bookings.length} đặt chỗ`,
+      );
+    } catch {
+      // e.g. the lazy chunk is gone after a deploy while offline (PR #96 review).
+      showToast('Không xuất được lịch trình — thử lại');
+    } finally {
+      setExporting(false);
+    }
+  };
   return (
     <header
       className="sticky top-0 border-b border-slate-200 bg-white"
@@ -659,15 +680,11 @@ function TripHeader({ trip }: { trip: Trip }) {
             {formatDateRange(trip.startDate, trip.endDate)} · {trip.days.length} ngày
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => setImporting(true)}
-          className="rounded-chip p-2 text-slate-500 hover:bg-slate-100"
-          title="Nhập lịch trình vào kế hoạch này (Google Sheet, Excel, Word, văn bản)"
-          aria-label="Nhập lịch trình"
-        >
-          <FileUp size={18} />
-        </button>
+        <TripHeaderActions
+          exporting={exporting}
+          onImport={() => setImporting(true)}
+          onExport={exportTrip}
+        />
         <SyncStatus />
         <AccountMenu />
       </div>
