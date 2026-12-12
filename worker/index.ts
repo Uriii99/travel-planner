@@ -546,7 +546,7 @@ app.post('/feedback', async (c) => {
     feedbackIssue(parsed.data, user.username, new Date()),
   );
   if (outcome === 'created') return c.json({ ok: true }, 201);
-  // No answer (timeout, dropped connection): GitHub may still create it — the slot stays spent and the client
+  // No clear answer (5xx, timeout, dropped connection): GitHub may still have created it — the slot stays spent and the client
   // says "maybe sent" instead of inviting a retry (no duplicate issues past the limit).
   if (outcome === 'unknown') return c.json({ error: 'Feedback maybe sent' }, 504);
   // Counted before the call so parallel sends cannot slip past the limit; a report GitHub

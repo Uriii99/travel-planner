@@ -32,7 +32,8 @@ export function errorLine(err: unknown): string {
     // Chrome's stack starts with the whole (maybe multi-line) message: search after it,
     // so a message line that looks like a frame is never sent unredacted.
     const header = message ? `${e.name}: ${message}` : String(e.name);
-    const stack = String(e.stack ?? '');
+    // A thrown string has no stack of its own: the one made here would point at this file.
+    const stack = err instanceof Error ? String(e.stack ?? '') : '';
     const frames = stack.startsWith(header) ? stack.slice(header.length) : stack;
     const frame = frames
       .split('\n')

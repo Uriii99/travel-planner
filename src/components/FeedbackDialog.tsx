@@ -32,6 +32,8 @@ const TYPES = [
 ] as const;
 
 function sendErrorText(err: unknown, fromCrash: boolean): string {
+  // The error screen keeps no draft: the text lives only while the dialog is open.
+  const kept = fromCrash ? '' : ' Nội dung vẫn được giữ.';
   if (isNetworkError(err)) return 'Không kết nối được — kiểm tra mạng rồi thử lại.';
   if (err instanceof ApiError && err.status === 401)
     return fromCrash
@@ -44,8 +46,8 @@ function sendErrorText(err: unknown, fromCrash: boolean): string {
     return `Bạn đã gửi ${FEEDBACK_LIMIT} báo cáo trong ${FEEDBACK_WINDOW_MS / 3_600_000} giờ — thử lại sau.`;
   // 503 = the server has no GitHub token: a setup gap, retrying will not help.
   if (err instanceof ApiError && err.status === 503)
-    return 'Tính năng góp ý chưa được bật trên máy chủ. Nội dung vẫn được giữ.';
-  return 'Chưa gửi được — thử lại sau ít phút. Nội dung vẫn được giữ.';
+    return `Tính năng góp ý chưa được bật trên máy chủ.${kept}`;
+  return `Chưa gửi được — thử lại sau ít phút.${kept}`;
 }
 
 /** The browser's own online flag. The error screen needs it: the sync store only follows
@@ -59,14 +61,6 @@ const subscribeOnline = (cb: () => void) => {
   };
 };
 const navigatorOnline = () => navigator.onLine;
-
-/** Signed in still? 'ok' (another tab just rotated the cookie), 'expired', or 'unknown'
- *  (offline, server error) — only 'ok' is worth sending again. */
-const sessionState = (): Promise<'ok' | 'expired' | 'unknown'> =>
-  api.me().then(
-    () => 'ok' as const,
-    (err: unknown) => (err instanceof ApiError && err.status === 401 ? 'expired' : 'unknown'),
-  );
 
 /**
  * Issue #99 "Góp ý / Báo lỗi": type, description, optional technical details (ticked by
@@ -139,7 +133,8 @@ export function FeedbackDialog({ onClose, onSent, crash }: Props) {
       // (the draft is kept); a cookie another tab just rotated gets one more try. Not from
       // the error screen: the crashed app has no sign-in screen to show — the message says.
       if (err instanceof ApiError && err.status === 401 && !retried && !fromCrash) {
-        const session = await sessionState();
+        // Only 'ok' (another tab just rotated the cookie) is worth sending again.
+        const session = await useAuth.getState().checkSession();
         if (session === 'ok') return send(true);
         if (session === 'expired') useAuth.getState().expire();
       }
@@ -264,7 +259,7 @@ export function FeedbackDialog({ onClose, onSent, crash }: Props) {
         {!online && (
           <p className="flex items-center gap-2 rounded-btn border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800">
             <WifiOff size={14} aria-hidden="true" className="shrink-0" />
-            Cần mạng để gửi. Nội dung vẫn giữ khi bạn mở lại.
+            {fromCrash ? 'Cần mạng để gửi.' : 'Cần mạng để gửi. Nội dung vẫn giữ khi bạn mở lại.'}
           </p>
         )}
         {sendError && (

@@ -316,6 +316,14 @@ describe('error screen entry', () => {
     expect(screen.getByText(/bấm Tải lại, đăng nhập/)).toBeDefined();
   });
 
+  it('error screen: no promise that the text survives (no draft is kept there)', async () => {
+    vi.spyOn(api, 'sendFeedback').mockRejectedValue(new ApiError(502, 'Feedback unavailable'));
+    crash();
+    fireEvent.click(screen.getByRole('button', { name: 'Báo lỗi này' }));
+    await act(async () => fireEvent.click(sendBtn()));
+    expect(screen.getByText(/Chưa gửi được/).textContent).not.toMatch(/vẫn được giữ/);
+  });
+
   it('error screen: Gửi follows the browser online flag (sync may never have started)', () => {
     useSync.setState({ online: false });
     crash();
@@ -374,6 +382,10 @@ describe('feedback helpers', () => {
     const e = new Error('liên hệ\nat nguyen@mail.vn:2');
     e.stack = 'Error: liên hệ\nat nguyen@mail.vn:2\n    at load (app.js:3:9)';
     expect(errorLine(e)).toBe('Error: liên hệ\nat nguyen@mail.vn:2 · at load (app.js:3:9)');
+  });
+
+  it('errorLine: a thrown string gets no frame pointing into this module', () => {
+    expect(errorLine('timeout')).toBe('Error: timeout');
   });
 
   it('errorLine blanks quoted text that may be data, keeps code identifiers', () => {

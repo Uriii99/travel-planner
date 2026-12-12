@@ -180,6 +180,42 @@ describe('POST /api/feedback', () => {
     expect((await send(e, cookie)).status).toBe(429);
   });
 
+  it('GitHub 5xx may come after the issue was written: 504, the report stays counted', async () => {
+    const e = env();
+    const cookie = await signedIn(e);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 502 }));
+    for (let i = 0; i < 5; i++) expect((await send(e, cookie)).status).toBe(504);
+    expect((await send(e, cookie)).status).toBe(429);
+  });
+
+  it.each([
+    ['429', 429, {}],
+    ['403 secondary limit', 403, { 'retry-after': '60' }],
+    ['403 quota used up', 403, { 'x-ratelimit-remaining': '0' }],
+  ])(
+    'GitHub rate limit (%s) is "try later" (502, slot back), not "not enabled"',
+    async (_, status, headers) => {
+      const e = env();
+      const cookie = await signedIn(e);
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      vi.spyOn(globalThis, 'fetch').mockImplementation(
+        async () => new Response('{}', { status, headers }),
+      );
+      for (let i = 0; i < 6; i++) expect((await send(e, cookie)).status).toBe(502);
+    },
+  );
+
+  it('the GitHub answer body is always released', async () => {
+    const e = env();
+    const cookie = await signedIn(e);
+    const res = new Response('{"number":1}', { status: 201 });
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(res);
+    expect((await send(e, cookie)).status).toBe(201);
+    expect(res.bodyUsed || res.body?.locked === false).toBe(true);
+    await expect(res.text()).rejects.toThrow();
+  });
+
   it('unhit leaves a window opened after the count alone (the hour rolled over)', async () => {
     const e = env();
     const key = feedbackKey('u-roll');
@@ -195,7 +231,7 @@ describe('POST /api/feedback', () => {
     const e = env();
     const cookie = await signedIn(e);
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 500 }));
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 422 }));
     for (let i = 0; i < 6; i++) expect((await send(e, cookie)).status).toBe(502);
     githubOk();
     for (let i = 0; i < 5; i++) expect((await send(e, cookie)).status).toBe(201);

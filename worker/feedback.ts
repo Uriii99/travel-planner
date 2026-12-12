@@ -69,8 +69,9 @@ export function feedbackIssue(
  * POST the issue (never logs the token). What happened to one report:
  *  - created  GitHub answered 201
  *  - setup    the token is bad/expired or lacks access (401/403/404): retrying won't help
- *  - failed   GitHub answered with another error — nothing was created
- *  - unknown  no answer (timeout, dropped connection): the issue may still have been created
+ *  - failed   another 4xx, rate limits included (429, or 403 with retry-after /
+ *             x-ratelimit-remaining 0) — nothing was created, a later try may work
+ *  - unknown  5xx or no answer (timeout, dropped connection): the issue may still exist
  */
 export type FeedbackOutcome = 'created' | 'setup' | 'failed' | 'unknown';
 
@@ -92,9 +93,15 @@ export async function createFeedbackIssue(
       body: JSON.stringify(issue),
       signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
     });
+    // Workers keep a connection open until its body is read or cancelled.
+    await res.body?.cancel().catch(() => {});
     if (res.status === 201) return 'created';
     console.error('feedback: GitHub refused the issue', res.status);
-    return [401, 403, 404].includes(res.status) ? 'setup' : 'failed';
+    if (res.status >= 500) return 'unknown';
+    const rateLimited =
+      res.headers.has('retry-after') || res.headers.get('x-ratelimit-remaining') === '0';
+    if ([401, 403, 404].includes(res.status) && !rateLimited) return 'setup';
+    return 'failed';
   } catch (err) {
     const name = err instanceof Error ? err.name : 'error';
     console.error('feedback: GitHub unreachable', name);

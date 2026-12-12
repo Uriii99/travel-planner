@@ -46,6 +46,10 @@ type AuthState = {
    * current cookie. Still 401 → expire() and true; fine (or no network) → false.
    */
   expireUnlessRotated: () => Promise<boolean>;
+  /** The /me check behind expireUnlessRotated, without acting on it: 'ok' (signed in — the
+   *  cookie may just have been rotated), 'expired' (401), 'unknown' (offline, server error,
+   *  or not signed in here). */
+  checkSession: () => Promise<'ok' | 'expired' | 'unknown'>;
   /** The session expired DURING use (not "never logged in", not offline) — the login
    *  screen says so and that unsynced changes are kept (spec §3.2, T4). */
   expired: boolean;
@@ -245,16 +249,17 @@ export const useAuth = create<AuthState>()((set, get) => ({
     return null;
   },
   expireUnlessRotated: async () => {
-    if (get().status !== 'authed') return false;
+    if ((await get().checkSession()) !== 'expired') return false;
+    get().expire();
+    return true;
+  },
+  checkSession: async () => {
+    if (get().status !== 'authed') return 'unknown';
     try {
       await api.me();
-      return false;
+      return 'ok';
     } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        get().expire();
-        return true;
-      }
-      return false;
+      return err instanceof ApiError && err.status === 401 ? 'expired' : 'unknown';
     }
   },
   expire: () => {
