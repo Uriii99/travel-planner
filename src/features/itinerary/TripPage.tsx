@@ -651,7 +651,7 @@ function TripHeader({ trip }: { trip: Trip }) {
       const file = itineraryXlsxName(trip);
       downloadFile(file, itineraryXlsx(trip), XLSX_MIME);
       showToast(
-        `Đã xuất lịch trình: ${file} — ${trip.days.length} ngày, ${itineraryRows(trip).length} dòng`,
+        `Đã xuất lịch trình: ${file} — ${trip.days.length} ngày, ${itineraryRows(trip).filter((r) => r[5] !== '').length} mục`,
       );
     } catch {
       // e.g. the lazy chunk is gone after a deploy while offline (PR #96 review).

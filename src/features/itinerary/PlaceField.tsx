@@ -48,6 +48,10 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
   // Issue #4: once a place is chosen the search box is hidden — it read as a stray second
   // empty field. It comes back after ✕ (no place) or "Đổi địa điểm" on the place card.
   const [changing, setChanging] = useState(false);
+  // The point a plain map click last placed (placeAt). The place is "only a click" while it
+  // still sits there without a link — not judged by its name, which follows the title as the
+  // user types (PR #96 review).
+  const [clickPoint, setClickPoint] = useState<{ lat: number; lng: number } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const showSearch = !value || changing;
   const reverseAbort = useRef<AbortController | null>(null);
@@ -181,7 +185,8 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
   // moves — by a drag or a click on the map (issue #95). A place that is only an earlier
   // click (fallback name, no link) is placed again, so its address follows the new point
   // (PR #96 review).
-  const clickOnly = !!value && !value.mapsUrl && value.name === fallbackName;
+  const clickOnly =
+    !!value && !value.mapsUrl && value.lat === clickPoint?.lat && value.lng === clickPoint.lng;
   const moveTo = (lat: number, lng: number) => {
     if (!value) return;
     if (clickOnly) return placeAt(lat, lng);
@@ -224,6 +229,7 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
   // A place of its own at the clicked point.
   const placeAt = (lat: number, lng: number) => {
     const name = value && !value.mapsUrl ? value.name : fallbackName;
+    setClickPoint({ lat, lng });
     onChange({ name, lat, lng });
     // Best effort: fill in the address of the clicked point.
     reverseAbort.current?.abort();
@@ -447,7 +453,7 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
         <div className="mt-1">
           <SectionBoundary label="bản đồ chọn điểm">
             <Suspense fallback={<div className="h-60 rounded-chip bg-slate-100" />}>
-              <PickMap value={value} near={near} onPick={pickOnMap} onMove={moveTo} />
+              <PickMap value={value} near={near} onPick={pickOnMap} onMove={pickOnMap} />
             </Suspense>
           </SectionBoundary>
           <p className="mt-1 text-xs text-slate-500">

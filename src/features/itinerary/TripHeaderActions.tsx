@@ -53,7 +53,6 @@ function ExportButton({ exporting, onExport }: { exporting: boolean; onExport: (
       disabled={exporting}
       aria-busy={exporting || undefined}
       title="Xuất lịch trình (Excel)"
-      aria-label="Xuất lịch trình (Excel)"
       className={`${BUTTON} disabled:opacity-60`}
     >
       {exporting ? (

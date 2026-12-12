@@ -25,9 +25,9 @@ describe('TripHeaderActions (issue #94)', () => {
   it('from lg up: a labelled "Nhập" and "Xuất Excel" button', () => {
     setup();
     expect(screen.getByRole('button', { name: 'Nhập lịch trình' }).textContent).toContain('Nhập');
-    expect(screen.getByRole('button', { name: 'Xuất lịch trình (Excel)' }).textContent).toContain(
-      'Xuất Excel',
-    );
+    // Named by its visible text (label in name), the long wording stays in the tooltip.
+    const exp = screen.getByRole('button', { name: 'Xuất Excel' });
+    expect(exp.getAttribute('title')).toBe('Xuất lịch trình (Excel)');
   });
 
   it('under lg: one menu button, closed by default, announced as a menu button', () => {
@@ -63,7 +63,7 @@ describe('TripHeaderActions (issue #94)', () => {
 
   it('while exporting: busy, the labels say "Đang tạo…", and the export cannot be started again', () => {
     const { trigger } = setup(true);
-    const exp = screen.getByRole('button', { name: 'Xuất lịch trình (Excel)' });
+    const exp = screen.getByRole('button', { name: 'Đang tạo…' });
     expect(exp.getAttribute('aria-busy')).toBe('true');
     expect(exp.hasAttribute('disabled')).toBe(true);
     expect(exp.textContent).toContain('Đang tạo…');

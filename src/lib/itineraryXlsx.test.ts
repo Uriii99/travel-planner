@@ -140,6 +140,18 @@ describe('itinerary Excel file (issue #94)', () => {
     expect(xml).not.toContain('<f>');
   });
 
+  it('drops what XML 1.0 forbids: lone surrogates and U+FFFE/FFFF; keeps whole emoji (PR #96 review)', () => {
+    let t = trip();
+    t = addActivity(t, t.days[0]!.id, {
+      title: 'Cắt\uD83D dở\uFFFE\uFFFF xong 😀',
+      category: 'other',
+      status: 'planned',
+    } as never);
+    const xml = sheetXml(itineraryXlsx(t));
+    expect(xml).toContain('<t xml:space="preserve">Cắt dở xong 😀</t>');
+    expect(xml).not.toMatch(/[\uFFFE\uFFFF]/);
+  });
+
   it('file name is the trip name, ascii, .xlsx', () => {
     expect(itineraryXlsxName(trip())).toBe('da-lat-lich-trinh.xlsx');
   });

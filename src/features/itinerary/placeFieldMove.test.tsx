@@ -47,7 +47,7 @@ const PICKED: Place = { name: 'Quán cà phê', lat: 11.9, lng: 108.4, address: 
 
 let calls: (Place | null)[] = [];
 
-function Field({ initial }: { initial: Place | null }) {
+function Field({ initial, title = 'Hoạt động' }: { initial: Place | null; title?: string }) {
   const [value, setValue] = useState<Place | null>(initial);
   return (
     <PlaceField
@@ -56,7 +56,7 @@ function Field({ initial }: { initial: Place | null }) {
         calls.push(p);
         setValue(p);
       }}
-      fallbackName="Hoạt động"
+      fallbackName={title}
       near={null}
     />
   );
@@ -140,6 +140,35 @@ describe('moving the pin of a place that exists (issue #95)', () => {
 });
 
 describe('moving a point that is only an earlier click (PR #96 review)', () => {
+  it('stays a click when the title is typed after it (not judged by the name)', async () => {
+    const { rerender } = render(<Field initial={null} title="Hoạt động" />);
+    openMap();
+    fireEvent.click(await screen.findByRole('button', { name: 'điểm trên bản đồ' }));
+    await waitFor(() => expect(last()).toMatchObject({ address: 'Reverse lookup' }));
+    rerender(<Field initial={null} title="Ăn trưa" />);
+    vi.mocked(reversePlace).mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'kéo ghim' }));
+    expect(last()).toEqual({ name: 'Hoạt động', lat: 11.938, lng: 108.46 });
+    await waitFor(() => expect(reversePlace).toHaveBeenCalledTimes(1));
+  });
+
+  it('a searched place whose name equals the title keeps its address when moved', async () => {
+    render(<Field initial={PICKED} title={PICKED.name} />);
+    openMap();
+    fireEvent.click(await screen.findByRole('button', { name: 'kéo ghim' }));
+    expect(last()).toEqual({ ...PICKED, lat: 11.938, lng: 108.46 });
+    expect(reversePlace).not.toHaveBeenCalled();
+  });
+
+  it('a drag while "Đổi địa điểm" is open makes a new place, like a click there', async () => {
+    render(<Field initial={SAVED} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Đổi địa điểm' }));
+    openMap();
+    fireEvent.click(await screen.findByRole('button', { name: 'kéo ghim' }));
+    expect(calls[0]).toEqual({ name: 'Hoạt động', lat: 11.938, lng: 108.46 });
+    await waitFor(() => expect(last()).toMatchObject({ address: 'Reverse lookup' }));
+  });
+
   it('a second click before the first lookup answers still gets the address of the new point', async () => {
     vi.mocked(reversePlace).mockImplementationOnce(() => new Promise<Place | null>(() => {}));
     render(<Field initial={null} />);
@@ -152,11 +181,18 @@ describe('moving a point that is only an earlier click (PR #96 review)', () => {
   });
 
   it('a click-made place moved elsewhere drops the old address and looks up the new one', async () => {
-    const clicked: Place = { name: 'Hoạt động', lat: 10.77, lng: 106.7, address: 'Quận 1' };
-    render(<Field initial={clicked} />);
+    vi.mocked(reversePlace).mockImplementationOnce(async () => ({
+      name: 'x',
+      lat: 11.93712,
+      lng: 108.45921,
+      address: 'Quận 1',
+    }));
+    render(<Field initial={null} />);
     openMap();
     fireEvent.click(await screen.findByRole('button', { name: 'điểm trên bản đồ' }));
-    expect(calls[0]).toEqual({ name: 'Hoạt động', lat: 11.93712, lng: 108.45921 });
+    await waitFor(() => expect(last()).toMatchObject({ address: 'Quận 1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'kéo ghim' }));
+    expect(last()).toEqual({ name: 'Hoạt động', lat: 11.938, lng: 108.46 });
     await waitFor(() => expect(last()).toMatchObject({ address: 'Reverse lookup' }));
     expect(
       await screen.findByText(

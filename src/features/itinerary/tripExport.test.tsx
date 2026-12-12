@@ -54,7 +54,7 @@ describe('trip header export button (issue #94)', () => {
   it('TC-005: next to "Nhập lịch trình", with an accessible name and tooltip', () => {
     const trip = seed();
     render(<TripPage id={trip.id} />);
-    const exp = screen.getByRole('button', { name: 'Xuất lịch trình (Excel)' });
+    const exp = screen.getByRole('button', { name: 'Xuất Excel' });
     expect(exp.getAttribute('title')).toBe('Xuất lịch trình (Excel)');
     const imp = screen.getByRole('button', { name: 'Nhập lịch trình' });
     expect(imp.nextElementSibling).toBe(exp);
@@ -63,7 +63,7 @@ describe('trip header export button (issue #94)', () => {
   it('TC-005: a press downloads the whole trip as Excel and says what it exported', async () => {
     const trip = seed();
     render(<TripPage id={trip.id} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Xuất lịch trình (Excel)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Xuất Excel' }));
     await waitFor(() => expect(download.downloadFile).toHaveBeenCalled());
     const [file, bytes, mime] = vi.mocked(download.downloadFile).mock.calls[0]!;
     expect(file).toBe('da-lat-lich-trinh.xlsx');
@@ -71,7 +71,7 @@ describe('trip header export button (issue #94)', () => {
     expect(Array.from(bytes.slice(0, 2))).toEqual([0x50, 0x4b]); // a zip (.xlsx)
     await waitFor(() => expect(useToast.getState().toast?.message).toBeTruthy());
     expect(useToast.getState().toast?.message).toBe(
-      'Đã xuất lịch trình: da-lat-lich-trinh.xlsx — 2 ngày, 2 dòng',
+      'Đã xuất lịch trình: da-lat-lich-trinh.xlsx — 2 ngày, 1 mục',
     );
   });
 
@@ -81,7 +81,7 @@ describe('trip header export button (issue #94)', () => {
     });
     const trip = seed();
     render(<TripPage id={trip.id} />);
-    const exp = screen.getByRole('button', { name: 'Xuất lịch trình (Excel)' });
+    const exp = screen.getByRole('button', { name: 'Xuất Excel' });
     fireEvent.click(exp);
     await waitFor(() =>
       expect(useToast.getState().toast?.message).toBe('Không xuất được lịch trình — thử lại'),

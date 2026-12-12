@@ -17,12 +17,11 @@ const HEADER_STYLE = 1;
 const dayStyle = (dayNo: number) => 2 + ((dayNo - 1) % 4);
 const rowStyle = (dayNo: string | number) => (typeof dayNo === 'number' ? dayStyle(dayNo) : 0);
 
-/** Escapes a text for XML and drops the control characters XML forbids. */
+/** Escapes a text for XML and drops what XML 1.0 forbids: control characters, U+FFFE/FFFF
+ *  and lone surrogate halves (e.g. a cut-off emoji). */
 const esc = (s: string) =>
   s
-    .split('')
-    .filter((ch) => ch >= ' ' || ch === '\t' || ch === '\n' || ch === '\r')
-    .join('')
+    .replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
