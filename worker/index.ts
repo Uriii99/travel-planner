@@ -874,12 +874,11 @@ function withLonePin(
     return { ...text, found: { ...text.found, place: { ...sure, lat: pin.lat, lng: pin.lng } } };
   // The text answer is offered as its geocoder named it (its own name and address), so the
   // two rows differ — not as the link's name and address again (PR #96 review).
-  // The page's pin is an answer on its own: a text outage behind it is no "partial" (no Photon
-  // note, the page not fetched again in 10 minutes) — only kept a day (PR #96 review).
-  const answered = { ...text, complete: true, degraded: !!text.degraded || !text.complete };
+  // A text outage stays "partial" (`complete` kept): the pin is offered, but the branch the
+  // search would have found may be missing — "try again" and 10 minutes, not a day (PR #96).
   if (sure)
     return {
-      ...answered,
+      ...text,
       found: {
         query: text.found.query ?? pin.name,
         address: pin.address ?? '',
@@ -890,7 +889,7 @@ function withLonePin(
   // neighbour in the same building, maybe the place itself (isTwin, PR #96 review).
   const others = (text.found.candidates ?? []).filter((c) => !isTwin(c, pin));
   return {
-    ...answered,
+    ...text,
     found: {
       query: text.found.query ?? pin.name,
       address: text.found.address ?? pin.address ?? '',
@@ -1367,7 +1366,12 @@ app.get('/geo/resolve', async (c) => {
   const textWait = locateByText(url, budget, { ...c.env, defer }, stopText.signal, pageDone).catch(
     (err: unknown): Awaited<ReturnType<typeof locateByText>> => {
       console.error('geo text search failed', err);
-      return { found: {}, complete: false };
+      // The link's name and no suggestions: the app says "try again", not "this link has no
+      // name" — and an empty partial answer is never cached (PR #96 review).
+      const text = mapsTextQuery(url);
+      if (!text) return { found: {}, complete: false };
+      const q = splitMapsQuery(text);
+      return { found: { query: q.name, address: q.address, candidates: [] }, complete: false };
     },
   );
   const page = await pageWait;

@@ -938,7 +938,7 @@ describe('GET /api/geo/resolve — VietMap → Goong → Photon (review #92)', (
     expect(body.candidates?.map((c) => c.name)).toEqual(['Win Villa Coffee', 'Cafe Win Villa']);
   });
 
-  it('a lone page pin while Photon is down: an answer (no partial), kept a day (PR #96 review)', async () => {
+  it('a lone page pin while Photon is down: the pin offered, still partial — 10 minutes (PR #96 review)', async () => {
     const store = new Map<string, Response>();
     vi.stubGlobal('caches', {
       default: {
@@ -962,9 +962,42 @@ describe('GET /api/geo/resolve — VietMap → Goong → Photon (review #92)', (
         partial?: boolean;
         candidates?: { lat: number }[];
       };
-      expect(body.partial).toBeUndefined(); // before: true → the app's "Photon chậm" note
+      // The branch the search would have found may be missing: "try again" (PR #96 review).
+      expect(body.partial).toBe(true);
       expect(body.candidates?.[0]).toMatchObject({ lat: 11.93801 });
-      expect([...store.values()][0]!.headers.get('cache-control')).toBe('public, max-age=86400');
+      expect([...store.values()][0]!.headers.get('cache-control')).toBe('public, max-age=600');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('a text search that throws: "try again" with the link name, never cached (PR #96 review)', async () => {
+    const store = new Map<string, Response>();
+    vi.stubGlobal('caches', {
+      default: {
+        match: async (req: Request) => store.get(req.url)?.clone(),
+        put: async (req: Request, res: Response) => void store.set(req.url, res),
+      },
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const LINK =
+        'https://www.google.com/maps/place/Win+Villa+Coffee,+%C4%90%C3%A0+L%E1%BA%A1t,+L%C3%A2m+%C4%90%E1%BB%93ng';
+      route(empty);
+      // Something inside locateByText fails (AbortSignal.any is only used there).
+      vi.spyOn(AbortSignal, 'any').mockImplementation(() => {
+        throw new Error('boom');
+      });
+      const res = await resolveWith(geoEnv(), LINK);
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as {
+        query?: string;
+        candidates?: unknown[];
+        partial?: boolean;
+      };
+      // Before: { url, partial } → the app said "this link has no name or coordinates".
+      expect(body).toMatchObject({ query: 'Win Villa Coffee', candidates: [], partial: true });
+      expect(store.size).toBe(0);
     } finally {
       vi.unstubAllGlobals();
     }
