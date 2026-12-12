@@ -868,13 +868,15 @@ function withLonePin(
   // offered, the page's pin first (PR #96 review).
   const sure = text.found.place;
   if (sure && metresApart(sure, pin) <= SAME_SPOT_M) return text;
+  // The text answer is offered as its geocoder named it (its own name and address), so the
+  // two rows differ — not as the link's name and address again (PR #96 review).
   if (sure)
     return {
       ...text,
       found: {
         query: text.found.query ?? pin.name,
         address: pin.address ?? '',
-        candidates: [pin, sure],
+        candidates: [pin, text.hit ?? sure],
       },
     };
   const others = (text.found.candidates ?? []).filter((c) => metresApart(c, pin) > SAME_SPOT_M);
@@ -1060,6 +1062,7 @@ async function locateByText(
   found: Omit<Extract<GeoResolveResponse, { url: string }>, 'url'>;
   complete: boolean;
   degraded?: boolean;
+  hit?: Place;
 }> {
   if (parseGoogleMapsUrl(url)) return { found: {}, complete: true };
   const text = mapsTextQuery(url);
@@ -1251,10 +1254,13 @@ async function locateByText(
           query: q.name,
           place: { name: q.name, lat: sure.lat, lng: sure.lng, address: q.address || sure.address },
         },
-        // Never `degraded`: a sure answer is final and kept 30 days, even when VietMap /
-        // Goong were busy or down on that run — it already matched the link's name and
-        // town; only what is NOT sure is retried sooner (review #92, decided in round 4).
+        // A sure answer is final and kept 30 days even when VietMap / Goong were busy or down
+        // on that run (review #92, round 4): the caller ignores `degraded` for a place. It is
+        // still reported, for when a lone page pin turns this answer into suggestions (PR #96).
         complete: true,
+        degraded,
+        // The geocoder's own hit (its name and address), to offer it apart from the page pin.
+        hit: sure,
       };
     }
   }

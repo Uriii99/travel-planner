@@ -200,7 +200,8 @@ export function announceLinkedChange(
   const { booking, edited, before, after, unlinked } = change;
   // "Hoàn tác": the booking as it was, and the entry fields this edit moved — a hand edit
   // made meanwhile is not thrown away (review PR #64); a removed price is relinked.
-  const undo = () => {
+  // Returns whether it undid anything: the method-switch toast chains it (PR #96 review).
+  const undo = (): boolean => {
     const out = { stale: false };
     update((t) => {
       const current = t.bookings.find((b) => b.id === booking.id);
@@ -241,6 +242,7 @@ export function announceLinkedChange(
       };
     });
     if (out.stale) showToast('Không hoàn tác được — đặt chỗ đã được sửa tiếp');
+    return !out.stale;
   };
   if (!after.bookingId) {
     // A price cleared by mistake must not cut the link for good (review PR #64): undo
@@ -297,7 +299,7 @@ export function announceLinkedChange(
   // Store-only (keep): still valid after leaving the trip page.
   const applyMethod =
     methodKept && edited.payment
-      ? (withUndo?: () => void) =>
+      ? (withUndo?: () => boolean) =>
           methodSwitch(update, after.id, edited.id, after.paymentMethod, edited.payment!, withUndo)
       : undefined;
   if (keys.every((k) => before[k] === after[k]) && !methodChanged) {
@@ -344,8 +346,8 @@ function methodSwitch(
   to: Expense['paymentMethod'],
   /** The booking edit's own undo, on the toast this action replaces: its follow-up toast
    *  keeps it, after putting the method back — never lost by tapping "Đổi sang" (review
-   *  phase-9). */
-  withUndo?: () => void,
+   *  phase-9). Returns false when it refused (the booking was edited again). */
+  withUndo?: () => boolean,
 ) {
   return {
     label: `Đổi sang ${paymentMethodLabel(to)}`,
@@ -365,26 +367,25 @@ function methodSwitch(
       // Its "Hoàn tác" also undoes the booking edit (withUndo): the toast says so, or a tap
       // meant for the method alone would silently put the price back too (PR #96 review).
       const what = `Đã đổi khoản chi sang ${paymentMethodLabel(to)}`;
+      // Same guard as the switch itself: still linked to this booking (review phase-9).
+      const switched = (t: Trip) =>
+        t.expenses.some(
+          (e) => e.id === expenseId && e.bookingId === bookingId && e.paymentMethod === to,
+        );
       showToast(withUndo ? `${what} · Hoàn tác trả lại cả lần sửa đặt chỗ` : what, () => {
-        const back = { done: false };
+        // All or nothing (PR #96 review): the entry changed meanwhile → nothing is undone; the
+        // booking edit refused (edited again) → the method is not put back either.
+        const ok = { now: false };
         update((t) => {
-          // Same guard as the switch itself: still linked to this booking (review phase-9).
-          if (
-            !t.expenses.some(
-              (e) => e.id === expenseId && e.bookingId === bookingId && e.paymentMethod === to,
-            )
-          )
-            return t;
-          back.done = true;
-          return updateExpense(t, expenseId, { paymentMethod: from });
+          ok.now = switched(t);
+          return t;
         });
-        // The entry changed meanwhile: nothing is undone — not the booking edit either, which
-        // would move that entry again (PR #96 review).
-        if (!back.done) {
+        if (!ok.now) {
           showToast('Không hoàn tác được — khoản chi đã thay đổi');
           return;
         }
-        withUndo?.();
+        if (withUndo && !withUndo()) return; // it said why
+        update((t) => (switched(t) ? updateExpense(t, expenseId, { paymentMethod: from }) : t));
       });
     },
   };

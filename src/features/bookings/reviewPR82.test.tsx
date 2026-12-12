@@ -392,6 +392,28 @@ describe('review round 4 (PR #82 nits, fixed in PR #90)', () => {
     expect(toast()!.message).toBe('Không hoàn tác được — khoản chi đã thay đổi');
   });
 
+  it('"Hoàn tác" after "Đổi sang Thẻ" when the booking was saved again changes nothing at all (PR #96)', () => {
+    const prev = logged();
+    const id = prev.bookings[0]!.id;
+    const next = updateBooking(prev, id, { payment: 'card', cost: 1_000_000 });
+    useTrips.setState({ trips: [next], hydrated: true });
+    const live = (fn: (t: Trip) => Trip) => {
+      act(() => {
+        useTrips.setState({ trips: [fn(useTrips.getState().trips[0]!)] });
+      });
+    };
+    announceLinkedChange(live, linkedChange(prev, next, id));
+    toast()!.action!.onClick(); // Đổi sang Thẻ
+    const undo = toast()!.undo!;
+    // The booking is saved again with a change that moves no entry field.
+    live((t) => updateBooking(t, id, { note: 'ghi chú mới' }));
+    undo();
+    const after = useTrips.getState().trips[0]!;
+    expect(after.expenses[0]!.paymentMethod).toBe('card'); // not half undone
+    expect(after.bookings[0]!.cost).toBe(1_000_000);
+    expect(toast()!.message).toBe('Không hoàn tác được — đặt chỗ đã được sửa tiếp');
+  });
+
   it('"Đổi sang Thẻ" on an update toast keeps its booking undo: "Hoàn tác" puts both back (review phase-9)', () => {
     const prev = logged();
     const id = prev.bookings[0]!.id;

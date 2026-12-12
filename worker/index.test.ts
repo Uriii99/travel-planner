@@ -998,11 +998,13 @@ describe('GET /api/geo/resolve — VietMap → Goong → Photon (review #92)', (
         ? new Response('<html>no pin</html>', { headers: { 'content-type': 'text/html' } })
         : empty(url),
     );
+    // The text search reads `q`: a town-less query, VietMap not sure → Goong would be next.
     const res = await resolveWith(
       geoEnv(),
-      'https://www.google.com/maps/place/Ph%E1%BB%9F+Th%C3%ACn/data=!4m2',
+      'https://www.google.com/maps/place/Ph%E1%BB%9F+Th%C3%ACn/data=!4m2?q=Ph%E1%BB%9F+Th%C3%ACn',
     );
     expect(calls(m, 'goong')).toHaveLength(0);
+    expect(calls(m, 'vietmap').length).toBeGreaterThan(0); // the text search did run
     expect(res.status).toBe(200);
   });
 
@@ -1378,6 +1380,56 @@ describe('GET /api/geo/resolve — VietMap → Goong → Photon (review #92)', (
     };
     expect(body.place).toBeUndefined();
     expect(body.candidates?.map((c) => c.lat)).toEqual([11.95, 11.93801]);
+  });
+
+  it('far from the lone pin: the text answer is offered under its own address, and busy sources keep it a day (PR #96)', async () => {
+    const store = new Map<string, Response>();
+    vi.stubGlobal('caches', {
+      default: {
+        match: async (req: Request) => store.get(req.url)?.clone(),
+        put: async (req: Request, res: Response) => void store.set(req.url, res),
+      },
+    });
+    try {
+      const LINK =
+        'https://www.google.com/maps/place/Win+Villa+Coffee/data=!4m2?q=Win+Villa+Coffee,+12+Khe+Sanh,+%C4%90%C3%A0+L%E1%BA%A1t';
+      route(async (url) => {
+        if (url.startsWith('https://www.google.com/maps/place/'))
+          return new Response('<html>"!3d11.95!4d108.43"</html>', {
+            headers: { 'content-type': 'text/html' },
+          });
+        if (url.includes('vietmap')) return new Response('down', { status: 503 });
+        if (url.includes('photon'))
+          return Response.json({
+            features: [
+              {
+                type: 'Feature',
+                geometry: { type: 'Point', coordinates: [108.45976, 11.93801] },
+                properties: {
+                  name: 'Win Villa Coffee',
+                  housenumber: '12',
+                  street: 'Khe Sanh',
+                  city: 'Đà Lạt',
+                },
+              },
+            ],
+          });
+        return empty(url);
+      });
+      const body = (await (await resolveWith(geoEnv(), LINK)).json()) as {
+        place?: unknown;
+        candidates?: { lat: number; address?: string }[];
+      };
+      expect(body.place).toBeUndefined();
+      expect(body.candidates).toHaveLength(2);
+      const [pin, text] = body.candidates!;
+      expect(pin!.lat).toBe(11.95);
+      expect(text!.lat).toBe(11.93801);
+      expect(text!.address).not.toBe(pin!.address);
+      expect([...store.values()][0]!.headers.get('cache-control')).toBe('public, max-age=86400');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('a lone page pin at the same spot as a sure text answer: the text answer is the place (PR #96 review)', async () => {
