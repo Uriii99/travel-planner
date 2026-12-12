@@ -66,10 +66,19 @@ export function feedbackIssue(
 }
 
 /** POST the issue. True when GitHub created it. Never logs the token. */
+/**
+ * What happened to one report:
+ *  - created  GitHub answered 201
+ *  - setup    the token is bad/expired or lacks access (401/403/404): retrying won't help
+ *  - failed   GitHub said no, or could not be reached — nothing was created
+ *  - unknown  no answer within the timeout: the issue may still have been created
+ */
+export type FeedbackOutcome = 'created' | 'setup' | 'failed' | 'unknown';
+
 export async function createFeedbackIssue(
   token: string,
   issue: { title: string; body: string; labels: string[] },
-): Promise<boolean> {
+): Promise<FeedbackOutcome> {
   try {
     const res = await fetch(`https://api.github.com/repos/${FEEDBACK_REPO}/issues`, {
       method: 'POST',
@@ -84,11 +93,12 @@ export async function createFeedbackIssue(
       body: JSON.stringify(issue),
       signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
     });
-    if (res.status === 201) return true;
+    if (res.status === 201) return 'created';
     console.error('feedback: GitHub refused the issue', res.status);
-    return false;
+    return [401, 403, 404].includes(res.status) ? 'setup' : 'failed';
   } catch (err) {
-    console.error('feedback: GitHub unreachable', err instanceof Error ? err.name : 'error');
-    return false;
+    const name = err instanceof Error ? err.name : 'error';
+    console.error('feedback: GitHub unreachable', name);
+    return name === 'TimeoutError' ? 'unknown' : 'failed';
   }
 }

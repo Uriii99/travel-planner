@@ -152,11 +152,31 @@ describe('POST /api/feedback', () => {
     const e = env();
     const cookie = await signedIn(e);
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('{}', { status: 403 }));
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('{}', { status: 422 }));
     expect((await send(e, cookie)).status).toBe(502);
     vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new TypeError('network'));
     expect((await send(e, cookie)).status).toBe(502);
     expect(JSON.stringify(log.mock.calls)).not.toContain('gh-test-token');
+  });
+
+  it.each([401, 403, 404])(
+    'GitHub rejecting the token (%i) is a setup gap: 503, slot given back',
+    async (status) => {
+      const e = env();
+      const cookie = await signedIn(e);
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status }));
+      for (let i = 0; i < 6; i++) expect((await send(e, cookie)).status).toBe(503);
+    },
+  );
+
+  it('no answer in time → 504 "maybe sent", and the report stays counted', async () => {
+    const e = env();
+    const cookie = await signedIn(e);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new DOMException('slow', 'TimeoutError'));
+    for (let i = 0; i < 5; i++) expect((await send(e, cookie)).status).toBe(504);
+    expect((await send(e, cookie)).status).toBe(429);
   });
 
   it('a report GitHub did not create gives its slot back (an outage never locks out)', async () => {

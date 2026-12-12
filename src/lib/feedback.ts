@@ -1,5 +1,6 @@
 import { FEEDBACK_MAX_ERRORS, type FeedbackTech } from '../types/feedbackSchema';
 import { isStandalone } from './standalone';
+import { storageKey } from './userKey';
 
 /**
  * Issue #99, "Góp ý / Báo lỗi": what a report may carry besides the user's own words.
@@ -63,8 +64,9 @@ export function techInfo(sync: string, online: boolean): FeedbackTech {
   };
 }
 
-/** The draft survives closing the dialog and going offline (key per device). */
-export const FEEDBACK_DRAFT_KEY = 'travel-planner:feedback-draft';
+/** The draft survives closing the dialog and going offline. Per account, like the trips:
+ *  the next person on a shared browser never sees it; wiped with this account's data. */
+export const FEEDBACK_DRAFT_KEY = storageKey('travel-planner:feedback-draft');
 
 export type FeedbackDraft = { type: 'bug' | 'idea'; description: string };
 

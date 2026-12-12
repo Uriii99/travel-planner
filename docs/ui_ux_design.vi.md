@@ -265,7 +265,7 @@ Câu chữ: ngắn, chủ động, nói người dùng làm được gì. Lỗi 
 - Lỗi: một câu chung khi sai thông tin; "Thử quá nhiều lần — tạm khóa khoảng 15 phút" khi bị giới hạn truy cập.
 - Ô tên đăng nhập: `autocapitalize="none"`, `autocomplete="username"`. Mật khẩu: `current-password` hoặc `new-password`.
 - Menu tài khoản: tên đăng nhập, rồi **Góp ý / Báo lỗi** (issue #99), một đường kẻ, nhóm thoát, một đường kẻ, "Xóa tài khoản…", "Cài lên màn hình chính", và dòng phiên bản nằm ngoài menu.
-- Hộp thoại "Góp ý / Báo lỗi": chọn loại "Báo lỗi" (mặc định) / "Góp ý"; ô "Mô tả" có nhãn luôn hiện và bộ đếm `n/2000`; "Kèm thông tin kỹ thuật" tick sẵn, có "Xem sẽ gửi gì" liệt kê từng dòng; không gửi nội dung chuyến đi. Offline thì nút "Gửi" bị tắt kèm lý do và bản nháp được giữ trên máy. Gửi xong → toast "Đã gửi, cảm ơn bạn!".
+- Hộp thoại "Góp ý / Báo lỗi": chọn loại "Báo lỗi" (mặc định) / "Góp ý"; ô "Mô tả" có nhãn luôn hiện và bộ đếm `n/2000`; "Kèm thông tin kỹ thuật" tick sẵn, có "Xem sẽ gửi gì" liệt kê từng dòng, kể cả các dòng lỗi gần đây; không đọc dữ liệu chuyến đi. Đang gửi thì "Hủy" / Esc / bấm nền chờ gửi xong. Offline thì nút "Gửi" bị tắt kèm lý do và bản nháp được giữ trên máy. Gửi xong → toast "Đã gửi, cảm ơn bạn!".
 - Màn lỗi toàn app: "Tải lại" vẫn là nút chính; người đã đăng nhập có thêm nút phụ "Báo lỗi này", mở cùng hộp thoại với lỗi đã kèm sẵn và mô tả không bắt buộc. Gửi xong, màn hình báo "Đã gửi báo cáo, cảm ơn bạn!".
 
 ## 9. Trợ năng

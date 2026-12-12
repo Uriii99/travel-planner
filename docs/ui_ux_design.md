@@ -265,7 +265,7 @@ Copy: short and active, says what the user can do. Errors never blame the user a
 - Errors: one generic sentence for wrong credentials; "Too many attempts, try again in about 15 minutes" when rate-limited.
 - Username field: `autocapitalize="none"`, `autocomplete="username"`. Password: `current-password` or `new-password`.
 - Account menu: username, then **Góp ý / Báo lỗi** (issue #99), a rule, the sign-out group, a rule, "Xóa tài khoản…", "Cài lên màn hình chính", and the version line outside the menu.
-- "Góp ý / Báo lỗi" dialog: type picker "Báo lỗi" (default) / "Góp ý"; "Mô tả" with a visible label and an `n/2000` counter; "Kèm thông tin kỹ thuật" ticked by default with "Xem sẽ gửi gì" showing each field; no trip content. Offline, "Gửi" is disabled with the reason and the draft is kept on the device. Sent → toast "Đã gửi, cảm ơn bạn!".
+- "Góp ý / Báo lỗi" dialog: type picker "Báo lỗi" (default) / "Góp ý"; "Mô tả" with a visible label and an `n/2000` counter; "Kèm thông tin kỹ thuật" ticked by default with "Xem sẽ gửi gì" showing each field, recent error lines included; trip data is not read. While sending, "Hủy" / Esc / backdrop wait. Offline, "Gửi" is disabled with the reason and the draft is kept on the device. Sent → toast "Đã gửi, cảm ơn bạn!".
 - Full-app error screen: "Tải lại" stays the primary button; a signed-in user also gets the secondary "Báo lỗi này", which opens the same dialog with the error attached and the description optional. After sending, the screen says "Đã gửi báo cáo, cảm ơn bạn!".
 
 ## 9. Accessibility

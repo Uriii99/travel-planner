@@ -132,7 +132,7 @@ git push origin --delete phase-1
 | :--- | :--- | :--- |
 | `.dev.vars` (git bỏ qua) | Phát triển cục bộ | `SESSION_SECRET=…` |
 | `npx wrangler secret put <TÊN>` | Worker production | `npx wrangler secret put SESSION_SECRET` |
-| `GITHUB_FEEDBACK_TOKEN` (secret Worker, không bắt buộc) | "Góp ý / Báo lỗi" → issue GitHub (issue #99). Token fine-grained: chỉ repo này, quyền Issues đọc và ghi, không gì khác. Không đặt: hộp thoại báo chưa gửi được | Để trống khi chạy cục bộ; test giả lập GitHub |
+| `GITHUB_FEEDBACK_TOKEN` (secret Worker, không bắt buộc) | "Góp ý / Báo lỗi" → issue GitHub (issue #99). Token fine-grained: chỉ repo này, quyền Issues đọc và ghi, không gì khác. Tạo từ tài khoản có quyền ghi vào repo — nếu không GitHub lặng lẽ bỏ nhãn; kiểm tra báo cáo thật đầu tiên có nhãn `User-report`. Không đặt hoặc bị từ chối: hộp thoại báo tính năng góp ý chưa được bật | Để trống khi chạy cục bộ; test giả lập GitHub |
 | GitHub → Settings → Secrets → Actions | Chỉ để CI deploy | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` |
 
 Quy tắc:

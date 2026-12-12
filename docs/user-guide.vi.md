@@ -164,7 +164,7 @@ Trong một chuyến, bấm **Xuất Excel** trên đầu trang (trên điện t
 ## 13. Câu hỏi thường gặp
 
 **Muốn báo lỗi hoặc góp ý thì làm sao?**
-Menu tài khoản (ảnh đại diện) → **Góp ý / Báo lỗi**. Chọn **Báo lỗi** hoặc **Góp ý**, mô tả chuyện gì xảy ra rồi bấm **Gửi**. Ô **Kèm thông tin kỹ thuật** được tick sẵn; bấm **Xem sẽ gửi gì** để thấy đúng những gì gửi kèm (phiên bản app, trình duyệt, màn hình, không có nội dung chuyến đi). Tối đa 5 báo cáo mỗi giờ. Khi offline, nội dung được giữ lại tới lúc gửi được. Nếu app hiện màn lỗi, nút **Báo lỗi này** gửi kèm lỗi đó.
+Menu tài khoản (ảnh đại diện) → **Góp ý / Báo lỗi**. Chọn **Báo lỗi** hoặc **Góp ý**, mô tả chuyện gì xảy ra rồi bấm **Gửi**. Ô **Kèm thông tin kỹ thuật** được tick sẵn; bấm **Xem sẽ gửi gì** để thấy đúng những gì gửi kèm (phiên bản app, trình duyệt, màn hình, các dòng lỗi gần đây; không đọc dữ liệu chuyến đi). Tối đa 5 báo cáo mỗi giờ. Khi offline, nội dung được giữ lại tới lúc gửi được. Nếu app hiện màn lỗi, nút **Báo lỗi này** gửi kèm lỗi đó.
 
 **Quên mật khẩu, không có mã khôi phục?**
 Nhờ người quản lý app đặt lại mật khẩu. Không có cách nào tự khôi phục mà không có mã đó.

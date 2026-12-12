@@ -10,6 +10,7 @@ import { useId, useRef, useState } from 'react';
 import { api, ApiError, isNetworkError } from '../lib/api';
 import { readDraft, techInfo, writeDraft } from '../lib/feedback';
 import { APP_VERSION } from '../lib/version';
+import { useAuth } from '../store/auth';
 import { useSync } from '../store/sync';
 import { INDICATOR_TEXT } from '../store/syncLogic';
 import { FEEDBACK_LIMIT, FEEDBACK_MAX_CHARS, FEEDBACK_WINDOW_MS } from '../types/feedbackSchema';
@@ -34,6 +35,9 @@ function sendErrorText(err: unknown): string {
   if (isNetworkError(err)) return 'Không kết nối được — kiểm tra mạng rồi thử lại.';
   if (err instanceof ApiError && err.status === 401)
     return 'Phiên đăng nhập đã hết — đăng nhập lại để gửi. Nội dung vẫn được giữ.';
+  // 504 = GitHub did not answer in time: the report may well be there already.
+  if (err instanceof ApiError && err.status === 504)
+    return 'Máy chủ phản hồi chậm — báo cáo có thể đã được gửi. Đợi vài phút rồi hãy gửi lại.';
   if (err instanceof ApiError && err.status === 429)
     return `Bạn đã gửi ${FEEDBACK_LIMIT} báo cáo trong ${FEEDBACK_WINDOW_MS / 3_600_000} giờ — thử lại sau.`;
   // 503 = the server has no GitHub token: a setup gap, retrying will not help.
@@ -83,10 +87,12 @@ export function FeedbackDialog({ onClose, onSent, crash }: Props) {
     ['Màn hình', `${tech.screen}${tech.installed ? ', PWA đã cài' : ''}`],
     ['Đang mở', tech.route],
     ['Mạng', `${tech.online ? 'online' : 'offline'} · đồng bộ: ${INDICATOR_TEXT[indicator]}`],
-    ['Lỗi gần đây', String(tech.errors.length)],
+    // The lines themselves, not just a count: an error message is the one field the app
+    // does not write itself, so the user sees exactly what goes.
+    ['Lỗi gần đây', [String(tech.errors.length), ...tech.errors].join('\n')],
   ];
 
-  const send = async () => {
+  const send = async (retried = false): Promise<void> => {
     if (!fromCrash && description.trim() === '') {
       setFieldError('Viết vài chữ mô tả để gửi.');
       fieldRef.current?.focus();
@@ -105,6 +111,12 @@ export function FeedbackDialog({ onClose, onSent, crash }: Props) {
       if (!fromCrash) writeDraft(null);
       onSent();
     } catch (err) {
+      // 401 goes to auth like every other one: an expired session shows the sign-in screen
+      // (the draft is kept); a cookie another tab just rotated gets one more try.
+      if (err instanceof ApiError && err.status === 401 && !retried) {
+        const expired = await useAuth.getState().expireUnlessRotated();
+        if (!expired) return send(true);
+      }
       setSendError(sendErrorText(err));
       setSending(false);
     }
@@ -190,7 +202,7 @@ export function FeedbackDialog({ onClose, onSent, crash }: Props) {
             <span>
               Kèm thông tin kỹ thuật
               <span className="block text-xs text-slate-500">
-                Phiên bản, trình duyệt, màn đang mở. Không gồm nội dung chuyến đi.
+                Phiên bản, trình duyệt, màn đang mở và lỗi gần đây — không đọc dữ liệu chuyến đi.
               </span>
             </span>
           </label>
@@ -216,7 +228,7 @@ export function FeedbackDialog({ onClose, onSent, crash }: Props) {
               {(withTech ? techLines : techLines.slice(0, 1)).map(([k, v]) => (
                 <div key={k} className="contents">
                   <dt className="text-slate-500">{k}</dt>
-                  <dd>{v}</dd>
+                  <dd className="whitespace-pre-line">{v}</dd>
                 </div>
               ))}
             </dl>

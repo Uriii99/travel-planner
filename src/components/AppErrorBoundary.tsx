@@ -106,31 +106,31 @@ export class AppErrorBoundary extends Component<{ children: ReactNode }, State> 
       );
     }
     return (
-      <div
-        role="alert"
-        className="flex min-h-screen flex-col items-center justify-center gap-4 bg-paper px-6 text-center"
-      >
-        <p className="font-medium text-slate-700">
-          {isChunkError(error)
-            ? 'Tải không được — thử đóng và mở lại app.'
-            : 'Có lỗi khi hiển thị — thử tải lại.'}
-        </p>
-        <p className="text-sm text-slate-500">Dữ liệu trên máy này vẫn an toàn.</p>
-        <button
-          type="button"
-          onClick={() => {
-            // A deliberate tap: allow one automatic recovery again afterwards.
-            try {
-              sessionStorage.removeItem(RELOAD_FLAG);
-            } catch {
-              /* private mode */
-            }
-            reloadPage();
-          }}
-          className="min-h-11 rounded-btn bg-brand-400 px-5 font-medium text-brand-900 hover:bg-brand-500"
-        >
-          Tải lại
-        </button>
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-paper px-6 text-center">
+        {/* Only the message is the alert: the report form below is not read out as one. */}
+        <div role="alert" className="flex flex-col items-center gap-4">
+          <p className="font-medium text-slate-700">
+            {isChunkError(error)
+              ? 'Tải không được — thử đóng và mở lại app.'
+              : 'Có lỗi khi hiển thị — thử tải lại.'}
+          </p>
+          <p className="text-sm text-slate-500">Dữ liệu trên máy này vẫn an toàn.</p>
+          <button
+            type="button"
+            onClick={() => {
+              // A deliberate tap: allow one automatic recovery again afterwards.
+              try {
+                sessionStorage.removeItem(RELOAD_FLAG);
+              } catch {
+                /* private mode */
+              }
+              reloadPage();
+            }}
+            className="min-h-11 rounded-btn bg-brand-400 px-5 font-medium text-brand-900 hover:bg-brand-500"
+          >
+            Tải lại
+          </button>
+        </div>
         <ReportGuard>
           <CrashReport crash={errorLine(error)} />
         </ReportGuard>

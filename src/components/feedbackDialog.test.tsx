@@ -13,6 +13,12 @@ import { AccountMenu } from './AccountMenu';
 import { AppErrorBoundary } from './AppErrorBoundary';
 import { FeedbackDialog } from './FeedbackDialog';
 
+// jsdom has no IndexedDB: "Thoát và xóa dữ liệu" deletes the trips there, irrelevant here.
+vi.mock('idb-keyval', async (orig) => ({
+  ...(await orig<typeof import('idb-keyval')>()),
+  del: vi.fn(() => Promise.resolve()),
+}));
+
 beforeEach(() => {
   stubMatchMedia(false);
   stubDialog();
@@ -103,6 +109,7 @@ describe('FeedbackDialog', () => {
 
   it('"Xem sẽ gửi gì" lists the details, with the trip id masked', () => {
     history.replaceState(null, '', '/trip/secret-trip-id');
+    logError(new Error('shown-in-preview'));
     openDialog();
     const toggle = screen.getByRole('button', { name: /Xem sẽ gửi gì/ });
     fireEvent.click(toggle);
@@ -111,6 +118,8 @@ describe('FeedbackDialog', () => {
     expect(list.textContent).toContain('/trip/…');
     expect(list.textContent).not.toContain('secret-trip-id');
     expect(within(list).getByText(APP_VERSION)).toBeDefined();
+    // The error lines themselves are shown, not only how many.
+    expect(list.textContent).toContain('Error: shown-in-preview');
     history.replaceState(null, '', '/');
   });
 
@@ -129,9 +138,9 @@ describe('FeedbackDialog', () => {
 
   it.each([
     [new ApiError(429, 'Too many reports'), /5 báo cáo trong 1 giờ/],
-    [new ApiError(401, 'Unauthorized'), /đăng nhập lại để gửi/],
     [new ApiError(502, 'Feedback unavailable'), /Chưa gửi được/],
     [new ApiError(503, 'Feedback unavailable'), /chưa được bật/],
+    [new ApiError(504, 'Feedback maybe sent'), /có thể đã được gửi/],
     [new TypeError('Failed to fetch'), /Không kết nối được/],
   ])('a failed send says why and keeps the text (%s)', async (err, text) => {
     vi.spyOn(api, 'sendFeedback').mockRejectedValue(err);
@@ -142,6 +151,40 @@ describe('FeedbackDialog', () => {
     expect(onSent).not.toHaveBeenCalled();
     expect((field() as HTMLTextAreaElement).value).toBe('Giữ nội dung này');
     expect((sendBtn() as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('401 with an expired session: goes to auth (sign-in screen), the draft is kept', async () => {
+    vi.spyOn(api, 'sendFeedback').mockRejectedValue(new ApiError(401, 'Unauthorized'));
+    const expire = vi.spyOn(useAuth.getState(), 'expireUnlessRotated').mockResolvedValue(true);
+    openDialog();
+    fireEvent.change(field(), { target: { value: 'Giữ lại' } });
+    await act(async () => fireEvent.click(sendBtn()));
+    expect(expire).toHaveBeenCalledTimes(1);
+    expect(api.sendFeedback).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('alert').textContent).toMatch(/đăng nhập lại để gửi/);
+    expect(localStorage.getItem(FEEDBACK_DRAFT_KEY)).toContain('Giữ lại');
+  });
+
+  it('401 after another tab rotated the cookie: sent again once, then it goes', async () => {
+    const call = vi
+      .spyOn(api, 'sendFeedback')
+      .mockRejectedValueOnce(new ApiError(401, 'Unauthorized'))
+      .mockResolvedValueOnce({ ok: true });
+    vi.spyOn(useAuth.getState(), 'expireUnlessRotated').mockResolvedValue(false);
+    const { onSent } = openDialog();
+    fireEvent.change(field(), { target: { value: 'Thử lại' } });
+    await act(async () => fireEvent.click(sendBtn()));
+    expect(call).toHaveBeenCalledTimes(2);
+    expect(onSent).toHaveBeenCalled();
+  });
+
+  it('the draft belongs to this account and goes with "Thoát và xóa dữ liệu"', async () => {
+    expect(FEEDBACK_DRAFT_KEY).toMatch(/^travel-planner:feedback-draft:/);
+    localStorage.setItem(FEEDBACK_DRAFT_KEY, JSON.stringify({ type: 'bug', description: 'x' }));
+    vi.spyOn(api, 'logout').mockResolvedValue(undefined as never);
+    vi.spyOn(console, 'error').mockImplementation(() => {}); // jsdom: no location.reload
+    await act(async () => useAuth.getState().logout(true));
+    expect(localStorage.getItem(FEEDBACK_DRAFT_KEY)).toBeNull();
   });
 
   it('while sending, Hủy / Esc / Đóng do not close (closing would not stop the report)', async () => {

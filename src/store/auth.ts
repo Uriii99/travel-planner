@@ -79,6 +79,12 @@ async function wipeLocalData(): Promise<void> {
   const { del } = await import('idb-keyval');
   // First: other open tabs of this account stop writing (and reload) before the delete.
   markLocalDataWiped();
+  try {
+    const { FEEDBACK_DRAFT_KEY } = await import('../lib/feedback');
+    localStorage.removeItem(FEEDBACK_DRAFT_KEY);
+  } catch {
+    /* private mode */
+  }
   await Promise.all(
     [
       storageKey('travel-planner:trips'),
