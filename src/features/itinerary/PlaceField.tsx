@@ -12,7 +12,7 @@ import {
   reversePlace,
   searchPlaces,
 } from '../../lib/geo';
-import { googleMapsUrl } from '../../lib/maps';
+import { googleMapsUrl, opensOriginalSpot } from '../../lib/maps';
 import { fold } from '../../lib/mapsQuery';
 import type { Place } from '../../types/trip';
 
@@ -304,7 +304,7 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
             target="_blank"
             rel="noopener"
             className="rounded-chip p-1.5 text-slate-500 hover:bg-white"
-            title="Xem trên Google Maps"
+            title={`Xem trên Google Maps${opensOriginalSpot(value) ? ' (vị trí gốc)' : ''}`}
           >
             <ExternalLink size={16} />
           </a>

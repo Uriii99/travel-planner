@@ -48,7 +48,7 @@ const paste = async (text: string) => {
     await vi.advanceTimersByTimeAsync(400); // debounce + mocked network
   });
 };
-const mapsHref = () => screen.getByTitle('Xem trên Google Maps').getAttribute('href');
+const mapsHref = () => screen.getByTitle(/^Xem trên Google Maps/).getAttribute('href');
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {

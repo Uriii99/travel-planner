@@ -917,6 +917,27 @@ describe('GET /api/geo/resolve — VietMap → Goong → Photon (review #92)', (
     expect(body.place).toMatchObject({ name: 'Win Villa Coffee', lat: 11.938, lng: 108.459 });
   });
 
+  it('a lone page pin keeps another name a few metres away pickable (isTwin, PR #96 review)', async () => {
+    const LINK =
+      'https://www.google.com/maps/place/Win+Villa+Coffee,+%C4%90%C3%A0+L%E1%BA%A1t,+L%C3%A2m+%C4%90%E1%BB%93ng';
+    route((url) =>
+      url.startsWith('https://www.google.com/maps/place/')
+        ? new Response('<html>"!3d11.93801!4d108.45976"</html>', {
+            headers: { 'content-type': 'text/html' },
+          })
+        : url.includes('photon')
+          ? photonHit('Cafe Win Villa', 11.93814, 108.45976) // ~14 m from the pin
+          : empty(url),
+    );
+    const body = (await (await resolveWith(geoEnv(), LINK)).json()) as {
+      place?: unknown;
+      candidates?: { name: string }[];
+    };
+    expect(body.place).toBeUndefined();
+    // Before: dropped by distance alone, only the (maybe neighbour's) pin was offered.
+    expect(body.candidates?.map((c) => c.name)).toEqual(['Win Villa Coffee', 'Cafe Win Villa']);
+  });
+
   it('VietMap down and Photon suggestions only: cached a day, not 30', async () => {
     const store = new Map<string, Response>();
     vi.stubGlobal('caches', {

@@ -374,18 +374,27 @@ function methodSwitch(
         );
       showToast(withUndo ? `${what} · Hoàn tác trả lại cả lần sửa đặt chỗ` : what, () => {
         // All or nothing (PR #96 review): the entry changed meanwhile → nothing is undone; the
-        // booking edit refused (edited again) → the method is not put back either.
+        // booking edit refused (edited again) → the method goes back to the switch too.
+        // The method first: the booking undo then sees the hand-set one and keeps it — undone
+        // first, it would move the entry off `to` to the booking's old method (PR #96 review).
         const ok = { now: false };
         update((t) => {
           ok.now = switched(t);
-          return t;
+          return ok.now ? updateExpense(t, expenseId, { paymentMethod: from }) : t;
         });
         if (!ok.now) {
           showToast('Không hoàn tác được — khoản chi đã thay đổi');
           return;
         }
-        if (withUndo && !withUndo()) return; // it said why
-        update((t) => (switched(t) ? updateExpense(t, expenseId, { paymentMethod: from }) : t));
+        if (withUndo && !withUndo())
+          // It refused and said why: the switch stays as it was.
+          update((t) =>
+            t.expenses.some(
+              (e) => e.id === expenseId && e.bookingId === bookingId && e.paymentMethod === from,
+            )
+              ? updateExpense(t, expenseId, { paymentMethod: to })
+              : t,
+          );
       });
     },
   };

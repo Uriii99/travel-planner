@@ -80,7 +80,9 @@ export default function PickMap({ value, near, onPick, onMove }: Props) {
     if (!canMove) dragging.current = false;
     marker.current.setDraggable(canMove);
     if (fresh || !dragging.current) marker.current.setLngLat([value.lng, value.lat]);
-    marker.current.addTo(map);
+    // Added once: MapLibre's addTo() first removes the marker, which drops a drag in
+    // progress (no dragend, the drop lost) — PR #96 review.
+    if (fresh) marker.current.addTo(map);
   }, [map, value, canMove]);
 
   return (

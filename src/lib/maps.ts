@@ -6,9 +6,10 @@ export const MAX_WAYPOINTS = 9;
 
 const coords = (p: Pick<Place, 'lat' | 'lng'>) => `${p.lat},${p.lng}`;
 
-/** A Google Maps link whose pin was moved after it was saved: the link still opens Google's
- *  original spot, not the point on our map (PR #96, owner's option c). */
-export const opensOriginalSpot = (p: Place): boolean => !!p.mapsUrl && p.pin === 'moved';
+/** A Google Maps link whose pin was set on our map — moved after it was saved, or pinned by
+ *  hand ('click') when the link could not be located: the link still opens Google's original
+ *  spot, not the point on our map (PR #96, owner's option c). Same rule as pinMapsUrl. */
+export const opensOriginalSpot = (p: Place): boolean => !!p.mapsUrl && !!p.pin;
 
 /** A Google Maps URL for the pin itself: a link place whose pin was set or moved on our map
  *  (`pin` 'moved', or 'click' = pinned by hand, the link could not be located) is opened at

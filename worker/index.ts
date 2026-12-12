@@ -879,7 +879,9 @@ function withLonePin(
         candidates: [pin, text.hit ?? sure],
       },
     };
-  const others = (text.found.candidates ?? []).filter((c) => metresApart(c, pin) > SAME_SPOT_M);
+  // The pin's own twin is dropped; another name within a few metres stays pickable — a
+  // neighbour in the same building, maybe the place itself (isTwin, PR #96 review).
+  const others = (text.found.candidates ?? []).filter((c) => !isTwin(c, pin));
   return {
     ...text,
     found: {
@@ -1381,7 +1383,9 @@ app.get('/geo/resolve', async (c) => {
     // answer: tomorrow they may find the place (review #92).
     // A sure place is final (30 days) even when the page went unanswered: Google often
     // refuses a Worker, and a daily re-run would spend VietMap / Goong quota on the same
-    // answer (PR #96 review, decided by the owner). Suggestions and misses stay short.
+    // answer (PR #96 review, decided by the owner). Misses stay short, and so do suggestions
+    // made while the page went unanswered or a source was busy; complete suggestions (a lone
+    // page pin, with or without text answers) are kept 30 days like a place.
     const short = !found.place && (miss || page === PAGE_UNANSWERED || !!degraded);
     const ttl = !complete
       ? RESOLVE_PARTIAL_TTL_S
