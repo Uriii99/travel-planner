@@ -41,7 +41,13 @@ export function bookingWords(type: string) {
       cost: 'Giá thuê',
     };
   if (knownType(type) === 'other')
-    return { start: 'Bắt đầu', end: 'Kết thúc', place: 'Địa điểm', code: 'Mã đặt chỗ', cost: 'Giá' };
+    return {
+      start: 'Bắt đầu',
+      end: 'Kết thúc',
+      place: 'Địa điểm',
+      code: 'Mã đặt chỗ',
+      cost: 'Giá',
+    };
   return { start: 'Khởi hành', end: 'Đến nơi', place: 'Địa điểm', code: 'Mã đặt chỗ', cost: 'Giá' };
 }
 

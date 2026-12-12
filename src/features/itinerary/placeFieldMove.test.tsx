@@ -117,9 +117,9 @@ describe('moving the pin of a place that exists (issue #95)', () => {
   });
 
   it('TC-008: a reverse lookup still pending when the pin is moved never overwrites the moved place', async () => {
-    let answer: (v: unknown) => void = () => {};
+    let answer: (v: Place | null) => void = () => {};
     vi.mocked(reversePlace).mockImplementationOnce(
-      () => new Promise((resolve) => (answer = resolve)),
+      () => new Promise<Place | null>((resolve) => (answer = resolve)),
     );
     render(<Field initial={null} />);
     openMap();
