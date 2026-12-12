@@ -1,4 +1,4 @@
-﻿// @vitest-environment jsdom
+// @vitest-environment jsdom
 /**
  * Issue #94 (TC-005): the "Xuất lịch trình (Excel)" button sits in the trip header next to
  * "Nhập lịch trình", has an accessible name and tooltip, downloads the whole trip at once
@@ -73,5 +73,19 @@ describe('trip header export button (issue #94)', () => {
     expect(useToast.getState().toast?.message).toBe(
       'Đã xuất lịch trình: da-lat-lich-trinh.xlsx — 2 ngày, 2 dòng',
     );
+  });
+
+  it('a failed export says so, and the button is ready again (PR #96 review)', async () => {
+    vi.mocked(download.downloadFile).mockImplementationOnce(() => {
+      throw new Error('boom');
+    });
+    const trip = seed();
+    render(<TripPage id={trip.id} />);
+    const exp = screen.getByRole('button', { name: 'Xuất lịch trình (Excel)' });
+    fireEvent.click(exp);
+    await waitFor(() =>
+      expect(useToast.getState().toast?.message).toBe('Không xuất được lịch trình — thử lại'),
+    );
+    await waitFor(() => expect((exp as HTMLButtonElement).disabled).toBe(false));
   });
 });

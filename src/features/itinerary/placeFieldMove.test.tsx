@@ -121,15 +121,48 @@ describe('moving the pin of a place that exists (issue #95)', () => {
     vi.mocked(reversePlace).mockImplementationOnce(
       () => new Promise<Place | null>((resolve) => (answer = resolve)),
     );
+    vi.mocked(reversePlace).mockImplementationOnce(async () => ({
+      name: 'x',
+      lat: 11.938,
+      lng: 108.46,
+      address: 'Địa chỉ điểm mới',
+    }));
     render(<Field initial={null} />);
     openMap();
     fireEvent.click(await screen.findByRole('button', { name: 'điểm trên bản đồ' }));
     fireEvent.click(await screen.findByRole('button', { name: 'kéo ghim' }));
     expect(last()).toMatchObject({ name: 'Hoạt động', lat: 11.938, lng: 108.46 });
     answer({ name: 'x', lat: 11.93712, lng: 108.45921, address: 'Reverse lookup' });
-    await new Promise((r) => setTimeout(r, 0));
+    await waitFor(() => expect(last()).toMatchObject({ address: 'Địa chỉ điểm mới' }));
     expect(last()).toMatchObject({ lat: 11.938, lng: 108.46 });
-    expect(last()).not.toHaveProperty('address', 'Reverse lookup');
+    expect(calls.some((p) => p?.address === 'Reverse lookup')).toBe(false);
+  });
+});
+
+describe('moving a point that is only an earlier click (PR #96 review)', () => {
+  it('a second click before the first lookup answers still gets the address of the new point', async () => {
+    vi.mocked(reversePlace).mockImplementationOnce(() => new Promise<Place | null>(() => {}));
+    render(<Field initial={null} />);
+    openMap();
+    fireEvent.click(await screen.findByRole('button', { name: 'điểm trên bản đồ' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'kéo ghim' }));
+    await waitFor(() => expect(last()).toMatchObject({ address: 'Reverse lookup' }));
+    expect(last()).toMatchObject({ name: 'Hoạt động', lat: 11.938, lng: 108.46 });
+    expect(reversePlace).toHaveBeenCalledTimes(2);
+  });
+
+  it('a click-made place moved elsewhere drops the old address and looks up the new one', async () => {
+    const clicked: Place = { name: 'Hoạt động', lat: 10.77, lng: 106.7, address: 'Quận 1' };
+    render(<Field initial={clicked} />);
+    openMap();
+    fireEvent.click(await screen.findByRole('button', { name: 'điểm trên bản đồ' }));
+    expect(calls[0]).toEqual({ name: 'Hoạt động', lat: 11.93712, lng: 108.45921 });
+    await waitFor(() => expect(last()).toMatchObject({ address: 'Reverse lookup' }));
+    expect(
+      await screen.findByText(
+        'Kéo ghim hoặc bấm vào bản đồ để chỉnh vị trí — địa chỉ cập nhật theo điểm mới.',
+      ),
+    ).toBeTruthy();
   });
 });
 

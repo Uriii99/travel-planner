@@ -177,11 +177,16 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
     setLookup({ status: 'loading' });
   };
 
-  // A place that already exists keeps its name, address and link; only its point moves —
-  // by a drag or a click on the map (issue #95). A reverse lookup still pending is dropped.
+  // A named place (from search or a link) keeps its name, address and link; only its point
+  // moves — by a drag or a click on the map (issue #95). A place that is only an earlier
+  // click (fallback name, no link) is placed again, so its address follows the new point
+  // (PR #96 review).
+  const clickOnly = !!value && !value.mapsUrl && value.name === fallbackName;
   const moveTo = (lat: number, lng: number) => {
+    if (!value) return;
+    if (clickOnly) return placeAt(lat, lng);
     reverseAbort.current?.abort();
-    if (value) onChange({ ...value, lat, lng });
+    onChange({ ...value, lat, lng });
   };
 
   const pickOnMap = (lat: number, lng: number) => {
@@ -213,6 +218,11 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
       return;
     }
     if (value && !changing) return moveTo(lat, lng);
+    placeAt(lat, lng);
+  };
+
+  // A place of its own at the clicked point.
+  const placeAt = (lat: number, lng: number) => {
     const name = value && !value.mapsUrl ? value.name : fallbackName;
     onChange({ name, lat, lng });
     // Best effort: fill in the address of the clicked point.
@@ -441,9 +451,11 @@ export function PlaceField({ value, onChange, fallbackName, near, hideLabel }: P
             </Suspense>
           </SectionBoundary>
           <p className="mt-1 text-xs text-slate-500">
-            {value
-              ? 'Kéo ghim hoặc bấm vào bản đồ để chỉnh vị trí — tên và địa chỉ giữ nguyên.'
-              : 'Bấm vào bản đồ để đặt điểm.'}
+            {!value
+              ? 'Bấm vào bản đồ để đặt điểm.'
+              : clickOnly
+                ? 'Kéo ghim hoặc bấm vào bản đồ để chỉnh vị trí — địa chỉ cập nhật theo điểm mới.'
+                : 'Kéo ghim hoặc bấm vào bản đồ để chỉnh vị trí — tên và địa chỉ giữ nguyên.'}
           </p>
         </div>
       )}

@@ -51,9 +51,19 @@ vi.mock('maplibre-gl', async (importOriginal) => ({
 }));
 vi.mock('./maplibre', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./maplibre')>()),
-  createMap: () => ({ getCanvas: () => ({ style: {} }), on: () => {}, remove: () => {} }),
+  createMap: () => ({
+    getCanvas: () => ({ style: {} }),
+    on: (event: string, fn: (e: unknown) => void) => {
+      if (event === 'click') mapClick.fn = fn;
+    },
+    remove: () => {},
+  }),
   whenBasemapSettles: (_m: unknown, done: () => void) => done(),
 }));
+
+const mapClick = vi.hoisted(() => ({ fn: (() => {}) as (e: unknown) => void }));
+const clickAt = (target: EventTarget) =>
+  mapClick.fn({ lngLat: { wrap: () => ({ lat: 11.95, lng: 108.45 }) }, originalEvent: { target } });
 
 afterEach(() => {
   cleanup();
@@ -83,6 +93,18 @@ describe('PickMap pin (issue #95)', () => {
     expect(m.draggable).toBe(false);
     expect(m.el.classList.contains('mk-wrap-static')).toBe(true);
     expect(m.el.classList.contains('mk-wrap-drag')).toBe(false);
+  });
+
+  it('a tap on the draggable pin is not a map click; a tap beside it still picks (PR #96 review)', async () => {
+    const onPick = vi.fn();
+    render(<PickMap value={VALUE} near={null} onPick={onPick} onMove={() => {}} />);
+    await waitFor(() => expect(markers).toHaveLength(1));
+    const inner = document.createElement('span');
+    markers[0]!.el.append(inner);
+    clickAt(inner);
+    expect(onPick).not.toHaveBeenCalled();
+    clickAt(document.createElement('canvas'));
+    expect(onPick).toHaveBeenCalledWith(11.95, 108.45);
   });
 
   it('TC-004: the draggable pin is a 44 px touch target and the page does not scroll under it', () => {

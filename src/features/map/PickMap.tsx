@@ -37,6 +37,9 @@ export default function PickMap({ value, near, onPick, onMove }: Props) {
     );
     m.getCanvas().style.cursor = 'crosshair';
     m.on('click', (e) => {
+      // A tap on the draggable pin itself is not a pick: it would nudge the point to the tap
+      // spot, up to ~22 px off (PR #96 review).
+      if (marker.current?.getElement().contains(e.originalEvent.target as Node)) return;
       const p = e.lngLat.wrap();
       onPickRef.current(round(p.lat), round(p.lng));
     });

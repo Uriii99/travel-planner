@@ -541,7 +541,7 @@ Chốt 04/12/2026: chủ dự án chọn **phương án A** trong [docs/ui-ux-pl
 
 ---
 
-### Xuất lịch trình ra Excel, mỗi ngày một màu (issue #94, 12/12/2026 — PR `fix: …`, [skip release])
+### Xuất lịch trình ra Excel, mỗi ngày một màu (issue #94, 12/12/2026 — PR #96, [skip release])
 
 - [ ] Nút "Xuất lịch trình (Excel)" trong header chuyến, cạnh "Nhập lịch trình": tải file `.xlsx` cả chuyến (ngày, hoạt động, đặt chỗ, booking ngoài kế hoạch) theo thứ tự màn hình; mỗi ngày một màu nhạt (4 màu ngày của app, lặp lại từ ngày 5); hàng tiêu đề in đậm và cố định; tên cột khớp bộ nhập; có link Google Maps, không có tọa độ. Bộ ghi XLSX tự viết bằng `fflate`, tải lazy khi bấm. Trên điện thoại (dưới `lg`), "Nhập" và "Xuất" gộp vào một nút menu ở header; từ `lg` là hai nút có chữ. Hộp thoại chọn định dạng là việc riêng.
 

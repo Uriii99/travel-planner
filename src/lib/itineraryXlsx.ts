@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Issue #94: the itinerary as an Excel file — the rows of itineraryRows, one colour per day
  * (the app's four day colours, cycling), a bold frozen header. Written by hand as
  * SpreadsheetML inside a zip (fflate). Text cells are inline strings, so nothing is ever

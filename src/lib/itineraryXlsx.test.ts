@@ -1,5 +1,7 @@
 import { unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
+import { planTable } from './import/pipeline';
+import { tableToRows } from './import/rows';
 import { parseSource } from './import/sources';
 import { addActivity, addBooking, createTrip } from '../store/tripOps';
 import type { Trip } from '../types/trip';
@@ -116,6 +118,14 @@ describe('itinerary Excel file (issue #94)', () => {
     expect(rows[0]).toEqual(ITINERARY_HEADER);
     expect(rows.slice(1).map((r) => r[5])).toEqual(itineraryRows(t).map((r) => String(r[5])));
     expect(rows.some((r) => r.includes('Phương Trang chiều đi'))).toBe(true);
+  });
+
+  it('an empty day reads back as no activity (PR #96 review)', () => {
+    const t = createTrip({ name: 'Trống', startDate: '2027-01-15', endDate: '2027-01-15' });
+    const parsed = parseSource({ kind: 'file', name: 'x.xlsx', bytes: itineraryXlsx(t) });
+    if (parsed.kind !== 'table') throw new Error('not a table');
+    const plan = planTable(parsed.sheets[0]!.rows, 2027);
+    expect(tableToRows(plan.rows, plan.mapping, { hasHeader: true, year: 2027 })).toEqual([]);
   });
 
   it('TC-003: <, &, quotes and a leading - or @ are stored as plain, escaped text', () => {

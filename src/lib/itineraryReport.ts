@@ -1,7 +1,7 @@
-﻿/**
+/**
  * Issue #94: the whole itinerary as table rows — one row per activity and per booking row,
  * in the order the screen shows. Headers are the ones the importer reads back
- * (lib/import/columns.ts).
+ * (lib/import/columns.ts). Re-import is a bonus: booking rows come back as activities.
  */
 import {
   bookingEventCost,
@@ -90,6 +90,7 @@ export function itineraryRows(trip: Trip): Row[] {
   trip.days.forEach((day, i) => {
     const items = mergeTimeline(day.activities, bookingEventsOn(trip.bookings, day.date));
     if (items.length === 0) {
+      // "Thông tin" is not read by the importer, so re-importing skips this row (PR #96 review).
       rows.push([
         i + 1,
         ddmmyyyy(day.date),
@@ -97,12 +98,12 @@ export function itineraryRows(trip: Trip): Row[] {
         '',
         '',
         '',
-        '',
-        '',
-        '',
-        '',
-        '',
         'Chưa có hoạt động',
+        '',
+        '',
+        '',
+        '',
+        '',
         '',
       ]);
       return;

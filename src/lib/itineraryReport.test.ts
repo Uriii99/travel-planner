@@ -1,4 +1,4 @@
-﻿import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { addActivity, addBooking, createTrip } from '../store/tripOps';
 import type { Trip } from '../types/trip';
 import { fieldForHeader } from './import/columns';
@@ -68,7 +68,8 @@ describe('itinerary rows (issue #94)', () => {
     const t = createTrip({ name: 'Trống', startDate: '2027-01-15', endDate: '2027-01-15' });
     const rows = itineraryRows(t);
     expect(rows).toHaveLength(1);
-    expect(col(rows[0]!, 'Ghi chú')).toBe('Chưa có hoạt động');
+    expect(col(rows[0]!, 'Thông tin')).toBe('Chưa có hoạt động');
+    expect(col(rows[0]!, 'Ghi chú')).toBe('');
     const b = addBooking(t, { type: 'bus', title: 'Xe', start: '2027-01-15T07:00' });
     const bRow = itineraryRows(b).find((r) => col(r, 'Hoạt động') === 'Xe')!;
     expect(col(bRow, 'Link')).toBe('');

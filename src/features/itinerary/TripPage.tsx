@@ -1,4 +1,4 @@
-﻿import {
+import {
   ArrowLeft,
   Backpack,
   CalendarPlus,
@@ -653,6 +653,9 @@ function TripHeader({ trip }: { trip: Trip }) {
       showToast(
         `Đã xuất lịch trình: ${file} — ${trip.days.length} ngày, ${itineraryRows(trip).length} dòng`,
       );
+    } catch {
+      // e.g. the lazy chunk is gone after a deploy while offline (PR #96 review).
+      showToast('Không xuất được lịch trình — thử lại');
     } finally {
       setExporting(false);
     }
