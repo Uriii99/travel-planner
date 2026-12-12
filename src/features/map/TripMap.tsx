@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { EVENT_ICON, eventIconKey, type EventIconKey } from '../bookings/bookingIcons';
 import { bookingEventLabel, bookingSelectId, type BookingEvent } from '../bookings/bookingTimeline';
 import { formatTimeRange } from '../../lib/dates';
-import { directionsUrl, googleMapsUrl } from '../../lib/maps';
+import { directionsUrl, googleMapsLabel, googleMapsUrl } from '../../lib/maps';
 import { Z } from '../../lib/z';
 import type { Activity, Booking, Place } from '../../types/trip';
 import {
@@ -414,7 +414,7 @@ function bookingPopupContent(p: PlacedBooking, onEdit: (bookingId: string) => vo
   maps.target = '_blank';
   maps.rel = 'noopener';
   maps.className = 'text-brand-700 hover:underline';
-  maps.textContent = 'Google Maps';
+  maps.textContent = googleMapsLabel(p.b.place);
   links.append(edit, maps);
   root.append(kind, title, sub, links, referenceCaption());
   return root;
@@ -453,7 +453,7 @@ function popupContent(a: Activity & { place: Place }, n: number): HTMLElement {
   const links = document.createElement('div');
   links.className = 'mt-1 flex gap-3';
   for (const [label, href] of [
-    ['Google Maps', googleMapsUrl(a.place)],
+    [googleMapsLabel(a.place), googleMapsUrl(a.place)],
     ['Chỉ đường', directionsUrl(a.place)],
   ] as const) {
     const link = document.createElement('a');

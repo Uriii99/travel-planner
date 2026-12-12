@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { addActivity, addBooking, createTrip } from '../store/tripOps';
 import type { Trip } from '../types/trip';
 import { fieldForHeader } from './import/columns';
+import { formatVnd } from './money';
 import { ITINERARY_HEADER, itineraryRows } from './itineraryReport';
 
 const PLACE = { name: 'Cà phê Tùng', lat: 11.94, lng: 108.44, address: 'Đà Lạt' };
@@ -73,6 +74,22 @@ describe('itinerary rows (issue #94)', () => {
     const b = addBooking(t, { type: 'bus', title: 'Xe', start: '2027-01-15T07:00' });
     const bRow = itineraryRows(b).find((r) => col(r, 'Hoạt động') === 'Xe')!;
     expect(col(bRow, 'Link')).toBe('');
+  });
+
+  it('a booking price is in "Thông tin", not "Chi phí", so re-import adds no cost (PR #96 review)', () => {
+    let t = createTrip({ name: 'Ở', startDate: '2027-01-15', endDate: '2027-01-16' });
+    t = addBooking(t, {
+      type: 'hotel',
+      title: 'Khách sạn A',
+      start: '2027-01-15T14:00',
+      end: '2027-01-16T12:00',
+      cost: 3000000,
+    });
+    const rows = itineraryRows(t).filter((r) => col(r, 'Hoạt động') === 'Khách sạn A');
+    expect(rows).toHaveLength(2);
+    expect(rows.map((r) => col(r, 'Chi phí'))).toEqual(['', '']);
+    expect(col(rows[0]!, 'Thông tin')).toBe(`đến 16/01 · Giá ${formatVnd(3000000)}`);
+    expect(col(rows[1]!, 'Thông tin')).toBe('nhận 15/01');
   });
 
   it('a trip booking keeps its arrival: same day in "Giờ kết thúc", next day in "Thông tin"', () => {

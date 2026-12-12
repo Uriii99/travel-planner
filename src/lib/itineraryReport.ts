@@ -13,7 +13,8 @@ import {
 import { timeOf } from '../features/bookings/bookingTypes';
 import { CATEGORIES, STATUS_LABEL } from '../features/itinerary/categories';
 import type { Activity, Place, Trip } from '../types/trip';
-import { googleMapsUrl } from './maps';
+import { googleMapsUrl, opensOriginalSpot } from './maps';
+import { formatVnd } from './money';
 import { bookingDates, isOutsideTrip } from './tripRange';
 
 export const ITINERARY_HEADER = [
@@ -38,7 +39,7 @@ const ddmmyyyy = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0,
 const ddmm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 /** A link place whose pin was moved: the Link column still opens Google's original spot. */
 const MOVED_LINK = 'Đã dời ghim — link mở vị trí gốc';
-const movedLink = (p: Place | undefined) => (p?.mapsUrl && p.pin === 'moved' ? MOVED_LINK : '');
+const movedLink = (p: Place | undefined) => (p && opensOriginalSpot(p) ? MOVED_LINK : '');
 
 function activityRow(dayNo: number, date: string, a: Activity): Row {
   return [
@@ -60,6 +61,7 @@ function activityRow(dayNo: number, date: string, a: Activity): Row {
 
 function bookingRow(dayNo: number | '', date: string, ev: BookingEvent): Row {
   const b = ev.booking;
+  const cost = bookingEventCost(ev);
   // A trip (flight, train, bus, other) keeps its arrival: same day → "Giờ kết thúc",
   // another day → "đến dd/mm hh:mm" in "Thông tin" (PR #96 review).
   const arrival = ev.kind === 'depart' && b.end ? b.end : '';
@@ -73,6 +75,9 @@ function bookingRow(dayNo: number | '', date: string, ev: BookingEvent): Row {
           ? `đến ${ddmm(arrival)}${timeOf(arrival) ? ` ${timeOf(arrival)}` : ''}`
           : '',
     b.code ? `Mã ${b.code}` : '',
+    // The price goes in "Thông tin" (not read by the importer), not "Chi phí": re-importing
+    // the file must not add the booking's price again as an activity cost (PR #96 review).
+    cost ? `Giá ${formatVnd(cost)}` : '',
     movedLink(b.place),
   ]
     .filter(Boolean)
@@ -87,7 +92,7 @@ function bookingRow(dayNo: number | '', date: string, ev: BookingEvent): Row {
     info,
     b.place?.name ?? '',
     b.place?.address ?? '',
-    bookingEventCost(ev) ?? '',
+    '',
     'Đã đặt',
     b.note ?? '',
     b.place ? googleMapsUrl(b.place) : '',

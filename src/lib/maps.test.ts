@@ -3,7 +3,9 @@ import type { Place } from '../types/trip';
 import {
   dayRouteUrls,
   directionsUrl,
+  googleMapsLabel,
   googleMapsUrl,
+  opensOriginalSpot,
   isGoogleMapsUrl,
   isShortMapsUrl,
   coordsFromPlaceHtml,
@@ -15,6 +17,17 @@ import {
 } from './maps';
 
 const p = (lat: number, lng: number, name = 'P'): Place => ({ name, lat, lng });
+
+describe('a moved link place (PR #96, option c)', () => {
+  const link = { ...p(11.9, 108.4), mapsUrl: 'https://maps.app.goo.gl/x' };
+  it('says the link opens the original spot only for a link place whose pin was moved', () => {
+    expect(googleMapsLabel({ ...link, pin: 'moved' })).toBe('Google Maps (vị trí gốc)');
+    expect(opensOriginalSpot({ ...link, pin: 'moved' })).toBe(true);
+    expect(googleMapsLabel(link)).toBe('Google Maps');
+    expect(googleMapsLabel({ ...link, pin: 'click' })).toBe('Google Maps');
+    expect(googleMapsLabel({ ...p(11.9, 108.4), pin: 'moved' })).toBe('Google Maps');
+  });
+});
 
 describe('googleMapsUrl', () => {
   it('prefers the pasted link', () => {

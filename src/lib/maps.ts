@@ -6,6 +6,14 @@ export const MAX_WAYPOINTS = 9;
 
 const coords = (p: Pick<Place, 'lat' | 'lng'>) => `${p.lat},${p.lng}`;
 
+/** A Google Maps link whose pin was moved after it was saved: the link still opens Google's
+ *  original spot, not the point on our map (PR #96, owner's option c). */
+export const opensOriginalSpot = (p: Place): boolean => !!p.mapsUrl && p.pin === 'moved';
+
+/** Text of a "Google Maps" link to a place: says when it opens the original spot. */
+export const googleMapsLabel = (p: Place): string =>
+  opensOriginalSpot(p) ? 'Google Maps (vị trí gốc)' : 'Google Maps';
+
 function hasCoords(p: Place): boolean {
   return Number.isFinite(p.lat) && Number.isFinite(p.lng);
 }
