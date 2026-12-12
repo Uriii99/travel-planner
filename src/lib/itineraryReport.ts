@@ -11,7 +11,7 @@ import {
   type BookingEvent,
 } from '../features/bookings/bookingTimeline';
 import { CATEGORIES, STATUS_LABEL } from '../features/itinerary/categories';
-import type { Activity, Trip } from '../types/trip';
+import type { Activity, Place, Trip } from '../types/trip';
 import { googleMapsUrl } from './maps';
 import { bookingDates, isOutsideTrip } from './tripRange';
 
@@ -35,6 +35,9 @@ type Row = (string | number)[];
 
 const ddmmyyyy = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
 const ddmm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+/** A link place whose pin was moved: the Link column still opens Google's original spot. */
+const MOVED_LINK = 'Đã dời ghim — link mở vị trí gốc';
+const movedLink = (p: Place | undefined) => (p?.mapsUrl && p.pin === 'moved' ? MOVED_LINK : '');
 
 function activityRow(dayNo: number, date: string, a: Activity): Row {
   return [
@@ -44,7 +47,7 @@ function activityRow(dayNo: number, date: string, a: Activity): Row {
     a.endTime ?? '',
     `Hoạt động · ${CATEGORIES[a.category].label}`,
     a.title,
-    '',
+    movedLink(a.place),
     a.place?.name ?? '',
     a.place?.address ?? '',
     a.plannedCost ?? '',
@@ -63,6 +66,7 @@ function bookingRow(dayNo: number | '', date: string, ev: BookingEvent): Row {
         ? `nhận ${ddmm(b.start)}`
         : '',
     b.code ? `Mã ${b.code}` : '',
+    movedLink(b.place),
   ]
     .filter(Boolean)
     .join(' · ');

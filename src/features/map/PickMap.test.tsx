@@ -107,6 +107,30 @@ describe('PickMap pin (issue #95)', () => {
     expect(onPick).toHaveBeenCalledWith(11.95, 108.45);
   });
 
+  it('a new value that lands mid-drag does not snap the pin back (PR #96 review)', async () => {
+    const { rerender } = render(
+      <PickMap value={VALUE} near={null} onPick={() => {}} onMove={() => {}} />,
+    );
+    await waitFor(() => expect(markers).toHaveLength(1));
+    const m = markers[0]!;
+    m.handlers.dragstart!();
+    m.ll = [108.5, 12];
+    rerender(
+      <PickMap
+        value={{ lat: 11.95, lng: 108.45 }}
+        near={null}
+        onPick={() => {}}
+        onMove={() => {}}
+      />,
+    );
+    expect(m.ll).toEqual([108.5, 12]);
+    m.handlers.dragend!();
+    rerender(
+      <PickMap value={{ lat: 12, lng: 108.5 }} near={null} onPick={() => {}} onMove={() => {}} />,
+    );
+    expect(m.ll).toEqual([108.5, 12]);
+  });
+
   it('TC-004: the draggable pin is a 44 px touch target and the page does not scroll under it', () => {
     const css = readFileSync(join(import.meta.dirname, '..', '..', 'index.css'), 'utf8');
     const rule = css.match(/\.mk-wrap-drag\s*\{([^}]*)\}/)?.[1] ?? '';

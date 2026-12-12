@@ -102,7 +102,12 @@ function ActionsMenu({
         aria-busy={exporting || undefined}
         className="flex h-10 w-10 items-center justify-center rounded-chip text-slate-500 outline-none hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-brand-700"
       >
-        <ArrowDownUp size={18} aria-hidden="true" />
+        {/* The menu closes on "Xuất Excel": the trigger shows the export is running (PR #96). */}
+        {exporting ? (
+          <LoaderCircle size={18} className="animate-spin" aria-hidden="true" />
+        ) : (
+          <ArrowDownUp size={18} aria-hidden="true" />
+        )}
       </button>
       {open && (
         <div

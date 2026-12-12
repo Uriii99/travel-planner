@@ -75,6 +75,36 @@ describe('itinerary rows (issue #94)', () => {
     expect(col(bRow, 'Link')).toBe('');
   });
 
+  it('a link place whose pin was moved says so in "Thông tin" (PR #96 review)', () => {
+    let t = createTrip({ name: 'Dời', startDate: '2027-01-15', endDate: '2027-01-15' });
+    const place = { name: 'Quán A', lat: 11.9, lng: 108.4, mapsUrl: 'https://maps.app.goo.gl/x' };
+    t = addActivity(t, t.days[0]!.id, {
+      title: 'Ăn',
+      category: 'food',
+      status: 'planned',
+      place: { ...place, pin: 'moved' },
+    } as never);
+    t = addActivity(t, t.days[0]!.id, {
+      title: 'Uống',
+      category: 'food',
+      status: 'planned',
+      place,
+    } as never);
+    const rows = itineraryRows(t);
+    expect(
+      col(
+        rows.find((r) => col(r, 'Hoạt động') === 'Ăn')!,
+        'Thông tin',
+      ),
+    ).toBe('Đã dời ghim — link mở vị trí gốc');
+    expect(
+      col(
+        rows.find((r) => col(r, 'Hoạt động') === 'Uống')!,
+        'Thông tin',
+      ),
+    ).toBe('');
+  });
+
   it('TC-007: the headers are read back by the importer into the same fields', () => {
     expect(fieldForHeader('Ngày')).toBe('date');
     expect(fieldForHeader('Giờ bắt đầu')).toBe('start');

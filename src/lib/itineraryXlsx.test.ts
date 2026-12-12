@@ -120,6 +120,25 @@ describe('itinerary Excel file (issue #94)', () => {
     expect(rows.some((r) => r.includes('Phương Trang chiều đi'))).toBe(true);
   });
 
+  it('a one-day trip read back: the day column ("Ngày 1") is not taken for "paid" (PR #96 review)', () => {
+    let t = createTrip({ name: 'Một ngày', startDate: '2027-01-15', endDate: '2027-01-15' });
+    for (const title of ['A', 'B', 'C'])
+      t = addActivity(t, t.days[0]!.id, {
+        title,
+        category: 'food',
+        status: 'planned',
+        plannedCost: 100000,
+      } as never);
+    const parsed = parseSource({ kind: 'file', name: 'x.xlsx', bytes: itineraryXlsx(t) });
+    if (parsed.kind !== 'table') throw new Error('not a table');
+    expect(parsed.sheets[0]!.rows[1]![0]).toBe('Ngày 1');
+    const plan = planTable(parsed.sheets[0]!.rows, 2027);
+    expect(plan.mapping).not.toContain('paid');
+    const rows = tableToRows(plan.rows, plan.mapping, { hasHeader: true, year: 2027 });
+    expect(rows).toHaveLength(3);
+    expect(rows.every((r) => !r.paid)).toBe(true);
+  });
+
   it('an empty day reads back as no activity (PR #96 review)', () => {
     const t = createTrip({ name: 'Trống', startDate: '2027-01-15', endDate: '2027-01-15' });
     const parsed = parseSource({ kind: 'file', name: 'x.xlsx', bytes: itineraryXlsx(t) });

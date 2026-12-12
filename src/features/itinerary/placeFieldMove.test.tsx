@@ -241,6 +241,31 @@ describe('a moved pin of a link place (PR #96, option c)', () => {
   });
 });
 
+describe('"Đổi địa điểm" with the pick map (PR #96 review)', () => {
+  it('the hint says a click places a new point (no drag, nothing kept)', async () => {
+    render(<Field initial={PICKED} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Đổi địa điểm' }));
+    openMap();
+    expect(await screen.findByText('Bấm vào bản đồ để đặt điểm mới.')).toBeTruthy();
+  });
+
+  it('a click there is a new place named after the activity, not the old searched name', async () => {
+    render(<Field initial={PICKED} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Đổi địa điểm' }));
+    openMap();
+    fireEvent.click(await screen.findByRole('button', { name: 'điểm trên bản đồ' }));
+    expect(calls[0]).toEqual({ name: 'Hoạt động', lat: 11.93712, lng: 108.45921, pin: 'click' });
+  });
+
+  it('a click place keeps its edited name when moved', async () => {
+    const mine: Place = { name: 'Chỗ hẹn', lat: 10.77, lng: 106.7, pin: 'click' };
+    render(<Field initial={mine} />);
+    openMap();
+    fireEvent.click(await screen.findByRole('button', { name: 'điểm trên bản đồ' }));
+    expect(calls[0]).toEqual({ ...mine, lat: 11.93712, lng: 108.45921 });
+  });
+});
+
 describe('hint under the picker (issue #95)', () => {
   it('says the pin can be dragged, and that name and address stay, when a place exists', async () => {
     render(<Field initial={SAVED} />);

@@ -21,6 +21,7 @@ export default function PickMap({ value, near, onPick, onMove }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<Map | null>(null);
   const marker = useRef<Marker | null>(null);
+  const dragging = useRef(false);
   const onPickRef = useRef(onPick);
   const onMoveRef = useRef(onMove);
   useEffect(() => {
@@ -58,7 +59,9 @@ export default function PickMap({ value, near, onPick, onMove }: Props) {
     }
     if (!marker.current) {
       const m = new Marker({ element: markerElement(null, 'pick') });
+      m.on('dragstart', () => (dragging.current = true));
       m.on('dragend', () => {
+        dragging.current = false;
         const p = m.getLngLat();
         onMoveRef.current?.(round(p.lat), round(p.lng));
       });
@@ -69,7 +72,11 @@ export default function PickMap({ value, near, onPick, onMove }: Props) {
     const el = marker.current.getElement();
     el.classList.toggle('mk-wrap-static', !canMove);
     el.classList.toggle('mk-wrap-drag', canMove);
-    marker.current.setDraggable(canMove).setLngLat([value.lng, value.lat]).addTo(map);
+    // A value that lands mid-drag (e.g. the address of the previous drop) must not snap the
+    // pin back under the finger; the drop reports the new point anyway (PR #96 review).
+    marker.current.setDraggable(canMove);
+    if (!dragging.current) marker.current.setLngLat([value.lng, value.lat]);
+    marker.current.addTo(map);
   }, [map, value, canMove]);
 
   return (

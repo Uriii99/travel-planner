@@ -76,7 +76,15 @@ export function itineraryXlsx(trip: Trip): Uint8Array {
   const body = itineraryRows(trip);
   const rows = [
     rowXml(1, ITINERARY_HEADER, HEADER_STYLE),
-    ...body.map((r, i) => rowXml(i + 2, r, rowStyle(r[0]!))),
+    // The day number is written as "Ngày 1", not 1: a column of only 1s would be read back
+    // by the importer as a "paid" checkbox column (PR #96 review).
+    ...body.map((r, i) =>
+      rowXml(
+        i + 2,
+        [typeof r[0] === 'number' ? `Ngày ${r[0]}` : r[0]!, ...r.slice(1)],
+        rowStyle(r[0]!),
+      ),
+    ),
   ].join('');
   const sheet =
     XML_HEAD +

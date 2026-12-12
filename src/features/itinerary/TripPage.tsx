@@ -85,7 +85,6 @@ import { StartSkeleton } from '../../components/StartSkeleton';
 import { safeHttpUrl } from '../../lib/url';
 import { downloadFile } from '../../lib/download';
 import { TripHeaderActions } from './TripHeaderActions';
-import { itineraryRows } from '../../lib/itineraryReport';
 import { getTripPhase } from '../../lib/tripPhase';
 import { TodayView } from '../today/TodayView';
 import { BookingsView } from '../bookings/BookingsView';
@@ -651,7 +650,7 @@ function TripHeader({ trip }: { trip: Trip }) {
       const file = itineraryXlsxName(trip);
       downloadFile(file, itineraryXlsx(trip), XLSX_MIME);
       showToast(
-        `Đã xuất lịch trình: ${file} — ${trip.days.length} ngày, ${itineraryRows(trip).filter((r) => r[5] !== '').length} mục`,
+        `Đã xuất lịch trình: ${file} — ${trip.days.length} ngày, ${trip.days.reduce((n, d) => n + d.activities.length, 0)} hoạt động, ${trip.bookings.length} đặt chỗ`,
       );
     } catch {
       // e.g. the lazy chunk is gone after a deploy while offline (PR #96 review).

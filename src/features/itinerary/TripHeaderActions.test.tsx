@@ -68,6 +68,8 @@ describe('TripHeaderActions (issue #94)', () => {
     expect(exp.hasAttribute('disabled')).toBe(true);
     expect(exp.textContent).toContain('Đang tạo…');
     expect(trigger.getAttribute('aria-busy')).toBe('true');
+    // The menu closes on "Xuất Excel", so the trigger itself spins (PR #96 review).
+    expect(trigger.querySelector('svg')?.getAttribute('class')).toContain('animate-spin');
     fireEvent.click(trigger);
     const item = within(screen.getByRole('menu')).getByRole('menuitem', { name: /Đang tạo/ });
     expect(item.hasAttribute('disabled')).toBe(true);

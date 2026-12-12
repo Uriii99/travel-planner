@@ -71,7 +71,7 @@ describe('trip header export button (issue #94)', () => {
     expect(Array.from(bytes.slice(0, 2))).toEqual([0x50, 0x4b]); // a zip (.xlsx)
     await waitFor(() => expect(useToast.getState().toast?.message).toBeTruthy());
     expect(useToast.getState().toast?.message).toBe(
-      'Đã xuất lịch trình: da-lat-lich-trinh.xlsx — 2 ngày, 1 mục',
+      'Đã xuất lịch trình: da-lat-lich-trinh.xlsx — 2 ngày, 1 hoạt động, 0 đặt chỗ',
     );
   });
 
