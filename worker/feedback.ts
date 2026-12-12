@@ -1,0 +1,94 @@
+import type { Feedback } from '../src/types/feedbackSchema';
+
+/**
+ * Issue #99: an in-app report becomes a GitHub issue in the app's own (private) repo. The
+ * token is fine-grained to this repo with Issues read/write only — it cannot touch code.
+ */
+export const FEEDBACK_REPO = 'Uriii99/travel-planner';
+/** The repo's label, spelled as it exists there. */
+export const FEEDBACK_LABEL = 'User-report';
+const GITHUB_TIMEOUT_MS = 8000;
+const TITLE_MAX = 80;
+
+/** First sentence (or line) of the text, on one line, cut to fit an issue title. */
+function titleOf(text: string): string {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  const first = /^(.+?[.!?])(\s|$)/.exec(flat)?.[1] ?? flat;
+  return first.length > TITLE_MAX ? `${first.slice(0, TITLE_MAX - 1)}…` : first;
+}
+
+/**
+ * User text inside a fenced block: GitHub renders it verbatim — no Markdown, no HTML, no
+ * @mention notifications. The fence is one backtick longer than any run inside the text.
+ */
+function fenced(text: string): string {
+  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = '`'.repeat(Math.max(3, longest + 1));
+  return `${fence}text\n${text}\n${fence}`;
+}
+
+export function feedbackIssue(
+  f: Feedback,
+  username: string,
+  now: Date,
+): { title: string; body: string; labels: string[] } {
+  const kind = f.type === 'bug' ? 'Báo lỗi' : 'Góp ý';
+  const description = f.description.trim();
+  const title = `[${kind}] ${titleOf(description || (f.crash ?? '')) || 'Không có mô tả'}`;
+  const parts = [
+    '## Mô tả',
+    description ? fenced(description) : '_(không có mô tả)_',
+    '## Người gửi',
+    fenced(`${username} · ${now.toISOString()} · ${f.version}`),
+  ];
+  if (f.crash) parts.push('## Lỗi vừa gặp', fenced(f.crash));
+  if (f.tech) {
+    const t = f.tech;
+    parts.push(
+      '## Thông tin kỹ thuật',
+      fenced(
+        [
+          `Trình duyệt: ${t.browser}`,
+          `Màn hình: ${t.screen}${t.installed ? ' · PWA đã cài' : ''}`,
+          `Đang mở: ${t.route}`,
+          `Mạng: ${t.online ? 'online' : 'offline'} · đồng bộ: ${t.sync}`,
+          `Lỗi gần đây (${t.errors.length}):`,
+          ...t.errors.map((e) => `- ${e}`),
+        ].join('\n'),
+      ),
+    );
+  } else {
+    parts.push('_Người gửi không kèm thông tin kỹ thuật._');
+  }
+  parts.push('---', '_Gửi từ app qua "Góp ý / Báo lỗi" (issue #99)._');
+  const labels = f.type === 'bug' ? [FEEDBACK_LABEL, 'bug'] : [FEEDBACK_LABEL];
+  return { title, body: parts.join('\n\n'), labels };
+}
+
+/** POST the issue. True when GitHub created it. Never logs the token. */
+export async function createFeedbackIssue(
+  token: string,
+  issue: { title: string; body: string; labels: string[] },
+): Promise<boolean> {
+  try {
+    const res = await fetch(`https://api.github.com/repos/${FEEDBACK_REPO}/issues`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${token}`,
+        accept: 'application/vnd.github+json',
+        'x-github-api-version': '2022-11-28',
+        'content-type': 'application/json',
+        // GitHub refuses API calls without a User-Agent.
+        'user-agent': 'travel-planner-feedback',
+      },
+      body: JSON.stringify(issue),
+      signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
+    });
+    if (res.status === 201) return true;
+    console.error('feedback: GitHub refused the issue', res.status);
+    return false;
+  } catch (err) {
+    console.error('feedback: GitHub unreachable', err instanceof Error ? err.name : 'error');
+    return false;
+  }
+}

@@ -1,0 +1,197 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import app from './index';
+import { FEEDBACK_LABEL, FEEDBACK_REPO, feedbackIssue } from './feedback';
+import { sweepExpired } from './auth/rateLimit';
+import { testEnv } from './testutil';
+
+/** Issue #99: "Góp ý / Báo lỗi" → POST /api/feedback → a GitHub issue. */
+const INVITE = 'test-invite-code';
+const PASSWORD = 'mat-khau-that-la-dai-123';
+const same = { origin: 'https://example.com', host: 'example.com' };
+
+const env = (token: string | null = 'gh-test-token') =>
+  ({
+    ...testEnv({ INVITE_CODE: INVITE }),
+    ...(token ? { GITHUB_FEEDBACK_TOKEN: token } : {}),
+  }) as unknown as Env;
+
+async function signedIn(e: Env, username = 'alice') {
+  const res = await app.request(
+    '/api/auth/register',
+    {
+      method: 'POST',
+      headers: same,
+      body: JSON.stringify({ username, password: PASSWORD, code: INVITE }),
+    },
+    e,
+  );
+  expect(res.status).toBe(201);
+  return res.headers.get('set-cookie')!.split(';')[0]!;
+}
+
+const report = {
+  type: 'bug',
+  description: 'Bấm Xuất Excel thì không tải file nào về. Thử lại vẫn vậy.',
+  version: 'v0.9.4',
+  tech: {
+    browser: 'Mozilla/5.0 (Linux; Android 15)',
+    screen: '360×780',
+    installed: true,
+    route: '/trip/…',
+    online: true,
+    sync: 'saved',
+    errors: ['TypeError: x is undefined · at itineraryXlsx'],
+  },
+};
+
+const send = (e: Env, cookie: string | undefined, body: unknown = report) =>
+  app.request(
+    '/api/feedback',
+    {
+      method: 'POST',
+      headers: { ...same, ...(cookie ? { cookie } : {}) },
+      body: JSON.stringify(body),
+    },
+    e,
+  );
+
+const githubOk = () =>
+  vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 201 }));
+
+afterEach(() => vi.restoreAllMocks());
+
+describe('POST /api/feedback', () => {
+  it('opens a GitHub issue in the app repo, labelled, with the token and no cookie', async () => {
+    const e = env();
+    const cookie = await signedIn(e);
+    const fetchMock = githubOk();
+    const res = await send(e, cookie);
+    expect(res.status).toBe(201);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe(`https://api.github.com/repos/${FEEDBACK_REPO}/issues`);
+    const headers = init!.headers as Record<string, string>;
+    expect(headers.authorization).toBe('Bearer gh-test-token');
+    expect(headers['user-agent']).toBeTruthy();
+    expect(headers.cookie).toBeUndefined();
+    const issue = JSON.parse(init!.body as string) as {
+      title: string;
+      body: string;
+      labels: string[];
+    };
+    expect(issue.title).toBe('[Báo lỗi] Bấm Xuất Excel thì không tải file nào về.');
+    expect(issue.labels).toEqual([FEEDBACK_LABEL, 'bug']);
+    expect(issue.body).toContain('alice');
+    expect(issue.body).toContain('v0.9.4');
+    expect(issue.body).toContain('Màn hình: 360×780 · PWA đã cài');
+    expect(issue.body).toContain('- TypeError: x is undefined · at itineraryXlsx');
+  });
+
+  it('a suggestion gets only the report label', async () => {
+    const e = env();
+    const cookie = await signedIn(e);
+    const fetchMock = githubOk();
+    await send(e, cookie, { ...report, type: 'idea', description: 'Muốn chia tiền theo nhóm' });
+    const issue = JSON.parse(fetchMock.mock.calls[0]![1]!.body as string) as {
+      title: string;
+      labels: string[];
+    };
+    expect(issue.title).toBe('[Góp ý] Muốn chia tiền theo nhóm');
+    expect(issue.labels).toEqual([FEEDBACK_LABEL]);
+  });
+
+  it('needs a session', async () => {
+    const fetchMock = githubOk();
+    const res = await send(env(), undefined);
+    expect(res.status).toBe(401);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('refuses an empty or too long description, unless a crash is attached', async () => {
+    const e = env();
+    const cookie = await signedIn(e);
+    const fetchMock = githubOk();
+    expect((await send(e, cookie, { ...report, description: '   ' })).status).toBe(400);
+    expect((await send(e, cookie, { ...report, description: 'x'.repeat(2001) })).status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+    const crash = { ...report, description: '', crash: 'TypeError: boom' };
+    expect((await send(e, cookie, crash)).status).toBe(201);
+  });
+
+  it('without a configured token says 503 and spends nothing', async () => {
+    const e = env(null);
+    const cookie = await signedIn(e);
+    const fetchMock = githubOk();
+    for (let i = 0; i < 6; i++) expect((await send(e, cookie)).status).toBe(503);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('allows 5 reports per user per hour, then 429; another user is not affected', async () => {
+    const e = env();
+    const alice = await signedIn(e, 'alice');
+    const bob = await signedIn(e, 'bob');
+    const fetchMock = githubOk();
+    for (let i = 0; i < 5; i++) expect((await send(e, alice)).status).toBe(201);
+    expect((await send(e, alice)).status).toBe(429);
+    expect((await send(e, bob)).status).toBe(201);
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+  });
+
+  it('the auth sweep keeps report counters for their whole hour', async () => {
+    const e = env();
+    const cookie = await signedIn(e);
+    githubOk();
+    for (let i = 0; i < 5; i++) await send(e, cookie);
+    // 20 minutes later a sign-in somewhere sweeps the 15-minute auth rows…
+    await sweepExpired(e.DB, Date.now() + 20 * 60 * 1000);
+    // …but this user's report budget is still spent.
+    expect((await send(e, cookie)).status).toBe(429);
+  });
+
+  it('GitHub refusing or unreachable → 502, the token never logged', async () => {
+    const e = env();
+    const cookie = await signedIn(e);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('{}', { status: 403 }));
+    expect((await send(e, cookie)).status).toBe(502);
+    vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new TypeError('network'));
+    expect((await send(e, cookie)).status).toBe(502);
+    expect(JSON.stringify(log.mock.calls)).not.toContain('gh-test-token');
+  });
+});
+
+describe('feedbackIssue', () => {
+  const now = new Date('2026-12-12T14:04:00Z');
+
+  it('puts user text in fences: no Markdown, HTML or mentions, even with backticks inside', () => {
+    const text = 'Hi @owner <img src=x onerror=alert(1)> **bold**\n```\nbreak out?\n```';
+    const { body } = feedbackIssue(
+      { type: 'bug', description: text, version: 'v0.9.4' },
+      'alice',
+      now,
+    );
+    // The fence is longer than the longest backtick run in the text.
+    expect(body).toContain(`\`\`\`\`text\n${text}\n\`\`\`\``);
+  });
+
+  it('a long first sentence is cut to fit the title', () => {
+    const { title } = feedbackIssue(
+      { type: 'idea', description: 'a'.repeat(200), version: 'v0.9.4' },
+      'alice',
+      now,
+    );
+    expect(title.length).toBeLessThanOrEqual('[Góp ý] '.length + 80);
+    expect(title.endsWith('…')).toBe(true);
+  });
+
+  it('a crash report without words is titled by the error', () => {
+    const { title, body } = feedbackIssue(
+      { type: 'bug', description: '', crash: 'TypeError: boom', version: 'v0.9.4' },
+      'alice',
+      now,
+    );
+    expect(title).toBe('[Báo lỗi] TypeError: boom');
+    expect(body).toContain('## Lỗi vừa gặp');
+    expect(body).toContain('_Người gửi không kèm thông tin kỹ thuật._');
+  });
+});

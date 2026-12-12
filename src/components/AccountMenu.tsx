@@ -1,4 +1,11 @@
-import { LogOut, MonitorSmartphone, Smartphone, Trash2, UserX } from 'lucide-react';
+import {
+  LogOut,
+  MessageSquareWarning,
+  MonitorSmartphone,
+  Smartphone,
+  Trash2,
+  UserX,
+} from 'lucide-react';
 import { useCallback, useRef, useState } from 'react';
 import { isStandalone } from '../lib/standalone';
 import { APP_VERSION } from '../lib/version';
@@ -7,6 +14,7 @@ import { useAuth } from '../store/auth';
 import { useSync } from '../store/sync';
 import { showToast } from '../store/toast';
 import { DeleteAccountDialog } from './DeleteAccountDialog';
+import { FeedbackDialog } from './FeedbackDialog';
 import { InstallGuideDialog } from './InstallGuideDialog';
 import { ConfirmDialog } from './Dialog';
 import { menuItemCls } from './ui';
@@ -27,6 +35,7 @@ export function AccountMenu() {
   const [open, setOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [installing, setInstalling] = useState(false);
+  const [reporting, setReporting] = useState(false);
   // F20: the three sign-out actions confirm in the app's own ConfirmDialog instead of
   // window.confirm — same look as every other destructive/important choice in the app.
   const [confirm, setConfirm] = useState<'logout' | 'wipe' | 'others' | null>(null);
@@ -161,6 +170,21 @@ export function AccountMenu() {
             <p className="truncate px-3 py-2 text-sm font-medium text-slate-700" title={username}>
               {username}
             </p>
+            {/* Issue #99: always reachable from any screen with the avatar; ruled off from
+                the sign-out group below. Offline the dialog itself says why it waits. */}
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                pick();
+                setReporting(true);
+              }}
+              className={`${menuItemCls('default')} items-center font-medium text-slate-700`}
+            >
+              <MessageSquareWarning size={16} aria-hidden="true" />
+              Góp ý / Báo lỗi
+            </button>
+            <div className="my-1 border-t border-slate-100" role="separator" />
             <button
               type="button"
               role="menuitem"
@@ -255,6 +279,19 @@ export function AccountMenu() {
         </div>
       )}
       {installing && <InstallGuideDialog open onClose={() => setInstalling(false)} />}
+      {reporting && (
+        <FeedbackDialog
+          onClose={() => {
+            setReporting(false);
+            focusTriggerSoon();
+          }}
+          onSent={() => {
+            setReporting(false);
+            focusTriggerSoon();
+            showToast('Đã gửi, cảm ơn bạn!');
+          }}
+        />
+      )}
       {confirm && (
         <ConfirmDialog
           open

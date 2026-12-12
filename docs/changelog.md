@@ -6,6 +6,7 @@ Release history, newest first. Each version is a git tag `v*`; production runs t
 
 ## v0.9
 
+- **2026-12-12 · v0.9.5** — In-app "Góp ý / Báo lỗi" from the account menu and the error screen: the report, with optional technical details and no trip content, opens a GitHub issue (5 per user per hour). ([#99](https://github.com/Uriii99/travel-planner/issues/99))
 - **2026-12-12 · v0.9.4** — Login tagline, page and app descriptions now say what the app does for a trip: plan, keep bookings, track spending. Rolling back to an older version no longer shows "Đã cập nhật lên …". Documentation reorganised under `docs/`, README rewritten, GPL-3.0 license. ([#97](https://github.com/Uriii99/travel-planner/pull/97))
 - **2026-12-12 · v0.9.3** — Renamed the app to *Sổ Tay Chuyến Đi*. Clearer login feature chips. The app now confirms an update: after a new version loads, it shows "Đã cập nhật lên vX.Y.Z" once. ([#98](https://github.com/Uriii99/travel-planner/pull/98))
 - **2026-12-12 · v0.9.2** — Booking form: neutral start and end labels for type "Khác". Drag a chosen place's pin on the pick map without losing its name, address or link. Export the itinerary to Excel (`.xlsx`), one colour per day. The tag was created on the commit of [#96](https://github.com/Uriii99/travel-planner/pull/96), which is marked `[skip release]`. ([#93](https://github.com/Uriii99/travel-planner/issues/93), [#94](https://github.com/Uriii99/travel-planner/issues/94), [#95](https://github.com/Uriii99/travel-planner/issues/95))

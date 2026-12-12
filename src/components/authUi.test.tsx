@@ -45,11 +45,12 @@ describe('AccountMenu', () => {
     render(<AccountMenu />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Tài khoản bob' }));
-    const first = screen.getByRole('menuitem', { name: 'Thoát' });
+    // Issue #99: "Góp ý / Báo lỗi" is the first item now, "Thoát" the second.
+    const first = screen.getByRole('menuitem', { name: 'Góp ý / Báo lỗi' });
     expect(document.activeElement).toBe(first);
 
     fireEvent.keyDown(document, { key: 'ArrowDown' });
-    const second = screen.getByRole('menuitem', { name: /thiết bị khác/ });
+    const second = screen.getByRole('menuitem', { name: 'Thoát' });
     expect(document.activeElement).toBe(second);
 
     fireEvent.keyDown(document, { key: 'ArrowUp' });
@@ -75,8 +76,9 @@ describe('AccountMenu', () => {
     // A menu owns menuitems only (review PR #27): the version line follows it in the popover.
     expect(menu.textContent).not.toContain('Phiên bản');
     expect(menu.nextElementSibling?.textContent).toBe(`Phiên bản ${APP_VERSION}`);
-    // #install-guide: the account menu gained one item (Cài lên màn hình chính).
-    expect(screen.getAllByRole('menuitem')).toHaveLength(5);
+    // #install-guide: the account menu gained one item (Cài lên màn hình chính); issue #99
+    // another (Góp ý / Báo lỗi).
+    expect(screen.getAllByRole('menuitem')).toHaveLength(6);
   });
 });
 

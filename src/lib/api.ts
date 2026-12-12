@@ -1,6 +1,7 @@
 import { cachedUserId } from './userKey';
 import { DATA_VERSION } from '../types/dataVersion';
 import type { Trip } from '../types/trip';
+import type { Feedback } from '../types/feedbackSchema';
 import type { ChecklistTemplate } from '../types/templateSchema';
 
 /** Thin typed wrapper over the API. 401 is a first-class outcome: callers route it to auth. */
@@ -103,4 +104,7 @@ export const api = {
     req<{ ok: boolean }>(`/api/checklist-templates/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     }),
+  /** Issue #99: "Góp ý / Báo lỗi" → a GitHub issue (server side). */
+  sendFeedback: (feedback: Feedback) =>
+    req<{ ok: true }>('/api/feedback', { method: 'POST', body: JSON.stringify(feedback) }),
 };

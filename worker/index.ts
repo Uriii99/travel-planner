@@ -28,11 +28,20 @@ import {
 } from '../src/lib/mapsQuery';
 import type { GeoResolveResponse, HealthResponse } from '../src/types/api';
 import { MIN_CLIENT_DATA_VERSION } from '../src/types/dataVersion';
+import { feedbackSchema } from '../src/types/feedbackSchema';
 import type { Place } from '../src/types/trip';
 import { tripSchema } from '../src/types/tripSchema';
 import { templateSchema } from '../src/types/templateSchema';
 import { constantTimeEqual, hashPassword, verifyPassword } from './auth/password';
-import { clearAuthKeys, hitAuthKeys } from './auth/rateLimit';
+import {
+  clearAuthKeys,
+  FEEDBACK_LIMIT,
+  FEEDBACK_WINDOW_MS,
+  feedbackKey,
+  hit,
+  hitAuthKeys,
+  withinLimit,
+} from './auth/rateLimit';
 import {
   createSessionToken,
   SESSION_MAX_MS,
@@ -40,6 +49,7 @@ import {
   verifySessionToken,
   type SessionUser,
 } from './auth/session';
+import { createFeedbackIssue, feedbackIssue } from './feedback';
 
 const MAX_REDIRECTS = 3;
 const MAX_BODY_BYTES = 1_000_000;
@@ -59,6 +69,8 @@ type Bindings = Env & {
   LEGACY_OWNER_USERNAME?: string;
   VIETMAP_API_KEY?: string;
   GOONG_API_KEY?: string;
+  /** Issue #99: fine-grained token, this repo only, Issues read/write. Unset = 503. */
+  GITHUB_FEEDBACK_TOKEN?: string;
 };
 type Variables = { user: SessionUser };
 
@@ -509,6 +521,28 @@ app.post('/auth/delete-account', async (c) => {
 app.get('/auth/me', (c) => {
   const user = c.get('user');
   return c.json({ user: { id: user.userId, username: user.username } });
+});
+
+// ---------- Feedback (issue #99) ----------
+
+// "Góp ý / Báo lỗi": signed-in users only (auth middleware), 5 reports per hour each,
+// turned into a GitHub issue. Nothing is stored here besides the rate-limit counter.
+app.post('/feedback', async (c) => {
+  const user = c.get('user');
+  const raw = await readJson(c);
+  if (raw === null) return c.json({ error: 'Invalid body' }, 400);
+  const parsed = feedbackSchema.safeParse(raw);
+  if (!parsed.success) return c.json({ error: 'Invalid body' }, 400);
+  const token = c.env.GITHUB_FEEDBACK_TOKEN;
+  // Not configured: say so before spending the user's budget.
+  if (!token) return c.json({ error: 'Feedback unavailable' }, 503);
+  const count = await hit(c.env.DB, feedbackKey(user.userId), FEEDBACK_WINDOW_MS, Date.now());
+  if (!withinLimit(count, FEEDBACK_LIMIT)) return c.json({ error: 'Too many reports' }, 429);
+  const ok = await createFeedbackIssue(
+    token,
+    feedbackIssue(parsed.data, user.username, new Date()),
+  );
+  return ok ? c.json({ ok: true }, 201) : c.json({ error: 'Feedback unavailable' }, 502);
 });
 
 // ---------- Trips ----------

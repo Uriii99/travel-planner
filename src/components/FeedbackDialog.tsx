@@ -1,0 +1,240 @@
+import {
+  ChevronDown,
+  ChevronUp,
+  Lightbulb,
+  MessageSquareWarning,
+  Send,
+  WifiOff,
+} from 'lucide-react';
+import { useId, useRef, useState } from 'react';
+import { api, ApiError, isNetworkError } from '../lib/api';
+import { readDraft, techInfo, writeDraft } from '../lib/feedback';
+import { APP_VERSION } from '../lib/version';
+import { useSync } from '../store/sync';
+import { INDICATOR_TEXT } from '../store/syncLogic';
+import { FEEDBACK_MAX_CHARS } from '../types/feedbackSchema';
+import { Dialog } from './Dialog';
+import { btnPrimary, btnSecondary, INPUT_CLS, pickerCls } from './ui';
+
+type Props = {
+  onClose: () => void;
+  /** Sent: the caller confirms (toast in the app, a line on the error screen). */
+  onSent: () => void;
+  /** Opened from the full-app error screen: the error just shown. Type is fixed to "Báo
+   *  lỗi" and the description becomes optional. */
+  crash?: string;
+};
+
+const TYPES = [
+  { key: 'bug', label: 'Báo lỗi', Icon: MessageSquareWarning },
+  { key: 'idea', label: 'Góp ý', Icon: Lightbulb },
+] as const;
+
+function sendErrorText(err: unknown): string {
+  if (isNetworkError(err)) return 'Không kết nối được — kiểm tra mạng rồi thử lại.';
+  if (err instanceof ApiError && err.status === 401)
+    return 'Phiên đăng nhập đã hết — đăng nhập lại để gửi. Nội dung vẫn được giữ.';
+  if (err instanceof ApiError && err.status === 429)
+    return 'Bạn đã gửi 5 báo cáo trong 1 giờ — thử lại sau.';
+  return 'Chưa gửi được — thử lại sau ít phút. Nội dung vẫn được giữ.';
+}
+
+/**
+ * Issue #99 "Góp ý / Báo lỗi": type, description, optional technical details (ticked by
+ * default, shown on request), sent to /api/feedback which opens a GitHub issue. The draft
+ * is kept on the device until it is sent; offline the send button explains why it waits.
+ */
+export function FeedbackDialog({ onClose, onSent, crash }: Props) {
+  const fromCrash = crash !== undefined;
+  // The everyday draft is not mixed with a crash report (a different moment, other words).
+  const [draft] = useState(() => (fromCrash ? null : readDraft()));
+  const [type, setType] = useState<'bug' | 'idea'>(draft?.type ?? 'bug');
+  const [description, setDescription] = useState(draft?.description ?? '');
+  const [withTech, setWithTech] = useState(true);
+  const [showTech, setShowTech] = useState(false);
+  const [fieldError, setFieldError] = useState<string | null>(null);
+  const [sendError, setSendError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const online = useSync((s) => s.online);
+  const indicator = useSync((s) => s.indicator);
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
+  const id = useId();
+
+  const update = (next: { type?: 'bug' | 'idea'; description?: string }) => {
+    const t = next.type ?? type;
+    const d = next.description ?? description;
+    if (next.type) setType(t);
+    if (next.description !== undefined) {
+      setDescription(d);
+      setFieldError(null);
+    }
+    if (!fromCrash) writeDraft({ type: t, description: d });
+  };
+
+  const tech = techInfo(indicator, online);
+  const techLines: [string, string][] = [
+    ['Phiên bản', APP_VERSION],
+    ['Trình duyệt', tech.browser],
+    ['Màn hình', `${tech.screen}${tech.installed ? ', PWA đã cài' : ''}`],
+    ['Đang mở', tech.route],
+    ['Mạng', `${tech.online ? 'online' : 'offline'} · đồng bộ: ${INDICATOR_TEXT[indicator]}`],
+    ['Lỗi gần đây', String(tech.errors.length)],
+  ];
+
+  const send = async () => {
+    if (!fromCrash && description.trim() === '') {
+      setFieldError('Viết vài chữ mô tả để gửi.');
+      fieldRef.current?.focus();
+      return;
+    }
+    setSending(true);
+    setSendError(null);
+    try {
+      await api.sendFeedback({
+        type: fromCrash ? 'bug' : type,
+        description,
+        version: APP_VERSION,
+        ...(fromCrash ? { crash } : {}),
+        ...(withTech ? { tech } : {}),
+      });
+      if (!fromCrash) writeDraft(null);
+      onSent();
+    } catch (err) {
+      setSendError(sendErrorText(err));
+      setSending(false);
+    }
+  };
+
+  return (
+    <Dialog open onClose={onClose} title={fromCrash ? 'Báo lỗi' : 'Góp ý / Báo lỗi'}>
+      <form
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          void send();
+        }}
+        className="space-y-4"
+      >
+        {fromCrash ? (
+          <p className="rounded-btn border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+            Lỗi vừa gặp đã được kèm vào báo cáo: {crash}
+          </p>
+        ) : (
+          <div className="grid grid-cols-2 gap-2" role="group" aria-label="Loại">
+            {TYPES.map(({ key, label, Icon }) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={type === key}
+                onClick={() => update({ type: key })}
+                className={`${pickerCls(type === key)} inline-flex min-h-11 items-center justify-center gap-1.5 px-3 text-sm`}
+              >
+                <Icon size={16} aria-hidden="true" />
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div>
+          <label htmlFor={`${id}-text`} className="mb-1 block text-sm font-medium text-slate-700">
+            {fromCrash ? 'Bạn đang làm gì lúc đó?' : 'Mô tả'}
+            {fromCrash && <span className="font-normal text-slate-500"> (không bắt buộc)</span>}
+          </label>
+          <textarea
+            ref={fieldRef}
+            id={`${id}-text`}
+            data-autofocus
+            rows={4}
+            maxLength={FEEDBACK_MAX_CHARS}
+            value={description}
+            onChange={(e) => update({ description: e.target.value })}
+            placeholder={
+              fromCrash
+                ? 'Ví dụ: vừa kéo một hoạt động sang ngày khác'
+                : 'Bạn đang làm gì, mong thấy gì, và app hiện ra gì?'
+            }
+            aria-invalid={fieldError ? true : undefined}
+            aria-describedby={`${id}-help`}
+            className={`${INPUT_CLS} resize-y text-base ${fieldError ? 'border-red-500 ring-2 ring-red-100' : ''}`}
+          />
+          <p
+            id={`${id}-help`}
+            className={`mt-1 flex justify-between gap-2 text-xs ${fieldError ? 'text-red-600' : 'text-slate-500'}`}
+          >
+            <span>{fieldError ?? (fromCrash ? '' : 'Càng cụ thể càng dễ sửa.')}</span>
+            <span className="text-slate-500">
+              {description.length}/{FEEDBACK_MAX_CHARS}
+            </span>
+          </p>
+        </div>
+
+        <div className="rounded-btn border border-slate-200 px-3 py-2.5">
+          <label className="flex cursor-pointer gap-2.5 text-sm text-slate-800">
+            <input
+              type="checkbox"
+              className="mt-1 accent-brand-700"
+              checked={withTech}
+              onChange={(e) => setWithTech(e.target.checked)}
+            />
+            <span>
+              Kèm thông tin kỹ thuật
+              <span className="block text-xs text-slate-500">
+                Phiên bản, trình duyệt, màn đang mở. Không gồm nội dung chuyến đi.
+              </span>
+            </span>
+          </label>
+          <button
+            type="button"
+            aria-expanded={showTech}
+            aria-controls={`${id}-tech`}
+            onClick={() => setShowTech((v) => !v)}
+            className="mt-1 ml-6 inline-flex min-h-8 items-center gap-1 rounded-chip text-sm font-medium text-brand-700 outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
+          >
+            {showTech ? 'Ẩn' : 'Xem sẽ gửi gì'}
+            {showTech ? (
+              <ChevronUp size={14} aria-hidden="true" />
+            ) : (
+              <ChevronDown size={14} aria-hidden="true" />
+            )}
+          </button>
+          {showTech && (
+            <dl
+              id={`${id}-tech`}
+              className="mt-2 ml-6 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 rounded-btn bg-slate-50 p-2 font-mono text-xs break-all text-slate-700"
+            >
+              {(withTech ? techLines : techLines.slice(0, 1)).map(([k, v]) => (
+                <div key={k} className="contents">
+                  <dt className="text-slate-500">{k}</dt>
+                  <dd>{v}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </div>
+
+        {!online && (
+          <p className="flex items-center gap-2 rounded-btn border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            <WifiOff size={14} aria-hidden="true" className="shrink-0" />
+            Cần mạng để gửi. Nội dung vẫn giữ khi bạn mở lại.
+          </p>
+        )}
+        {sendError && (
+          <p role="alert" className="text-sm text-red-600">
+            {sendError}
+          </p>
+        )}
+
+        <div className="flex gap-2">
+          <button type="button" onClick={onClose} className={`${btnSecondary} flex-1`}>
+            Hủy
+          </button>
+          <button type="submit" disabled={!online || sending} className={`${btnPrimary} flex-1`}>
+            <Send size={16} aria-hidden="true" />
+            {sending ? 'Đang gửi…' : 'Gửi'}
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}

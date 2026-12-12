@@ -1,0 +1,76 @@
+import { FEEDBACK_MAX_ERRORS, type FeedbackTech } from '../types/feedbackSchema';
+import { isStandalone } from './standalone';
+
+/**
+ * Issue #99, "Góp ý / Báo lỗi": what a report may carry besides the user's own words.
+ * Nothing here reads trip content — names, places, expenses and booking codes stay home.
+ */
+
+const recent: string[] = [];
+
+/** "TypeError: x is undefined · at foo (bar.js:1:2)" — name, message and the first frame. */
+export function errorLine(err: unknown): string {
+  const e = err instanceof Error ? err : new Error(String(err));
+  const frame = e.stack
+    ?.split('\n')
+    .map((l) => l.trim())
+    .find((l) => l.startsWith('at ') || l.includes('@'));
+  const line = `${e.name}: ${e.message}${frame ? ` · ${frame}` : ''}`;
+  return line.length > 300 ? `${line.slice(0, 299)}…` : line;
+}
+
+/** Keep the last FEEDBACK_MAX_ERRORS client errors, newest last. */
+export function logError(err: unknown): void {
+  recent.push(errorLine(err));
+  if (recent.length > FEEDBACK_MAX_ERRORS) recent.splice(0, recent.length - FEEDBACK_MAX_ERRORS);
+}
+
+export const recentErrors = (): string[] => [...recent];
+
+/** Once at start-up: uncaught errors and rejected promises go into the recent list. */
+export function captureErrors(): void {
+  window.addEventListener('error', (e) => logError(e.error ?? e.message));
+  window.addEventListener('unhandledrejection', (e) => logError(e.reason));
+}
+
+/** "/trip/abc123" → "/trip/…": the path says which screen, never which trip. */
+export const maskRoute = (pathname: string): string =>
+  pathname.replace(/^\/trip\/[^/]+/, '/trip/…');
+
+export function techInfo(sync: string, online: boolean): FeedbackTech {
+  return {
+    browser: navigator.userAgent.slice(0, 300),
+    screen: `${window.innerWidth}×${window.innerHeight}`,
+    installed: isStandalone(),
+    route: maskRoute(location.pathname).slice(0, 200),
+    online,
+    sync,
+    errors: recentErrors(),
+  };
+}
+
+/** The draft survives closing the dialog and going offline (key per device). */
+export const FEEDBACK_DRAFT_KEY = 'travel-planner:feedback-draft';
+
+export type FeedbackDraft = { type: 'bug' | 'idea'; description: string };
+
+export function readDraft(): FeedbackDraft | null {
+  try {
+    const raw = localStorage.getItem(FEEDBACK_DRAFT_KEY);
+    const d = raw ? (JSON.parse(raw) as Partial<FeedbackDraft>) : null;
+    if (!d || typeof d.description !== 'string') return null;
+    return { type: d.type === 'idea' ? 'idea' : 'bug', description: d.description };
+  } catch {
+    return null;
+  }
+}
+
+export function writeDraft(draft: FeedbackDraft | null): void {
+  try {
+    if (draft && draft.description !== '')
+      localStorage.setItem(FEEDBACK_DRAFT_KEY, JSON.stringify(draft));
+    else localStorage.removeItem(FEEDBACK_DRAFT_KEY);
+  } catch {
+    // Private mode: the draft just does not outlive the dialog.
+  }
+}

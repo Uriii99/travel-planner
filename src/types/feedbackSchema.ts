@@ -1,0 +1,35 @@
+import { z } from 'zod';
+
+/** Issue #99: one in-app report ("Góp ý / Báo lỗi"), checked the same way on both sides. */
+export const FEEDBACK_MAX_CHARS = 2000;
+export const FEEDBACK_MAX_ERRORS = 20;
+
+/** What "Kèm thông tin kỹ thuật" sends — every field bounded, no trip content. */
+export const feedbackTechSchema = z.object({
+  browser: z.string().max(300),
+  screen: z.string().max(40),
+  installed: z.boolean(),
+  /** Current path with trip ids masked ("/trip/…"). */
+  route: z.string().max(200),
+  online: z.boolean(),
+  sync: z.string().max(20),
+  errors: z.array(z.string().max(300)).max(FEEDBACK_MAX_ERRORS),
+});
+
+export const feedbackSchema = z
+  .object({
+    type: z.enum(['bug', 'idea']),
+    description: z.string().max(FEEDBACK_MAX_CHARS),
+    /** App release, sent even without the technical details. */
+    version: z.string().max(20),
+    /** Sent from the full-app error screen: the error that was just shown. */
+    crash: z.string().max(500).optional(),
+    tech: feedbackTechSchema.optional(),
+  })
+  // From the error screen the description may be empty: the crash already says what broke.
+  .refine((f) => f.description.trim() !== '' || (f.crash ?? '').trim() !== '', {
+    path: ['description'],
+  });
+
+export type FeedbackTech = z.infer<typeof feedbackTechSchema>;
+export type Feedback = z.infer<typeof feedbackSchema>;

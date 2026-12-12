@@ -132,6 +132,7 @@ git push origin --delete phase-1
 | :--- | :--- | :--- |
 | `.dev.vars` (ignored by git) | Local development | `SESSION_SECRET=…` |
 | `npx wrangler secret put <NAME>` | Production Worker | `npx wrangler secret put SESSION_SECRET` |
+| `GITHUB_FEEDBACK_TOKEN` (Worker secret, optional) | "Góp ý / Báo lỗi" → GitHub issue (issue #99). Fine-grained token: this repo only, Issues read and write, nothing else. Unset: the dialog says it could not send | Leave unset locally; tests mock GitHub |
 | GitHub → Settings → Secrets → Actions | CI deployment only | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` |
 
 Rules:

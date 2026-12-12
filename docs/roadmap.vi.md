@@ -21,7 +21,7 @@ Trạng thái tính đến **12/12/2026**. "Đã phát hành" nghĩa là đã c�
 | 6 | Nâng cấp giao diện: khung thương hiệu teal, thanh tab dưới, luồng nhập trên điện thoại | `v0.6` – `v0.6.4` | Đã phát hành |
 | 7 | Hoàn thiện giao diện: đăng nhập, chọn giờ, hộp thoại, điều khiển phiên, sửa lỗi | `v0.7` – `v0.7.9` | Đã phát hành |
 | 8 | Thiết kế lại giao diện "Hành trình trên bản đồ": token thiết kế, dòng thời gian, màu theo ngày, trợ năng | `v0.8` – `v0.8.12` | Đã phát hành |
-| 9 | Nâng cấp bản đồ và địa điểm (tra cứu VietMap và Goong, chọn điểm, kéo ghim), xuất lịch trình ra Excel, đổi tên và thông báo cập nhật | `v0.9` – `v0.9.4` | Đã phát hành |
+| 9 | Nâng cấp bản đồ và địa điểm (tra cứu VietMap và Goong, chọn điểm, kéo ghim), xuất lịch trình ra Excel, đổi tên và thông báo cập nhật, góp ý trong app | `v0.9` – `v0.9.5` | Đã phát hành |
 | 10 | Gợi ý lịch trình bằng AI, nhập văn bản không cấu trúc bằng AI | — | Chưa bắt đầu |
 | 11 | Mở rộng đăng ký và mật khẩu: đăng nhập Google, Cloudflare Turnstile cho mọi cách đăng ký, giới hạn đăng ký theo ngày và tổng số, đặt hoặc đổi mật khẩu (cần duyệt thiết kế trước) | — | Chưa bắt đầu |
 | 12 | Chia tiền nhóm, link chia sẻ, xuất PDF, đính kèm file (R2), đọc chữ từ ảnh (OCR) | — | Chưa bắt đầu |

@@ -32,7 +32,7 @@ Trình duyệt (React PWA)
 Worker (Hono)  worker/index.ts
 ├─ Middleware ────── header bảo mật, kiểm tra Origin, giới hạn kích thước, kiểm tra phiên
 ├─ Xác thực ──────── worker/auth/* (mật khẩu, phiên, giới hạn truy cập)
-├─ Route ─────────── chuyến đi, mẫu hành lý, tra cứu địa điểm, health
+├─ Route ─────────── chuyến đi, mẫu hành lý, tra cứu địa điểm, góp ý, health
         │  env.DB.prepare(…).bind(…)
         ▼
 D1 (SQLite)  migrations/0001…0007
@@ -140,6 +140,7 @@ Nguồn  ──►  Bộ đọc (worker)  ──►  Ánh xạ cột  ──► 
 | Xác thực | Xem mục 4. |
 | Phụ thuộc | Chỉ dùng bản phát hành ít nhất 7 ngày tuổi. `npm audit` trong CI và trước mỗi lần deploy. Dependabot với thời gian chờ 7 ngày. Install script chỉ cho phép gói đã duyệt. |
 | Bí mật | `.dev.vars` trên máy (không commit). Secret production đặt bằng `wrangler secret put`. CI dùng hai secret GitHub chỉ để deploy. |
+| Góp ý | `POST /api/feedback` ("Góp ý / Báo lỗi", issue #99): chỉ người đã đăng nhập, kiểm tra bằng Zod (mô tả ≤ 2.000 ký tự), 5 báo cáo mỗi người mỗi giờ (bộ đếm `feedback:<userId>` trong `login_attempts`, hàm dọn giữ đủ 1 giờ). Worker tạo issue GitHub trong repo private này bằng `GITHUB_FEEDBACK_TOKEN`, token fine-grained chỉ có quyền Issues trên repo này. Chữ người dùng nằm trong khối code, nên không hiển thị Markdown, HTML hay @mention. Không bao giờ gửi nội dung chuyến đi; đường dẫn được che (`/trip/…`). Thiếu token → 503; GitHub lỗi → 502. |
 
 ## 9. Thang z-index
 

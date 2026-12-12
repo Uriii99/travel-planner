@@ -4,7 +4,7 @@
 
 Tài liệu này là tham chiếu thiết kế cho giao diện Sổ Tay Chuyến Đi: nguyên tắc, token màu và chữ, thành phần, màn hình, trạng thái và quy tắc trợ năng. Tài liệu mô tả sản phẩm đúng như đang được xây dựng. Việc đã lên kế hoạch nhưng chưa làm nằm ở [mục 11](#11-việc-còn-mở). Lịch sử từng đợt làm được giữ trong [lịch sử lộ trình](roadmap-history.md).
 
-**Cập nhật lần cuối:** 12/12/2026, theo bản phát hành `v0.9.4`.
+**Cập nhật lần cuối:** 12/12/2026, theo bản phát hành `v0.9.5`.
 
 Tài liệu liên quan: [README](../README.vi.md) · [Lộ trình](roadmap.vi.md) · [Kiến trúc](architecture.vi.md) · [Hướng dẫn phát triển](development.vi.md)
 
@@ -264,6 +264,9 @@ Câu chữ: ngắn, chủ động, nói người dùng làm được gì. Lỗi 
 - Tên đăng nhập phân biệt chữ hoa thường và không thể khác nhau chỉ ở chữ hoa thường.
 - Lỗi: một câu chung khi sai thông tin; "Thử quá nhiều lần — tạm khóa khoảng 15 phút" khi bị giới hạn truy cập.
 - Ô tên đăng nhập: `autocapitalize="none"`, `autocomplete="username"`. Mật khẩu: `current-password` hoặc `new-password`.
+- Menu tài khoản: tên đăng nhập, rồi **Góp ý / Báo lỗi** (issue #99), một đường kẻ, nhóm thoát, một đường kẻ, "Xóa tài khoản…", "Cài lên màn hình chính", và dòng phiên bản nằm ngoài menu.
+- Hộp thoại "Góp ý / Báo lỗi": chọn loại "Báo lỗi" (mặc định) / "Góp ý"; ô "Mô tả" có nhãn luôn hiện và bộ đếm `n/2000`; "Kèm thông tin kỹ thuật" tick sẵn, có "Xem sẽ gửi gì" liệt kê từng dòng; không gửi nội dung chuyến đi. Offline thì nút "Gửi" bị tắt kèm lý do và bản nháp được giữ trên máy. Gửi xong → toast "Đã gửi, cảm ơn bạn!".
+- Màn lỗi toàn app: "Tải lại" vẫn là nút chính; người đã đăng nhập có thêm nút phụ "Báo lỗi này", mở cùng hộp thoại với lỗi đã kèm sẵn và mô tả không bắt buộc. Gửi xong, màn hình báo "Đã gửi báo cáo, cảm ơn bạn!".
 
 ## 9. Trợ năng
 

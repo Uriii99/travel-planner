@@ -32,7 +32,7 @@ Browser (React PWA)
 Worker (Hono)  worker/index.ts
 ├─ Middleware ─────── security headers, Origin check, body size limit, session check
 ├─ Auth ───────────── worker/auth/* (passwords, sessions, rate limit)
-├─ Routes ─────────── trips, checklist templates, geo lookups, health
+├─ Routes ─────────── trips, checklist templates, geo lookups, feedback, health
         │  env.DB.prepare(…).bind(…)
         ▼
 D1 (SQLite)  migrations/0001…0007
@@ -139,6 +139,7 @@ Source  ──►  Reader (worker)  ──►  Column mapping  ──►  Normal
 | Auth | See §4. |
 | Dependencies | Only releases at least 7 days old. `npm audit` in CI and before every deploy. Dependabot with a 7-day cooldown. Install scripts are allow-listed. |
 | Secrets | `.dev.vars` locally (not committed). Production secrets via `wrangler secret put`. CI uses two GitHub secrets for deployment only. |
+| Feedback | `POST /api/feedback` ("Góp ý / Báo lỗi", issue #99): signed-in users only, Zod-checked (description ≤ 2,000 characters), 5 reports per user per hour (counter `feedback:<userId>` in `login_attempts`, kept a full hour by the sweep). The Worker opens a GitHub issue in this private repo with `GITHUB_FEEDBACK_TOKEN`, a fine-grained token limited to Issues on this repo. User text goes inside fenced blocks, so no Markdown, HTML or @mentions render. Trip content is never sent; the route is masked (`/trip/…`). Token missing → 503; GitHub error → 502. |
 
 ## 9. Z-index scale
 

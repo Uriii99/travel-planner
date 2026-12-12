@@ -4,6 +4,7 @@ import App from './App';
 import { AppErrorBoundary } from './components/AppErrorBoundary';
 import { UpdatePrompt } from './components/UpdatePrompt';
 import { recoverFromChunkError } from './lib/chunkReload';
+import { captureErrors } from './lib/feedback';
 import { showToast } from './store/toast';
 import './index.css';
 
@@ -19,6 +20,9 @@ window.addEventListener('vite:preloadError', () => {
     if (result === 'gave-up') showToast('Tải không được — thử đóng và mở lại app.');
   });
 });
+
+// Issue #99: the last few errors can go with a "Báo lỗi" report.
+captureErrors();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
