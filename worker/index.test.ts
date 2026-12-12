@@ -384,7 +384,9 @@ describe('GET /api/geo/resolve — link that only names the place (issue #2)', (
         lng: 108.45976,
         mapsUrl: PLACE_URL,
       });
-      expect(photon).not.toHaveBeenCalled();
+      // The page's pin, not a text guess: no suggestions mixed in. (Photon may be sent: the
+      // link's name is searchable now — PR #96 review.)
+      expect((body as { candidates?: unknown }).candidates).toBeUndefined();
     });
 
     it('a lone pin without the place id is the first suggestion, not the place (PR #96 review)', async () => {
@@ -897,6 +899,22 @@ describe('GET /api/geo/resolve — VietMap → Goong → Photon (review #92)', (
     expect(body.place).toMatchObject({ lat: 11.93801, lng: 108.45976 });
     await new Promise((r) => setTimeout(r, 100)); // let the stopped search wind down
     expect(calls(m, 'rsapi.goong.io')).toHaveLength(0);
+  });
+
+  it('a /place/<name> link without ?q= or coordinates is searched by its name (PR #96 review)', async () => {
+    const LINK =
+      'https://www.google.com/maps/place/Win+Villa+Coffee,+%C4%90%C3%A0+L%E1%BA%A1t,+L%C3%A2m+%C4%90%E1%BB%93ng';
+    const m = route((url) =>
+      url.startsWith('https://www.google.com/maps/place/')
+        ? new Response('<html>no pin</html>', { headers: { 'content-type': 'text/html' } })
+        : url.includes('photon')
+          ? photonHit('Win Villa Coffee', 11.938, 108.459)
+          : empty(url),
+    );
+    const body = (await (await resolveWith(geoEnv(), LINK)).json()) as { place?: unknown };
+    // Before: no ?q= → no text search; the page had no pin → nothing found.
+    expect(calls(m, 'photon').length).toBeGreaterThan(0);
+    expect(body.place).toMatchObject({ name: 'Win Villa Coffee', lat: 11.938, lng: 108.459 });
   });
 
   it('VietMap down and Photon suggestions only: cached a day, not 30', async () => {

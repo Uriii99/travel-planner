@@ -202,6 +202,18 @@ describe('mapsTextQuery / splitMapsQuery', () => {
     expect(mapsTextQuery('https://evil.example/maps?q=Win+Villa')).toBeNull();
   });
 
+  it('a /place/<name> link with no ?q= and no coordinates: its name (PR #96 review)', () => {
+    expect(
+      mapsTextQuery(
+        'https://www.google.com/maps/place/Win+Villa+Coffee,+5+Khe+Sanh,+%C4%90%C3%A0+L%E1%BA%A1t/',
+      ),
+    ).toBe('Win Villa Coffee, 5 Khe Sanh, Đà Lạt');
+    // ?q= still comes first; a path name with coordinates needs no search.
+    expect(mapsTextQuery('https://www.google.com/maps/place/X/?q=Win+Villa')).toBe('Win Villa');
+    expect(mapsTextQuery('https://www.google.com/maps/place/X/data=!3d11.9!4d108.4')).toBeNull();
+    expect(mapsTextQuery('https://www.google.com/maps/place/11.9,108.4')).toBeNull();
+  });
+
   it('splits name · street (no house number) · towns', () => {
     expect(splitMapsQuery('Win Villa Coffee, 5 Khe Sanh, Xuân Hương - Đà Lạt, Lâm Đồng')).toEqual({
       name: 'Win Villa Coffee',
