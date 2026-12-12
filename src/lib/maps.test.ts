@@ -183,6 +183,14 @@ describe('place page pin and place name (issue #2, Google link)', () => {
     });
   });
 
+  it('one pin mentioned twice a few metres apart is one place, across a 4-decimal cell edge (PR #96 review)', () => {
+    // 10.77694 → cell 10.7769, 10.77702 → cell 10.7770: ~9 m apart.
+    const html = '"!3d10.77694!4d106.70095" "!3d10.77702!4d106.70095"';
+    expect(coordsFromPlaceHtml(html)).toEqual({ lat: 10.77694, lng: 106.70095 });
+    // ~30 m apart: two places, no guess.
+    expect(coordsFromPlaceHtml('"!3d10.77694!4d106.70095" "!3d10.77721!4d106.70095"')).toBeNull();
+  });
+
   it("the pin right after the place's own id wins over pins listed before it", () => {
     const id = '0x317112e1:0xabc123';
     const html = `"!1s0xother:0x1!8m2!3d11.95!4d108.43" "!1s${id}!8m2!3d11.93801!4d108.45976"`;

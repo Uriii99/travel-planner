@@ -9,6 +9,7 @@ import {
   isGoogleMapsUrl,
   isMapsPageHost,
   isShortMapsUrl,
+  metresApart,
   parseGoogleMapsUrl,
   placeIdFromGoogleUrl,
   placeNameFromGoogleUrl,
@@ -870,9 +871,12 @@ function withLonePin(
   if (sure && metresApart(sure, pin) <= SAME_SPOT_M) return text;
   // The text answer is offered as its geocoder named it (its own name and address), so the
   // two rows differ — not as the link's name and address again (PR #96 review).
+  // The page's pin is an answer on its own: a text outage behind it is no "partial" (no Photon
+  // note, the page not fetched again in 10 minutes) — only kept a day (PR #96 review).
+  const answered = { ...text, complete: true, degraded: !!text.degraded || !text.complete };
   if (sure)
     return {
-      ...text,
+      ...answered,
       found: {
         query: text.found.query ?? pin.name,
         address: pin.address ?? '',
@@ -883,7 +887,7 @@ function withLonePin(
   // neighbour in the same building, maybe the place itself (isTwin, PR #96 review).
   const others = (text.found.candidates ?? []).filter((c) => !isTwin(c, pin));
   return {
-    ...text,
+    ...answered,
     found: {
       query: text.found.query ?? pin.name,
       address: text.found.address ?? pin.address ?? '',
@@ -901,7 +905,9 @@ function withLonePin(
 // Each of the 3 query variants gets ≤ 2.5 s, so ≤ 7.5 s, shared with the redirect. Within
 // it, VietMap gets ≤ 1.2 s, then Goong its own ≤ 1 s (≤ 2.2 s together); Photon is sent at
 // 0.5 s at the latest if they are not sure yet, alongside them, still with its full 2 s as
-// before #91. When the budget
+// before #91. Billed sources wait for the page (≤ 2 s, review #92) and then get their own
+// window, so the variant that waited can run past 2.5 s — the address one, VietMap only:
+// ≤ ~3.2 s — and the last variant gets what is left (PR #96 review). When the budget
 // runs out, the last variant is skipped and the answer is cached briefly at most (PR #60
 // review, review #92).
 const RESOLVE_BUDGET_MS = 8000;
@@ -973,14 +979,6 @@ async function photonPlaces(query: string, budget: Deadline): Promise<Place[] | 
 
 /** `own` when the union of the variant's results agrees on one place too, else null. */
 const agreed = (own: Place | null, all: Place | null) => (own && all ? own : null);
-
-/** Distance in metres between two nearby points (equirectangular: plenty for ≤ 1 km). */
-function metresApart(a: Place, b: Place): number {
-  const rad = Math.PI / 180;
-  const x = (b.lng - a.lng) * rad * Math.cos(((a.lat + b.lat) / 2) * rad);
-  const y = (b.lat - a.lat) * rad;
-  return Math.hypot(x, y) * 6_371_000;
-}
 
 /** Points this close are one spot: when judging "sure" whatever their names — two sources
  *  spell one shop differently ("Cà Phê Tùng" / "Tung Cafe") or place it 10–20 m apart, and
@@ -1135,10 +1133,12 @@ async function locateByText(
             {
               ask: async (t: string) => {
                 await billedOpen(env.VIETMAP_API_KEY);
-                const vietmapTime = within(vnShare, VIETMAP_WINDOW_MS); // from now
+                // Its window opens with the signal — after the quota write, so a slow D1 never
+                // eats it (as Goong's below); before that, what it would get (PR #96 review).
+                let vietmapTime: Deadline | undefined;
                 return vietmapPlaces(t, env, {
-                  left: vietmapTime.left,
-                  signal: vietmapTime.signal,
+                  left: () => (vietmapTime ?? within(vnShare, VIETMAP_WINDOW_MS)).left(),
+                  signal: () => (vietmapTime = within(vnShare, VIETMAP_WINDOW_MS)).signal(),
                 });
               },
               strict: () => true,
@@ -1167,6 +1167,9 @@ async function locateByText(
                 });
               },
               // Results in other towns rule out no branch here: only the town's count.
+              // Intended trade-off: a lone hit in town cannot show a second branch, so it is
+              // held to topHitMatch (street + name) like VietMap; with 2+ in town, the others
+              // are seen and confidentMatch can rule them out (review #92, kept in PR #96).
               strict: (answer: Place[]) => answer.filter(inLinkTown).length <= 1,
               onFail: () => {
                 goongAsked = true;
@@ -1356,7 +1359,14 @@ app.get('/geo/resolve', async (c) => {
   const pageDone = pageWait.then((p) => {
     if (p && p !== PAGE_UNANSWERED && p.sure) stopText.abort();
   });
-  const textWait = locateByText(url, budget, { ...c.env, defer }, stopText.signal, pageDone);
+  // Caught at once: it may fail while the page is still awaited (no handler yet → an
+  // unhandled rejection, a 500). A failure is an unanswered search: never cached (PR #96 review).
+  const textWait = locateByText(url, budget, { ...c.env, defer }, stopText.signal, pageDone).catch(
+    (err: unknown): Awaited<ReturnType<typeof locateByText>> => {
+      console.error('geo text search failed', err);
+      return { found: {}, complete: false };
+    },
+  );
   const page = await pageWait;
   const pagePin = page === PAGE_UNANSWERED ? null : page;
   if (pagePin?.sure) {

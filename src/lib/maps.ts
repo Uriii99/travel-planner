@@ -106,6 +106,20 @@ function safeDecode(s: string): string {
   }
 }
 
+/** Pins of a place page this close are one pin (the old 4-decimal cell was ~11 m). */
+const ONE_PIN_M = 12;
+
+/** Distance in metres between two nearby points (equirectangular: plenty for ≤ 1 km). */
+export function metresApart(
+  a: { lat: number; lng: number },
+  b: { lat: number; lng: number },
+): number {
+  const rad = Math.PI / 180;
+  const x = (b.lng - a.lng) * rad * Math.cos(((a.lat + b.lat) / 2) * rad);
+  const y = (b.lat - a.lat) * rad;
+  return Math.hypot(x, y) * 6_371_000;
+}
+
 const LATLNG = /^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/;
 
 /** The name a place link carries in its path (`/place/<name>`), decoded; null when none. */
@@ -140,8 +154,10 @@ export function coordsFromPlaceHtml(
   // (review phase-9).
   const own = placeId ? ownPinFromPlaceHtml(html, placeId) : null;
   if (own) return own;
-  const spots = new Set(valid.map((p) => `${p.lat.toFixed(4)},${p.lng.toFixed(4)}`));
-  return spots.size === 1 ? valid[0]! : null;
+  // By distance, not rounded cells: two mentions a few metres apart may sit either side of a
+  // cell boundary (review #92's rule, PR #96 review).
+  const first = valid[0];
+  return first && valid.every((p) => metresApart(first, p) <= ONE_PIN_M) ? first : null;
 }
 
 /**

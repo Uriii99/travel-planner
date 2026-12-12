@@ -938,6 +938,38 @@ describe('GET /api/geo/resolve — VietMap → Goong → Photon (review #92)', (
     expect(body.candidates?.map((c) => c.name)).toEqual(['Win Villa Coffee', 'Cafe Win Villa']);
   });
 
+  it('a lone page pin while Photon is down: an answer (no partial), kept a day (PR #96 review)', async () => {
+    const store = new Map<string, Response>();
+    vi.stubGlobal('caches', {
+      default: {
+        match: async (req: Request) => store.get(req.url)?.clone(),
+        put: async (req: Request, res: Response) => void store.set(req.url, res),
+      },
+    });
+    try {
+      const LINK =
+        'https://www.google.com/maps/place/Win+Villa+Coffee,+%C4%90%C3%A0+L%E1%BA%A1t,+L%C3%A2m+%C4%90%E1%BB%93ng';
+      route((url) =>
+        url.startsWith('https://www.google.com/maps/place/')
+          ? new Response('<html>"!3d11.93801!4d108.45976"</html>', {
+              headers: { 'content-type': 'text/html' },
+            })
+          : url.includes('photon')
+            ? new Response('down', { status: 503 })
+            : empty(url),
+      );
+      const body = (await (await resolveWith(geoEnv(), LINK)).json()) as {
+        partial?: boolean;
+        candidates?: { lat: number }[];
+      };
+      expect(body.partial).toBeUndefined(); // before: true → the app's "Photon chậm" note
+      expect(body.candidates?.[0]).toMatchObject({ lat: 11.93801 });
+      expect([...store.values()][0]!.headers.get('cache-control')).toBe('public, max-age=86400');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('VietMap down and Photon suggestions only: cached a day, not 30', async () => {
     const store = new Map<string, Response>();
     vi.stubGlobal('caches', {
