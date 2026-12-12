@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import app from './index';
 import { fakeD1 } from './testutil';
+import { MIN_CLIENT_DATA_VERSION } from '../src/types/dataVersion';
 
 function mockEnv(first: () => Promise<unknown>): Env {
   const DB = { prepare: () => ({ first, bind: () => ({ first }) }) } as unknown as D1Database;
@@ -676,17 +677,24 @@ describe('#74 · trip calls from a build older than the data (426)', () => {
     expect(res.status).toBe(426);
   });
 
-  it('version 1 (below the minimum 2) or a non-number is refused, version 2 is accepted', async () => {
+  it('a version below the minimum or a non-number is refused, the minimum is accepted', async () => {
     const old = await app.request(
       '/api/trips',
-      { headers: { cookie: await authCookie(), 'x-data-version': '1' } },
+      {
+        headers: {
+          cookie: await authCookie(),
+          'x-data-version': String(MIN_CLIENT_DATA_VERSION - 1),
+        },
+      },
       okEnv(),
     );
     expect(old.status).toBe(426);
     expect(await old.json()).toEqual({ error: 'upgrade' });
     const accepted = await app.request(
       '/api/trips',
-      { headers: { cookie: await authCookie(), 'x-data-version': '2' } },
+      {
+        headers: { cookie: await authCookie(), 'x-data-version': String(MIN_CLIENT_DATA_VERSION) },
+      },
       okEnv(),
     );
     expect(accepted.status).not.toBe(426);

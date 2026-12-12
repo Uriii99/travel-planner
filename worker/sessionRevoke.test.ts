@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import app from './index';
 import { createSessionToken, SESSION_MAX_MS, SESSION_TTL_MS } from './auth/session';
 import { testEnv } from './testutil';
+import { DATA_VERSION } from '../src/types/dataVersion';
 
 /**
  * Issue #44: logout revokes the session SERVER-side (D1 `sessions` row), so a copied
@@ -12,7 +13,7 @@ const SECRET = 'test-session-secret-32-bytes-long!';
 const INVITE = 'test-invite-code';
 const PASSWORD = 'mat-khau-that-la-dai-123';
 const origin = { origin: 'https://example.com' };
-const host = { host: 'example.com', 'x-data-version': '2' };
+const host = { host: 'example.com', 'x-data-version': String(DATA_VERSION) };
 const DAY = 24 * 60 * 60 * 1000;
 
 const env = () => testEnv({ INVITE_CODE: INVITE, SESSION_SECRET: SECRET });

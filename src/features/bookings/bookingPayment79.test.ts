@@ -82,8 +82,9 @@ describe('#79 (b) · a booking carries its planned payment method', () => {
   });
 
   it('the data version is raised together with the minimum (#79 release rule)', () => {
-    expect(DATA_VERSION).toBe(2);
-    expect(MIN_CLIENT_DATA_VERSION).toBe(2);
+    // 2 since #79; later releases raise both again (3: place.pin, PR #96).
+    expect(DATA_VERSION).toBeGreaterThanOrEqual(2);
+    expect(MIN_CLIENT_DATA_VERSION).toBe(DATA_VERSION);
   });
 
   it('booking and expense share one payment-method list (review PR #82)', () => {

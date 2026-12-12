@@ -7,11 +7,16 @@ import { describe, expect, it } from 'vitest';
 import app from './index';
 import { tripSchema } from '../src/types/tripSchema';
 import { testEnv } from './testutil';
+import { DATA_VERSION } from '../src/types/dataVersion';
 
 const SECRET = 'test-session-secret-32-bytes-long!';
 const INVITE = 'test-invite-code';
 const PASSWORD = 'mat-khau-that-la-dai-123';
-const headers = { origin: 'https://example.com', host: 'example.com', 'x-data-version': '2' };
+const headers = {
+  origin: 'https://example.com',
+  host: 'example.com',
+  'x-data-version': String(DATA_VERSION),
+};
 
 const expense = (over: object = {}) => ({
   id: 'e1',

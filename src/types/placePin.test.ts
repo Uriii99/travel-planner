@@ -1,6 +1,7 @@
 /** PR #96 review: how a pin was set is saved with the place, and the server schema keeps it. */
 import { describe, expect, it } from 'vitest';
 import { addActivity, createTrip } from '../store/tripOps';
+import { DATA_VERSION, MIN_CLIENT_DATA_VERSION } from './dataVersion';
 import { tripSchema } from './tripSchema';
 
 function tripWith(place: object) {
@@ -12,6 +13,13 @@ function tripWith(place: object) {
     place,
   } as never);
 }
+
+describe('Place.pin release rule', () => {
+  it('raises the data version, so an older build that would drop pin must update first', () => {
+    expect(DATA_VERSION).toBeGreaterThanOrEqual(3);
+    expect(MIN_CLIENT_DATA_VERSION).toBe(DATA_VERSION);
+  });
+});
 
 describe('Place.pin in tripSchema', () => {
   it.each(['click', 'moved'])('keeps pin "%s"', (pin) => {
