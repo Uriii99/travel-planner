@@ -5,6 +5,7 @@ import {
   CalendarCheck,
   CalendarX,
   Check,
+  FileDown,
   FileUp,
   List,
   Map as MapIcon,
@@ -83,6 +84,8 @@ import { btnPrimary, btnSecondary } from '../../components/ui';
 import { EmptyState } from '../../components/EmptyState';
 import { StartSkeleton } from '../../components/StartSkeleton';
 import { safeHttpUrl } from '../../lib/url';
+import { downloadText, safeFilename } from '../../lib/download';
+import { itineraryCsv, itineraryRows } from '../../lib/itineraryReport';
 import { getTripPhase } from '../../lib/tripPhase';
 import { TodayView } from '../today/TodayView';
 import { BookingsView } from '../bookings/BookingsView';
@@ -667,6 +670,21 @@ function TripHeader({ trip }: { trip: Trip }) {
           aria-label="Nhập lịch trình"
         >
           <FileUp size={18} />
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            const file = `${safeFilename(trip.name)}-lich-trinh.csv`;
+            downloadText(file, itineraryCsv(trip), 'text/csv;charset=utf-8');
+            showToast(
+              `Đã xuất lịch trình: ${file} — ${trip.days.length} ngày, ${itineraryRows(trip).length} dòng`,
+            );
+          }}
+          className="rounded-chip p-2 text-slate-500 hover:bg-slate-100"
+          title="Xuất lịch trình (CSV)"
+          aria-label="Xuất lịch trình (CSV)"
+        >
+          <FileDown size={18} />
         </button>
         <SyncStatus />
         <AccountMenu />
