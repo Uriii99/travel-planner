@@ -1,9 +1,10 @@
 import { RefreshCw } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { reloadPage } from '../lib/reload';
 import { Z } from '../lib/z';
 import { useSync } from '../store/sync';
+import { useToast } from '../store/toast';
 import { Button } from './Button';
 
 /** How often a long-open PWA asks the server for a newer sw.js (browsers alone check
@@ -77,6 +78,12 @@ export function UpdatePrompt() {
     },
   });
 
+  const showing = needRefresh || mustUpdate;
+  // Toasts at the bottom edge lift above this bar while it is up (they would cover it).
+  useEffect(() => {
+    useToast.setState({ updateBar: showing });
+    return () => useToast.setState({ updateBar: false });
+  }, [showing]);
   if (!needRefresh && !mustUpdate) return null;
   /** True once the update is under way (a reload follows); false when no newer build is
    *  ready — reloading then would load this same build from the service worker cache. */

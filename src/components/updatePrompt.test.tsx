@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { reloadPage } from '../lib/reload';
 import { useSync } from '../store/sync';
+import { useToast } from '../store/toast';
 import { Z } from '../lib/z';
 import { UpdatePrompt } from './UpdatePrompt';
 
@@ -229,6 +230,17 @@ describe('<UpdatePrompt> when the server refuses this build (#74)', () => {
     } finally {
       sw.registration = saved;
     }
+  });
+});
+
+// Issue #102: while the bar is up, toasts at the bottom edge must know to lift above it.
+describe('<UpdatePrompt> tells the toasts when its bar is on screen (#102)', () => {
+  it('sets updateBar while the bar shows and clears it on "Để sau"', () => {
+    sw.initialNeedRefresh = true;
+    render(<UpdatePrompt />);
+    expect(useToast.getState().updateBar).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Để sau' }));
+    expect(useToast.getState().updateBar).toBe(false);
   });
 });
 

@@ -6,7 +6,7 @@ import { showToast, useToast } from '../store/toast';
 
 afterEach(() => {
   cleanup();
-  useToast.setState({ toast: null });
+  useToast.setState({ toast: null, updateBar: false });
 });
 
 describe('#80 · toast with two actions wraps its buttons onto their own row', () => {
@@ -62,6 +62,15 @@ describe('#102 · toast sits at the bottom edge on screens without the tab bar',
     const box = screen.getByRole('status');
     expect(box.className).toContain('bottom-[calc(0.75rem+env(safe-area-inset-bottom))]');
     expect(box.className).not.toContain('8.5rem');
+  });
+
+  it('on the trips list the toast lifts above the update bar while it is up', () => {
+    useToast.setState({ updateBar: true });
+    showToast('Đã nhân bản “Chuyến dài tên rất dài”.', () => {});
+    render(<Toaster atEdge />);
+    const box = screen.getByRole('status');
+    expect(box.className).toContain('bottom-[calc(9.5rem+env(safe-area-inset-bottom))]');
+    expect(box.className).not.toContain('0.75rem');
   });
 
   it('on the trip screen the toast keeps its place above the tab bar and the + button', () => {

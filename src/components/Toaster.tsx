@@ -7,6 +7,8 @@ import { dismissToast, useToast } from '../store/toast';
 const TOAST_OVER_NAV = 'bottom-[calc(8.5rem+env(safe-area-inset-bottom))]';
 /** Screens without the tab bar or the + button (#102): 12 px above the edge. */
 const TOAST_AT_EDGE = 'bottom-[calc(0.75rem+env(safe-area-inset-bottom))]';
+/** Same screens while the update bar is up (~70 px, 72 px from the edge) + 10 px. */
+const TOAST_OVER_UPDATE_BAR = 'bottom-[calc(9.5rem+env(safe-area-inset-bottom))]';
 const TOAST_DESKTOP = 'lg:bottom-6';
 /** Clears the Hành lý add bar (sticky bottom-0, ~62 px tall) with a 1.5 rem gap. */
 const TOAST_RAISED_DESKTOP = 'lg:bottom-24';
@@ -19,6 +21,7 @@ const TOAST_RAISED_DESKTOP = 'lg:bottom-24';
 export function Toaster({ atEdge = false }: { atEdge?: boolean }) {
   const toast = useToast((s) => s.toast);
   const raised = useToast((s) => s.raised);
+  const updateBar = useToast((s) => s.updateBar);
   const undoRef = useRef<HTMLButtonElement>(null);
   if (!toast) return null;
   // Two actions (e.g. "Sửa" + "Hoàn tác") go on their own row: on a 320 px phone three
@@ -74,7 +77,7 @@ export function Toaster({ atEdge = false }: { atEdge?: boolean }) {
       role="status"
       data-raised={raised || undefined}
       style={{ zIndex: Z.toast }}
-      className={`fixed inset-x-3 ${atEdge ? TOAST_AT_EDGE : TOAST_OVER_NAV} mx-auto flex max-w-md items-center gap-3 rounded-card bg-brand-800 px-4 py-3 text-sm text-white shadow-lg ${
+      className={`fixed inset-x-3 ${atEdge ? (updateBar ? TOAST_OVER_UPDATE_BAR : TOAST_AT_EDGE) : TOAST_OVER_NAV} mx-auto flex max-w-md items-center gap-3 rounded-card bg-brand-800 px-4 py-3 text-sm text-white shadow-lg ${
         // Desktop: above Hành lý's sticky add bar (~62 px) instead of covering it (B8).
         raised ? TOAST_RAISED_DESKTOP : TOAST_DESKTOP
       } ${two ? 'flex-wrap' : ''}`}
