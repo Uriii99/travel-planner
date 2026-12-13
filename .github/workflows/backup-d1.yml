@@ -84,7 +84,6 @@ jobs:
           users=$(sqlite3 restore-test.db 'SELECT COUNT(*) FROM users;')
           trips=$(sqlite3 restore-test.db 'SELECT COUNT(*) FROM trips;')
           migrations=$(sqlite3 restore-test.db 'SELECT COUNT(*) FROM d1_migrations;')
-          echo "Restore OK: kiểm tra toàn vẹn, migration, bảng, cột và dữ liệu đều đạt"
           total=$(ls migrations/*.sql | wc -l)
           test "$migrations" -le "$total" || { echo "::error::d1_migrations = $migrations nhưng repo chỉ có $total migration"; exit 1; }
           if [ "$migrations" -lt "$total" ]; then echo "::warning::Production có $migrations migration, repo có $total (migration mới chưa deploy)"; fi
@@ -101,6 +100,7 @@ jobs:
           rm -f expected.db expected-objects.txt restored-objects.txt expected-columns.txt restored-columns.txt
           test "$users" -ge 1 || { echo "::error::Bảng users trống sau khi khôi phục"; exit 1; }
           test "$trips" -ge 1 || { echo "::error::Bảng trips trống sau khi khôi phục"; exit 1; }
+          echo "Restore OK: kiểm tra toàn vẹn, migration, bảng, cột và dữ liệu đều đạt"
 
       - name: Delete the plaintext dump
         if: ${{ always() }}

@@ -76,16 +76,12 @@ jobs:
                 | {date: $d, read: ([$rows[].rowsRead] | add // 0), written: ([$rows[].rowsWritten] | add // 0)}
                 | . + {pct: ([(.read / 5000000 * 100), (.written / 100000 * 100)] | max | floor)}
                 | . + {rank: (if .pct >= 100 then 3 elif .pct >= 80 then 2 elif .pct >= 50 then 1 else 0 end)})' graphql.json > usage.json
-          pct=$(jq '[.[].pct] | max' usage.json)
-          echo "day=$(jq -r 'max_by(.pct).date' usage.json)" >> "$GITHUB_OUTPUT"
-          echo "pct=$pct" >> "$GITHUB_OUTPUT"
 
       - name: Open, update or close the ops-alert issue
-        env:
-          DAY: ${{ steps.usage.outputs.day }}
-          PCT: ${{ steps.usage.outputs.pct }}
         run: |
           label=ops-alert
+          PCT=$(jq '[.[].pct] | max' usage.json)
+          DAY=$(jq -r 'max_by(.pct).date' usage.json)
           gh label create "$label" --color D93F0B \
             --description 'Cảnh báo vận hành tự động' 2>/dev/null || true
           numbers=$(gh issue list --label "$label" --state open --limit 200 --json number,title \

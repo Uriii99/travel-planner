@@ -95,8 +95,8 @@ jobs:
           last=""; latest=""
           ids=$(gh run list --workflow backup-d1.yml --limit 20 --json databaseId -q '.[].databaseId')
           for id in $ids; do
-            done_at=$(gh api "repos/$GH_REPO/actions/runs/$id/jobs" \
-              -q '.jobs[] | select(.name == "backup" and .conclusion == "success") | .completed_at')
+            done_at=$(gh api "repos/$GH_REPO/actions/runs/$id/jobs?filter=all" \
+              -q '[.jobs[] | select(.name == "backup" and .conclusion == "success") | .completed_at] | max // empty')
             if [ -n "$done_at" ]; then
               if [ -z "$latest" ]; then latest=$done_at; fi
               arts=$(gh api "repos/$GH_REPO/actions/runs/$id/artifacts" \
@@ -118,9 +118,25 @@ jobs:
             if [ "$(date -u -d "$created" +%s)" -lt "$(date -u -d '8 days ago' +%s)" ]; then stale=yes; fi
           fi
           if [ "$stale" = yes ]; then
+            if [ -n "$last" ]; then
+              state=kept
+              msg="Lần sao lưu thành công gần nhất còn tải được là $last (artifact hết hạn sau 15 ngày), nhưng không có lần sao lưu thành công nào trong 8 ngày gần nhất. Chạy Backup D1 thủ công để có bản mới."
+            elif [ -n "$latest" ]; then
+              state=none
+              msg="KHÔNG còn bản sao lưu nào tải được (lần thành công cuối: $latest, bản đã hết hạn). Chạy Backup D1 thủ công ngay."
+            else
+              state=none
+              msg="Chưa có lần sao lưu D1 nào thành công, hoặc không còn bản nào tải được. Chạy Backup D1 thủ công ngay."
+            fi
+            body=$(printf '%s\n\n%s\n\nXem: [Backup D1](https://github.com/%s/actions/workflows/backup-d1.yml)' "$msg" "<!-- backup: $state -->" "$GH_REPO")
             if [ -z "$number" ]; then
-              gh issue create --title "🔴 Bản sao lưu cũ hơn 8 ngày" --label "$label" \
-                --body "Không có lần sao lưu D1 thành công nào trong 8 ngày gần nhất (lần thành công cuối: ${latest:-chưa có}). Bản sao lưu cũ hơn vẫn tải được đến khi hết hạn lưu giữ 15 ngày; chạy Backup D1 thủ công ngay để có bản mới. Kiểm tra workflow Backup D1 và lịch chạy. Xem: [Backup D1](https://github.com/$GH_REPO/actions/workflows/backup-d1.yml)"
+              gh issue create --title "🔴 Bản sao lưu cũ hơn 8 ngày" --label "$label" --body "$body"
+            else
+              old=$(gh issue view "$number" --json body -q .body)
+              gh issue edit "$number" --body "$body"
+              if [ "$state" = none ] && ! echo "$old" | grep -q 'backup: none'; then
+                gh issue comment "$number" --body "⚠️ Không còn bản sao lưu D1 nào tải được. Chạy Backup D1 thủ công ngay."
+              fi
             fi
           elif [ -n "$numbers" ]; then
             for n in $numbers; do
