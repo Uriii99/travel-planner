@@ -1,10 +1,10 @@
 name: Quota watch
 
 # Cloudflare's free plan stops D1 when the daily limit is spent (errors, no charge), so the
-# owner should hear about it before the family does. Every 4 hours this reads the running
-# total of today's D1 row counts (UTC day, whole account) and keeps ONE issue labelled
-# "ops-alert" in sync. A burst that exhausts the limit between two runs is seen at the next
-# run, at most 4 hours later:
+# owner should hear about it before the family does. Every 4 hours, and once at 23:50 UTC,
+# this reads the running total of today's D1 row counts (UTC day, whole account) and keeps
+# ONE issue labelled "ops-alert" in sync. D1 resets at 00:00 UTC, so the 23:50 run sees the
+# whole day's usage; only a burst in the final 10 minutes before the reset can go unseen:
 #   - ≥ 50% of a daily limit, no open issue  → open it (GitHub emails the owner)
 #   - ≥ 50%, issue open                      → update its body + a short comment
 #   - below 50%, issue open                  → close it with a comment
@@ -13,6 +13,7 @@ name: Quota watch
 on:
   schedule:
     - cron: '30 */4 * * *' # 07:30, 11:30, 15:30, 19:30, 23:30, 03:30 giờ Việt Nam
+    - cron: '50 23 * * *' # 06:50 giờ Việt Nam, ngay trước khi D1 reset lúc 00:00 UTC
   workflow_dispatch:
 
 permissions:
@@ -41,10 +42,18 @@ jobs:
           query='query ($accountTag: string!, $day: Date!) { viewer { accounts(filter: { accountTag: $accountTag }) { d1AnalyticsAdaptiveGroups(limit: 10, filter: { date_geq: $day, date_leq: $day }) { sum { rowsRead rowsWritten } } } } }'
           body=$(jq -n --arg q "$query" --arg tag "$CF_ACCOUNT_ID" --arg day "$day" \
             '{query: $q, variables: {accountTag: $tag, day: $day}}')
-          curl -fsS --max-time 30 https://api.cloudflare.com/client/v4/graphql \
+          status=$(curl -sS --max-time 30 --retry 3 --retry-delay 10 --retry-all-errors \
+            -o graphql.json -w '%{http_code}' https://api.cloudflare.com/client/v4/graphql \
             -H "Authorization: Bearer $CF_ANALYTICS_TOKEN" \
             -H "Content-Type: application/json" \
-            -d "$body" > graphql.json
+            -d "$body") || true
+          status=${status:-000}
+          if [ "$status" != "200" ]; then
+            echo "::error::Cloudflare trả HTTP $status"
+            head -c 500 graphql.json 2>/dev/null || true
+            echo
+            exit 1
+          fi
           if [ "$(jq '.errors | length' graphql.json)" != "0" ]; then
             jq '.errors' graphql.json
             echo "::error::GraphQL trả về lỗi, xem log"

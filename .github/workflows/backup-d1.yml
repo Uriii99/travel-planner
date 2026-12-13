@@ -7,14 +7,14 @@ name: Backup D1
 #   4. restore the plaintext dump into a scratch SQLite file as a check (never production),
 #   5. delete the plaintext. The private key is never stored on GitHub. Decrypt a backup
 #      on your own machine, into the ignored backups/ folder:
-#        age -d -i <key file> -o backups/backup.sql backup.sql.age
+#        mkdir -p backups && age -d -i <key file> -o backups/backup.sql backup.sql.age
 # A separate report job runs after the backup, even when the backup was cancelled or timed
 # out, and keeps one "ops-alert" issue in sync: opened on any failure, closed after a clean run.
 # The dump holds password hashes, sessions and every trip: it must never leave the
 # repository in plaintext, and it is never committed.
 on:
   schedule:
-    - cron: '0 19 * * 0' # Chủ nhật 19:00 UTC = Thứ Hai 02:00 giờ Việt Nam
+    - cron: '23 19 * * 0' # Chủ nhật 19:23 UTC = Thứ Hai 02:23 giờ Việt Nam (lệch khỏi phút 00 để tránh giờ đông đúc)
   workflow_dispatch:
 
 permissions:

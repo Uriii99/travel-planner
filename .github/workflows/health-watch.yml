@@ -8,12 +8,15 @@ name: Health watch
 #   - healthy, issue open              → close it with a comment
 # Every 3 hours, not hourly: a private repo has 2 000 Actions minutes a month (GitHub Free),
 # and every run is billed as at least one full minute. An outage is found within 3 hours.
+# It also checks that a weekly backup (backup-d1.yml) succeeded in the last 8 days, because a
+# backup that never starts raises no other alert.
 on:
   schedule:
     - cron: '17 */3 * * *'
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
   issues: write
 
@@ -62,15 +65,34 @@ jobs:
           number=$(gh issue list --label "$label" --state open \
             --search "in:title /api/health" --limit 1 --json number -q '.[0].number')
           stamp=$(date -u '+%Y-%m-%d %H:%M UTC')
+          safe=$(printf '%s' "$BODY" | tr -d '`~')
+          quoted=$(printf '```\n%s\n```' "$safe")
           if [ "$HEALTHY" = "false" ]; then
             if [ -z "$number" ]; then
               gh issue create --title "🔴 /api/health lỗi" --label "$label" \
-                --body "Lần kiểm tra lỗi lúc $stamp (3 lần thử). Lần cuối: HTTP $STATUS, phản hồi: $BODY. URL: $HEALTH_URL. Xem: [lần chạy]($RUN_URL)"
+                --body "Lần kiểm tra lỗi lúc $stamp (3 lần thử). Lần cuối: HTTP $STATUS. Phản hồi:"$'\n\n'"$quoted"$'\n\n'"URL: $HEALTH_URL. Xem: [lần chạy]($RUN_URL)"
             else
-              gh issue comment "$number" --body "Vẫn lỗi lúc $stamp: HTTP $STATUS, phản hồi: $BODY ([lần chạy]($RUN_URL))."
+              gh issue comment "$number" --body "Vẫn lỗi lúc $stamp: HTTP $STATUS. Phản hồi:"$'\n\n'"$quoted"$'\n\n'"([lần chạy]($RUN_URL))."
             fi
           elif [ -n "$number" ]; then
             gh issue close "$number" --comment "✅ /api/health đã trả về ok lúc $stamp ([lần chạy]($RUN_URL))."
           else
             echo "Healthy, no open issue."
+          fi
+
+      - name: Check that a weekly backup succeeded in the last 8 days
+        run: |
+          last=$(gh run list --workflow backup-d1.yml --status success --limit 1 --json createdAt -q '.[0].createdAt')
+          label=ops-alert
+          number=$(gh issue list --label "$label" --state open \
+            --search "in:title Bản sao lưu cũ hơn 8 ngày" --limit 1 --json number -q '.[0].number')
+          if [ -z "$last" ] || [ "$(date -u -d "$last" +%s)" -lt "$(date -u -d '8 days ago' +%s)" ]; then
+            if [ -z "$number" ]; then
+              gh issue create --title "🔴 Bản sao lưu cũ hơn 8 ngày" --label "$label" \
+                --body "Không có lần sao lưu D1 nào thành công trong 8 ngày gần nhất (lần thành công cuối: ${last:-chưa có}). Kiểm tra workflow Backup D1 và lịch chạy. Xem: [danh sách lần chạy]($RUN_URL)"
+            else
+              gh issue comment "$number" --body "Vẫn chưa có bản sao lưu thành công trong 8 ngày ([lần chạy]($RUN_URL))."
+            fi
+          elif [ -n "$number" ]; then
+            gh issue close "$number" --comment "✅ Đã có bản sao lưu D1 thành công gần đây ([lần chạy]($RUN_URL))."
           fi
