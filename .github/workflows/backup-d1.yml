@@ -1,0 +1,146 @@
+name: Backup D1
+
+# Weekly export of the production D1 database.
+#   1. export the database (only this step sees the Cloudflare token),
+#   2. encrypt the dump with `age` to a PUBLIC key kept in a repository variable,
+#   3. upload the ENCRYPTED dump as an artifact (kept 15 days, so one missed weekly run is still covered),
+#   4. restore the plaintext dump into a scratch SQLite file as a check (never production),
+#   5. delete the plaintext. The private key is never stored on GitHub. Decrypt a backup
+#      on your own machine, into the ignored backups/ folder:
+#        mkdir -p backups && age -d -i <key file> -o backups/backup.sql backup.sql.age
+# A separate report job runs after the backup, even when the backup was cancelled or timed
+# out, and keeps one "ops-alert" issue in sync: opened on any failure, closed after a clean run.
+# The dump holds password hashes, sessions and every trip: it must never leave the
+# repository in plaintext, and it is never committed.
+on:
+  schedule:
+    - cron: '23 19 * * 0' # Chủ nhật 19:23 UTC = Thứ Hai 02:23 giờ Việt Nam (mục tiêu; GitHub có thể bắt đầu trễ nhiều giờ)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-d1
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check the encryption key is configured
+        env:
+          AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+        run: test -n "$AGE_RECIPIENT" || { echo "::error::Thiếu repository variable BACKUP_AGE_RECIPIENT"; exit 1; }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+
+      - run: npm ci
+        timeout-minutes: 5
+
+      - name: Install age
+        timeout-minutes: 5
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq age
+
+      - name: Export production D1
+        timeout-minutes: 5
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_LOG: error
+        run: npx wrangler d1 export travel-planner --remote --output backup.sql
+
+      - name: Encrypt the dump
+        env:
+          AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+        run: |
+          test -s backup.sql || { echo "::error::backup.sql trống"; exit 1; }
+          echo "Mã hóa cho khóa công khai: $AGE_RECIPIENT"
+          age -r "$AGE_RECIPIENT" -o backup.sql.age backup.sql
+
+      - name: Keep the encrypted dump as a 15-day artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: d1-backup-${{ github.run_id }}-${{ github.run_attempt }}
+          path: backup.sql.age
+          retention-days: 15
+          if-no-files-found: error
+
+      - name: Restore the plaintext dump into a scratch SQLite file
+        timeout-minutes: 5
+        run: |
+          rm -f restore-test.db
+          if ! sqlite3 restore-test.db < backup.sql > restore.log 2>&1 || [ -s restore.log ]; then echo "::error::Nạp bản xuất vào SQLite có lỗi (chi tiết không in ra để tránh lộ dữ liệu)"; exit 1; fi
+          integrity=$(sqlite3 restore-test.db 'PRAGMA integrity_check;')
+          test "$integrity" = "ok" || { echo "::error::integrity_check: $integrity"; exit 1; }
+          users=$(sqlite3 restore-test.db 'SELECT COUNT(*) FROM users;')
+          trips=$(sqlite3 restore-test.db 'SELECT COUNT(*) FROM trips;')
+          migrations=$(sqlite3 restore-test.db 'SELECT COUNT(*) FROM d1_migrations;')
+          total=$(ls migrations/*.sql | wc -l)
+          test "$migrations" -le "$total" || { echo "::error::d1_migrations = $migrations nhưng repo chỉ có $total migration"; exit 1; }
+          if [ "$migrations" -lt "$total" ]; then echo "::warning::Production có $migrations migration, repo có $total (migration mới chưa deploy)"; fi
+          rm -f expected.db
+          for f in $(ls migrations/*.sql | head -n "$migrations"); do sqlite3 expected.db < "$f"; done
+          objects="SELECT type, name FROM sqlite_master WHERE type IN ('table','index') AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name <> 'd1_migrations' ORDER BY type, name;"
+          sqlite3 expected.db "$objects" > expected-objects.txt
+          sqlite3 restore-test.db "$objects" > restored-objects.txt
+          diff expected-objects.txt restored-objects.txt || { echo "::error::Bảng hoặc index khôi phục không khớp với migration đã áp dụng"; exit 1; }
+          columns='SELECT m.name, p.name, p.type, p."notnull", quote(p.dflt_value), p.pk FROM sqlite_master m, pragma_table_info(m.name) p WHERE m.type='"'"'table'"'"' AND m.name NOT LIKE '"'"'sqlite_%'"'"' AND m.name NOT LIKE '"'"'_cf_%'"'"' AND m.name <> '"'"'d1_migrations'"'"' ORDER BY m.name, p.cid;'
+          sqlite3 expected.db "$columns" > expected-columns.txt
+          sqlite3 restore-test.db "$columns" > restored-columns.txt
+          diff expected-columns.txt restored-columns.txt || { echo "::error::Cột của bảng khôi phục không khớp với migration đã áp dụng"; exit 1; }
+          rm -f expected.db expected-objects.txt restored-objects.txt expected-columns.txt restored-columns.txt
+          test "$users" -ge 1 || { echo "::error::Bảng users trống sau khi khôi phục"; exit 1; }
+          test "$trips" -ge 1 || { echo "::error::Bảng trips trống sau khi khôi phục"; exit 1; }
+          echo "Restore OK: kiểm tra toàn vẹn, migration, bảng, cột và dữ liệu đều đạt"
+
+      - name: Delete the plaintext dump
+        if: ${{ always() }}
+        run: rm -f backup.sql restore-test.db restore.log
+
+  report:
+    needs: backup
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RESULT: ${{ needs.backup.result }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Close the ops-alert issue after a clean backup
+        if: ${{ needs.backup.result == 'success' }}
+        run: |
+          numbers=$(gh issue list --label ops-alert --state open --limit 200 --json number,title \
+            -q '.[] | select(.title | contains("Sao lưu D1")) | .number')
+          for n in $numbers; do
+            gh issue close "$n" --comment "✅ Sao lưu D1 thành công ([lần chạy]($RUN_URL))."
+          done
+
+      - name: Open or comment on the ops-alert issue when the backup did not succeed
+        if: ${{ needs.backup.result != 'success' }}
+        run: |
+          label=ops-alert
+          gh label create "$label" --color D93F0B \
+            --description 'Cảnh báo vận hành tự động' 2>/dev/null || true
+          numbers=$(gh issue list --label "$label" --state open --limit 200 --json number,title \
+            -q '.[] | select(.title | contains("Sao lưu D1")) | .number')
+          number=$(echo "$numbers" | head -n1)
+          if [ -z "$number" ]; then
+            gh issue create --title "🔴 Sao lưu D1 thất bại" --label "$label" \
+              --body "Lần sao lưu tuần này kết thúc với trạng thái \`$RESULT\` (không thành công, bị hủy hoặc hết giờ). Xem: [lần chạy]($RUN_URL)"
+          else
+            gh issue comment "$number" --body "Sao lưu vẫn lỗi (\`$RESULT\`): [lần chạy]($RUN_URL)."
+          fi

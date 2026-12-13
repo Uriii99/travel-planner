@@ -133,16 +133,23 @@ git push origin --delete phase-1
 | `.dev.vars` (git bỏ qua) | Phát triển cục bộ | `SESSION_SECRET=…` |
 | `npx wrangler secret put <TÊN>` | Worker production | `npx wrangler secret put SESSION_SECRET` |
 | `GITHUB_FEEDBACK_TOKEN` (secret Worker, không bắt buộc) | "Góp ý / Báo lỗi" → issue GitHub (issue #99). Token fine-grained: chỉ repo này, quyền Issues đọc và ghi, không gì khác. Tạo từ tài khoản có quyền ghi vào repo — nếu không GitHub lặng lẽ bỏ nhãn; kiểm tra báo cáo thật đầu tiên có nhãn `User-report`. Không đặt hoặc bị từ chối: hộp thoại báo tính năng góp ý chưa được bật | Để trống khi chạy cục bộ; test giả lập GitHub |
-| GitHub → Settings → Secrets → Actions | Chỉ để CI deploy | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` |
+| GitHub → Settings → Secrets → Actions | Chỉ CI: deploy, xuất D1 và kiểm tra hạn mức | `CLOUDFLARE_API_TOKEN` (deploy và xuất), `CLOUDFLARE_ACCOUNT_ID` (deploy, xuất và kiểm tra hạn mức), `CF_ANALYTICS_TOKEN` (chỉ đọc analytics và D1, kiểm tra hạn mức) |
+| GitHub → Settings → Variables → Actions | Chỉ CI: khóa công khai mã hóa bản sao lưu (không bí mật) | `BACKUP_AGE_RECIPIENT` (khóa công khai `age1…`), `HEALTH_URL` (không bắt buộc: địa chỉ `/api/health` cần theo dõi, chỉ đặt khi địa chỉ đổi) |
 
 Quy tắc:
 
 - Không bao giờ đưa secret vào code, `wrangler.jsonc`, commit, ảnh chụp màn hình hay tin nhắn.
 - Sau khi thêm secret cho Worker, chạy `npm run cf-typegen`.
-- Nếu secret bị lộ, thay ngay bằng `wrangler secret put`. Thay `SESSION_SECRET` sẽ đăng xuất mọi người.
-- Hai secret GitHub chỉ dùng để deploy, không phải secret của Worker.
+- Nếu secret của Worker bị lộ, thay ngay bằng `wrangler secret put`. Thay `SESSION_SECRET` sẽ đăng xuất mọi người.
+- Nếu token CI (`CLOUDFLARE_API_TOKEN` hoặc `CF_ANALYTICS_TOKEN`) bị lộ, thu hồi ngay trong dashboard Cloudflare (*My Profile → API Tokens*) và tạo token mới. Sau đó lưu giá trị mới bằng `gh secret set <TÊN> --repo Uriii99/travel-planner`. `wrangler secret put` không đổi secret GitHub, và chỉ xóa secret trên GitHub thì token cũ vẫn còn hiệu lực.
+- Nếu khóa riêng `age` bị lộ, tạo cặp khóa mới, đặt khóa công khai mới bằng `gh variable set BACKUP_AGE_RECIPIENT`, và coi mọi bản sao lưu mã hóa bằng khóa cũ là đã lộ. Xóa ngay các artifact `d1-backup-*` đang có (Actions → từng lần chạy → Artifacts; trước khi bị xóa hoặc hết hạn sau 15 ngày, chúng vẫn đọc được bằng khóa cũ), rồi chạy **Backup D1** thủ công để có bản sao lưu bằng khóa mới. Nếu repo là public, hoặc có người ngoài chủ repo có thể đã tải artifact, hãy coi dữ liệu là đã lộ: đổi `SESSION_SECRET` (việc này đăng xuất mọi người), đặt lại mật khẩu của từng người dùng, và báo cho người dùng biết.
+- Hai secret GitHub `CLOUDFLARE_API_TOKEN` và `CF_ANALYTICS_TOKEN` chỉ dùng cho CI, không phải secret của Worker. `BACKUP_AGE_RECIPIENT` là khóa công khai đặt làm biến, không phải secret.
 
 Tạo API token Cloudflare tại *My Profile → API Tokens*, với quyền Workers Scripts (edit) và D1 (edit), giới hạn trong tài khoản.
+
+**Token chỉ đọc cho CI (`CF_ANALYTICS_TOKEN`)** để kiểm tra hạn mức. Tạo tại *My Profile → API Tokens → Create Token → Create Custom Token* chỉ với *Account → Analytics → Read* và *Account → D1 → Read*, giới hạn trong tài khoản này, hết hạn sau 90 ngày, không lọc IP. Lưu bằng `gh secret set CF_ANALYTICS_TOKEN --repo Uriii99/travel-planner` rồi dán giá trị khi được hỏi. Không bao giờ dán vào chat hay file.
+
+**Cặp khóa `age`** cho sao lưu hằng tuần. Trước hết cài age: `winget install FiloSottile.age` trên Windows, `brew install age` trên macOS, hoặc `sudo apt install age` trên Debian/Ubuntu, rồi mở terminal mới. Chạy lệnh tạo khóa ngoài thư mục repo, ví dụ trong thư mục home: `age-keygen -o backup-key.txt`. Kiểm tra `age-keygen -y backup-key.txt` in ra đúng dòng `age1…` bạn sẽ lưu làm biến. Giữ `backup-key.txt` trong trình quản lý mật khẩu hoặc lưu trữ ngoại tuyến, không bao giờ để trên GitHub hay trong repo. Chỉ lưu dòng khóa công khai (`age1…`) làm biến của repo: `gh variable set BACKUP_AGE_RECIPIENT --repo Uriii99/travel-planner --body "age1…"`. Không có khóa riêng thì không đọc được bản sao lưu. Thử giải mã một lần sau lần sao lưu đầu tiên, và lặp lại sau mỗi lần đổi khóa: chạy Backup D1 thủ công, tải artifact về và giải mã trên máy: tạo thư mục một lần (`mkdir backups`), rồi chạy `age -d -i <đường dẫn tới backup-key.txt> -o backups/backup.sql backup.sql.age`, dùng đường dẫn nơi bạn lưu khóa (không sao chép khóa vào repo).
 
 ## 7. Cơ sở dữ liệu
 
@@ -166,7 +173,7 @@ npx wrangler d1 export travel-planner --remote --output backups/travel-planner-Y
 
 ### 7.3 Khôi phục
 
-- Về một thời điểm trong quá khứ (D1 Time Travel, tối đa 30 ngày):
+- Về một thời điểm trong quá khứ (D1 Time Travel: 7 ngày gần nhất với gói Workers Free, 30 ngày với gói Paid). Dữ liệu cũ hơn cửa sổ đó chỉ còn trong bản sao lưu đã mã hóa (mục 10), và artifact chỉ giữ 15 ngày, nên phải sửa ngay khi sao lưu hằng tuần lỗi:
 
   ```powershell
   npx wrangler d1 time-travel info travel-planner
@@ -239,7 +246,32 @@ Workflow **Audit watch** chạy `npm audit --audit-level=high` mỗi sáng 08:00
 - Không chạy `npm audit fix --force` khi gợi ý là đổi major. Lệnh này thường hạ phiên bản gói.
 - Issue tự đóng khi audit sạch.
 
-## 10. Xử lý sự cố
+## 10. Theo dõi vận hành
+
+Có ba workflow chạy theo lịch trên GitHub Actions. Mỗi loại sự cố giữ một issue có nhãn `ops-alert` đang mở khi sự cố còn, và đóng khi sự cố hết. GitHub gửi email cho chủ repo khi issue được mở. Lần chạy theo lịch có thể bắt đầu trễ nhiều giờ trên GitHub, nên các mốc giờ dưới đây là mục tiêu, không phải cam kết. Nếu cần biết ngay khi dịch vụ sập, hãy thêm dịch vụ giám sát bên ngoài (uptime monitor). Với repo public, GitHub tự tắt workflow theo lịch sau 60 ngày không có hoạt động trong repo; khi đó không có lần kiểm tra nào và không có cảnh báo, nên hãy xem tab Actions sau một thời gian dài không có commit.
+
+| Tiêu đề issue | Mở khi | Đóng khi |
+| :--- | :--- | :--- |
+| 🟡 / 🔴 / ⛔ `Quota D1: đạt mức …` | Hôm qua hoặc hôm nay (UTC) đạt 50% hạn mức miễn phí trong ngày | Cả hôm qua và hôm nay đều dưới 50% |
+| 🔴 `Quota watch không chạy được` | Một lần chạy quota không hoàn tất: đọc số liệu, cập nhật issue, hoặc hết thời gian | Một lần chạy sau đọc được số liệu |
+| 🔴 `/api/health lỗi` | Cả ba lần thử trong một lần chạy đều lỗi | `/api/health` trả ok |
+| 🔴 `Bản sao lưu cũ hơn 8 ngày` | Không có lần sao lưu thành công trong 8 ngày | Có một lần sao lưu thành công |
+| 🔴 `Sao lưu D1 thất bại` | Một lần sao lưu không thành công | Lần sao lưu kế tiếp thành công |
+| 🔴 `Health watch không chạy được` | Một lần chạy health không hoàn tất: gọi `/api/health`, tra cứu issue, kiểm tra sao lưu, hoặc hết thời gian | Lần chạy health sau hoàn tất |
+
+Địa chỉ kiểm tra health là địa chỉ production. Nếu Worker hoặc subdomain workers.dev đổi, đặt biến repo `HEALTH_URL` (Settings → Secrets and variables → Actions → Variables) thành địa chỉ `/api/health` mới; nếu không, lịch này vẫn kiểm tra địa chỉ cũ.
+
+| Workflow | Khi nào | Kiểm tra gì |
+| :--- | :--- | :--- |
+| `quota-watch.yml` | Mỗi 4 giờ (07:30, 11:30, 15:30, 19:30, 23:30, 03:30 giờ Việt Nam) và lúc 06:50 giờ Việt Nam (mục tiêu) | Số hàng D1 đọc và ghi hôm qua và hôm nay (UTC), so với hạn mức gói miễn phí của Workers (5 000 000 và 100 000). Mở issue khi đạt 50%, nâng mức khi đạt 80%. |
+| `health-watch.yml` | Mỗi 3 giờ (mục tiêu) | `GET /api/health` phải trả về `{"ok":true}`. Mỗi lần chạy thử ba lần; chỉ mở issue khi cả ba lần đều lỗi, và ghi lại HTTP status cùng nội dung phản hồi gần nhất. Lịch này cũng kiểm tra có bản sao lưu thành công trong 8 ngày gần nhất. |
+| `backup-d1.yml` | Hằng tuần, mục tiêu thứ Hai 02:23 giờ Việt Nam (có thể trễ nhiều giờ) | Xuất D1 production, mã hóa bằng `age`, tải bản đã mã hóa lên làm artifact giữ 15 ngày, và khôi phục bản rõ vào một file SQLite tạm để kiểm tra. Lỗi ở bất kỳ bước nào sẽ mở issue. |
+
+Bản sao lưu là artifact đã mã hóa của lần chạy workflow (Actions → lần chạy → Artifacts). Bản xuất chứa dữ liệu cá nhân và băm mật khẩu, nên được mã hóa bằng khóa công khai trước khi tải lên; khóa riêng do chủ repo giữ và không bao giờ lưu trên GitHub. Để đọc bản sao lưu: tạo thư mục một lần (`mkdir backups`), rồi chạy `age -d -i <file khóa riêng> -o backups/backup.sql backup.sql.age`. Không bao giờ được commit. Repo này là public, nên runner tiêu chuẩn không tính vào giới hạn 2 000 phút mỗi tháng. Nếu repo được chuyển lại thành private, GitHub Free giới hạn 2 000 phút mỗi tháng; ba lịch chạy này dùng khoảng 460–710 phút mỗi tháng (quota khoảng 210, health khoảng 240–480 kể cả thử lại, sao lưu khoảng 5 phút mỗi tuần).
+
+Secret và biến dùng: `CF_ANALYTICS_TOKEN` (chỉ đọc analytics và D1, cho việc kiểm tra hạn mức), `CLOUDFLARE_API_TOKEN` (chỉ cho việc xuất) và `CLOUDFLARE_ACCOUNT_ID` (cho việc xuất và kiểm tra hạn mức), và các biến `BACKUP_AGE_RECIPIENT` (khóa công khai) và `HEALTH_URL` (không bắt buộc). `CLOUDFLARE_API_TOKEN` chỉ được truyền cho bước xuất; `CF_ANALYTICS_TOKEN` được truyền cho cả job kiểm tra hạn mức. Chạy thử từng workflow bằng tay: Actions → workflow → **Run workflow**.
+
+## 11. Xử lý sự cố
 
 | Triệu chứng | Nguyên nhân và cách xử lý |
 | :--- | :--- |

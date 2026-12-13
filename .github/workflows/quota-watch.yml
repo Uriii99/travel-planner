@@ -1,0 +1,158 @@
+name: Quota watch
+
+# Cloudflare's free plan stops D1 when the daily limit is spent (errors, no charge), so the
+# owner should hear about it before the family does. Each run reads yesterday's and today's
+# D1 row counts (UTC days, whole account), so a run that starts late still sees the previous
+# day's usage. The issue labelled "ops-alert" stays open while either day is at 50% or more:
+#   - either day ≥ 50% of a daily limit, no open issue → open it (GitHub emails the owner)
+#   - either day ≥ 50%, issue open                     → update its body; comment only when a day reaches a higher level
+#   - both days below 50%, issue open                  → close it with a comment
+# Scheduled runs can start hours late on GitHub, so the run times are a target, not a promise.
+# Limits (Workers Free, D1): 5 000 000 rows read / day, 100 000 rows written / day.
+# Source: GraphQL Analytics API, dataset d1AnalyticsAdaptiveGroups (31 days retained).
+on:
+  schedule:
+    - cron: '30 */4 * * *' # 07:30, 11:30, 15:30, 19:30, 23:30, 03:30 giờ Việt Nam
+    - cron: '50 23 * * *' # 06:50 giờ Việt Nam, ngay trước khi D1 reset lúc 00:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: quota-watch
+  cancel-in-progress: false
+
+jobs:
+  quota:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Read yesterday's and today's D1 usage (UTC)
+        id: usage
+        env:
+          CF_ANALYTICS_TOKEN: ${{ secrets.CF_ANALYTICS_TOKEN }}
+        run: |
+          start=$(date -u -d yesterday +%F)
+          end=$(date -u +%F)
+          query='query ($accountTag: string!, $start: Date!, $end: Date!) { viewer { accounts(filter: { accountTag: $accountTag }) { d1AnalyticsAdaptiveGroups(limit: 100, filter: { date_geq: $start, date_leq: $end }) { sum { rowsRead rowsWritten } dimensions { date } } } } }'
+          body=$(jq -n --arg q "$query" --arg tag "$CF_ACCOUNT_ID" --arg start "$start" --arg end "$end" \
+            '{query: $q, variables: {accountTag: $tag, start: $start, end: $end}}')
+          for attempt in 1 2 3; do
+            status=$(curl -sS --max-time 30 \
+              -o graphql.json -w '%{http_code}' https://api.cloudflare.com/client/v4/graphql \
+              -H "Authorization: Bearer $CF_ANALYTICS_TOKEN" \
+              -H "Content-Type: application/json" \
+              -d "$body") || true
+            status=${status:-000}
+            if [ "$status" = "200" ] && [ "$(jq '.errors | length' graphql.json 2>/dev/null)" = "0" ]; then break; fi
+            echo "Lần thử $attempt: HTTP $status"
+            head -c 500 graphql.json 2>/dev/null || true
+            echo
+            if [ "$attempt" -lt 3 ]; then sleep 20; fi
+          done
+          if [ "$status" != "200" ] || [ "$(jq '.errors | length' graphql.json 2>/dev/null)" != "0" ]; then
+            echo "::error::Cloudflare vẫn lỗi sau 3 lần thử, xem log"
+            exit 1
+          fi
+          if [ "$(jq '.data.viewer.accounts | length' graphql.json)" = "0" ]; then
+            echo "::error::Không thấy tài khoản $CF_ACCOUNT_ID — kiểm tra CLOUDFLARE_ACCOUNT_ID và quyền của CF_ANALYTICS_TOKEN"
+            exit 1
+          fi
+          if [ "$(jq '.data.viewer.accounts[0].d1AnalyticsAdaptiveGroups | length' graphql.json)" = "0" ]; then
+            echo "::error::Cloudflare không trả dữ liệu D1 nào cho tài khoản này (chưa có số liệu hoặc sai tài khoản) — không coi là 0%"
+            exit 1
+          fi
+          jq --arg s "$start" --arg e "$end" '
+            (.data.viewer.accounts[0].d1AnalyticsAdaptiveGroups // []) as $g
+            | [$s, $e] | map(. as $d
+                | [$g[] | select(.dimensions.date == $d) | .sum] as $rows
+                | {date: $d, read: ([$rows[].rowsRead] | add // 0), written: ([$rows[].rowsWritten] | add // 0)}
+                | . + {pct: ([(.read / 5000000 * 100), (.written / 100000 * 100)] | max | floor)}
+                | . + {rank: (if .pct >= 100 then 3 elif .pct >= 80 then 2 elif .pct >= 50 then 1 else 0 end)})' graphql.json > usage.json
+
+      - name: Open, update or close the ops-alert issue
+        run: |
+          label=ops-alert
+          PCT=$(jq '[.[].pct] | max' usage.json)
+          DAY=$(jq -r 'max_by(.pct).date' usage.json)
+          gh label create "$label" --color D93F0B \
+            --description 'Cảnh báo vận hành tự động' 2>/dev/null || true
+          numbers=$(gh issue list --label "$label" --state open --limit 200 --json number,title \
+            -q '.[] | select(.title | contains("Quota D1")) | .number')
+          number=$(echo "$numbers" | head -n1)
+          if [ "$PCT" -ge 50 ]; then
+            top=$(jq '[.[].rank] | max' usage.json)
+            case "$top" in 3) icon="⛔"; lvl="100%";; 2) icon="🔴"; lvl="80%";; *) icon="🟡"; lvl="50%";; esac
+            title="$icon Quota D1: đạt mức $lvl hạn mức miễn phí (ngày $DAY)"
+            marker=$(jq -r '[.[] | "\(.date)=\(.rank)"] | join(" ")' usage.json)
+            body=$(printf '%s\n' \
+              "Một trong hai ngày gần nhất (UTC) đã đạt mức $lvl của hạn mức miễn phí D1. Số liệu chi tiết xem trong Cloudflare dashboard (D1 → Metrics), không đưa lên issue công khai." \
+              "Khi vượt hạn mức miễn phí, D1 trả lỗi đến khi hết ngày (UTC)." \
+              "Issue này đóng khi cả hai ngày đều dưới 50%." \
+              "<!-- quota: $marker -->" \
+              "Xem thêm: [lần chạy]($RUN_URL)")
+            if [ -z "$number" ]; then
+              gh issue create --title "$title" --label "$label" --body "$body"
+            else
+              old_body=$(gh issue view "$number" --json body -q .body)
+              rose_day=""; rose_rank=0
+              for row in $(jq -r '.[] | "\(.date)=\(.rank)"' usage.json); do
+                d=${row%%=*}
+                new=${row#*=}
+                old=$(echo "$old_body" | grep -oE "$d=[0-9]+" | head -n1 | cut -d= -f2)
+                if [ "$new" -gt "${old:-0}" ] && [ "$new" -gt "$rose_rank" ]; then rose_day=$d; rose_rank=$new; fi
+              done
+              if [ -n "$rose_day" ]; then
+                case "$rose_rank" in 3) lvl2="100%";; 2) lvl2="80%";; *) lvl2="50%";; esac
+                gh issue comment "$number" --body "Mức dùng tăng lên $lvl2 (ngày $rose_day) ([lần chạy]($RUN_URL))."
+              fi
+              gh issue edit "$number" --title "$title" --body "$body"
+            fi
+          elif [ -n "$numbers" ]; then
+            for n in $numbers; do
+              gh issue close "$n" --comment "✅ Hôm qua và hôm nay đều dưới 50% hạn mức ([lần chạy]($RUN_URL))."
+            done
+          else
+            echo "Hai ngày gần nhất đều dưới 50% hạn mức, không có issue đang mở."
+          fi
+
+      - name: Close the "quota check failed" issue after a working run
+        if: ${{ success() }}
+        run: |
+          numbers=$(gh issue list --label ops-alert --state open --limit 200 --json number,title \
+            -q '.[] | select(.title | contains("Quota watch không chạy được")) | .number')
+          for n in $numbers; do
+            gh issue close "$n" --comment "✅ Quota watch đã đọc được số liệu trở lại ([lần chạy]($RUN_URL))."
+          done
+
+  alert:
+    needs: quota
+    if: ${{ always() && needs.quota.result != 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Open the ops-alert issue when the quota run did not finish
+        run: |
+          label=ops-alert
+          gh label create "$label" --color D93F0B \
+            --description 'Cảnh báo vận hành tự động' 2>/dev/null || true
+          numbers=$(gh issue list --label "$label" --state open --limit 200 --json number,title \
+            -q '.[] | select(.title | contains("Quota watch không chạy được")) | .number')
+          number=$(echo "$numbers" | head -n1)
+          if [ -z "$number" ]; then
+            gh issue create --title "🔴 Quota watch không chạy được" --label "$label" \
+              --body "Lần chạy Quota watch không hoàn tất (đọc số liệu Cloudflare, cập nhật issue, hoặc hết thời gian), nên chưa biết mức dùng D1. Kiểm tra CF_ANALYTICS_TOKEN (còn hạn, còn quyền), CLOUDFLARE_ACCOUNT_ID, và log. Xem: [lần chạy]($RUN_URL)"
+          else
+            echo "Issue #$number đã mở, không comment lặp lại."
+          fi
