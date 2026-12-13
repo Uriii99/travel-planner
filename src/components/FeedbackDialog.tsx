@@ -277,7 +277,7 @@ export function FeedbackDialog({ onClose, onSent, crash }: Props) {
             aria-expanded={showTech}
             aria-controls={`${id}-tech`}
             onClick={() => setShowTech((v) => !v)}
-            className="mt-1 ml-6 inline-flex min-h-8 items-center gap-1 rounded-chip text-sm font-medium text-brand-700 outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
+            className="mt-1 ml-6 inline-flex min-h-8 items-center gap-1 rounded-chip max-lg:min-h-11 text-sm font-medium text-brand-700 outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
           >
             {showTech ? 'Ẩn' : 'Xem sẽ gửi gì'}
             {showTech ? (

@@ -93,6 +93,14 @@ describe('FeedbackDialog', () => {
     expect(localStorage.getItem(FEEDBACK_DRAFT_KEY)).toBeNull();
   });
 
+  it('touch targets are 44 px below lg: the close button and the "Xem sẽ gửi gì" toggle', () => {
+    openDialog();
+    expect(screen.getByRole('button', { name: 'Đóng' }).className).toContain('max-lg:min-h-11');
+    expect(screen.getByRole('button', { name: /Xem sẽ gửi gì/ }).className).toContain(
+      'max-lg:min-h-11',
+    );
+  });
+
   it('"Báo lỗi" is picked by default and technical details are ticked', () => {
     openDialog();
     expect(screen.getByRole('button', { name: 'Báo lỗi' }).getAttribute('aria-pressed')).toBe(
