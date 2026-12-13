@@ -6,9 +6,10 @@ name: Health watch
 #   - all attempts fail, no open issue → open it (GitHub emails the owner)
 #   - all attempts fail, issue open    → add a short comment
 #   - healthy, issue open              → close it with a comment
-# Every 3 hours, not hourly: a private repo has 2 000 Actions minutes a month (GitHub Free);
-# and every run is billed as at least one full minute. An outage is normally found within 3 hours,
-# but GitHub can start a scheduled run hours late, so this is a target, not a guarantee.
+# Every 3 hours. The repository is public, so its runs use free standard runners; if it is made
+# private again, GitHub Free allows 2,000 Actions minutes a month and each run is billed as at
+# least one full minute, so the cadence keeps usage within that allowance. An outage is normally
+# found within 3 hours, but GitHub can start a scheduled run hours late, so this is a target.
 # It also checks that a weekly backup (backup-d1.yml) succeeded in the last 8 days, because a
 # backup that never starts raises no other alert.
 on:
@@ -91,16 +92,16 @@ jobs:
       - name: Check that a weekly backup succeeded in the last 8 days
         if: ${{ !cancelled() }}
         run: |
-          last=""
+          last=""; latest=""
           ids=$(gh run list --workflow backup-d1.yml --limit 20 --json databaseId -q '.[].databaseId')
           for id in $ids; do
-            last=$(gh api "repos/$GH_REPO/actions/runs/$id/jobs" \
+            done_at=$(gh api "repos/$GH_REPO/actions/runs/$id/jobs" \
               -q '.jobs[] | select(.name == "backup" and .conclusion == "success") | .completed_at')
-            if [ -n "$last" ]; then
+            if [ -n "$done_at" ]; then
+              if [ -z "$latest" ]; then latest=$done_at; fi
               arts=$(gh api "repos/$GH_REPO/actions/runs/$id/artifacts" \
                 -q '.artifacts[] | select(.name | startswith("d1-backup-")) | select(.expired == false) | .id')
-              if [ -n "$arts" ]; then break; fi
-              last=""
+              if [ -n "$arts" ]; then last=$done_at; break; fi
             fi
           done
           label=ops-alert
@@ -108,16 +109,18 @@ jobs:
             -q '.[] | select(.title | contains("Bản sao lưu cũ hơn 8 ngày")) | .number')
           number=$(echo "$numbers" | head -n1)
           stale=no
-          if [ -z "$last" ]; then
+          if [ -n "$last" ]; then
+            if [ "$(date -u -d "$last" +%s)" -lt "$(date -u -d '8 days ago' +%s)" ]; then stale=yes; fi
+          elif [ -n "$latest" ]; then
+            stale=yes
+          else
             created=$(gh api "repos/$GH_REPO/actions/workflows/backup-d1.yml" -q .created_at)
             if [ "$(date -u -d "$created" +%s)" -lt "$(date -u -d '8 days ago' +%s)" ]; then stale=yes; fi
-          elif [ "$(date -u -d "$last" +%s)" -lt "$(date -u -d '8 days ago' +%s)" ]; then
-            stale=yes
           fi
           if [ "$stale" = yes ]; then
             if [ -z "$number" ]; then
               gh issue create --title "🔴 Bản sao lưu cũ hơn 8 ngày" --label "$label" \
-                --body "Không có lần sao lưu D1 nào thành công trong 8 ngày gần nhất (lần thành công cuối: ${last:-chưa có}). Kiểm tra workflow Backup D1 và lịch chạy. Xem: [Backup D1](https://github.com/$GH_REPO/actions/workflows/backup-d1.yml)"
+                --body "Không còn bản sao lưu D1 nào tải được trong 8 ngày gần nhất (lần thành công cuối: ${latest:-chưa có}). Kiểm tra workflow Backup D1 và lịch chạy. Xem: [Backup D1](https://github.com/$GH_REPO/actions/workflows/backup-d1.yml)"
             fi
           elif [ -n "$numbers" ]; then
             for n in $numbers; do

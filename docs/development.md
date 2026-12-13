@@ -252,7 +252,7 @@ Three scheduled workflows run on GitHub Actions. Each kind of problem keeps one 
 
 | Issue title | Opened when | Closed when |
 | :--- | :--- | :--- |
-| 🟡 / 🔴 / ⛔ `Quota D1: …%` | Yesterday or today (UTC) reaches 50% of a free daily limit | Both yesterday and today are below 50% |
+| 🟡 / 🔴 / ⛔ `Quota D1: đạt mức …` | Yesterday or today (UTC) reaches 50% of a free daily limit | Both yesterday and today are below 50% |
 | 🔴 `Quota watch không chạy được` | A quota run does not finish: reading usage, updating the issue, or the time limit | A later run reads usage again |
 | 🔴 `/api/health lỗi` | All three attempts in a run fail | `/api/health` answers ok |
 | 🔴 `Bản sao lưu cũ hơn 8 ngày` | No backup has succeeded in the last 8 days | A backup succeeds |

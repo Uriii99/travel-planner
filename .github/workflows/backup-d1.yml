@@ -78,8 +78,7 @@ jobs:
         timeout-minutes: 5
         run: |
           rm -f restore-test.db
-          sqlite3 restore-test.db < backup.sql > restore.log 2>&1
-          if [ -s restore.log ]; then echo "::error::Nạp bản xuất vào SQLite có lỗi (chi tiết không in ra để tránh lộ dữ liệu)"; exit 1; fi
+          if ! sqlite3 restore-test.db < backup.sql > restore.log 2>&1 || [ -s restore.log ]; then echo "::error::Nạp bản xuất vào SQLite có lỗi (chi tiết không in ra để tránh lộ dữ liệu)"; exit 1; fi
           integrity=$(sqlite3 restore-test.db 'PRAGMA integrity_check;')
           test "$integrity" = "ok" || { echo "::error::integrity_check: $integrity"; exit 1; }
           users=$(sqlite3 restore-test.db 'SELECT COUNT(*) FROM users;')

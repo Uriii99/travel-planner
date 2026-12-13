@@ -73,7 +73,8 @@ jobs:
             | [$s, $e] | map(. as $d
                 | [$g[] | select(.dimensions.date == $d) | .sum] as $rows
                 | {date: $d, read: ([$rows[].rowsRead] | add // 0), written: ([$rows[].rowsWritten] | add // 0)}
-                | . + {pct: ([(.read / 5000000 * 100), (.written / 100000 * 100)] | max | floor)})' graphql.json > usage.json
+                | . + {pct: ([(.read / 5000000 * 100), (.written / 100000 * 100)] | max | floor)}
+                | . + {rank: (if .pct >= 100 then 3 elif .pct >= 80 then 2 elif .pct >= 50 then 1 else 0 end)})' graphql.json > usage.json
           pct=$(jq '[.[].pct] | max' usage.json)
           echo "day=$(jq -r 'max_by(.pct).date' usage.json)" >> "$GITHUB_OUTPUT"
           echo "pct=$pct" >> "$GITHUB_OUTPUT"
@@ -89,13 +90,13 @@ jobs:
           numbers=$(gh issue list --label "$label" --state open --limit 200 --json number,title \
             -q '.[] | select(.title | contains("Quota D1")) | .number')
           number=$(echo "$numbers" | head -n1)
-          rank() { if [ "$1" -ge 100 ]; then echo 3; elif [ "$1" -ge 80 ]; then echo 2; elif [ "$1" -ge 50 ]; then echo 1; else echo 0; fi; }
           if [ "$PCT" -ge 50 ]; then
-            if [ "$PCT" -ge 100 ]; then icon="⛔"; elif [ "$PCT" -ge 80 ]; then icon="🔴"; else icon="🟡"; fi
-            title="$icon Quota D1: ${PCT}% hạn mức miễn phí (ngày $DAY)"
-            marker=$(jq -r '[.[] | "\(.date)=\(.pct)"] | join(" ")' usage.json)
+            top=$(jq '[.[].rank] | max' usage.json)
+            case "$top" in 3) icon="⛔"; lvl="100%";; 2) icon="🔴"; lvl="80%";; *) icon="🟡"; lvl="50%";; esac
+            title="$icon Quota D1: đạt mức $lvl hạn mức miễn phí (ngày $DAY)"
+            marker=$(jq -r '[.[] | "\(.date)=\(.rank)"] | join(" ")' usage.json)
             body=$(printf '%s\n' \
-              "Mức dùng D1 cao nhất trong hai ngày gần nhất (UTC) đã đạt mức cảnh báo. Số liệu chi tiết chỉ có trong log của lần chạy, không đưa lên issue." \
+              "Một trong hai ngày gần nhất (UTC) đã đạt mức $lvl của hạn mức miễn phí D1. Số liệu chi tiết xem trong Cloudflare dashboard (D1 → Metrics), không đưa lên issue công khai." \
               "Khi vượt hạn mức miễn phí, D1 trả lỗi đến khi hết ngày (UTC)." \
               "Issue này đóng khi cả hai ngày đều dưới 50%." \
               "<!-- quota: $marker -->" \
@@ -104,15 +105,16 @@ jobs:
               gh issue create --title "$title" --label "$label" --body "$body"
             else
               old_body=$(gh issue view "$number" --json body -q .body)
-              rose_day=""; rose_pct=-1
-              for row in $(jq -r '.[] | "\(.date)=\(.pct)"' usage.json); do
+              rose_day=""; rose_rank=0
+              for row in $(jq -r '.[] | "\(.date)=\(.rank)"' usage.json); do
                 d=${row%%=*}
                 new=${row#*=}
                 old=$(echo "$old_body" | grep -oE "$d=[0-9]+" | head -n1 | cut -d= -f2)
-                if [ "$(rank "$new")" -gt "$(rank "${old:-0}")" ] && [ "$new" -gt "$rose_pct" ]; then rose_day=$d; rose_pct=$new; fi
+                if [ "$new" -gt "${old:-0}" ] && [ "$new" -gt "$rose_rank" ]; then rose_day=$d; rose_rank=$new; fi
               done
               if [ -n "$rose_day" ]; then
-                gh issue comment "$number" --body "Mức dùng tăng: ${rose_pct}% (ngày $rose_day) ([lần chạy]($RUN_URL))."
+                case "$rose_rank" in 3) lvl2="100%";; 2) lvl2="80%";; *) lvl2="50%";; esac
+                gh issue comment "$number" --body "Mức dùng tăng lên $lvl2 (ngày $rose_day) ([lần chạy]($RUN_URL))."
               fi
               gh issue edit "$number" --title "$title" --body "$body"
             fi
