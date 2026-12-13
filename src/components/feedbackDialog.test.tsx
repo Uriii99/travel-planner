@@ -69,10 +69,26 @@ describe('FeedbackDialog', () => {
         type: 'idea',
         description: 'Muốn chia tiền theo nhóm',
         version: APP_VERSION,
-        tech: expect.objectContaining({ online: true, sync: 'saved' }),
+        tech: expect.objectContaining({ online: true, sync: 'Đã lưu' }),
       }),
     );
     expect(onSent).toHaveBeenCalled();
+  });
+
+  it('sends the errors logged while the dialog was open (read at the moment of sending)', async () => {
+    const call = vi.spyOn(api, 'sendFeedback').mockResolvedValue({ ok: true });
+    openDialog();
+    fireEvent.click(screen.getByRole('button', { name: 'Góp ý' }));
+    act(() => logError(new Error('lỗi xảy ra sau khi mở')));
+    fireEvent.change(field(), { target: { value: 'Muốn chia tiền theo nhóm' } });
+    await act(async () => fireEvent.click(sendBtn()));
+    expect(call).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tech: expect.objectContaining({
+          errors: expect.arrayContaining([expect.stringContaining('lỗi xảy ra sau khi mở')]),
+        }),
+      }),
+    );
     // Sent: the draft is gone.
     expect(localStorage.getItem(FEEDBACK_DRAFT_KEY)).toBeNull();
   });

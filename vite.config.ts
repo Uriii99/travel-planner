@@ -1,3 +1,4 @@
+import { execSync } from 'node:child_process';
 import { cloudflare } from '@cloudflare/vite-plugin';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
@@ -7,12 +8,25 @@ import { VitePWA } from 'vite-plugin-pwa';
 /** Dev server port — also the E2E base URL (playwright.config.ts reads it from here). */
 export const DEV_PORT = 5173;
 
+/** Short commit of the checkout being built ("" outside git): the exact build, where the
+ *  tag only names the release. */
+const gitCommit = (): string => {
+  try {
+    return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] })
+      .toString()
+      .trim();
+  } catch {
+    return '';
+  }
+};
+
 export default defineConfig({
   server: { port: DEV_PORT },
   // Version shown in the UI (src/lib/version.ts): deploy.yml sets RELEASE to the tag it
   // deploys — also when called from release.yml, where GITHUB_REF_NAME would be "main".
   define: {
     'import.meta.env.VITE_APP_VERSION': JSON.stringify(process.env.RELEASE ?? ''),
+    'import.meta.env.VITE_APP_BUILD': JSON.stringify(gitCommit()),
   },
   plugins: [
     react(),

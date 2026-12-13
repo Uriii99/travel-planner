@@ -6,14 +6,25 @@ import {
   Send,
   WifiOff,
 } from 'lucide-react';
-import { useId, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { api, ApiError, isNetworkError } from '../lib/api';
-import { readDraft, techInfo, writeDraft } from '../lib/feedback';
+import {
+  errorsLoggedCount,
+  readDraft,
+  subscribeErrors,
+  techInfo,
+  writeDraft,
+} from '../lib/feedback';
 import { APP_VERSION } from '../lib/version';
 import { useAuth } from '../store/auth';
 import { useSync } from '../store/sync';
-import { INDICATOR_TEXT } from '../store/syncLogic';
-import { FEEDBACK_LIMIT, FEEDBACK_MAX_CHARS, FEEDBACK_WINDOW_MS } from '../types/feedbackSchema';
+import { INDICATOR_TEXT, type SyncIndicator } from '../store/syncLogic';
+import {
+  FEEDBACK_LIMIT,
+  FEEDBACK_MAX_CHARS,
+  FEEDBACK_WINDOW_MS,
+  type FeedbackTech,
+} from '../types/feedbackSchema';
 import { Dialog } from './Dialog';
 import { btnPrimary, btnSecondary, INPUT_CLS, pickerCls } from './ui';
 
@@ -65,6 +76,16 @@ const subscribeOnline = (cb: () => void) => {
 };
 const navigatorOnline = () => navigator.onLine;
 
+/** A newer build is installed and waiting for this tab to reload. */
+async function isWaitingUpdate(): Promise<boolean> {
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    return Boolean(reg?.waiting);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Issue #99 "Góp ý / Báo lỗi": type, description, optional technical details (ticked by
  * default, shown on request), sent to /api/feedback which opens a GitHub issue. The draft
@@ -85,6 +106,10 @@ export function FeedbackDialog({ onClose, onSent, crash }: Props) {
   const browserOnline = useSyncExternalStore(subscribeOnline, navigatorOnline);
   const online = fromCrash ? browserOnline : syncOnline;
   const indicator = useSync((s) => s.indicator);
+  const [pendingUpdate, setPendingUpdate] = useState(false);
+  useEffect(() => {
+    void isWaitingUpdate().then(setPendingUpdate);
+  }, []);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const id = useId();
 
@@ -99,15 +124,25 @@ export function FeedbackDialog({ onClose, onSent, crash }: Props) {
     if (!fromCrash) writeDraft({ type: t, description: d });
   };
 
-  const tech = techInfo(indicator, online);
-  // The crash is sent on its own; do not list it again among the recent errors.
-  if (fromCrash) tech.errors = tech.errors.filter((e) => e !== crash);
+  // Re-read on every render: the sync store, the connection and the error list all re-render
+  // this dialog, so the lines shown are the ones that would be sent.
+  useSyncExternalStore(subscribeErrors, errorsLoggedCount);
+  const techNow = (waiting: boolean, status: SyncIndicator, isOnline: boolean): FeedbackTech => {
+    const t = techInfo(INDICATOR_TEXT[status], isOnline, waiting);
+    // The crash is sent on its own; do not list it again among the recent errors.
+    if (fromCrash) t.errors = t.errors.filter((e) => e !== crash);
+    return t;
+  };
+  const tech = techNow(pendingUpdate, indicator, online);
   const techLines: [string, string][] = [
     ['Phiên bản', APP_VERSION],
+    ['Bản build', tech.build ?? ''],
     ['Trình duyệt', tech.browser],
-    ['Màn hình', `${tech.screen}${tech.installed ? ', PWA đã cài' : ''}`],
+    ['Khung hiển thị', `${tech.screen}${tech.installed ? ', PWA đã cài' : ''}`],
+    ['Màn hình thật', tech.display ?? ''],
     ['Đang mở', tech.route],
-    ['Mạng', `${tech.online ? 'online' : 'offline'} · đồng bộ: ${INDICATOR_TEXT[indicator]}`],
+    ['Mạng', `${tech.online ? 'online' : 'offline'} · đồng bộ: ${tech.sync}`],
+    ['Bản mới đang chờ', tech.pendingUpdate ? 'có' : 'không'],
     // The lines themselves, not just a count: an error message is the one field the app
     // does not write itself, so the user sees exactly what goes.
     ['Lỗi gần đây', [String(tech.errors.length), ...tech.errors].join('\n')],
@@ -122,12 +157,17 @@ export function FeedbackDialog({ onClose, onSent, crash }: Props) {
     setSending(true);
     setSendError(null);
     try {
+      // Read again at the moment of sending: the state may have changed since the dialog opened.
+      const waiting = await isWaitingUpdate();
+      setPendingUpdate(waiting);
+      const live = useSync.getState();
+      const sent = techNow(waiting, live.indicator, fromCrash ? navigatorOnline() : live.online);
       await api.sendFeedback({
         type: fromCrash ? 'bug' : type,
         description,
         version: APP_VERSION,
         ...(fromCrash ? { crash } : {}),
-        ...(withTech ? { tech } : {}),
+        ...(withTech ? { tech: sent } : {}),
       });
       if (!fromCrash) writeDraft(null);
       onSent();

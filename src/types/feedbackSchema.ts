@@ -15,8 +15,16 @@ export const feedbackTechSchema = z.object({
   /** Current path with trip ids masked ("/trip/…"). */
   route: z.string().max(200),
   online: z.boolean(),
-  sync: z.string().max(20),
+  /** Sync status as the user reads it ("Đã lưu", "Offline — …"). */
+  sync: z.string().max(60),
   errors: z.array(z.string().max(300)).max(FEEDBACK_MAX_ERRORS),
+  // Optional: a tab still running the previous build sends reports without these.
+  /** Commit the build came from ("local" outside git). */
+  build: z.string().max(20).optional(),
+  /** Real display size and pixel ratio, e.g. "1920×1080 · 1.25×" (not the window). */
+  display: z.string().max(60).optional(),
+  /** A newer build is installed and waiting for this tab to reload. */
+  pendingUpdate: z.boolean().optional(),
 });
 
 export const feedbackSchema = z
