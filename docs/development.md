@@ -239,7 +239,21 @@ The **Audit watch** workflow runs `npm audit --audit-level=high` every morning a
 - Do not run `npm audit fix --force` when the advice is a major change. It often downgrades a package.
 - The issue closes itself when the audit is clean.
 
-## 10. Troubleshooting
+## 10. Operations watch
+
+Three scheduled workflows run on GitHub Actions. Each keeps one issue labelled `ops-alert` open while a problem lasts, and closes it when the problem is gone. GitHub emails the repository owner when an issue opens.
+
+| Workflow | When | What it checks |
+| :--- | :--- | :--- |
+| `quota-watch.yml` | Daily, 08:30 Vietnam time | D1 rows read and written yesterday, against the Workers Free limits (5 000 000 and 100 000). Opens an issue at 50% and escalates at 80%. |
+| `health-watch.yml` | Hourly | `GET /api/health` must return `{"ok":true}`. Three attempts per run; the issue opens only when all three fail. |
+| `backup-d1.yml` | Weekly, Monday 02:00 Vietnam time | Exports the production D1 database, restores the dump into a scratch SQLite file, and keeps the dump as an artifact for 90 days. |
+
+The backup is an artifact of the workflow run (Actions → the run → Artifacts). It contains personal data, so it stays inside the repository and is never committed. Actions minutes on this private repository are limited to 2 000 a month on GitHub Free; the hourly schedule is set with that in mind.
+
+Secrets used: `CF_ANALYTICS_TOKEN` (read-only analytics and D1, for the quota check), `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (export). Test any workflow by hand with Actions → the workflow → **Run workflow**.
+
+## 11. Troubleshooting
 
 | Symptom | Cause and fix |
 | :--- | :--- |

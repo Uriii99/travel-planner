@@ -1,0 +1,59 @@
+name: Backup D1
+
+# Weekly export of the production D1 database, then a restore test of that very file.
+# The export is kept as a workflow artifact for 90 days (GitHub's default for private repos).
+# The file holds personal data: it stays in the artifact, never in the repository, and the
+# artifact is only visible to people with access to this repository.
+# The restore test loads the dump into a throw-away local SQLite file. It never touches
+# production, and a failed test fails the run so the owner sees it.
+on:
+  schedule:
+    - cron: '0 19 * * 0' # Chủ nhật 19:00 UTC = Thứ Hai 02:00 giờ Việt Nam
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-d1
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+
+      - run: npm ci
+
+      - name: Export production D1
+        run: npx wrangler d1 export travel-planner --remote --output backup.sql
+
+      - name: Restore the dump into a scratch SQLite file
+        run: |
+          test -s backup.sql || { echo "::error::backup.sql trống"; exit 1; }
+          rm -f restore-test.db
+          sqlite3 restore-test.db < backup.sql
+          trips=$(sqlite3 restore-test.db 'SELECT COUNT(*) FROM trips;')
+          migrations=$(sqlite3 restore-test.db 'SELECT COUNT(*) FROM d1_migrations;')
+          echo "Restore OK: $trips chuyến, $migrations migration đã ghi nhận"
+          test "$migrations" -ge 1 || { echo "::error::Không có d1_migrations sau khi khôi phục"; exit 1; }
+
+      - name: Keep the dump as a 90-day artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: d1-backup-${{ github.run_id }}
+          path: backup.sql
+          retention-days: 90
+          if-no-files-found: error

@@ -239,7 +239,21 @@ Workflow **Audit watch** chạy `npm audit --audit-level=high` mỗi sáng 08:00
 - Không chạy `npm audit fix --force` khi gợi ý là đổi major. Lệnh này thường hạ phiên bản gói.
 - Issue tự đóng khi audit sạch.
 
-## 10. Xử lý sự cố
+## 10. Theo dõi vận hành
+
+Có ba workflow chạy theo lịch trên GitHub Actions. Mỗi workflow giữ một issue có nhãn `ops-alert` đang mở khi có sự cố, và đóng khi hết sự cố. GitHub gửi email cho chủ repo khi issue được mở.
+
+| Workflow | Khi nào | Kiểm tra gì |
+| :--- | :--- | :--- |
+| `quota-watch.yml` | Hằng ngày, 08:30 giờ Việt Nam | Số hàng D1 đọc và ghi hôm qua, so với hạn mức gói miễn phí của Workers (5 000 000 và 100 000). Mở issue khi đạt 50%, nâng mức khi đạt 80%. |
+| `health-watch.yml` | Mỗi giờ | `GET /api/health` phải trả về `{"ok":true}`. Mỗi lần chạy thử ba lần; chỉ mở issue khi cả ba lần đều lỗi. |
+| `backup-d1.yml` | Hằng tuần, thứ Hai 02:00 giờ Việt Nam | Xuất D1 production, khôi phục bản xuất vào một file SQLite tạm, và giữ bản xuất làm artifact trong 90 ngày. |
+
+Bản sao lưu là artifact của lần chạy workflow (Actions → lần chạy → Artifacts). Nó chứa dữ liệu cá nhân, nên chỉ nằm trong repo và không bao giờ được commit. Repo này là private, nên GitHub Free giới hạn 2 000 phút Actions mỗi tháng; lịch chạy mỗi giờ được đặt theo giới hạn đó.
+
+Secret dùng: `CF_ANALYTICS_TOKEN` (chỉ đọc analytics và D1, cho việc kiểm tra hạn mức), `CLOUDFLARE_API_TOKEN` và `CLOUDFLARE_ACCOUNT_ID` (cho việc xuất). Chạy thử từng workflow bằng tay: Actions → workflow → **Run workflow**.
+
+## 11. Xử lý sự cố
 
 | Triệu chứng | Nguyên nhân và cách xử lý |
 | :--- | :--- |

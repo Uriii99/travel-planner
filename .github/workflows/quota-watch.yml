@@ -1,0 +1,92 @@
+name: Quota watch
+
+# Cloudflare's free plan stops D1 when the daily limit is spent (errors, no charge), so the
+# owner should hear about it before the family does. Once a day this reads YESTERDAY's
+# (complete, UTC) D1 row counts for the whole account and keeps ONE issue labelled
+# "ops-alert" in sync:
+#   - ≥ 50% of a daily limit, no open issue  → open it (GitHub emails the owner)
+#   - ≥ 50%, issue open                      → update its body + a short comment
+#   - below 50%, issue open                  → close it with a comment
+# Limits (Workers Free, D1): 5 000 000 rows read / day, 100 000 rows written / day.
+# Source: GraphQL Analytics API, dataset d1AnalyticsAdaptiveGroups (31 days retained).
+on:
+  schedule:
+    - cron: '30 1 * * *' # 08:30 giờ Việt Nam
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: quota-watch
+  cancel-in-progress: false
+
+jobs:
+  quota:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CF_ANALYTICS_TOKEN: ${{ secrets.CF_ANALYTICS_TOKEN }}
+      CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      GH_TOKEN: ${{ github.token }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Read yesterday's D1 usage
+        id: usage
+        run: |
+          day=$(date -u -d yesterday +%F)
+          query='query ($accountTag: string!, $day: Date!) { viewer { accounts(filter: { accountTag: $accountTag }) { d1AnalyticsAdaptiveGroups(limit: 10, filter: { date_geq: $day, date_leq: $day }) { sum { rowsRead rowsWritten } } } } }'
+          body=$(jq -n --arg q "$query" --arg tag "$CF_ACCOUNT_ID" --arg day "$day" \
+            '{query: $q, variables: {accountTag: $tag, day: $day}}')
+          curl -fsS --max-time 30 https://api.cloudflare.com/client/v4/graphql \
+            -H "Authorization: Bearer $CF_ANALYTICS_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d "$body" > graphql.json
+          if [ "$(jq '.errors | length' graphql.json)" != "0" ]; then
+            jq '.errors' graphql.json
+            echo "::error::GraphQL trả về lỗi, xem log"
+            exit 1
+          fi
+          read_rows=$(jq '[.data.viewer.accounts[0].d1AnalyticsAdaptiveGroups[]?.sum.rowsRead] | add // 0' graphql.json)
+          write_rows=$(jq '[.data.viewer.accounts[0].d1AnalyticsAdaptiveGroups[]?.sum.rowsWritten] | add // 0' graphql.json)
+          pct=$(jq -n --argjson r "$read_rows" --argjson w "$write_rows" \
+            '[($r / 5000000 * 100), ($w / 100000 * 100)] | max | floor')
+          echo "day=$day" >> "$GITHUB_OUTPUT"
+          echo "read=$read_rows" >> "$GITHUB_OUTPUT"
+          echo "written=$write_rows" >> "$GITHUB_OUTPUT"
+          echo "pct=$pct" >> "$GITHUB_OUTPUT"
+
+      - name: Open, update or close the ops-alert issue
+        env:
+          DAY: ${{ steps.usage.outputs.day }}
+          READ: ${{ steps.usage.outputs.read }}
+          WRITTEN: ${{ steps.usage.outputs.written }}
+          PCT: ${{ steps.usage.outputs.pct }}
+        run: |
+          label=ops-alert
+          gh label create "$label" --color D93F0B \
+            --description 'Cảnh báo vận hành tự động' 2>/dev/null || true
+          number=$(gh issue list --label "$label" --state open \
+            --search "in:title Quota D1" --limit 1 --json number -q '.[0].number')
+          if [ "$PCT" -ge 50 ]; then
+            level=$([ "$PCT" -ge 80 ] && echo "🔴" || echo "🟡")
+            title="$level Quota D1: ${PCT}% hạn mức miễn phí (ngày $DAY)"
+            body=$(printf '%s\n' \
+              "Ngày $DAY (UTC), toàn tài khoản Cloudflare:" "" \
+              "| Chỉ số | Đã dùng | Hạn mức miễn phí |" "| :--- | ---: | ---: |" \
+              "| Hàng đọc | $READ | 5 000 000 |" \
+              "| Hàng ghi | $WRITTEN | 100 000 |" "" \
+              "Khi vượt hạn mức, D1 trả lỗi cho đến hết ngày (UTC) — app ngừng ghi và đọc dữ liệu." \
+              "Xem thêm: [lần chạy]($RUN_URL)")
+            if [ -z "$number" ]; then
+              gh issue create --title "$title" --label "$label" --body "$body"
+            else
+              gh issue edit "$number" --title "$title" --body "$body"
+              gh issue comment "$number" --body "Cập nhật ngày $DAY: ${PCT}% ([lần chạy]($RUN_URL))."
+            fi
+          elif [ -n "$number" ]; then
+            gh issue close "$number" --comment "✅ Ngày $DAY dùng dưới 50% hạn mức ([lần chạy]($RUN_URL))."
+          else
+            echo "Ngày $DAY dưới 50% hạn mức, không có issue đang mở."
+          fi

@@ -1,0 +1,68 @@
+name: Health watch
+
+# Hourly check that the production Worker answers /api/health with {"ok":true}.
+# Retries within the run (a single blip must not open an issue) and keeps ONE issue
+# labelled "ops-alert" in sync:
+#   - all attempts fail, no open issue → open it (GitHub emails the owner)
+#   - all attempts fail, issue open    → add a short comment
+#   - healthy, issue open              → close it with a comment
+# Hourly, not every 15 minutes: a private repo has 2 000 Actions minutes a month (GitHub Free).
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: health-watch
+  cancel-in-progress: false
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      HEALTH_URL: https://app.trip-notebook.workers.dev/api/health
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Call /api/health (3 attempts)
+        id: check
+        run: |
+          for attempt in 1 2 3; do
+            body=$(curl -fsS --max-time 20 "$HEALTH_URL" || true)
+            if [ "$(echo "$body" | jq -r '.ok' 2>/dev/null)" = "true" ]; then
+              echo "healthy=true" >> "$GITHUB_OUTPUT"
+              echo "Attempt $attempt: OK"
+              exit 0
+            fi
+            echo "Attempt $attempt: no healthy answer (body: ${body:-<empty>})"
+            [ "$attempt" -lt 3 ] && sleep 30
+          done
+          echo "healthy=false" >> "$GITHUB_OUTPUT"
+
+      - name: Open, comment on or close the ops-alert issue
+        env:
+          HEALTHY: ${{ steps.check.outputs.healthy }}
+        run: |
+          label=ops-alert
+          gh label create "$label" --color D93F0B \
+            --description 'Cảnh báo vận hành tự động' 2>/dev/null || true
+          number=$(gh issue list --label "$label" --state open \
+            --search "in:title /api/health" --limit 1 --json number -q '.[0].number')
+          stamp=$(date -u '+%Y-%m-%d %H:%M UTC')
+          if [ "$HEALTHY" = "false" ]; then
+            if [ -z "$number" ]; then
+              gh issue create --title "🔴 /api/health không phản hồi" --label "$label" \
+                --body "Lần kiểm tra đầu tiên lỗi lúc $stamp (3 lần thử). URL: $HEALTH_URL. Xem: [lần chạy]($RUN_URL)"
+            else
+              gh issue comment "$number" --body "Vẫn lỗi lúc $stamp ([lần chạy]($RUN_URL))."
+            fi
+          elif [ -n "$number" ]; then
+            gh issue close "$number" --comment "✅ /api/health đã trả về ok lúc $stamp ([lần chạy]($RUN_URL))."
+          else
+            echo "Healthy, no open issue."
+          fi
