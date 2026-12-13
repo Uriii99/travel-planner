@@ -149,7 +149,7 @@ Create the Cloudflare API token under *My Profile → API Tokens* with permissio
 
 **Read-only CI token (`CF_ANALYTICS_TOKEN`)** for the quota check. Create it under *My Profile → API Tokens → Create Token → Create Custom Token* with only *Account → Analytics → Read* and *Account → D1 → Read*, limited to this account, expiry 90 days, no IP filter. Store it with `gh secret set CF_ANALYTICS_TOKEN --repo Uriii99/travel-planner` and paste the value when asked. Never paste it into a chat or a file.
 
-**Backup key pair (`age`)** for the weekly backup. First install age: `winget install FiloSottile.age` on Windows, `brew install age` on macOS, or `sudo apt install age` on Debian/Ubuntu, then open a new terminal. Run the key generation outside the repository folder, for example in your home directory: `age-keygen -o backup-key.txt`. Check that `age-keygen -y backup-key.txt` prints the same `age1…` line you store as the variable. Keep `backup-key.txt` in a password manager or offline storage, never in GitHub or the repo. Store only the public line (`age1…`) as a repository variable: `gh variable set BACKUP_AGE_RECIPIENT --repo Uriii99/travel-planner --body "age1…"`. Without the private key a backup cannot be read. Test decryption once after the first backup run, and again after every key change: run Backup D1 manually, download the artifact and decrypt it on your machine with `age -d -i backup-key.txt`.
+**Backup key pair (`age`)** for the weekly backup. First install age: `winget install FiloSottile.age` on Windows, `brew install age` on macOS, or `sudo apt install age` on Debian/Ubuntu, then open a new terminal. Run the key generation outside the repository folder, for example in your home directory: `age-keygen -o backup-key.txt`. Check that `age-keygen -y backup-key.txt` prints the same `age1…` line you store as the variable. Keep `backup-key.txt` in a password manager or offline storage, never in GitHub or the repo. Store only the public line (`age1…`) as a repository variable: `gh variable set BACKUP_AGE_RECIPIENT --repo Uriii99/travel-planner --body "age1…"`. Without the private key a backup cannot be read. Test decryption once after the first backup run, and again after every key change: run Backup D1 manually, download the artifact and decrypt it on your machine: create the folder once (`mkdir backups`), then run `age -d -i backup-key.txt -o backups/backup.sql backup.sql.age`.
 
 ## 7. Database
 
@@ -252,7 +252,7 @@ Three scheduled workflows run on GitHub Actions. Each kind of problem keeps one 
 
 | Issue title | Opened when | Closed when |
 | :--- | :--- | :--- |
-| 🟡 / 🔴 `Quota D1: …%` | Yesterday or today (UTC) reaches 50% of a free daily limit | Both yesterday and today are below 50% |
+| 🟡 / 🔴 / ⛔ `Quota D1: …%` | Yesterday or today (UTC) reaches 50% of a free daily limit | Both yesterday and today are below 50% |
 | 🔴 `Quota watch không chạy được` | Reading Cloudflare usage fails | A later run reads usage again |
 | 🔴 `/api/health lỗi` | All three attempts in a run fail | `/api/health` answers ok |
 | 🔴 `Bản sao lưu cũ hơn 8 ngày` | No backup has succeeded in the last 8 days | A backup succeeds |

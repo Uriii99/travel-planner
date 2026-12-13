@@ -88,7 +88,8 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           last=""
-          for id in $(gh run list --workflow backup-d1.yml --limit 10 --json databaseId -q '.[].databaseId'); do
+          ids=$(gh run list --workflow backup-d1.yml --created ">=$(date -u -d '8 days ago' +%F)" --limit 100 --json databaseId -q '.[].databaseId')
+          for id in $ids; do
             last=$(gh api "repos/$GH_REPO/actions/runs/$id/jobs" \
               -q '.jobs[] | select(.name == "backup" and .conclusion == "success") | .completed_at')
             if [ -n "$last" ]; then break; fi

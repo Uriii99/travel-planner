@@ -69,7 +69,7 @@ jobs:
       - name: Keep the encrypted dump as a 30-day artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: d1-backup-${{ github.run_id }}
+          name: d1-backup-${{ github.run_id }}-${{ github.run_attempt }}
           path: backup.sql.age
           retention-days: 30
           if-no-files-found: error
@@ -85,7 +85,15 @@ jobs:
           trips=$(sqlite3 restore-test.db 'SELECT COUNT(*) FROM trips;')
           migrations=$(sqlite3 restore-test.db 'SELECT COUNT(*) FROM d1_migrations;')
           echo "Restore OK: $users người dùng, $trips chuyến, $migrations migration"
-          test "$migrations" -ge 1 || { echo "::error::Không có d1_migrations sau khi khôi phục"; exit 1; }
+          expected=$(ls migrations/*.sql | wc -l)
+          test "$migrations" -eq "$expected" || { echo "::error::d1_migrations = $migrations, repo có $expected migration"; exit 1; }
+          rm -f expected.db
+          for f in migrations/*.sql; do sqlite3 expected.db < "$f"; done
+          tables="SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name <> 'd1_migrations' ORDER BY name;"
+          sqlite3 expected.db "$tables" > expected-tables.txt
+          sqlite3 restore-test.db "$tables" > restored-tables.txt
+          diff expected-tables.txt restored-tables.txt || { echo "::error::Danh sách bảng khôi phục không khớp với migration trong repo"; exit 1; }
+          rm -f expected.db expected-tables.txt restored-tables.txt
           test "$users" -ge 1 || { echo "::error::Bảng users trống sau khi khôi phục"; exit 1; }
           test "$trips" -ge 1 || { echo "::error::Bảng trips trống sau khi khôi phục"; exit 1; }
 
@@ -122,8 +130,9 @@ jobs:
           label=ops-alert
           gh label create "$label" --color D93F0B \
             --description 'Cảnh báo vận hành tự động' 2>/dev/null || true
-          number=$(gh issue list --label "$label" --state open --limit 200 --json number,title \
-            -q '.[] | select(.title | contains("Sao lưu D1")) | .number' | head -n1)
+          numbers=$(gh issue list --label "$label" --state open --limit 200 --json number,title \
+            -q '.[] | select(.title | contains("Sao lưu D1")) | .number')
+          number=$(echo "$numbers" | head -n1)
           if [ -z "$number" ]; then
             gh issue create --title "🔴 Sao lưu D1 thất bại" --label "$label" \
               --body "Lần sao lưu tuần này kết thúc với trạng thái \`$RESULT\` (không thành công, bị hủy hoặc hết giờ). Xem: [lần chạy]($RUN_URL)"
