@@ -96,13 +96,25 @@ jobs:
           for id in $ids; do
             last=$(gh api "repos/$GH_REPO/actions/runs/$id/jobs" \
               -q '.jobs[] | select(.name == "backup" and .conclusion == "success") | .completed_at')
-            if [ -n "$last" ]; then break; fi
+            if [ -n "$last" ]; then
+              arts=$(gh api "repos/$GH_REPO/actions/runs/$id/artifacts" \
+                -q '.artifacts[] | select(.name | startswith("d1-backup-")) | select(.expired == false) | .id')
+              if [ -n "$arts" ]; then break; fi
+              last=""
+            fi
           done
           label=ops-alert
           numbers=$(gh issue list --label "$label" --state open --limit 200 --json number,title \
             -q '.[] | select(.title | contains("Bản sao lưu cũ hơn 8 ngày")) | .number')
           number=$(echo "$numbers" | head -n1)
-          if [ -z "$last" ] || [ "$(date -u -d "$last" +%s)" -lt "$(date -u -d '8 days ago' +%s)" ]; then
+          stale=no
+          if [ -z "$last" ]; then
+            created=$(gh api "repos/$GH_REPO/actions/workflows/backup-d1.yml" -q .created_at)
+            if [ "$(date -u -d "$created" +%s)" -lt "$(date -u -d '8 days ago' +%s)" ]; then stale=yes; fi
+          elif [ "$(date -u -d "$last" +%s)" -lt "$(date -u -d '8 days ago' +%s)" ]; then
+            stale=yes
+          fi
+          if [ "$stale" = yes ]; then
             if [ -z "$number" ]; then
               gh issue create --title "🔴 Bản sao lưu cũ hơn 8 ngày" --label "$label" \
                 --body "Không có lần sao lưu D1 nào thành công trong 8 ngày gần nhất (lần thành công cuối: ${last:-chưa có}). Kiểm tra workflow Backup D1 và lịch chạy. Xem: [danh sách lần chạy]($RUN_URL)"

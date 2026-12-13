@@ -5,7 +5,7 @@ name: Quota watch
 # D1 row counts (UTC days, whole account), so a run that starts late still sees the previous
 # day's usage. The issue labelled "ops-alert" stays open while either day is at 50% or more:
 #   - either day ≥ 50% of a daily limit, no open issue → open it (GitHub emails the owner)
-#   - either day ≥ 50%, issue open                     → update its body + a short comment
+#   - either day ≥ 50%, issue open                     → update its body; comment only when a day reaches a higher level
 #   - both days below 50%, issue open                  → close it with a comment
 # Scheduled runs can start hours late on GitHub, so the run times are a target, not a promise.
 # Limits (Workers Free, D1): 5 000 000 rows read / day, 100 000 rows written / day.

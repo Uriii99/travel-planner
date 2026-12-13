@@ -134,7 +134,7 @@ git push origin --delete phase-1
 | `npx wrangler secret put <NAME>` | Production Worker | `npx wrangler secret put SESSION_SECRET` |
 | `GITHUB_FEEDBACK_TOKEN` (Worker secret, optional) | "Góp ý / Báo lỗi" → GitHub issue (issue #99). Fine-grained token: this repo only, Issues read and write, nothing else. Create it from an account with write access to the repo — GitHub silently drops the labels otherwise; check that the first real report carries `User-report`. Unset or rejected: the dialog says feedback is not enabled | Leave unset locally; tests mock GitHub |
 | GitHub → Settings → Secrets → Actions | CI only: deployment, D1 export and quota check | `CLOUDFLARE_API_TOKEN` (deploy and export), `CLOUDFLARE_ACCOUNT_ID` (deploy, export and quota check), `CF_ANALYTICS_TOKEN` (read-only analytics and D1, quota check) |
-| GitHub → Settings → Variables → Actions | CI only: public key for backup encryption (not secret) | `BACKUP_AGE_RECIPIENT` (an `age1…` public key) |
+| GitHub → Settings → Variables → Actions | CI only: public key for backup encryption (not secret) | `BACKUP_AGE_RECIPIENT` (an `age1…` public key), `HEALTH_URL` (optional: the `/api/health` address to watch, set only when it changes) |
 
 Rules:
 
@@ -257,6 +257,7 @@ Three scheduled workflows run on GitHub Actions. Each kind of problem keeps one 
 | 🔴 `/api/health lỗi` | All three attempts in a run fail | `/api/health` answers ok |
 | 🔴 `Bản sao lưu cũ hơn 8 ngày` | No backup has succeeded in the last 8 days | A backup succeeds |
 | 🔴 `Sao lưu D1 thất bại` | A backup run does not succeed | The next backup succeeds |
+| 🔴 `Health watch không chạy được` | A health run does not finish: calling `/api/health`, looking up issues, checking the backup, or the time limit | A later health run finishes cleanly |
 
 The health check URL is the production address. If the Worker or its workers.dev subdomain changes, set the repository variable `HEALTH_URL` (Settings → Secrets and variables → Actions → Variables) to the new `/api/health` address; otherwise the watch keeps checking the old host.
 
@@ -268,7 +269,7 @@ The health check URL is the production address. If the Worker or its workers.dev
 
 The backup is an encrypted artifact of the workflow run (Actions → the run → Artifacts). The dump holds personal data and password hashes, so it is encrypted to a public key before upload; the private key stays with the owner and is never stored on GitHub. To read a backup: create the folder once (`mkdir backups`), then run `age -d -i <private key file> -o backups/backup.sql backup.sql.age`. It is never committed. Actions minutes on this private repository are limited to 2 000 a month on GitHub Free; the three watches use roughly 460–710 of them a month (quota about 210, health about 240–480 with retries, backup about 5 a week).
 
-Secrets and variables used: `CF_ANALYTICS_TOKEN` (read-only analytics and D1, for the quota check), `CLOUDFLARE_API_TOKEN` (export only) and `CLOUDFLARE_ACCOUNT_ID` (export and quota check), and the variable `BACKUP_AGE_RECIPIENT` (public key). The Cloudflare token is passed only to the export step. Test any workflow by hand with Actions → the workflow → **Run workflow**.
+Secrets and variables used: `CF_ANALYTICS_TOKEN` (read-only analytics and D1, for the quota check), `CLOUDFLARE_API_TOKEN` (export only) and `CLOUDFLARE_ACCOUNT_ID` (export and quota check), and the variables `BACKUP_AGE_RECIPIENT` (public key) and `HEALTH_URL` (optional). `CLOUDFLARE_API_TOKEN` is passed only to the export step; `CF_ANALYTICS_TOKEN` is passed to the whole quota job. Test any workflow by hand with Actions → the workflow → **Run workflow**.
 
 ## 11. Troubleshooting
 

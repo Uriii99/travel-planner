@@ -134,7 +134,7 @@ git push origin --delete phase-1
 | `npx wrangler secret put <TÊN>` | Worker production | `npx wrangler secret put SESSION_SECRET` |
 | `GITHUB_FEEDBACK_TOKEN` (secret Worker, không bắt buộc) | "Góp ý / Báo lỗi" → issue GitHub (issue #99). Token fine-grained: chỉ repo này, quyền Issues đọc và ghi, không gì khác. Tạo từ tài khoản có quyền ghi vào repo — nếu không GitHub lặng lẽ bỏ nhãn; kiểm tra báo cáo thật đầu tiên có nhãn `User-report`. Không đặt hoặc bị từ chối: hộp thoại báo tính năng góp ý chưa được bật | Để trống khi chạy cục bộ; test giả lập GitHub |
 | GitHub → Settings → Secrets → Actions | Chỉ CI: deploy, xuất D1 và kiểm tra hạn mức | `CLOUDFLARE_API_TOKEN` (deploy và xuất), `CLOUDFLARE_ACCOUNT_ID` (deploy, xuất và kiểm tra hạn mức), `CF_ANALYTICS_TOKEN` (chỉ đọc analytics và D1, kiểm tra hạn mức) |
-| GitHub → Settings → Variables → Actions | Chỉ CI: khóa công khai mã hóa bản sao lưu (không bí mật) | `BACKUP_AGE_RECIPIENT` (khóa công khai `age1…`) |
+| GitHub → Settings → Variables → Actions | Chỉ CI: khóa công khai mã hóa bản sao lưu (không bí mật) | `BACKUP_AGE_RECIPIENT` (khóa công khai `age1…`), `HEALTH_URL` (không bắt buộc: địa chỉ `/api/health` cần theo dõi, chỉ đặt khi địa chỉ đổi) |
 
 Quy tắc:
 
@@ -257,6 +257,7 @@ Có ba workflow chạy theo lịch trên GitHub Actions. Mỗi loại sự cố 
 | 🔴 `/api/health lỗi` | Cả ba lần thử trong một lần chạy đều lỗi | `/api/health` trả ok |
 | 🔴 `Bản sao lưu cũ hơn 8 ngày` | Không có lần sao lưu thành công trong 8 ngày | Có một lần sao lưu thành công |
 | 🔴 `Sao lưu D1 thất bại` | Một lần sao lưu không thành công | Lần sao lưu kế tiếp thành công |
+| 🔴 `Health watch không chạy được` | Một lần chạy health không hoàn tất: gọi `/api/health`, tra cứu issue, kiểm tra sao lưu, hoặc hết thời gian | Lần chạy health sau hoàn tất |
 
 Địa chỉ kiểm tra health là địa chỉ production. Nếu Worker hoặc subdomain workers.dev đổi, đặt biến repo `HEALTH_URL` (Settings → Secrets and variables → Actions → Variables) thành địa chỉ `/api/health` mới; nếu không, lịch này vẫn kiểm tra địa chỉ cũ.
 
@@ -268,7 +269,7 @@ Có ba workflow chạy theo lịch trên GitHub Actions. Mỗi loại sự cố 
 
 Bản sao lưu là artifact đã mã hóa của lần chạy workflow (Actions → lần chạy → Artifacts). Bản xuất chứa dữ liệu cá nhân và băm mật khẩu, nên được mã hóa bằng khóa công khai trước khi tải lên; khóa riêng do chủ repo giữ và không bao giờ lưu trên GitHub. Để đọc bản sao lưu: tạo thư mục một lần (`mkdir backups`), rồi chạy `age -d -i <file khóa riêng> -o backups/backup.sql backup.sql.age`. Không bao giờ được commit. Repo này là private, nên GitHub Free giới hạn 2 000 phút Actions mỗi tháng; ba lịch chạy này dùng khoảng 460–710 phút mỗi tháng (quota khoảng 210, health khoảng 240–480 kể cả thử lại, sao lưu khoảng 5 phút mỗi tuần).
 
-Secret và biến dùng: `CF_ANALYTICS_TOKEN` (chỉ đọc analytics và D1, cho việc kiểm tra hạn mức), `CLOUDFLARE_API_TOKEN` (chỉ cho việc xuất) và `CLOUDFLARE_ACCOUNT_ID` (cho việc xuất và kiểm tra hạn mức), và biến `BACKUP_AGE_RECIPIENT` (khóa công khai). Token Cloudflare chỉ được truyền cho bước xuất. Chạy thử từng workflow bằng tay: Actions → workflow → **Run workflow**.
+Secret và biến dùng: `CF_ANALYTICS_TOKEN` (chỉ đọc analytics và D1, cho việc kiểm tra hạn mức), `CLOUDFLARE_API_TOKEN` (chỉ cho việc xuất) và `CLOUDFLARE_ACCOUNT_ID` (cho việc xuất và kiểm tra hạn mức), và các biến `BACKUP_AGE_RECIPIENT` (khóa công khai) và `HEALTH_URL` (không bắt buộc). `CLOUDFLARE_API_TOKEN` chỉ được truyền cho bước xuất; `CF_ANALYTICS_TOKEN` được truyền cho cả job kiểm tra hạn mức. Chạy thử từng workflow bằng tay: Actions → workflow → **Run workflow**.
 
 ## 11. Xử lý sự cố
 
