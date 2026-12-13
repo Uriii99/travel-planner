@@ -1,13 +1,13 @@
 name: Quota watch
 
 # Cloudflare's free plan stops D1 when the daily limit is spent (errors, no charge), so the
-# owner should hear about it before the family does. Every 4 hours, and once at 23:50 UTC,
-# this reads the running total of today's D1 row counts (UTC day, whole account) and keeps
-# ONE issue labelled "ops-alert" in sync. D1 resets at 00:00 UTC, so the 23:50 run sees the
-# whole day's usage; only a burst in the final 10 minutes before the reset can go unseen:
-#   - ≥ 50% of a daily limit, no open issue  → open it (GitHub emails the owner)
-#   - ≥ 50%, issue open                      → update its body + a short comment
-#   - below 50%, issue open                  → close it with a comment
+# owner should hear about it before the family does. Each run reads yesterday's and today's
+# D1 row counts (UTC days, whole account), so a run that starts late still sees the previous
+# day's usage. The issue labelled "ops-alert" stays open while either day is at 50% or more:
+#   - either day ≥ 50% of a daily limit, no open issue → open it (GitHub emails the owner)
+#   - either day ≥ 50%, issue open                     → update its body + a short comment
+#   - both days below 50%, issue open                  → close it with a comment
+# Scheduled runs can start hours late on GitHub, so the run times are a target, not a promise.
 # Limits (Workers Free, D1): 5 000 000 rows read / day, 100 000 rows written / day.
 # Source: GraphQL Analytics API, dataset d1AnalyticsAdaptiveGroups (31 days retained).
 on:
@@ -35,13 +35,14 @@ jobs:
       GH_REPO: ${{ github.repository }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
-      - name: Read today's D1 usage so far
+      - name: Read yesterday's and today's D1 usage (UTC)
         id: usage
         run: |
-          day=$(date -u +%F)
-          query='query ($accountTag: string!, $day: Date!) { viewer { accounts(filter: { accountTag: $accountTag }) { d1AnalyticsAdaptiveGroups(limit: 10, filter: { date_geq: $day, date_leq: $day }) { sum { rowsRead rowsWritten } } } } }'
-          body=$(jq -n --arg q "$query" --arg tag "$CF_ACCOUNT_ID" --arg day "$day" \
-            '{query: $q, variables: {accountTag: $tag, day: $day}}')
+          start=$(date -u -d yesterday +%F)
+          end=$(date -u +%F)
+          query='query ($accountTag: string!, $start: Date!, $end: Date!) { viewer { accounts(filter: { accountTag: $accountTag }) { d1AnalyticsAdaptiveGroups(limit: 100, filter: { date_geq: $start, date_leq: $end }) { sum { rowsRead rowsWritten } dimensions { date } } } } }'
+          body=$(jq -n --arg q "$query" --arg tag "$CF_ACCOUNT_ID" --arg start "$start" --arg end "$end" \
+            '{query: $q, variables: {accountTag: $tag, start: $start, end: $end}}')
           status=$(curl -sS --max-time 30 --retry 3 --retry-delay 10 --retry-all-errors \
             -o graphql.json -w '%{http_code}' https://api.cloudflare.com/client/v4/graphql \
             -H "Authorization: Bearer $CF_ANALYTICS_TOKEN" \
@@ -63,13 +64,14 @@ jobs:
             echo "::error::Không thấy tài khoản $CF_ACCOUNT_ID — kiểm tra CLOUDFLARE_ACCOUNT_ID và quyền của CF_ANALYTICS_TOKEN"
             exit 1
           fi
-          read_rows=$(jq '[.data.viewer.accounts[0].d1AnalyticsAdaptiveGroups[]?.sum.rowsRead] | add // 0' graphql.json)
-          write_rows=$(jq '[.data.viewer.accounts[0].d1AnalyticsAdaptiveGroups[]?.sum.rowsWritten] | add // 0' graphql.json)
-          pct=$(jq -n --argjson r "$read_rows" --argjson w "$write_rows" \
-            '[($r / 5000000 * 100), ($w / 100000 * 100)] | max | floor')
-          echo "day=$day" >> "$GITHUB_OUTPUT"
-          echo "read=$read_rows" >> "$GITHUB_OUTPUT"
-          echo "written=$write_rows" >> "$GITHUB_OUTPUT"
+          jq --arg s "$start" --arg e "$end" '
+            (.data.viewer.accounts[0].d1AnalyticsAdaptiveGroups // []) as $g
+            | [$s, $e] | map(. as $d
+                | [$g[] | select(.dimensions.date == $d) | .sum] as $rows
+                | {date: $d, read: ([$rows[].rowsRead] | add // 0), written: ([$rows[].rowsWritten] | add // 0)}
+                | . + {pct: ([(.read / 5000000 * 100), (.written / 100000 * 100)] | max | floor)})' graphql.json > usage.json
+          pct=$(jq '[.[].pct] | max' usage.json)
+          echo "day=$end" >> "$GITHUB_OUTPUT"
           echo "pct=$pct" >> "$GITHUB_OUTPUT"
 
       - name: Open the ops-alert issue when the quota check itself failed
@@ -90,8 +92,6 @@ jobs:
       - name: Open, update or close the ops-alert issue
         env:
           DAY: ${{ steps.usage.outputs.day }}
-          READ: ${{ steps.usage.outputs.read }}
-          WRITTEN: ${{ steps.usage.outputs.written }}
           PCT: ${{ steps.usage.outputs.pct }}
         run: |
           label=ops-alert
@@ -102,23 +102,24 @@ jobs:
           if [ "$PCT" -ge 50 ]; then
             level=$([ "$PCT" -ge 80 ] && echo "🔴" || echo "🟡")
             title="$level Quota D1: ${PCT}% hạn mức miễn phí (ngày $DAY)"
+            rows=$(jq -r '.[] | "| \(.date) (UTC) | \(.read) | \(.written) | \(.pct)% |"' usage.json)
             body=$(printf '%s\n' \
-              "Ngày $DAY (UTC), toàn tài khoản Cloudflare:" "" \
-              "| Chỉ số | Đã dùng | Hạn mức miễn phí |" "| :--- | ---: | ---: |" \
-              "| Hàng đọc | $READ | 5 000 000 |" \
-              "| Hàng ghi | $WRITTEN | 100 000 |" "" \
-              "Khi vượt hạn mức, D1 trả lỗi cho đến hết ngày (UTC) — app ngừng ghi và đọc dữ liệu." \
+              "Mức dùng D1 của hai ngày gần nhất (UTC), toàn tài khoản Cloudflare:" "" \
+              "| Ngày | Hàng đọc | Hàng ghi | Mức dùng |" "| :--- | ---: | ---: | ---: |" \
+              "$rows" "" \
+              "Hạn mức miễn phí: 5 000 000 hàng đọc và 100 000 hàng ghi mỗi ngày (UTC). Khi vượt, D1 trả lỗi đến khi hết ngày — app ngừng ghi và đọc dữ liệu." \
+              "Issue này đóng khi cả hai ngày đều dưới 50%." \
               "Xem thêm: [lần chạy]($RUN_URL)")
             if [ -z "$number" ]; then
               gh issue create --title "$title" --label "$label" --body "$body"
             else
               gh issue edit "$number" --title "$title" --body "$body"
-              gh issue comment "$number" --body "Cập nhật ngày $DAY: ${PCT}% ([lần chạy]($RUN_URL))."
+              gh issue comment "$number" --body "Cập nhật (ngày $DAY): ${PCT}% ([lần chạy]($RUN_URL))."
             fi
           elif [ -n "$number" ]; then
-            gh issue close "$number" --comment "✅ Ngày $DAY dùng dưới 50% hạn mức ([lần chạy]($RUN_URL))."
+            gh issue close "$number" --comment "✅ Hôm qua và hôm nay đều dưới 50% hạn mức ([lần chạy]($RUN_URL))."
           else
-            echo "Ngày $DAY dưới 50% hạn mức, không có issue đang mở."
+            echo "Hai ngày gần nhất đều dưới 50% hạn mức, không có issue đang mở."
           fi
 
       - name: Close the "quota check failed" issue after a working run

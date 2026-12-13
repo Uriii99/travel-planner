@@ -14,7 +14,7 @@ name: Backup D1
 # repository in plaintext, and it is never committed.
 on:
   schedule:
-    - cron: '23 19 * * 0' # Chủ nhật 19:23 UTC = Thứ Hai 02:23 giờ Việt Nam (lệch khỏi phút 00 để tránh giờ đông đúc)
+    - cron: '23 19 * * 0' # Chủ nhật 19:23 UTC = Thứ Hai 02:23 giờ Việt Nam (mục tiêu; GitHub có thể bắt đầu trễ nhiều giờ)
   workflow_dispatch:
 
 permissions:

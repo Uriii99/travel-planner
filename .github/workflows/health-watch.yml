@@ -7,7 +7,8 @@ name: Health watch
 #   - all attempts fail, issue open    → add a short comment
 #   - healthy, issue open              → close it with a comment
 # Every 3 hours, not hourly: a private repo has 2 000 Actions minutes a month (GitHub Free),
-# and every run is billed as at least one full minute. An outage is found within 3 hours.
+# and every run is billed as at least one full minute. An outage is normally found within 3 hours,
+# but GitHub can start a scheduled run hours late, so this is a target, not a guarantee.
 # It also checks that a weekly backup (backup-d1.yml) succeeded in the last 8 days, because a
 # backup that never starts raises no other alert.
 on:
@@ -81,6 +82,7 @@ jobs:
           fi
 
       - name: Check that a weekly backup succeeded in the last 8 days
+        if: ${{ !cancelled() }}
         run: |
           last=$(gh run list --workflow backup-d1.yml --status success --limit 1 --json createdAt -q '.[0].createdAt')
           label=ops-alert
@@ -90,8 +92,6 @@ jobs:
             if [ -z "$number" ]; then
               gh issue create --title "🔴 Bản sao lưu cũ hơn 8 ngày" --label "$label" \
                 --body "Không có lần sao lưu D1 nào thành công trong 8 ngày gần nhất (lần thành công cuối: ${last:-chưa có}). Kiểm tra workflow Backup D1 và lịch chạy. Xem: [danh sách lần chạy]($RUN_URL)"
-            else
-              gh issue comment "$number" --body "Vẫn chưa có bản sao lưu thành công trong 8 ngày ([lần chạy]($RUN_URL))."
             fi
           elif [ -n "$number" ]; then
             gh issue close "$number" --comment "✅ Đã có bản sao lưu D1 thành công gần đây ([lần chạy]($RUN_URL))."

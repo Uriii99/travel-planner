@@ -248,13 +248,21 @@ Workflow **Audit watch** chạy `npm audit --audit-level=high` mỗi sáng 08:00
 
 ## 10. Theo dõi vận hành
 
-Có ba workflow chạy theo lịch trên GitHub Actions. Mỗi workflow giữ một issue có nhãn `ops-alert` đang mở khi có sự cố, và đóng khi hết sự cố. GitHub gửi email cho chủ repo khi issue được mở.
+Có ba workflow chạy theo lịch trên GitHub Actions. Mỗi loại sự cố giữ một issue có nhãn `ops-alert` đang mở khi sự cố còn, và đóng khi sự cố hết. GitHub gửi email cho chủ repo khi issue được mở. Lần chạy theo lịch có thể bắt đầu trễ nhiều giờ trên GitHub, nên các mốc giờ dưới đây là mục tiêu, không phải cam kết. Nếu cần biết ngay khi dịch vụ sập, hãy thêm dịch vụ giám sát bên ngoài (uptime monitor).
+
+| Tiêu đề issue | Mở khi | Đóng khi |
+| :--- | :--- | :--- |
+| 🟡 / 🔴 `Quota D1: …%` | Hôm qua hoặc hôm nay (UTC) đạt 50% hạn mức miễn phí trong ngày | Cả hôm qua và hôm nay đều dưới 50% |
+| 🔴 `Quota watch không chạy được` | Đọc số liệu Cloudflare thất bại | Một lần chạy sau đọc được số liệu |
+| 🔴 `/api/health lỗi` | Cả ba lần thử trong một lần chạy đều lỗi | `/api/health` trả ok |
+| 🔴 `Bản sao lưu cũ hơn 8 ngày` | Không có lần sao lưu thành công trong 8 ngày | Có một lần sao lưu thành công |
+| 🔴 `Sao lưu D1 thất bại` | Một lần sao lưu không thành công | Lần sao lưu kế tiếp thành công |
 
 | Workflow | Khi nào | Kiểm tra gì |
 | :--- | :--- | :--- |
-| `quota-watch.yml` | Mỗi 4 giờ (07:30, 11:30, 15:30, 19:30, 23:30, 03:30 giờ Việt Nam) và lúc 06:50 giờ Việt Nam, ngay trước khi D1 reset | Số hàng D1 đọc và ghi tính đến lúc này trong ngày (UTC), so với hạn mức gói miễn phí của Workers (5 000 000 và 100 000). Mở issue khi đạt 50%, nâng mức khi đạt 80%. |
-| `health-watch.yml` | Mỗi 3 giờ | `GET /api/health` phải trả về `{"ok":true}`. Mỗi lần chạy thử ba lần; chỉ mở issue khi cả ba lần đều lỗi, và ghi lại HTTP status cùng nội dung phản hồi gần nhất. Lịch này cũng kiểm tra có bản sao lưu thành công trong 8 ngày gần nhất. |
-| `backup-d1.yml` | Hằng tuần, thứ Hai 02:23 giờ Việt Nam | Xuất D1 production, mã hóa bằng `age`, tải bản đã mã hóa lên làm artifact giữ 30 ngày, và khôi phục bản rõ vào một file SQLite tạm để kiểm tra. Lỗi ở bất kỳ bước nào sẽ mở issue. |
+| `quota-watch.yml` | Mỗi 4 giờ (07:30, 11:30, 15:30, 19:30, 23:30, 03:30 giờ Việt Nam) và lúc 06:50 giờ Việt Nam (mục tiêu) | Số hàng D1 đọc và ghi hôm qua và hôm nay (UTC), so với hạn mức gói miễn phí của Workers (5 000 000 và 100 000). Mở issue khi đạt 50%, nâng mức khi đạt 80%. |
+| `health-watch.yml` | Mỗi 3 giờ (mục tiêu) | `GET /api/health` phải trả về `{"ok":true}`. Mỗi lần chạy thử ba lần; chỉ mở issue khi cả ba lần đều lỗi, và ghi lại HTTP status cùng nội dung phản hồi gần nhất. Lịch này cũng kiểm tra có bản sao lưu thành công trong 8 ngày gần nhất. |
+| `backup-d1.yml` | Hằng tuần, mục tiêu thứ Hai 02:23 giờ Việt Nam (có thể trễ nhiều giờ) | Xuất D1 production, mã hóa bằng `age`, tải bản đã mã hóa lên làm artifact giữ 30 ngày, và khôi phục bản rõ vào một file SQLite tạm để kiểm tra. Lỗi ở bất kỳ bước nào sẽ mở issue. |
 
 Bản sao lưu là artifact đã mã hóa của lần chạy workflow (Actions → lần chạy → Artifacts). Bản xuất chứa dữ liệu cá nhân và băm mật khẩu, nên được mã hóa bằng khóa công khai trước khi tải lên; khóa riêng do chủ repo giữ và không bao giờ lưu trên GitHub. Để đọc bản sao lưu: tạo thư mục một lần (`mkdir backups`), rồi chạy `age -d -i <file khóa riêng> -o backups/backup.sql backup.sql.age`. Không bao giờ được commit. Repo này là private, nên GitHub Free giới hạn 2 000 phút Actions mỗi tháng; ba lịch chạy này dùng khoảng 460–710 phút mỗi tháng (quota khoảng 210, health khoảng 240–480 kể cả thử lại, sao lưu khoảng 5 phút mỗi tuần).
 

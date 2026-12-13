@@ -248,13 +248,21 @@ The **Audit watch** workflow runs `npm audit --audit-level=high` every morning a
 
 ## 10. Operations watch
 
-Three scheduled workflows run on GitHub Actions. Each keeps one issue labelled `ops-alert` open while a problem lasts, and closes it when the problem is gone. GitHub emails the repository owner when an issue opens.
+Three scheduled workflows run on GitHub Actions. Each kind of problem keeps one issue labelled `ops-alert` open while it lasts, and closes it when it is gone. GitHub emails the repository owner when an issue opens. Scheduled runs can start hours late on GitHub, so the times below are targets, not guarantees. If you need to know at once when the service is down, add an external uptime monitor.
+
+| Issue title | Opened when | Closed when |
+| :--- | :--- | :--- |
+| 🟡 / 🔴 `Quota D1: …%` | Yesterday or today (UTC) reaches 50% of a free daily limit | Both yesterday and today are below 50% |
+| 🔴 `Quota watch không chạy được` | Reading Cloudflare usage fails | A later run reads usage again |
+| 🔴 `/api/health lỗi` | All three attempts in a run fail | `/api/health` answers ok |
+| 🔴 `Bản sao lưu cũ hơn 8 ngày` | No backup has succeeded in the last 8 days | A backup succeeds |
+| 🔴 `Sao lưu D1 thất bại` | A backup run does not succeed | The next backup succeeds |
 
 | Workflow | When | What it checks |
 | :--- | :--- | :--- |
-| `quota-watch.yml` | Every 4 hours (07:30, 11:30, 15:30, 19:30, 23:30, 03:30 Vietnam time) and at 06:50 Vietnam time, just before the reset | D1 rows read and written so far today (UTC), against the Workers Free limits (5 000 000 and 100 000). Opens an issue at 50% and escalates at 80%. |
-| `health-watch.yml` | Every 3 hours | `GET /api/health` must return `{"ok":true}`. Three attempts per run; the issue opens only when all three fail, and records the last HTTP status and body. It also checks that a weekly backup succeeded in the last 8 days. |
-| `backup-d1.yml` | Weekly, Monday 02:23 Vietnam time | Exports the production D1 database, encrypts it with `age`, uploads the encrypted dump as an artifact kept 30 days, and restores the plaintext dump into a scratch SQLite file as a check. Any failure opens an issue. |
+| `quota-watch.yml` | Every 4 hours (07:30, 11:30, 15:30, 19:30, 23:30, 03:30 Vietnam time) and at 06:50 Vietnam time (targets) | D1 rows read and written yesterday and today (UTC), against the Workers Free limits (5 000 000 and 100 000). Opens an issue at 50% and escalates at 80%. |
+| `health-watch.yml` | Every 3 hours (target) | `GET /api/health` must return `{"ok":true}`. Three attempts per run; the issue opens only when all three fail, and records the last HTTP status and body. It also checks that a weekly backup succeeded in the last 8 days. |
+| `backup-d1.yml` | Weekly, target Monday 02:23 Vietnam time (can start hours late) | Exports the production D1 database, encrypts it with `age`, uploads the encrypted dump as an artifact kept 30 days, and restores the plaintext dump into a scratch SQLite file as a check. Any failure opens an issue. |
 
 The backup is an encrypted artifact of the workflow run (Actions → the run → Artifacts). The dump holds personal data and password hashes, so it is encrypted to a public key before upload; the private key stays with the owner and is never stored on GitHub. To read a backup: create the folder once (`mkdir backups`), then run `age -d -i <private key file> -o backups/backup.sql backup.sql.age`. It is never committed. Actions minutes on this private repository are limited to 2 000 a month on GitHub Free; the three watches use roughly 460–710 of them a month (quota about 210, health about 240–480 with retries, backup about 5 a week).
 
