@@ -149,7 +149,7 @@ Create the Cloudflare API token under *My Profile → API Tokens* with permissio
 
 **Read-only CI token (`CF_ANALYTICS_TOKEN`)** for the quota check. Create it under *My Profile → API Tokens → Create Token → Create Custom Token* with only *Account → Analytics → Read* and *Account → D1 → Read*, limited to this account, expiry 90 days, no IP filter. Store it with `gh secret set CF_ANALYTICS_TOKEN --repo Uriii99/travel-planner` and paste the value when asked. Never paste it into a chat or a file.
 
-**Backup key pair (`age`)** for the weekly backup. Run this outside the repository folder, for example in your home directory: `age-keygen -o backup-key.txt`. Keep `backup-key.txt` in a password manager or offline storage, never in GitHub or the repo. Store only the public line (`age1…`) as a repository variable: `gh variable set BACKUP_AGE_RECIPIENT --repo Uriii99/travel-planner --body "age1…"`. Without the private key a backup cannot be read; test decryption once after the first backup run.
+**Backup key pair (`age`)** for the weekly backup. First install age: `winget install FiloSottile.age` on Windows, `brew install age` on macOS, or `sudo apt install age` on Debian/Ubuntu, then open a new terminal. Run the key generation outside the repository folder, for example in your home directory: `age-keygen -o backup-key.txt`. Check that `age-keygen -y backup-key.txt` prints the same `age1…` line you store as the variable. Keep `backup-key.txt` in a password manager or offline storage, never in GitHub or the repo. Store only the public line (`age1…`) as a repository variable: `gh variable set BACKUP_AGE_RECIPIENT --repo Uriii99/travel-planner --body "age1…"`. Without the private key a backup cannot be read. Test decryption once after the first backup run, and again after every key change: run Backup D1 manually, download the artifact and decrypt it on your machine with `age -d -i backup-key.txt`.
 
 ## 7. Database
 
@@ -257,6 +257,8 @@ Three scheduled workflows run on GitHub Actions. Each kind of problem keeps one 
 | 🔴 `/api/health lỗi` | All three attempts in a run fail | `/api/health` answers ok |
 | 🔴 `Bản sao lưu cũ hơn 8 ngày` | No backup has succeeded in the last 8 days | A backup succeeds |
 | 🔴 `Sao lưu D1 thất bại` | A backup run does not succeed | The next backup succeeds |
+
+The health check URL is the production address. If the Worker or its workers.dev subdomain changes, set the repository variable `HEALTH_URL` (Settings → Secrets and variables → Actions → Variables) to the new `/api/health` address; otherwise the watch keeps checking the old host.
 
 | Workflow | When | What it checks |
 | :--- | :--- | :--- |

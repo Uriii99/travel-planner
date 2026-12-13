@@ -63,6 +63,7 @@ jobs:
           AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
         run: |
           test -s backup.sql || { echo "::error::backup.sql trống"; exit 1; }
+          echo "Mã hóa cho khóa công khai: $AGE_RECIPIENT"
           age -r "$AGE_RECIPIENT" -o backup.sql.age backup.sql
 
       - name: Keep the encrypted dump as a 30-day artifact
@@ -109,11 +110,11 @@ jobs:
       - name: Close the ops-alert issue after a clean backup
         if: ${{ needs.backup.result == 'success' }}
         run: |
-          number=$(gh issue list --label ops-alert --state open \
-            --search "in:title Sao lưu D1" --limit 1 --json number -q '.[0].number')
-          if [ -n "$number" ]; then
-            gh issue close "$number" --comment "✅ Sao lưu D1 thành công ([lần chạy]($RUN_URL))."
-          fi
+          numbers=$(gh issue list --label ops-alert --state open --limit 200 --json number,title \
+            -q '.[] | select(.title | contains("Sao lưu D1")) | .number')
+          for n in $numbers; do
+            gh issue close "$n" --comment "✅ Sao lưu D1 thành công ([lần chạy]($RUN_URL))."
+          done
 
       - name: Open or comment on the ops-alert issue when the backup did not succeed
         if: ${{ needs.backup.result != 'success' }}
@@ -121,8 +122,8 @@ jobs:
           label=ops-alert
           gh label create "$label" --color D93F0B \
             --description 'Cảnh báo vận hành tự động' 2>/dev/null || true
-          number=$(gh issue list --label "$label" --state open \
-            --search "in:title Sao lưu D1" --limit 1 --json number -q '.[0].number')
+          number=$(gh issue list --label "$label" --state open --limit 200 --json number,title \
+            -q '.[] | select(.title | contains("Sao lưu D1")) | .number' | head -n1)
           if [ -z "$number" ]; then
             gh issue create --title "🔴 Sao lưu D1 thất bại" --label "$label" \
               --body "Lần sao lưu tuần này kết thúc với trạng thái \`$RESULT\` (không thành công, bị hủy hoặc hết giờ). Xem: [lần chạy]($RUN_URL)"

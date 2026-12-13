@@ -71,7 +71,7 @@ jobs:
                 | {date: $d, read: ([$rows[].rowsRead] | add // 0), written: ([$rows[].rowsWritten] | add // 0)}
                 | . + {pct: ([(.read / 5000000 * 100), (.written / 100000 * 100)] | max | floor)})' graphql.json > usage.json
           pct=$(jq '[.[].pct] | max' usage.json)
-          echo "day=$end" >> "$GITHUB_OUTPUT"
+          echo "day=$(jq -r 'max_by(.pct).date' usage.json)" >> "$GITHUB_OUTPUT"
           echo "pct=$pct" >> "$GITHUB_OUTPUT"
 
       - name: Open the ops-alert issue when the quota check itself failed
@@ -80,13 +80,11 @@ jobs:
           label=ops-alert
           gh label create "$label" --color D93F0B \
             --description 'Cảnh báo vận hành tự động' 2>/dev/null || true
-          number=$(gh issue list --label "$label" --state open \
-            --search "in:title Quota watch không chạy được" --limit 1 --json number -q '.[0].number')
+          number=$(gh issue list --label "$label" --state open --limit 200 --json number,title \
+            -q '.[] | select(.title | contains("Quota watch không chạy được")) | .number' | head -n1)
           if [ -z "$number" ]; then
             gh issue create --title "🔴 Quota watch không chạy được" --label "$label" \
               --body "Bước đọc số liệu Cloudflare lỗi, nên chưa biết mức dùng D1. Kiểm tra CF_ANALYTICS_TOKEN (còn hạn, còn quyền), CLOUDFLARE_ACCOUNT_ID, và log. Xem: [lần chạy]($RUN_URL)"
-          else
-            gh issue comment "$number" --body "Vẫn không đọc được số liệu: [lần chạy]($RUN_URL)."
           fi
 
       - name: Open, update or close the ops-alert issue
@@ -97,8 +95,9 @@ jobs:
           label=ops-alert
           gh label create "$label" --color D93F0B \
             --description 'Cảnh báo vận hành tự động' 2>/dev/null || true
-          number=$(gh issue list --label "$label" --state open \
-            --search "in:title Quota D1" --limit 1 --json number -q '.[0].number')
+          numbers=$(gh issue list --label "$label" --state open --limit 200 --json number,title \
+            -q '.[] | select(.title | contains("Quota D1")) | .number')
+          number=$(echo "$numbers" | head -n1)
           if [ "$PCT" -ge 50 ]; then
             level=$([ "$PCT" -ge 80 ] && echo "🔴" || echo "🟡")
             title="$level Quota D1: ${PCT}% hạn mức miễn phí (ngày $DAY)"
@@ -113,11 +112,19 @@ jobs:
             if [ -z "$number" ]; then
               gh issue create --title "$title" --label "$label" --body "$body"
             else
+              old_title=$(gh issue view "$number" --json title -q .title)
               gh issue edit "$number" --title "$title" --body "$body"
-              gh issue comment "$number" --body "Cập nhật (ngày $DAY): ${PCT}% ([lần chạy]($RUN_URL))."
+              old_level=${old_title%% *}
+              old_day=${old_title##*ngày }
+              old_day=${old_day%)}
+              if [ "$old_level" != "$level" ] || [ "$old_day" != "$DAY" ]; then
+                gh issue comment "$number" --body "Mức cao nhất đổi: ${PCT}% (ngày $DAY) ([lần chạy]($RUN_URL))."
+              fi
             fi
-          elif [ -n "$number" ]; then
-            gh issue close "$number" --comment "✅ Hôm qua và hôm nay đều dưới 50% hạn mức ([lần chạy]($RUN_URL))."
+          elif [ -n "$numbers" ]; then
+            for n in $numbers; do
+              gh issue close "$n" --comment "✅ Hôm qua và hôm nay đều dưới 50% hạn mức ([lần chạy]($RUN_URL))."
+            done
           else
             echo "Hai ngày gần nhất đều dưới 50% hạn mức, không có issue đang mở."
           fi
@@ -125,8 +132,8 @@ jobs:
       - name: Close the "quota check failed" issue after a working run
         if: ${{ success() }}
         run: |
-          number=$(gh issue list --label ops-alert --state open \
-            --search "in:title Quota watch không chạy được" --limit 1 --json number -q '.[0].number')
-          if [ -n "$number" ]; then
-            gh issue close "$number" --comment "✅ Quota watch đã đọc được số liệu trở lại ([lần chạy]($RUN_URL))."
-          fi
+          numbers=$(gh issue list --label ops-alert --state open --limit 200 --json number,title \
+            -q '.[] | select(.title | contains("Quota watch không chạy được")) | .number')
+          for n in $numbers; do
+            gh issue close "$n" --comment "✅ Quota watch đã đọc được số liệu trở lại ([lần chạy]($RUN_URL))."
+          done

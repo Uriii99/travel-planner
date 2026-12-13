@@ -32,7 +32,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      HEALTH_URL: https://app.trip-notebook.workers.dev/api/health
+      HEALTH_URL: ${{ vars.HEALTH_URL || 'https://app.trip-notebook.workers.dev/api/health' }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       - name: Call /api/health (3 attempts)
@@ -63,8 +63,9 @@ jobs:
           label=ops-alert
           gh label create "$label" --color D93F0B \
             --description 'Cảnh báo vận hành tự động' 2>/dev/null || true
-          number=$(gh issue list --label "$label" --state open \
-            --search "in:title /api/health" --limit 1 --json number -q '.[0].number')
+          numbers=$(gh issue list --label "$label" --state open --limit 200 --json number,title \
+            -q '.[] | select(.title | contains("/api/health")) | .number')
+          number=$(echo "$numbers" | head -n1)
           stamp=$(date -u '+%Y-%m-%d %H:%M UTC')
           safe=$(printf '%s' "$BODY" | tr -d '`~')
           quoted=$(printf '```\n%s\n```' "$safe")
@@ -75,8 +76,10 @@ jobs:
             else
               gh issue comment "$number" --body "Vẫn lỗi lúc $stamp: HTTP $STATUS. Phản hồi:"$'\n\n'"$quoted"$'\n\n'"([lần chạy]($RUN_URL))."
             fi
-          elif [ -n "$number" ]; then
-            gh issue close "$number" --comment "✅ /api/health đã trả về ok lúc $stamp ([lần chạy]($RUN_URL))."
+          elif [ -n "$numbers" ]; then
+            for n in $numbers; do
+              gh issue close "$n" --comment "✅ /api/health đã trả về ok lúc $stamp ([lần chạy]($RUN_URL))."
+            done
           else
             echo "Healthy, no open issue."
           fi
@@ -84,15 +87,23 @@ jobs:
       - name: Check that a weekly backup succeeded in the last 8 days
         if: ${{ !cancelled() }}
         run: |
-          last=$(gh run list --workflow backup-d1.yml --status success --limit 1 --json createdAt -q '.[0].createdAt')
+          last=""
+          for id in $(gh run list --workflow backup-d1.yml --limit 10 --json databaseId -q '.[].databaseId'); do
+            last=$(gh api "repos/$GH_REPO/actions/runs/$id/jobs" \
+              -q '.jobs[] | select(.name == "backup" and .conclusion == "success") | .completed_at')
+            if [ -n "$last" ]; then break; fi
+          done
           label=ops-alert
-          number=$(gh issue list --label "$label" --state open \
-            --search "in:title Bản sao lưu cũ hơn 8 ngày" --limit 1 --json number -q '.[0].number')
+          numbers=$(gh issue list --label "$label" --state open --limit 200 --json number,title \
+            -q '.[] | select(.title | contains("Bản sao lưu cũ hơn 8 ngày")) | .number')
+          number=$(echo "$numbers" | head -n1)
           if [ -z "$last" ] || [ "$(date -u -d "$last" +%s)" -lt "$(date -u -d '8 days ago' +%s)" ]; then
             if [ -z "$number" ]; then
               gh issue create --title "🔴 Bản sao lưu cũ hơn 8 ngày" --label "$label" \
                 --body "Không có lần sao lưu D1 nào thành công trong 8 ngày gần nhất (lần thành công cuối: ${last:-chưa có}). Kiểm tra workflow Backup D1 và lịch chạy. Xem: [danh sách lần chạy]($RUN_URL)"
             fi
-          elif [ -n "$number" ]; then
-            gh issue close "$number" --comment "✅ Đã có bản sao lưu D1 thành công gần đây ([lần chạy]($RUN_URL))."
+          elif [ -n "$numbers" ]; then
+            for n in $numbers; do
+              gh issue close "$n" --comment "✅ Đã có bản sao lưu D1 thành công gần đây ([lần chạy]($RUN_URL))."
+            done
           fi

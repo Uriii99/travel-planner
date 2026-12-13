@@ -149,7 +149,7 @@ Tạo API token Cloudflare tại *My Profile → API Tokens*, với quyền Work
 
 **Token chỉ đọc cho CI (`CF_ANALYTICS_TOKEN`)** để kiểm tra hạn mức. Tạo tại *My Profile → API Tokens → Create Token → Create Custom Token* chỉ với *Account → Analytics → Read* và *Account → D1 → Read*, giới hạn trong tài khoản này, hết hạn sau 90 ngày, không lọc IP. Lưu bằng `gh secret set CF_ANALYTICS_TOKEN --repo Uriii99/travel-planner` rồi dán giá trị khi được hỏi. Không bao giờ dán vào chat hay file.
 
-**Cặp khóa `age`** cho sao lưu hằng tuần. Chạy lệnh này ngoài thư mục repo, ví dụ trong thư mục home: `age-keygen -o backup-key.txt`. Giữ `backup-key.txt` trong trình quản lý mật khẩu hoặc lưu trữ ngoại tuyến, không bao giờ để trên GitHub hay trong repo. Chỉ lưu dòng khóa công khai (`age1…`) làm biến của repo: `gh variable set BACKUP_AGE_RECIPIENT --repo Uriii99/travel-planner --body "age1…"`. Không có khóa riêng thì không đọc được bản sao lưu; hãy thử giải mã một lần sau lần sao lưu đầu tiên.
+**Cặp khóa `age`** cho sao lưu hằng tuần. Trước hết cài age: `winget install FiloSottile.age` trên Windows, `brew install age` trên macOS, hoặc `sudo apt install age` trên Debian/Ubuntu, rồi mở terminal mới. Chạy lệnh tạo khóa ngoài thư mục repo, ví dụ trong thư mục home: `age-keygen -o backup-key.txt`. Kiểm tra `age-keygen -y backup-key.txt` in ra đúng dòng `age1…` bạn sẽ lưu làm biến. Giữ `backup-key.txt` trong trình quản lý mật khẩu hoặc lưu trữ ngoại tuyến, không bao giờ để trên GitHub hay trong repo. Chỉ lưu dòng khóa công khai (`age1…`) làm biến của repo: `gh variable set BACKUP_AGE_RECIPIENT --repo Uriii99/travel-planner --body "age1…"`. Không có khóa riêng thì không đọc được bản sao lưu. Thử giải mã một lần sau lần sao lưu đầu tiên, và lặp lại sau mỗi lần đổi khóa: chạy Backup D1 thủ công, tải artifact về và giải mã trên máy bằng `age -d -i backup-key.txt`.
 
 ## 7. Cơ sở dữ liệu
 
@@ -257,6 +257,8 @@ Có ba workflow chạy theo lịch trên GitHub Actions. Mỗi loại sự cố 
 | 🔴 `/api/health lỗi` | Cả ba lần thử trong một lần chạy đều lỗi | `/api/health` trả ok |
 | 🔴 `Bản sao lưu cũ hơn 8 ngày` | Không có lần sao lưu thành công trong 8 ngày | Có một lần sao lưu thành công |
 | 🔴 `Sao lưu D1 thất bại` | Một lần sao lưu không thành công | Lần sao lưu kế tiếp thành công |
+
+Địa chỉ kiểm tra health là địa chỉ production. Nếu Worker hoặc subdomain workers.dev đổi, đặt biến repo `HEALTH_URL` (Settings → Secrets and variables → Actions → Variables) thành địa chỉ `/api/health` mới; nếu không, lịch này vẫn kiểm tra địa chỉ cũ.
 
 | Workflow | Khi nào | Kiểm tra gì |
 | :--- | :--- | :--- |
