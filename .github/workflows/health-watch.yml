@@ -6,7 +6,7 @@ name: Health watch
 #   - all attempts fail, no open issue → open it (GitHub emails the owner)
 #   - all attempts fail, issue open    → add a short comment
 #   - healthy, issue open              → close it with a comment
-# Every 3 hours, not hourly: a private repo has 2 000 Actions minutes a month (GitHub Free),
+# Every 3 hours, not hourly: a private repo has 2 000 Actions minutes a month (GitHub Free);
 # and every run is billed as at least one full minute. An outage is normally found within 3 hours,
 # but GitHub can start a scheduled run hours late, so this is a target, not a guarantee.
 # It also checks that a weekly backup (backup-d1.yml) succeeded in the last 8 days, because a

@@ -94,12 +94,9 @@ jobs:
             if [ "$PCT" -ge 100 ]; then icon="⛔"; elif [ "$PCT" -ge 80 ]; then icon="🔴"; else icon="🟡"; fi
             title="$icon Quota D1: ${PCT}% hạn mức miễn phí (ngày $DAY)"
             marker=$(jq -r '[.[] | "\(.date)=\(.pct)"] | join(" ")' usage.json)
-            rows=$(jq -r '.[] | "| \(.date) (UTC) | \(.read) | \(.written) | \(.pct)% |"' usage.json)
             body=$(printf '%s\n' \
-              "Mức dùng D1 của hai ngày gần nhất (UTC), toàn tài khoản Cloudflare:" "" \
-              "| Ngày | Hàng đọc | Hàng ghi | Mức dùng |" "| :--- | ---: | ---: | ---: |" \
-              "$rows" "" \
-              "Hạn mức miễn phí: 5 000 000 hàng đọc và 100 000 hàng ghi mỗi ngày (UTC). Khi vượt, D1 trả lỗi đến khi hết ngày — app ngừng ghi và đọc dữ liệu." \
+              "Mức dùng D1 cao nhất trong hai ngày gần nhất (UTC) đã đạt mức cảnh báo. Số liệu chi tiết chỉ có trong log của lần chạy, không đưa lên issue." \
+              "Khi vượt hạn mức miễn phí, D1 trả lỗi đến khi hết ngày (UTC)." \
               "Issue này đóng khi cả hai ngày đều dưới 50%." \
               "<!-- quota: $marker -->" \
               "Xem thêm: [lần chạy]($RUN_URL)")
