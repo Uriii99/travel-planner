@@ -27,6 +27,21 @@ function fenced(text: string): string {
   return `${fence}text\n${text}\n${fence}`;
 }
 
+/** dd/mm/yyyy hh:mm in Vietnam time: reports are read in Hanoi, the UTC stamp stays beside it. */
+function vietnamTime(now: Date): string {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(now);
+  const at = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  return `${at('day')}/${at('month')}/${at('year')} ${at('hour')}:${at('minute')}`;
+}
+
 export function feedbackIssue(
   f: Feedback,
   username: string,
@@ -39,7 +54,7 @@ export function feedbackIssue(
     '## Mô tả',
     description ? fenced(description) : '_(không có mô tả)_',
     '## Người gửi',
-    fenced(`${username} · ${now.toISOString()} · ${f.version}`),
+    fenced(`${username} · ${f.version} · ${vietnamTime(now)} (giờ VN) · ${now.toISOString()}`),
   ];
   if (f.crash) parts.push('## Lỗi vừa gặp', fenced(f.crash));
   if (f.tech) {
@@ -48,10 +63,13 @@ export function feedbackIssue(
       '## Thông tin kỹ thuật',
       fenced(
         [
+          `Bản build: ${t.build ?? 'không rõ (báo cáo từ bản cũ)'}`,
           `Trình duyệt: ${t.browser}`,
-          `Màn hình: ${t.screen}${t.installed ? ' · PWA đã cài' : ''}`,
+          `Khung hiển thị: ${t.screen}${t.installed ? ' · PWA đã cài' : ''}`,
+          `Màn hình thật: ${t.display ?? 'không rõ'}`,
           `Đang mở: ${t.route}`,
           `Mạng: ${t.online ? 'online' : 'offline'} · đồng bộ: ${t.sync}`,
+          `Bản mới đang chờ: ${t.pendingUpdate === undefined ? 'không rõ' : t.pendingUpdate ? 'có' : 'không'}`,
           `Lỗi gần đây (${t.errors.length}):`,
           ...t.errors.map((e) => `- ${e}`),
         ].join('\n'),

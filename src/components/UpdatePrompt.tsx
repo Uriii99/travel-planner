@@ -1,9 +1,11 @@
 import { RefreshCw } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { reloadPage } from '../lib/reload';
+import { matchRoute, usePathname } from '../lib/router';
 import { Z } from '../lib/z';
 import { useSync } from '../store/sync';
+import { useToast } from '../store/toast';
 import { Button } from './Button';
 
 /** How often a long-open PWA asks the server for a newer sw.js (browsers alone check
@@ -14,6 +16,8 @@ const CHECK_EVERY_MS = 30 * 60 * 1000;
  *  login screen. Check again when the app comes back to the foreground or back online,
  *  at most once per this gap. */
 const MIN_CHECK_GAP_MS = 5 * 60 * 1000;
+/** A check that could not reach the server (#101) is retried once after this long. */
+const RETRY_MS = 15_000;
 /** "Tải lại" normally reloads when the new worker takes control. If that never happens
  *  (another tab already activated it, or the browser dropped the waiting worker), reload
  *  anyway after this long instead of spinning forever (review PR #23). */
@@ -25,14 +29,20 @@ const INSTALL_WAIT_MS = 20_000;
 // One set of checks per page, even if registration runs twice (StrictMode in dev).
 let checkTimer: ReturnType<typeof setInterval> | undefined;
 let lastCheck = 0;
+let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
-/** Ask for a newer sw.js unless offline or checked within MIN_CHECK_GAP_MS. */
-function checkForUpdate(registration: ServiceWorkerRegistration, force = false) {
+/** Ask for a newer sw.js unless offline or checked within MIN_CHECK_GAP_MS. A check that
+ *  fails to reach the server does not count and is retried once (#101). */
+function checkForUpdate(registration: ServiceWorkerRegistration, force = false, isRetry = false) {
   if (!navigator.onLine) return;
   const now = Date.now();
   if (!force && now - lastCheck < MIN_CHECK_GAP_MS) return;
   lastCheck = now;
-  void registration.update().catch(() => {});
+  void registration.update().catch(() => {
+    lastCheck = 0;
+    clearTimeout(retryTimer);
+    if (!isRetry) retryTimer = setTimeout(() => checkForUpdate(registration, true, true), RETRY_MS);
+  });
 }
 
 /**
@@ -60,7 +70,7 @@ export function UpdatePrompt() {
       registration.current = reg;
       if (!reg || checkTimer) return;
       // Registering came with a navigation, which already checked.
-      lastCheck = Date.now();
+      lastCheck = navigator.onLine ? Date.now() : 0;
       checkTimer = setInterval(() => checkForUpdate(reg, true), CHECK_EVERY_MS);
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') checkForUpdate(reg);
@@ -69,6 +79,15 @@ export function UpdatePrompt() {
     },
   });
 
+  // On the trip screen the speed-dial + sits at the right edge (x 292–348 at 360 px): keep the
+  // bar clear of it with a right margin of 84 px there.
+  const onTrip = matchRoute(usePathname()).name === 'trip';
+  const showing = needRefresh || mustUpdate;
+  // Toasts at the bottom edge lift above this bar while it is up (they would cover it).
+  useEffect(() => {
+    useToast.setState({ updateBar: showing });
+    return () => useToast.setState({ updateBar: false });
+  }, [showing]);
   if (!needRefresh && !mustUpdate) return null;
   /** True once the update is under way (a reload follows); false when no newer build is
    *  ready — reloading then would load this same build from the service worker cache. */
@@ -115,7 +134,7 @@ export function UpdatePrompt() {
       role="status"
       aria-label={mustUpdate ? 'Cần cập nhật để đồng bộ' : 'Có bản mới'}
       style={{ zIndex: Z.updatePrompt }}
-      className={`fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] mx-auto flex max-w-md items-center gap-2 rounded-card border px-3 py-2 shadow-lg lg:bottom-6 ${mustUpdate ? 'border-amber-300 bg-amber-50' : 'border-brand-200 bg-white'}`}
+      className={`fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] mx-auto flex max-w-md items-center gap-2 rounded-card border px-3 py-2 shadow-lg lg:bottom-6 ${onTrip ? 'right-[5.25rem] lg:right-3' : ''} ${mustUpdate ? 'border-amber-300 bg-amber-50' : 'border-brand-200 bg-white'}`}
     >
       <RefreshCw
         size={18}

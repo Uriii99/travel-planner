@@ -93,7 +93,7 @@ export function Dialog({ open, onClose, title, children, size = 'sm:max-w-md', t
             <button
               type="button"
               onClick={onClose}
-              className="rounded-chip p-1.5 text-slate-500 hover:bg-slate-100"
+              className="inline-flex items-center justify-center rounded-chip p-1.5 text-slate-500 hover:bg-slate-100 max-lg:min-h-11 max-lg:min-w-11"
               aria-label="Đóng"
             >
               <X size={18} />

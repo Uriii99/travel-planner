@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { reloadPage } from '../lib/reload';
 import { useSync } from '../store/sync';
+import { useToast } from '../store/toast';
 import { Z } from '../lib/z';
 import { UpdatePrompt } from './UpdatePrompt';
 
@@ -229,5 +230,104 @@ describe('<UpdatePrompt> when the server refuses this build (#74)', () => {
     } finally {
       sw.registration = saved;
     }
+  });
+});
+
+// Issue #102: while the bar is up, toasts at the bottom edge must know to lift above it.
+describe('<UpdatePrompt> tells the toasts when its bar is on screen (#102)', () => {
+  it('sets updateBar while the bar shows and clears it on "Để sau"', () => {
+    sw.initialNeedRefresh = true;
+    render(<UpdatePrompt />);
+    expect(useToast.getState().updateBar).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Để sau' }));
+    expect(useToast.getState().updateBar).toBe(false);
+  });
+
+  it('on the trip screen the bar keeps a right margin clear of the speed-dial +', () => {
+    window.history.pushState({}, '', '/trip/abc');
+    try {
+      sw.initialNeedRefresh = true;
+      render(<UpdatePrompt />);
+      expect(screen.getByRole('status', { name: 'Có bản mới' }).className).toContain(
+        'right-[5.25rem]',
+      );
+    } finally {
+      window.history.pushState({}, '', '/');
+    }
+  });
+
+  it('on the trips list the bar keeps its full width', () => {
+    sw.initialNeedRefresh = true;
+    render(<UpdatePrompt />);
+    expect(screen.getByRole('status', { name: 'Có bản mới' }).className).not.toContain(
+      'right-[5.25rem]',
+    );
+  });
+});
+
+// Issue #101: a phone that opens offline and comes back online must be asked at once; a
+// check that could not reach the server must not block the next one (retried once).
+describe('<UpdatePrompt> when the first check could not reach the server (#101)', () => {
+  const setOnline = (online: boolean) =>
+    Object.defineProperty(navigator, 'onLine', { value: online, configurable: true });
+  const visible = () => {
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+  const flush = () => act(async () => {});
+
+  afterEach(() => setOnline(true));
+
+  it('a check made while offline does not count: the first online event asks at once', async () => {
+    vi.useFakeTimers();
+    setOnline(false);
+    sw.registration = { update: vi.fn(async () => {}) };
+    vi.resetModules();
+    const { UpdatePrompt: Fresh } = await import('./UpdatePrompt');
+    render(<Fresh />);
+    setOnline(true);
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+    });
+    expect(sw.registration.update).toHaveBeenCalledTimes(1);
+  });
+
+  it('a check that fails to reach the server is retried once after 15 s', async () => {
+    vi.useFakeTimers();
+    sw.registration = {
+      update: vi
+        .fn<() => Promise<void>>()
+        .mockRejectedValueOnce(new Error('network'))
+        .mockResolvedValue(undefined),
+    };
+    vi.resetModules();
+    const { UpdatePrompt: Fresh } = await import('./UpdatePrompt');
+    render(<Fresh />);
+    act(() => vi.advanceTimersByTime(5 * 60 * 1000));
+    act(visible);
+    await flush();
+    expect(sw.registration.update).toHaveBeenCalledTimes(1);
+    act(() => vi.advanceTimersByTime(15_000));
+    expect(sw.registration.update).toHaveBeenCalledTimes(2);
+  });
+
+  it('a retry that fails too is not retried again; the regular 30-min check still runs', async () => {
+    vi.useFakeTimers();
+    sw.registration = {
+      update: vi.fn<() => Promise<void>>().mockRejectedValue(new Error('network')),
+    };
+    vi.resetModules();
+    const { UpdatePrompt: Fresh } = await import('./UpdatePrompt');
+    render(<Fresh />);
+    act(() => vi.advanceTimersByTime(5 * 60 * 1000));
+    act(visible);
+    await flush();
+    act(() => vi.advanceTimersByTime(15_000));
+    await flush();
+    expect(sw.registration.update).toHaveBeenCalledTimes(2);
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(sw.registration.update).toHaveBeenCalledTimes(2);
+    act(() => vi.advanceTimersByTime(30 * 60 * 1000));
+    expect(sw.registration.update).toHaveBeenCalledTimes(3);
   });
 });

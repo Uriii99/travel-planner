@@ -10,3 +10,6 @@ export function formatVersion(raw: string | undefined): string {
 }
 
 export const APP_VERSION = formatVersion(import.meta.env.VITE_APP_VERSION);
+
+/** Short commit this build came from; "local" outside a git checkout (dev, some tests). */
+export const APP_BUILD: string = import.meta.env.VITE_APP_BUILD || 'local';

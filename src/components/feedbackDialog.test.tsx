@@ -69,12 +69,79 @@ describe('FeedbackDialog', () => {
         type: 'idea',
         description: 'Muốn chia tiền theo nhóm',
         version: APP_VERSION,
-        tech: expect.objectContaining({ online: true, sync: 'saved' }),
+        tech: expect.objectContaining({ online: true, sync: 'Đã lưu' }),
       }),
     );
     expect(onSent).toHaveBeenCalled();
     // Sent: the draft is gone.
     expect(localStorage.getItem(FEEDBACK_DRAFT_KEY)).toBeNull();
+  });
+
+  it('sends the errors logged while the dialog was open (read at the moment of sending)', async () => {
+    const call = vi.spyOn(api, 'sendFeedback').mockResolvedValue({ ok: true });
+    openDialog();
+    fireEvent.click(screen.getByRole('button', { name: 'Góp ý' }));
+    act(() => logError(new Error('lỗi xảy ra sau khi mở')));
+    fireEvent.change(field(), { target: { value: 'Muốn chia tiền theo nhóm' } });
+    await act(async () => fireEvent.click(sendBtn()));
+    expect(call).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tech: expect.objectContaining({
+          errors: expect.arrayContaining([expect.stringContaining('lỗi xảy ra sau khi mở')]),
+        }),
+      }),
+    );
+  });
+
+  it('touch targets are 44 px below lg: the close button and the "Xem sẽ gửi gì" toggle', () => {
+    openDialog();
+    expect(screen.getByRole('button', { name: 'Đóng' }).className).toContain('max-lg:min-h-11');
+    expect(screen.getByRole('button', { name: /Xem sẽ gửi gì/ }).className).toContain(
+      'max-lg:min-h-11',
+    );
+  });
+
+  it('a newer build waiting for this tab is reported as pendingUpdate: true', async () => {
+    Object.defineProperty(navigator, 'serviceWorker', {
+      value: { getRegistration: () => Promise.resolve({ waiting: {} }) },
+      configurable: true,
+    });
+    try {
+      const call = vi.spyOn(api, 'sendFeedback').mockResolvedValue({ ok: true });
+      openDialog();
+      fireEvent.click(screen.getByRole('button', { name: 'Góp ý' }));
+      fireEvent.change(field(), { target: { value: 'Muốn chia tiền theo nhóm' } });
+      await act(async () => fireEvent.click(sendBtn()));
+      expect(call).toHaveBeenCalledWith(
+        expect.objectContaining({ tech: expect.objectContaining({ pendingUpdate: true }) }),
+      );
+    } finally {
+      Reflect.deleteProperty(navigator, 'serviceWorker');
+    }
+  });
+
+  it('a service worker that never answers does not hold the send up: after 1 s it counts as "no"', async () => {
+    vi.useFakeTimers();
+    Object.defineProperty(navigator, 'serviceWorker', {
+      value: { getRegistration: () => new Promise(() => {}) },
+      configurable: true,
+    });
+    try {
+      const call = vi.spyOn(api, 'sendFeedback').mockResolvedValue({ ok: true });
+      openDialog();
+      fireEvent.click(screen.getByRole('button', { name: 'Góp ý' }));
+      fireEvent.change(field(), { target: { value: 'Muốn chia tiền theo nhóm' } });
+      await act(async () => {
+        fireEvent.click(sendBtn());
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+      expect(call).toHaveBeenCalledWith(
+        expect.objectContaining({ tech: expect.objectContaining({ pendingUpdate: false }) }),
+      );
+    } finally {
+      vi.useRealTimers();
+      Reflect.deleteProperty(navigator, 'serviceWorker');
+    }
   });
 
   it('"Báo lỗi" is picked by default and technical details are ticked', () => {

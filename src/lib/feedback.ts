@@ -2,6 +2,7 @@ import { FEEDBACK_MAX_ERRORS, type FeedbackTech } from '../types/feedbackSchema'
 import { isStandalone } from './standalone';
 import { matchRoute } from './router';
 import { localDataWiped, storageKey } from './userKey';
+import { APP_BUILD } from './version';
 
 /**
  * Issue #99, "Góp ý / Báo lỗi": what a report may carry besides the user's own words.
@@ -65,10 +66,23 @@ export function errorLine(err: unknown): string {
   }
 }
 
+// An open dialog re-renders when a new error lands, so what it shows and sends is current.
+let errorsLogged = 0;
+const errorListeners = new Set<() => void>();
+export const subscribeErrors = (listen: () => void) => {
+  errorListeners.add(listen);
+  return () => {
+    errorListeners.delete(listen);
+  };
+};
+export const errorsLoggedCount = (): number => errorsLogged;
+
 /** Keep the last FEEDBACK_MAX_ERRORS client errors, newest last. */
 export function logError(err: unknown): void {
   recent.push(errorLine(err));
   if (recent.length > FEEDBACK_MAX_ERRORS) recent.splice(0, recent.length - FEEDBACK_MAX_ERRORS);
+  errorsLogged += 1;
+  errorListeners.forEach((listen) => listen());
 }
 
 export const recentErrors = (): string[] => [...recent];
@@ -88,14 +102,19 @@ export function maskRoute(pathname: string): string {
   return '(trang không tồn tại)';
 }
 
-export function techInfo(sync: string, online: boolean): FeedbackTech {
+/** `sync` is the status text the user reads; `screen` is the window (what the page can
+ *  lay out in), `display` the physical screen. */
+export function techInfo(sync: string, online: boolean, pendingUpdate: boolean): FeedbackTech {
   return {
     browser: navigator.userAgent.slice(0, 300),
     screen: `${window.innerWidth}×${window.innerHeight}`,
+    display: `${screen.width}×${screen.height} · ${window.devicePixelRatio}×`,
+    build: APP_BUILD,
     installed: isStandalone(),
     route: maskRoute(location.pathname).slice(0, 200),
     online,
     sync,
+    pendingUpdate,
     errors: recentErrors(),
   };
 }

@@ -115,7 +115,8 @@ No text is smaller than 12 px. Inputs use 16 px on phones, so iOS does not zoom 
 | `Button` | Everywhere | Variants primary, secondary, ghost, danger. Loading state shows a spinner, keeps its width, sets `aria-busy` and ignores a second press. Default `type="button"` |
 | `Chip` | Categories, statuses, filters | Tints of the colour tokens. Always has text. Filter chips use `aria-pressed` |
 | `EmptyState` | Empty lists | Icon, one sentence, one or two buttons. See §7 |
-| `Toast` | After actions | One at a time, bottom of the screen, `role="status"`, hides after 5 seconds. Can carry one "Hoàn tác" action. Layers: `Z.toast` |
+| `Toast` | After actions | One at a time, `role="status"`, hides after 5 seconds. Can carry one "Hoàn tác" action; its buttons are at least 44 px. On the trip screen it sits above the tab bar and the + button; elsewhere at the bottom edge. While the update bar is shown it lifts above it (also on desktop). Layers: `Z.toast` |
+| `UpdateBar` | A new version is ready, or the server refuses this build | Bar at the bottom: "Có bản mới." with "Để sau" and "Tải lại", or amber "Cần cập nhật để đồng bộ" with "Cập nhật" (data stays on the device and is not sent). On the trip screen it keeps a right margin clear of the + button. Checks for a new version every 30 min and when the app returns (at most every 5 min); a check that cannot reach the server is retried once after 15 s. Layers: `Z.updatePrompt` |
 | `Sheet` | Mobile choices and edits | Dialog anchored to the bottom with a drag handle. Drag the handle past 80 px to close; the close button is always present |
 | `Dialog` | Forms and confirmations | Native `<dialog>`, focus trapped, returns focus on close, always has a label |
 | `DateInput` | Every date | Always `dd/mm/yyyy` with the weekday |

@@ -36,10 +36,13 @@ const report = {
   tech: {
     browser: 'Mozilla/5.0 (Linux; Android 15)',
     screen: '360×780',
+    display: '1080×2400 · 2.625×',
+    build: 'a1b2c3d',
     installed: true,
     route: '/trip/…',
     online: true,
-    sync: 'saved',
+    sync: 'Đã lưu',
+    pendingUpdate: false,
     errors: ['TypeError: x is undefined · at itineraryXlsx'],
   },
 };
@@ -83,8 +86,31 @@ describe('POST /api/feedback', () => {
     expect(issue.labels).toEqual([FEEDBACK_LABEL, 'bug']);
     expect(issue.body).toContain('alice');
     expect(issue.body).toContain('v0.9.4');
-    expect(issue.body).toContain('Màn hình: 360×780 · PWA đã cài');
+    expect(issue.body).toContain('Bản build: a1b2c3d');
+    expect(issue.body).toContain('Khung hiển thị: 360×780 · PWA đã cài');
+    expect(issue.body).toContain('Màn hình thật: 1080×2400 · 2.625×');
+    expect(issue.body).toContain('Bản mới đang chờ: không');
+    expect(issue.body).toContain('đồng bộ: Đã lưu');
+    expect(issue.body).toMatch(/\d{2}\/\d{2}\/\d{4} \d{2}:\d{2} \(giờ VN\)/);
     expect(issue.body).toContain('- TypeError: x is undefined · at itineraryXlsx');
+  });
+
+  it('a report from a tab on an older build says what it does not know, and a waiting build', async () => {
+    const e = env();
+    const cookie = await signedIn(e);
+    const fetchMock = githubOk();
+    await send(e, cookie, {
+      ...report,
+      tech: { ...report.tech, build: undefined, display: undefined, pendingUpdate: undefined },
+    });
+    const old = JSON.parse(fetchMock.mock.calls[0]![1]!.body as string) as { body: string };
+    expect(old.body).toContain('Bản build: không rõ (báo cáo từ bản cũ)');
+    expect(old.body).toContain('Màn hình thật: không rõ');
+    expect(old.body).toContain('Bản mới đang chờ: không rõ');
+    fetchMock.mockClear();
+    await send(e, cookie, { ...report, tech: { ...report.tech, pendingUpdate: true } });
+    const waiting = JSON.parse(fetchMock.mock.calls[0]![1]!.body as string) as { body: string };
+    expect(waiting.body).toContain('Bản mới đang chờ: có');
   });
 
   it('a suggestion gets only the report label', async () => {

@@ -100,7 +100,7 @@ export default function App() {
         <NotFound message="Không tìm thấy trang này." />
       )}
       <SyncBadge />
-      <Toaster />
+      <Toaster atEdge={route.name !== 'trip'} />
       <VersionStamp />
     </>
   );

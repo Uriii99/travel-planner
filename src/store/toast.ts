@@ -18,10 +18,16 @@ type ToastState = {
   /** A screen with its own docked bar at the bottom (Hành lý's add bar) asks the toast to
    *  sit above it on desktop instead of on top of it (B8). */
   raised: boolean;
+  /** The "Có bản mới" bar is on screen: a toast at the bottom edge lifts above it (#102). */
+  updateBar: boolean;
 };
 
 /** One toast at a time: a newer message replaces the older one (no stacking on a phone). */
-export const useToast = create<ToastState>()(() => ({ toast: null, raised: false }));
+export const useToast = create<ToastState>()(() => ({
+  toast: null,
+  raised: false,
+  updateBar: false,
+}));
 
 /** While mounted (call from an effect), toasts sit above the screen's docked bottom bar. */
 export function raiseToasts(): () => void {
