@@ -112,3 +112,37 @@ jobs:
               gh issue close "$n" --comment "✅ Đã có bản sao lưu D1 thành công gần đây ([lần chạy]($RUN_URL))."
             done
           fi
+
+      - name: Close the "health run did not finish" issue after a clean run
+        if: ${{ success() }}
+        run: |
+          numbers=$(gh issue list --label ops-alert --state open --limit 200 --json number,title \
+            -q '.[] | select(.title | contains("Health watch không chạy được")) | .number')
+          for n in $numbers; do
+            gh issue close "$n" --comment "✅ Health watch đã chạy xong ([lần chạy]($RUN_URL))."
+          done
+
+  alert:
+    needs: health
+    if: ${{ always() && needs.health.result != 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Open the ops-alert issue when the health run did not finish
+        run: |
+          label=ops-alert
+          gh label create "$label" --color D93F0B \
+            --description 'Cảnh báo vận hành tự động' 2>/dev/null || true
+          numbers=$(gh issue list --label "$label" --state open --limit 200 --json number,title \
+            -q '.[] | select(.title | contains("Health watch không chạy được")) | .number')
+          number=$(echo "$numbers" | head -n1)
+          if [ -z "$number" ]; then
+            gh issue create --title "🔴 Health watch không chạy được" --label "$label" \
+              --body "Lần chạy Health watch không hoàn tất (gọi /api/health, tra cứu issue, kiểm tra bản sao lưu, hoặc hết thời gian), nên chưa biết tình trạng dịch vụ. Kiểm tra log. Xem: [lần chạy]($RUN_URL)"
+          else
+            echo "Issue #$number đã mở, không comment lặp lại."
+          fi

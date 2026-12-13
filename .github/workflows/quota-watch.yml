@@ -43,21 +43,21 @@ jobs:
           query='query ($accountTag: string!, $start: Date!, $end: Date!) { viewer { accounts(filter: { accountTag: $accountTag }) { d1AnalyticsAdaptiveGroups(limit: 100, filter: { date_geq: $start, date_leq: $end }) { sum { rowsRead rowsWritten } dimensions { date } } } } }'
           body=$(jq -n --arg q "$query" --arg tag "$CF_ACCOUNT_ID" --arg start "$start" --arg end "$end" \
             '{query: $q, variables: {accountTag: $tag, start: $start, end: $end}}')
-          status=$(curl -sS --max-time 30 --retry 3 --retry-delay 10 --retry-all-errors \
-            -o graphql.json -w '%{http_code}' https://api.cloudflare.com/client/v4/graphql \
-            -H "Authorization: Bearer $CF_ANALYTICS_TOKEN" \
-            -H "Content-Type: application/json" \
-            -d "$body") || true
-          status=${status:-000}
-          if [ "$status" != "200" ]; then
-            echo "::error::Cloudflare trả HTTP $status"
+          for attempt in 1 2 3; do
+            status=$(curl -sS --max-time 30 \
+              -o graphql.json -w '%{http_code}' https://api.cloudflare.com/client/v4/graphql \
+              -H "Authorization: Bearer $CF_ANALYTICS_TOKEN" \
+              -H "Content-Type: application/json" \
+              -d "$body") || true
+            status=${status:-000}
+            if [ "$status" = "200" ] && [ "$(jq '.errors | length' graphql.json 2>/dev/null)" = "0" ]; then break; fi
+            echo "Lần thử $attempt: HTTP $status"
             head -c 500 graphql.json 2>/dev/null || true
             echo
-            exit 1
-          fi
-          if [ "$(jq '.errors | length' graphql.json)" != "0" ]; then
-            jq '.errors' graphql.json
-            echo "::error::GraphQL trả về lỗi, xem log"
+            if [ "$attempt" -lt 3 ]; then sleep 20; fi
+          done
+          if [ "$status" != "200" ] || [ "$(jq '.errors | length' graphql.json 2>/dev/null)" != "0" ]; then
+            echo "::error::Cloudflare vẫn lỗi sau 3 lần thử, xem log"
             exit 1
           fi
           if [ "$(jq '.data.viewer.accounts | length' graphql.json)" = "0" ]; then
@@ -146,7 +146,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
-      - name: Open or comment on the ops-alert issue when the quota run did not finish
+      - name: Open the ops-alert issue when the quota run did not finish
         run: |
           label=ops-alert
           gh label create "$label" --color D93F0B \
@@ -157,4 +157,6 @@ jobs:
           if [ -z "$number" ]; then
             gh issue create --title "🔴 Quota watch không chạy được" --label "$label" \
               --body "Lần chạy Quota watch không hoàn tất (đọc số liệu Cloudflare, cập nhật issue, hoặc hết thời gian), nên chưa biết mức dùng D1. Kiểm tra CF_ANALYTICS_TOKEN (còn hạn, còn quyền), CLOUDFLARE_ACCOUNT_ID, và log. Xem: [lần chạy]($RUN_URL)"
+          else
+            echo "Issue #$number đã mở, không comment lặp lại."
           fi

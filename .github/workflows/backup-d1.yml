@@ -94,7 +94,11 @@ jobs:
           sqlite3 expected.db "$objects" > expected-objects.txt
           sqlite3 restore-test.db "$objects" > restored-objects.txt
           diff expected-objects.txt restored-objects.txt || { echo "::error::Bảng hoặc index khôi phục không khớp với migration đã áp dụng"; exit 1; }
-          rm -f expected.db expected-objects.txt restored-objects.txt
+          columns='SELECT m.name, p.name, p.type, p."notnull", quote(p.dflt_value), p.pk FROM sqlite_master m, pragma_table_info(m.name) p WHERE m.type='"'"'table'"'"' AND m.name NOT LIKE '"'"'sqlite_%'"'"' AND m.name NOT LIKE '"'"'_cf_%'"'"' AND m.name <> '"'"'d1_migrations'"'"' ORDER BY m.name, p.cid;'
+          sqlite3 expected.db "$columns" > expected-columns.txt
+          sqlite3 restore-test.db "$columns" > restored-columns.txt
+          diff expected-columns.txt restored-columns.txt || { echo "::error::Cột của bảng khôi phục không khớp với migration đã áp dụng"; exit 1; }
+          rm -f expected.db expected-objects.txt restored-objects.txt expected-columns.txt restored-columns.txt
           test "$users" -ge 1 || { echo "::error::Bảng users trống sau khi khôi phục"; exit 1; }
           test "$trips" -ge 1 || { echo "::error::Bảng trips trống sau khi khôi phục"; exit 1; }
 

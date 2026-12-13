@@ -133,7 +133,7 @@ git push origin --delete phase-1
 | `.dev.vars` (git bỏ qua) | Phát triển cục bộ | `SESSION_SECRET=…` |
 | `npx wrangler secret put <TÊN>` | Worker production | `npx wrangler secret put SESSION_SECRET` |
 | `GITHUB_FEEDBACK_TOKEN` (secret Worker, không bắt buộc) | "Góp ý / Báo lỗi" → issue GitHub (issue #99). Token fine-grained: chỉ repo này, quyền Issues đọc và ghi, không gì khác. Tạo từ tài khoản có quyền ghi vào repo — nếu không GitHub lặng lẽ bỏ nhãn; kiểm tra báo cáo thật đầu tiên có nhãn `User-report`. Không đặt hoặc bị từ chối: hộp thoại báo tính năng góp ý chưa được bật | Để trống khi chạy cục bộ; test giả lập GitHub |
-| GitHub → Settings → Secrets → Actions | Chỉ CI: deploy, xuất D1 và kiểm tra hạn mức | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` (deploy và xuất), `CF_ANALYTICS_TOKEN` (chỉ đọc analytics và D1, kiểm tra hạn mức) |
+| GitHub → Settings → Secrets → Actions | Chỉ CI: deploy, xuất D1 và kiểm tra hạn mức | `CLOUDFLARE_API_TOKEN` (deploy và xuất), `CLOUDFLARE_ACCOUNT_ID` (deploy, xuất và kiểm tra hạn mức), `CF_ANALYTICS_TOKEN` (chỉ đọc analytics và D1, kiểm tra hạn mức) |
 | GitHub → Settings → Variables → Actions | Chỉ CI: khóa công khai mã hóa bản sao lưu (không bí mật) | `BACKUP_AGE_RECIPIENT` (khóa công khai `age1…`) |
 
 Quy tắc:
@@ -149,7 +149,7 @@ Tạo API token Cloudflare tại *My Profile → API Tokens*, với quyền Work
 
 **Token chỉ đọc cho CI (`CF_ANALYTICS_TOKEN`)** để kiểm tra hạn mức. Tạo tại *My Profile → API Tokens → Create Token → Create Custom Token* chỉ với *Account → Analytics → Read* và *Account → D1 → Read*, giới hạn trong tài khoản này, hết hạn sau 90 ngày, không lọc IP. Lưu bằng `gh secret set CF_ANALYTICS_TOKEN --repo Uriii99/travel-planner` rồi dán giá trị khi được hỏi. Không bao giờ dán vào chat hay file.
 
-**Cặp khóa `age`** cho sao lưu hằng tuần. Trước hết cài age: `winget install FiloSottile.age` trên Windows, `brew install age` trên macOS, hoặc `sudo apt install age` trên Debian/Ubuntu, rồi mở terminal mới. Chạy lệnh tạo khóa ngoài thư mục repo, ví dụ trong thư mục home: `age-keygen -o backup-key.txt`. Kiểm tra `age-keygen -y backup-key.txt` in ra đúng dòng `age1…` bạn sẽ lưu làm biến. Giữ `backup-key.txt` trong trình quản lý mật khẩu hoặc lưu trữ ngoại tuyến, không bao giờ để trên GitHub hay trong repo. Chỉ lưu dòng khóa công khai (`age1…`) làm biến của repo: `gh variable set BACKUP_AGE_RECIPIENT --repo Uriii99/travel-planner --body "age1…"`. Không có khóa riêng thì không đọc được bản sao lưu. Thử giải mã một lần sau lần sao lưu đầu tiên, và lặp lại sau mỗi lần đổi khóa: chạy Backup D1 thủ công, tải artifact về và giải mã trên máy: tạo thư mục một lần (`mkdir backups`), rồi chạy `age -d -i backup-key.txt -o backups/backup.sql backup.sql.age`.
+**Cặp khóa `age`** cho sao lưu hằng tuần. Trước hết cài age: `winget install FiloSottile.age` trên Windows, `brew install age` trên macOS, hoặc `sudo apt install age` trên Debian/Ubuntu, rồi mở terminal mới. Chạy lệnh tạo khóa ngoài thư mục repo, ví dụ trong thư mục home: `age-keygen -o backup-key.txt`. Kiểm tra `age-keygen -y backup-key.txt` in ra đúng dòng `age1…` bạn sẽ lưu làm biến. Giữ `backup-key.txt` trong trình quản lý mật khẩu hoặc lưu trữ ngoại tuyến, không bao giờ để trên GitHub hay trong repo. Chỉ lưu dòng khóa công khai (`age1…`) làm biến của repo: `gh variable set BACKUP_AGE_RECIPIENT --repo Uriii99/travel-planner --body "age1…"`. Không có khóa riêng thì không đọc được bản sao lưu. Thử giải mã một lần sau lần sao lưu đầu tiên, và lặp lại sau mỗi lần đổi khóa: chạy Backup D1 thủ công, tải artifact về và giải mã trên máy: tạo thư mục một lần (`mkdir backups`), rồi chạy `age -d -i <đường dẫn tới backup-key.txt> -o backups/backup.sql backup.sql.age`, dùng đường dẫn nơi bạn lưu khóa (không sao chép khóa vào repo).
 
 ## 7. Cơ sở dữ liệu
 
@@ -268,7 +268,7 @@ Có ba workflow chạy theo lịch trên GitHub Actions. Mỗi loại sự cố 
 
 Bản sao lưu là artifact đã mã hóa của lần chạy workflow (Actions → lần chạy → Artifacts). Bản xuất chứa dữ liệu cá nhân và băm mật khẩu, nên được mã hóa bằng khóa công khai trước khi tải lên; khóa riêng do chủ repo giữ và không bao giờ lưu trên GitHub. Để đọc bản sao lưu: tạo thư mục một lần (`mkdir backups`), rồi chạy `age -d -i <file khóa riêng> -o backups/backup.sql backup.sql.age`. Không bao giờ được commit. Repo này là private, nên GitHub Free giới hạn 2 000 phút Actions mỗi tháng; ba lịch chạy này dùng khoảng 460–710 phút mỗi tháng (quota khoảng 210, health khoảng 240–480 kể cả thử lại, sao lưu khoảng 5 phút mỗi tuần).
 
-Secret và biến dùng: `CF_ANALYTICS_TOKEN` (chỉ đọc analytics và D1, cho việc kiểm tra hạn mức), `CLOUDFLARE_API_TOKEN` và `CLOUDFLARE_ACCOUNT_ID` (chỉ cho việc xuất), và biến `BACKUP_AGE_RECIPIENT` (khóa công khai). Token Cloudflare chỉ được truyền cho bước xuất. Chạy thử từng workflow bằng tay: Actions → workflow → **Run workflow**.
+Secret và biến dùng: `CF_ANALYTICS_TOKEN` (chỉ đọc analytics và D1, cho việc kiểm tra hạn mức), `CLOUDFLARE_API_TOKEN` (chỉ cho việc xuất) và `CLOUDFLARE_ACCOUNT_ID` (cho việc xuất và kiểm tra hạn mức), và biến `BACKUP_AGE_RECIPIENT` (khóa công khai). Token Cloudflare chỉ được truyền cho bước xuất. Chạy thử từng workflow bằng tay: Actions → workflow → **Run workflow**.
 
 ## 11. Xử lý sự cố
 
