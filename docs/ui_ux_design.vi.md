@@ -115,7 +115,8 @@ Không có chữ nào nhỏ hơn 12 px. Ô nhập trên điện thoại dùng 16
 | `Button` | Mọi nơi | Biến thể chính, phụ, ghost, nguy hiểm. Trạng thái đang chạy hiện vòng quay, giữ nguyên độ rộng, đặt `aria-busy` và bỏ qua lần bấm thứ hai. Mặc định `type="button"` |
 | `Chip` | Danh mục, trạng thái, bộ lọc | Màu nhạt của token màu. Luôn có chữ. Chip lọc dùng `aria-pressed` |
 | `EmptyState` | Danh sách rỗng | Icon, một câu, một hoặc hai nút. Xem mục 7 |
-| `Toast` | Sau thao tác | Một cái mỗi lúc, dưới màn hình, `role="status"`, tự ẩn sau 5 giây. Có thể kèm một nút "Hoàn tác". Lớp: `Z.toast` |
+| `Toast` | Sau thao tác | Một cái mỗi lúc, `role="status"`, tự ẩn sau 5 giây. Có thể kèm một nút "Hoàn tác"; các nút trong toast cao ít nhất 44 px. Ở màn chuyến đi toast nằm trên thanh chuyển tab và nút `+`; ở các màn khác nằm sát đáy. Khi thanh cập nhật đang hiện, toast nâng lên trên thanh đó (cả trên máy tính). Lớp: `Z.toast` |
+| `UpdateBar` | Có bản mới, hoặc máy chủ từ chối bản đang chạy | Thanh ở đáy: "Có bản mới." kèm "Để sau" và "Tải lại", hoặc thanh vàng "Cần cập nhật để đồng bộ" kèm "Cập nhật" (dữ liệu vẫn giữ trên máy, chưa gửi đi). Ở màn chuyến đi thanh chừa lề phải để không che nút `+`. Kiểm tra bản mới mỗi 30 phút và khi app quay lại (tối đa mỗi 5 phút); lần kiểm tra không tới được máy chủ được thử lại một lần sau 15 giây. Lớp: `Z.updatePrompt` |
 | `Sheet` | Lựa chọn và sửa trên điện thoại | Hộp thoại neo đáy có tay cầm. Kéo tay cầm quá 80 px để đóng; nút đóng luôn có sẵn |
 | `Dialog` | Form và xác nhận | `<dialog>` gốc, giữ tiêu điểm, trả tiêu điểm khi đóng, luôn có nhãn |
 | `DateInput` | Mọi ô ngày | Luôn `dd/mm/yyyy` kèm thứ |
