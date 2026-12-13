@@ -5,9 +5,11 @@ name: Backup D1
 #   2. encrypt the dump with `age` to a PUBLIC key kept in a repository variable,
 #   3. upload the ENCRYPTED dump as an artifact (kept 30 days),
 #   4. restore the plaintext dump into a scratch SQLite file as a check (never production),
-#   5. delete the plaintext. The private key is never stored on GitHub: only the owner can
-#      decrypt a backup, with `age -d -i <key file> backup.sql.age > backup.sql`.
-# If any step fails, one issue labelled "ops-alert" is opened (GitHub emails the owner).
+#   5. delete the plaintext. The private key is never stored on GitHub. Decrypt a backup
+#      on your own machine, into the ignored backups/ folder:
+#        age -d -i <key file> -o backups/backup.sql backup.sql.age
+# A separate report job runs after the backup, even when the backup was cancelled or timed
+# out, and keeps one "ops-alert" issue in sync: opened on any failure, closed after a clean run.
 # The dump holds password hashes, sessions and every trip: it must never leave the
 # repository in plaintext, and it is never committed.
 on:
@@ -17,7 +19,6 @@ on:
 
 permissions:
   contents: read
-  issues: write
 
 concurrency:
   group: backup-d1
@@ -27,10 +28,6 @@ jobs:
   backup:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -42,18 +39,20 @@ jobs:
           cache: npm
 
       - run: npm ci
+        timeout-minutes: 5
 
       - name: Install age
+        timeout-minutes: 5
         run: sudo apt-get update -qq && sudo apt-get install -y -qq age
 
       - name: Export production D1
+        timeout-minutes: 5
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx wrangler d1 export travel-planning --remote --output backup.sql
+        run: npx wrangler d1 export travel-planner --remote --output backup.sql
 
       - name: Encrypt the dump
-        id: encrypt
         env:
           AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
         run: |
@@ -70,21 +69,40 @@ jobs:
           if-no-files-found: error
 
       - name: Restore the plaintext dump into a scratch SQLite file
-        id: restore
+        timeout-minutes: 5
         run: |
           rm -f restore-test.db
           sqlite3 restore-test.db < backup.sql
+          integrity=$(sqlite3 restore-test.db 'PRAGMA integrity_check;')
+          test "$integrity" = "ok" || { echo "::error::integrity_check: $integrity"; exit 1; }
+          users=$(sqlite3 restore-test.db 'SELECT COUNT(*) FROM users;')
           trips=$(sqlite3 restore-test.db 'SELECT COUNT(*) FROM trips;')
           migrations=$(sqlite3 restore-test.db 'SELECT COUNT(*) FROM d1_migrations;')
-          echo "Restore OK: $trips chuyến, $migrations migration đã ghi nhận"
+          echo "Restore OK: $users người dùng, $trips chuyến, $migrations migration"
           test "$migrations" -ge 1 || { echo "::error::Không có d1_migrations sau khi khôi phục"; exit 1; }
+          test "$users" -ge 1 || { echo "::error::Bảng users trống sau khi khôi phục"; exit 1; }
+          test "$trips" -ge 1 || { echo "::error::Bảng trips trống sau khi khôi phục"; exit 1; }
 
       - name: Delete the plaintext dump
         if: ${{ always() }}
         run: rm -f backup.sql restore-test.db
 
+  report:
+    needs: backup
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RESULT: ${{ needs.backup.result }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
       - name: Close the ops-alert issue after a clean backup
-        if: ${{ success() }}
+        if: ${{ needs.backup.result == 'success' }}
         run: |
           number=$(gh issue list --label ops-alert --state open \
             --search "in:title Sao lưu D1" --limit 1 --json number -q '.[0].number')
@@ -92,8 +110,8 @@ jobs:
             gh issue close "$number" --comment "✅ Sao lưu D1 thành công ([lần chạy]($RUN_URL))."
           fi
 
-      - name: Open the ops-alert issue when anything failed
-        if: ${{ failure() }}
+      - name: Open or comment on the ops-alert issue when the backup did not succeed
+        if: ${{ needs.backup.result != 'success' }}
         run: |
           label=ops-alert
           gh label create "$label" --color D93F0B \
@@ -102,7 +120,7 @@ jobs:
             --search "in:title Sao lưu D1" --limit 1 --json number -q '.[0].number')
           if [ -z "$number" ]; then
             gh issue create --title "🔴 Sao lưu D1 thất bại" --label "$label" \
-              --body "Lần sao lưu tuần này lỗi. Xem: [lần chạy]($RUN_URL)"
+              --body "Lần sao lưu tuần này kết thúc với trạng thái \`$RESULT\` (không thành công, bị hủy hoặc hết giờ). Xem: [lần chạy]($RUN_URL)"
           else
-            gh issue comment "$number" --body "Sao lưu vẫn lỗi: [lần chạy]($RUN_URL)."
+            gh issue comment "$number" --body "Sao lưu vẫn lỗi (\`$RESULT\`): [lần chạy]($RUN_URL)."
           fi

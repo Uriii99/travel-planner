@@ -33,6 +33,8 @@ e2e/.auth/
 
 # Database backups (personal data)
 backups/
+backup.sql*
+backup-key.txt
 
 # Local mockups
 mockup/

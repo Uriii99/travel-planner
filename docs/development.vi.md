@@ -141,9 +141,13 @@ Quy tắc:
 - Không bao giờ đưa secret vào code, `wrangler.jsonc`, commit, ảnh chụp màn hình hay tin nhắn.
 - Sau khi thêm secret cho Worker, chạy `npm run cf-typegen`.
 - Nếu secret bị lộ, thay ngay bằng `wrangler secret put`. Thay `SESSION_SECRET` sẽ đăng xuất mọi người.
-- Hai secret GitHub chỉ dùng để deploy, không phải secret của Worker.
+- Hai secret GitHub `CLOUDFLARE_API_TOKEN` và `CF_ANALYTICS_TOKEN` chỉ dùng cho CI, không phải secret của Worker. `BACKUP_AGE_RECIPIENT` là khóa công khai đặt làm biến, không phải secret.
 
 Tạo API token Cloudflare tại *My Profile → API Tokens*, với quyền Workers Scripts (edit) và D1 (edit), giới hạn trong tài khoản.
+
+**Token chỉ đọc cho CI (`CF_ANALYTICS_TOKEN`)** để kiểm tra hạn mức. Tạo tại *My Profile → API Tokens → Create Token → Create Custom Token* chỉ với *Account → Analytics → Read* và *Account → D1 → Read*, giới hạn trong tài khoản này, hết hạn sau 90 ngày, không lọc IP. Lưu bằng `gh secret set CF_ANALYTICS_TOKEN --repo Uriii99/travel-planner` rồi dán giá trị khi được hỏi. Không bao giờ dán vào chat hay file.
+
+**Cặp khóa `age`** cho sao lưu hằng tuần. Chạy lệnh này ngoài thư mục repo, ví dụ trong thư mục home: `age-keygen -o backup-key.txt`. Giữ `backup-key.txt` trong trình quản lý mật khẩu hoặc lưu trữ ngoại tuyến, không bao giờ để trên GitHub hay trong repo. Chỉ lưu dòng khóa công khai (`age1…`) làm biến của repo: `gh variable set BACKUP_AGE_RECIPIENT --repo Uriii99/travel-planner --body "age1…"`. Không có khóa riêng thì không đọc được bản sao lưu; hãy thử giải mã một lần sau lần sao lưu đầu tiên.
 
 ## 7. Cơ sở dữ liệu
 
@@ -250,7 +254,7 @@ Có ba workflow chạy theo lịch trên GitHub Actions. Mỗi workflow giữ m�
 | `health-watch.yml` | Mỗi giờ | `GET /api/health` phải trả về `{"ok":true}`. Mỗi lần chạy thử ba lần; chỉ mở issue khi cả ba lần đều lỗi. |
 | `backup-d1.yml` | Hằng tuần, thứ Hai 02:00 giờ Việt Nam | Xuất D1 production, mã hóa bằng `age`, tải bản đã mã hóa lên làm artifact giữ 30 ngày, và khôi phục bản rõ vào một file SQLite tạm để kiểm tra. Lỗi ở bất kỳ bước nào sẽ mở issue. |
 
-Bản sao lưu là artifact đã mã hóa của lần chạy workflow (Actions → lần chạy → Artifacts). Bản xuất chứa dữ liệu cá nhân và băm mật khẩu, nên được mã hóa bằng khóa công khai trước khi tải lên; khóa riêng do chủ repo giữ và không bao giờ lưu trên GitHub. Để đọc bản sao lưu: `age -d -i <file khóa riêng> backup.sql.age > backup.sql`. Không bao giờ được commit. Repo này là private, nên GitHub Free giới hạn 2 000 phút Actions mỗi tháng; lịch chạy mỗi giờ được đặt theo giới hạn đó.
+Bản sao lưu là artifact đã mã hóa của lần chạy workflow (Actions → lần chạy → Artifacts). Bản xuất chứa dữ liệu cá nhân và băm mật khẩu, nên được mã hóa bằng khóa công khai trước khi tải lên; khóa riêng do chủ repo giữ và không bao giờ lưu trên GitHub. Để đọc bản sao lưu: `age -d -i <file khóa riêng> -o backups/backup.sql backup.sql.age`. Không bao giờ được commit. Repo này là private, nên GitHub Free giới hạn 2 000 phút Actions mỗi tháng; lịch chạy mỗi giờ được đặt theo giới hạn đó.
 
 Secret và biến dùng: `CF_ANALYTICS_TOKEN` (chỉ đọc analytics và D1, cho việc kiểm tra hạn mức), `CLOUDFLARE_API_TOKEN` và `CLOUDFLARE_ACCOUNT_ID` (chỉ cho việc xuất), và biến `BACKUP_AGE_RECIPIENT` (khóa công khai). Token Cloudflare chỉ được truyền cho bước xuất. Chạy thử từng workflow bằng tay: Actions → workflow → **Run workflow**.
 

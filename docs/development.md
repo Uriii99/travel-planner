@@ -141,9 +141,13 @@ Rules:
 - Never put a secret in code, `wrangler.jsonc`, a commit, a screenshot or a chat message.
 - After adding a Worker secret, run `npm run cf-typegen`.
 - If a secret leaks, replace it at once with `wrangler secret put`. Replacing `SESSION_SECRET` signs everyone out.
-- The GitHub secrets are for deployment only. They are not Worker secrets.
+- The GitHub secrets `CLOUDFLARE_API_TOKEN` and `CF_ANALYTICS_TOKEN` are for CI only. They are not Worker secrets. `BACKUP_AGE_RECIPIENT` is a public key kept as a variable, not a secret.
 
 Create the Cloudflare API token under *My Profile → API Tokens* with permissions for Workers Scripts (edit) and D1 (edit), limited to the account.
+
+**Read-only CI token (`CF_ANALYTICS_TOKEN`)** for the quota check. Create it under *My Profile → API Tokens → Create Token → Create Custom Token* with only *Account → Analytics → Read* and *Account → D1 → Read*, limited to this account, expiry 90 days, no IP filter. Store it with `gh secret set CF_ANALYTICS_TOKEN --repo Uriii99/travel-planner` and paste the value when asked. Never paste it into a chat or a file.
+
+**Backup key pair (`age`)** for the weekly backup. Run this outside the repository folder, for example in your home directory: `age-keygen -o backup-key.txt`. Keep `backup-key.txt` in a password manager or offline storage, never in GitHub or the repo. Store only the public line (`age1…`) as a repository variable: `gh variable set BACKUP_AGE_RECIPIENT --repo Uriii99/travel-planner --body "age1…"`. Without the private key a backup cannot be read; test decryption once after the first backup run.
 
 ## 7. Database
 
@@ -250,7 +254,7 @@ Three scheduled workflows run on GitHub Actions. Each keeps one issue labelled `
 | `health-watch.yml` | Hourly | `GET /api/health` must return `{"ok":true}`. Three attempts per run; the issue opens only when all three fail. |
 | `backup-d1.yml` | Weekly, Monday 02:00 Vietnam time | Exports the production D1 database, encrypts it with `age`, uploads the encrypted dump as an artifact kept 30 days, and restores the plaintext dump into a scratch SQLite file as a check. Any failure opens an issue. |
 
-The backup is an encrypted artifact of the workflow run (Actions → the run → Artifacts). The dump holds personal data and password hashes, so it is encrypted to a public key before upload; the private key stays with the owner and is never stored on GitHub. To read a backup: `age -d -i <private key file> backup.sql.age > backup.sql`. It is never committed. Actions minutes on this private repository are limited to 2 000 a month on GitHub Free; the hourly schedule is set with that in mind.
+The backup is an encrypted artifact of the workflow run (Actions → the run → Artifacts). The dump holds personal data and password hashes, so it is encrypted to a public key before upload; the private key stays with the owner and is never stored on GitHub. To read a backup: `age -d -i <private key file> -o backups/backup.sql backup.sql.age`. It is never committed. Actions minutes on this private repository are limited to 2 000 a month on GitHub Free; the hourly schedule is set with that in mind.
 
 Secrets and variables used: `CF_ANALYTICS_TOKEN` (read-only analytics and D1, for the quota check), `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (export only), and the variable `BACKUP_AGE_RECIPIENT` (public key). The Cloudflare token is passed only to the export step. Test any workflow by hand with Actions → the workflow → **Run workflow**.
 
