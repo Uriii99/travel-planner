@@ -1,9 +1,10 @@
 name: Quota watch
 
 # Cloudflare's free plan stops D1 when the daily limit is spent (errors, no charge), so the
-# owner should hear about it before the family does. Once a day this reads YESTERDAY's
-# (complete, UTC) D1 row counts for the whole account and keeps ONE issue labelled
-# "ops-alert" in sync:
+# owner should hear about it before the family does. Every 4 hours this reads the running
+# total of today's D1 row counts (UTC day, whole account) and keeps ONE issue labelled
+# "ops-alert" in sync. A burst that exhausts the limit between two runs is seen at the next
+# run, at most 4 hours later:
 #   - ≥ 50% of a daily limit, no open issue  → open it (GitHub emails the owner)
 #   - ≥ 50%, issue open                      → update its body + a short comment
 #   - below 50%, issue open                  → close it with a comment
@@ -11,7 +12,7 @@ name: Quota watch
 # Source: GraphQL Analytics API, dataset d1AnalyticsAdaptiveGroups (31 days retained).
 on:
   schedule:
-    - cron: '30 1 * * *' # 08:30 giờ Việt Nam
+    - cron: '30 */4 * * *' # 07:30, 11:30, 15:30, 19:30, 23:30, 03:30 giờ Việt Nam
   workflow_dispatch:
 
 permissions:
@@ -33,10 +34,10 @@ jobs:
       GH_REPO: ${{ github.repository }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
-      - name: Read yesterday's D1 usage
+      - name: Read today's D1 usage so far
         id: usage
         run: |
-          day=$(date -u -d yesterday +%F)
+          day=$(date -u +%F)
           query='query ($accountTag: string!, $day: Date!) { viewer { accounts(filter: { accountTag: $accountTag }) { d1AnalyticsAdaptiveGroups(limit: 10, filter: { date_geq: $day, date_leq: $day }) { sum { rowsRead rowsWritten } } } } }'
           body=$(jq -n --arg q "$query" --arg tag "$CF_ACCOUNT_ID" --arg day "$day" \
             '{query: $q, variables: {accountTag: $tag, day: $day}}')

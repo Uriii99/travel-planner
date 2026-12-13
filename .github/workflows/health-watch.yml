@@ -1,15 +1,16 @@
 name: Health watch
 
-# Hourly check that the production Worker answers /api/health with {"ok":true}.
+# Check every 3 hours that the production Worker answers /api/health with {"ok":true}.
 # Retries within the run (a single blip must not open an issue) and keeps ONE issue
 # labelled "ops-alert" in sync:
 #   - all attempts fail, no open issue → open it (GitHub emails the owner)
 #   - all attempts fail, issue open    → add a short comment
 #   - healthy, issue open              → close it with a comment
-# Hourly, not every 15 minutes: a private repo has 2 000 Actions minutes a month (GitHub Free).
+# Every 3 hours, not hourly: a private repo has 2 000 Actions minutes a month (GitHub Free),
+# and every run is billed as at least one full minute. An outage is found within 3 hours.
 on:
   schedule:
-    - cron: '17 * * * *'
+    - cron: '17 */3 * * *'
   workflow_dispatch:
 
 permissions:
@@ -34,20 +35,26 @@ jobs:
         id: check
         run: |
           for attempt in 1 2 3; do
-            body=$(curl -fsS --max-time 20 "$HEALTH_URL" || true)
+            status=$(curl -sS --max-time 20 -o health.json -w '%{http_code}' "$HEALTH_URL" 2>/dev/null) || true
+            status=${status:-000}
+            body=$(cat health.json 2>/dev/null | tr -d '\n' | cut -c1-300)
+            rm -f health.json
+            echo "Attempt $attempt: HTTP $status, body: ${body:-<empty>}"
             if [ "$(echo "$body" | jq -r '.ok' 2>/dev/null)" = "true" ]; then
               echo "healthy=true" >> "$GITHUB_OUTPUT"
-              echo "Attempt $attempt: OK"
               exit 0
             fi
-            echo "Attempt $attempt: no healthy answer (body: ${body:-<empty>})"
-            [ "$attempt" -lt 3 ] && sleep 30
+            if [ "$attempt" -lt 3 ]; then sleep 30; fi
           done
           echo "healthy=false" >> "$GITHUB_OUTPUT"
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          echo "body=$body" >> "$GITHUB_OUTPUT"
 
       - name: Open, comment on or close the ops-alert issue
         env:
           HEALTHY: ${{ steps.check.outputs.healthy }}
+          STATUS: ${{ steps.check.outputs.status }}
+          BODY: ${{ steps.check.outputs.body }}
         run: |
           label=ops-alert
           gh label create "$label" --color D93F0B \
@@ -57,10 +64,10 @@ jobs:
           stamp=$(date -u '+%Y-%m-%d %H:%M UTC')
           if [ "$HEALTHY" = "false" ]; then
             if [ -z "$number" ]; then
-              gh issue create --title "🔴 /api/health không phản hồi" --label "$label" \
-                --body "Lần kiểm tra đầu tiên lỗi lúc $stamp (3 lần thử). URL: $HEALTH_URL. Xem: [lần chạy]($RUN_URL)"
+              gh issue create --title "🔴 /api/health lỗi" --label "$label" \
+                --body "Lần kiểm tra lỗi lúc $stamp (3 lần thử). Lần cuối: HTTP $STATUS, phản hồi: $BODY. URL: $HEALTH_URL. Xem: [lần chạy]($RUN_URL)"
             else
-              gh issue comment "$number" --body "Vẫn lỗi lúc $stamp ([lần chạy]($RUN_URL))."
+              gh issue comment "$number" --body "Vẫn lỗi lúc $stamp: HTTP $STATUS, phản hồi: $BODY ([lần chạy]($RUN_URL))."
             fi
           elif [ -n "$number" ]; then
             gh issue close "$number" --comment "✅ /api/health đã trả về ok lúc $stamp ([lần chạy]($RUN_URL))."

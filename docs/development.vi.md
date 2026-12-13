@@ -140,7 +140,9 @@ Quy tắc:
 
 - Không bao giờ đưa secret vào code, `wrangler.jsonc`, commit, ảnh chụp màn hình hay tin nhắn.
 - Sau khi thêm secret cho Worker, chạy `npm run cf-typegen`.
-- Nếu secret bị lộ, thay ngay bằng `wrangler secret put`. Thay `SESSION_SECRET` sẽ đăng xuất mọi người.
+- Nếu secret của Worker bị lộ, thay ngay bằng `wrangler secret put`. Thay `SESSION_SECRET` sẽ đăng xuất mọi người.
+- Nếu token CI (`CLOUDFLARE_API_TOKEN` hoặc `CF_ANALYTICS_TOKEN`) bị lộ, thu hồi ngay trong dashboard Cloudflare (*My Profile → API Tokens*) và tạo token mới. Sau đó lưu giá trị mới bằng `gh secret set <TÊN> --repo Uriii99/travel-planner`. `wrangler secret put` không đổi secret GitHub, và chỉ xóa secret trên GitHub thì token cũ vẫn còn hiệu lực.
+- Nếu khóa riêng `age` bị lộ, tạo cặp khóa mới, đặt khóa công khai mới bằng `gh variable set BACKUP_AGE_RECIPIENT`, và coi mọi bản sao lưu mã hóa bằng khóa cũ là đã lộ. Artifact cũ vẫn đọc được bằng khóa cũ cho tới khi hết hạn (30 ngày).
 - Hai secret GitHub `CLOUDFLARE_API_TOKEN` và `CF_ANALYTICS_TOKEN` chỉ dùng cho CI, không phải secret của Worker. `BACKUP_AGE_RECIPIENT` là khóa công khai đặt làm biến, không phải secret.
 
 Tạo API token Cloudflare tại *My Profile → API Tokens*, với quyền Workers Scripts (edit) và D1 (edit), giới hạn trong tài khoản.
@@ -171,7 +173,7 @@ npx wrangler d1 export travel-planner --remote --output backups/travel-planner-Y
 
 ### 7.3 Khôi phục
 
-- Về một thời điểm trong quá khứ (D1 Time Travel, tối đa 30 ngày):
+- Về một thời điểm trong quá khứ (D1 Time Travel: 7 ngày gần nhất với gói Workers Free, 30 ngày với gói Paid). Dữ liệu cũ hơn cửa sổ đó chỉ còn trong bản sao lưu đã mã hóa (mục 10), và artifact chỉ giữ 30 ngày, nên phải sửa ngay khi sao lưu hằng tuần lỗi:
 
   ```powershell
   npx wrangler d1 time-travel info travel-planner
@@ -250,11 +252,11 @@ Có ba workflow chạy theo lịch trên GitHub Actions. Mỗi workflow giữ m�
 
 | Workflow | Khi nào | Kiểm tra gì |
 | :--- | :--- | :--- |
-| `quota-watch.yml` | Hằng ngày, 08:30 giờ Việt Nam | Số hàng D1 đọc và ghi hôm qua, so với hạn mức gói miễn phí của Workers (5 000 000 và 100 000). Mở issue khi đạt 50%, nâng mức khi đạt 80%. |
-| `health-watch.yml` | Mỗi giờ | `GET /api/health` phải trả về `{"ok":true}`. Mỗi lần chạy thử ba lần; chỉ mở issue khi cả ba lần đều lỗi. |
+| `quota-watch.yml` | Mỗi 4 giờ: 07:30, 11:30, 15:30, 19:30, 23:30, 03:30 giờ Việt Nam | Số hàng D1 đọc và ghi tính đến lúc này trong ngày (UTC), so với hạn mức gói miễn phí của Workers (5 000 000 và 100 000). Mở issue khi đạt 50%, nâng mức khi đạt 80%. |
+| `health-watch.yml` | Mỗi 3 giờ | `GET /api/health` phải trả về `{"ok":true}`. Mỗi lần chạy thử ba lần; chỉ mở issue khi cả ba lần đều lỗi, và ghi lại HTTP status cùng nội dung phản hồi gần nhất. |
 | `backup-d1.yml` | Hằng tuần, thứ Hai 02:00 giờ Việt Nam | Xuất D1 production, mã hóa bằng `age`, tải bản đã mã hóa lên làm artifact giữ 30 ngày, và khôi phục bản rõ vào một file SQLite tạm để kiểm tra. Lỗi ở bất kỳ bước nào sẽ mở issue. |
 
-Bản sao lưu là artifact đã mã hóa của lần chạy workflow (Actions → lần chạy → Artifacts). Bản xuất chứa dữ liệu cá nhân và băm mật khẩu, nên được mã hóa bằng khóa công khai trước khi tải lên; khóa riêng do chủ repo giữ và không bao giờ lưu trên GitHub. Để đọc bản sao lưu: `age -d -i <file khóa riêng> -o backups/backup.sql backup.sql.age`. Không bao giờ được commit. Repo này là private, nên GitHub Free giới hạn 2 000 phút Actions mỗi tháng; lịch chạy mỗi giờ được đặt theo giới hạn đó.
+Bản sao lưu là artifact đã mã hóa của lần chạy workflow (Actions → lần chạy → Artifacts). Bản xuất chứa dữ liệu cá nhân và băm mật khẩu, nên được mã hóa bằng khóa công khai trước khi tải lên; khóa riêng do chủ repo giữ và không bao giờ lưu trên GitHub. Để đọc bản sao lưu: `age -d -i <file khóa riêng> -o backups/backup.sql backup.sql.age`. Không bao giờ được commit. Repo này là private, nên GitHub Free giới hạn 2 000 phút Actions mỗi tháng; ba lịch chạy này dùng khoảng 450–700 phút mỗi tháng (quota khoảng 180, health khoảng 240–480 kể cả thử lại, sao lưu khoảng 5 phút mỗi tuần).
 
 Secret và biến dùng: `CF_ANALYTICS_TOKEN` (chỉ đọc analytics và D1, cho việc kiểm tra hạn mức), `CLOUDFLARE_API_TOKEN` và `CLOUDFLARE_ACCOUNT_ID` (chỉ cho việc xuất), và biến `BACKUP_AGE_RECIPIENT` (khóa công khai). Token Cloudflare chỉ được truyền cho bước xuất. Chạy thử từng workflow bằng tay: Actions → workflow → **Run workflow**.
 
