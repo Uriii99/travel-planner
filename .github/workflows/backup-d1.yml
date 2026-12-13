@@ -3,7 +3,7 @@ name: Backup D1
 # Weekly export of the production D1 database.
 #   1. export the database (only this step sees the Cloudflare token),
 #   2. encrypt the dump with `age` to a PUBLIC key kept in a repository variable,
-#   3. upload the ENCRYPTED dump as an artifact (kept 8 days: one weekly backup at a time, plus the next one overlapping),
+#   3. upload the ENCRYPTED dump as an artifact (kept 15 days, so one missed weekly run is still covered),
 #   4. restore the plaintext dump into a scratch SQLite file as a check (never production),
 #   5. delete the plaintext. The private key is never stored on GitHub. Decrypt a backup
 #      on your own machine, into the ignored backups/ folder:
@@ -66,12 +66,12 @@ jobs:
           echo "Mã hóa cho khóa công khai: $AGE_RECIPIENT"
           age -r "$AGE_RECIPIENT" -o backup.sql.age backup.sql
 
-      - name: Keep the encrypted dump as an 8-day artifact
+      - name: Keep the encrypted dump as a 15-day artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: d1-backup-${{ github.run_id }}-${{ github.run_attempt }}
           path: backup.sql.age
-          retention-days: 8
+          retention-days: 15
           if-no-files-found: error
 
       - name: Restore the plaintext dump into a scratch SQLite file

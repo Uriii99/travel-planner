@@ -120,7 +120,7 @@ jobs:
           if [ "$stale" = yes ]; then
             if [ -z "$number" ]; then
               gh issue create --title "🔴 Bản sao lưu cũ hơn 8 ngày" --label "$label" \
-                --body "Không còn bản sao lưu D1 nào tải được trong 8 ngày gần nhất (lần thành công cuối: ${latest:-chưa có}). Kiểm tra workflow Backup D1 và lịch chạy. Xem: [Backup D1](https://github.com/$GH_REPO/actions/workflows/backup-d1.yml)"
+                --body "Không có lần sao lưu D1 thành công nào trong 8 ngày gần nhất (lần thành công cuối: ${latest:-chưa có}). Bản sao lưu cũ hơn vẫn tải được đến khi hết hạn lưu giữ 15 ngày; chạy Backup D1 thủ công ngay để có bản mới. Kiểm tra workflow Backup D1 và lịch chạy. Xem: [Backup D1](https://github.com/$GH_REPO/actions/workflows/backup-d1.yml)"
             fi
           elif [ -n "$numbers" ]; then
             for n in $numbers; do
