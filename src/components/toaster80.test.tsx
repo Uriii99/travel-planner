@@ -69,8 +69,25 @@ describe('#102 · toast sits at the bottom edge on screens without the tab bar',
     showToast('Đã nhân bản “Chuyến dài tên rất dài”.', () => {});
     render(<Toaster atEdge />);
     const box = screen.getByRole('status');
-    expect(box.className).toContain('bottom-[calc(9.5rem+env(safe-area-inset-bottom))]');
-    expect(box.className).not.toContain('0.75rem');
+    expect(box.className).toContain('bottom-[calc(10.75rem+env(safe-area-inset-bottom))]');
+    expect(box.className).not.toContain('calc(0.75rem');
+  });
+
+  it('on the trip screen the toast also lifts above the update bar while it is up', () => {
+    useToast.setState({ updateBar: true });
+    showToast('Đã xóa “Đi bộ quanh hồ”', () => {});
+    render(<Toaster />);
+    expect(screen.getByRole('status').className).toContain(
+      'bottom-[calc(10.75rem+env(safe-area-inset-bottom))]',
+    );
+  });
+
+  it('the toast action, undo and close buttons are at least 44 px high (touch target)', () => {
+    showToast('Đã xóa “Bay SGN → PQC”', () => {}, { label: 'Sửa', onClick: () => {} });
+    render(<Toaster />);
+    for (const name of ['Sửa', 'Hoàn tác', 'Đóng thông báo']) {
+      expect(screen.getByRole('button', { name }).className).toContain('min-h-11');
+    }
   });
 
   it('on the trip screen the toast keeps its place above the tab bar and the + button', () => {

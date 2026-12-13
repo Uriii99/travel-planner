@@ -242,6 +242,27 @@ describe('<UpdatePrompt> tells the toasts when its bar is on screen (#102)', () 
     fireEvent.click(screen.getByRole('button', { name: 'Để sau' }));
     expect(useToast.getState().updateBar).toBe(false);
   });
+
+  it('on the trip screen the bar keeps a right margin clear of the speed-dial +', () => {
+    window.history.pushState({}, '', '/trip/abc');
+    try {
+      sw.initialNeedRefresh = true;
+      render(<UpdatePrompt />);
+      expect(screen.getByRole('status', { name: 'Có bản mới' }).className).toContain(
+        'right-[5.25rem]',
+      );
+    } finally {
+      window.history.pushState({}, '', '/');
+    }
+  });
+
+  it('on the trips list the bar keeps its full width', () => {
+    sw.initialNeedRefresh = true;
+    render(<UpdatePrompt />);
+    expect(screen.getByRole('status', { name: 'Có bản mới' }).className).not.toContain(
+      'right-[5.25rem]',
+    );
+  });
 });
 
 // Issue #101: a phone that opens offline and comes back online must be asked at once; a

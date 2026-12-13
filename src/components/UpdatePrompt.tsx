@@ -2,6 +2,7 @@ import { RefreshCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { reloadPage } from '../lib/reload';
+import { matchRoute, usePathname } from '../lib/router';
 import { Z } from '../lib/z';
 import { useSync } from '../store/sync';
 import { useToast } from '../store/toast';
@@ -78,6 +79,9 @@ export function UpdatePrompt() {
     },
   });
 
+  // On the trip screen the speed-dial + sits at the right edge (x 292–348 at 360 px): keep the
+  // bar clear of it with a right margin of 84 px there.
+  const onTrip = matchRoute(usePathname()).name === 'trip';
   const showing = needRefresh || mustUpdate;
   // Toasts at the bottom edge lift above this bar while it is up (they would cover it).
   useEffect(() => {
@@ -130,7 +134,7 @@ export function UpdatePrompt() {
       role="status"
       aria-label={mustUpdate ? 'Cần cập nhật để đồng bộ' : 'Có bản mới'}
       style={{ zIndex: Z.updatePrompt }}
-      className={`fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] mx-auto flex max-w-md items-center gap-2 rounded-card border px-3 py-2 shadow-lg lg:bottom-6 ${mustUpdate ? 'border-amber-300 bg-amber-50' : 'border-brand-200 bg-white'}`}
+      className={`fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] mx-auto flex max-w-md items-center gap-2 rounded-card border px-3 py-2 shadow-lg lg:bottom-6 ${onTrip ? 'right-[5.25rem] lg:right-3' : ''} ${mustUpdate ? 'border-amber-300 bg-amber-50' : 'border-brand-200 bg-white'}`}
     >
       <RefreshCw
         size={18}
