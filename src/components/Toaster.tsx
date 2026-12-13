@@ -3,15 +3,20 @@ import { useRef } from 'react';
 import { Z } from '../lib/z';
 import { dismissToast, useToast } from '../store/toast';
 
+/** Clears the bottom tab bar and the + button on the trip screen. */
+const TOAST_OVER_NAV = 'bottom-[calc(8.5rem+env(safe-area-inset-bottom))]';
+/** Screens without the tab bar or the + button (#102): 12 px above the edge. */
+const TOAST_AT_EDGE = 'bottom-[calc(0.75rem+env(safe-area-inset-bottom))]';
 const TOAST_DESKTOP = 'lg:bottom-6';
 /** Clears the Hành lý add bar (sticky bottom-0, ~62 px tall) with a 1.5 rem gap. */
 const TOAST_RAISED_DESKTOP = 'lg:bottom-24';
 
 /**
- * The single toast slot. Sits above the bottom nav + FAB on phones, bottom-centre on
- * desktop; `role="status"` so screen readers announce it.
+ * The single toast slot. Sits above the bottom nav + FAB on phones (the trip screen), or at
+ * the bottom edge when `atEdge` (no nav there); bottom-centre on desktop; `role="status"`
+ * so screen readers announce it.
  */
-export function Toaster() {
+export function Toaster({ atEdge = false }: { atEdge?: boolean }) {
   const toast = useToast((s) => s.toast);
   const raised = useToast((s) => s.raised);
   const undoRef = useRef<HTMLButtonElement>(null);
@@ -69,7 +74,7 @@ export function Toaster() {
       role="status"
       data-raised={raised || undefined}
       style={{ zIndex: Z.toast }}
-      className={`fixed inset-x-3 bottom-[calc(8.5rem+env(safe-area-inset-bottom))] mx-auto flex max-w-md items-center gap-3 rounded-card bg-brand-800 px-4 py-3 text-sm text-white shadow-lg ${
+      className={`fixed inset-x-3 ${atEdge ? TOAST_AT_EDGE : TOAST_OVER_NAV} mx-auto flex max-w-md items-center gap-3 rounded-card bg-brand-800 px-4 py-3 text-sm text-white shadow-lg ${
         // Desktop: above Hành lý's sticky add bar (~62 px) instead of covering it (B8).
         raised ? TOAST_RAISED_DESKTOP : TOAST_DESKTOP
       } ${two ? 'flex-wrap' : ''}`}

@@ -231,3 +231,70 @@ describe('<UpdatePrompt> when the server refuses this build (#74)', () => {
     }
   });
 });
+
+// Issue #101: a phone that opens offline and comes back online must be asked at once; a
+// check that could not reach the server must not block the next one (retried once).
+describe('<UpdatePrompt> when the first check could not reach the server (#101)', () => {
+  const setOnline = (online: boolean) =>
+    Object.defineProperty(navigator, 'onLine', { value: online, configurable: true });
+  const visible = () => {
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+  const flush = () => act(async () => {});
+
+  afterEach(() => setOnline(true));
+
+  it('a check made while offline does not count: the first online event asks at once', async () => {
+    vi.useFakeTimers();
+    setOnline(false);
+    sw.registration = { update: vi.fn(async () => {}) };
+    vi.resetModules();
+    const { UpdatePrompt: Fresh } = await import('./UpdatePrompt');
+    render(<Fresh />);
+    setOnline(true);
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+    });
+    expect(sw.registration.update).toHaveBeenCalledTimes(1);
+  });
+
+  it('a check that fails to reach the server is retried once after 15 s', async () => {
+    vi.useFakeTimers();
+    sw.registration = {
+      update: vi
+        .fn<() => Promise<void>>()
+        .mockRejectedValueOnce(new Error('network'))
+        .mockResolvedValue(undefined),
+    };
+    vi.resetModules();
+    const { UpdatePrompt: Fresh } = await import('./UpdatePrompt');
+    render(<Fresh />);
+    act(() => vi.advanceTimersByTime(5 * 60 * 1000));
+    act(visible);
+    await flush();
+    expect(sw.registration.update).toHaveBeenCalledTimes(1);
+    act(() => vi.advanceTimersByTime(15_000));
+    expect(sw.registration.update).toHaveBeenCalledTimes(2);
+  });
+
+  it('a retry that fails too is not retried again; the regular 30-min check still runs', async () => {
+    vi.useFakeTimers();
+    sw.registration = {
+      update: vi.fn<() => Promise<void>>().mockRejectedValue(new Error('network')),
+    };
+    vi.resetModules();
+    const { UpdatePrompt: Fresh } = await import('./UpdatePrompt');
+    render(<Fresh />);
+    act(() => vi.advanceTimersByTime(5 * 60 * 1000));
+    act(visible);
+    await flush();
+    act(() => vi.advanceTimersByTime(15_000));
+    await flush();
+    expect(sw.registration.update).toHaveBeenCalledTimes(2);
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(sw.registration.update).toHaveBeenCalledTimes(2);
+    act(() => vi.advanceTimersByTime(30 * 60 * 1000));
+    expect(sw.registration.update).toHaveBeenCalledTimes(3);
+  });
+});

@@ -54,3 +54,21 @@ describe('#81 · toast uses the brand colour and a visible keyboard focus ring',
     expect(undo.className).toContain('outline-none');
   });
 });
+
+describe('#102 · toast sits at the bottom edge on screens without the tab bar', () => {
+  it('on the trips list (atEdge) the toast is 12 px above the edge plus the Home-indicator inset', () => {
+    showToast('Đã cập nhật lên bản mới', () => {});
+    render(<Toaster atEdge />);
+    const box = screen.getByRole('status');
+    expect(box.className).toContain('bottom-[calc(0.75rem+env(safe-area-inset-bottom))]');
+    expect(box.className).not.toContain('8.5rem');
+  });
+
+  it('on the trip screen the toast keeps its place above the tab bar and the + button', () => {
+    showToast('Đã gửi, cảm ơn bạn!', () => {});
+    render(<Toaster />);
+    const box = screen.getByRole('status');
+    expect(box.className).toContain('bottom-[calc(8.5rem+env(safe-area-inset-bottom))]');
+    expect(box.className).not.toContain('0.75rem');
+  });
+});

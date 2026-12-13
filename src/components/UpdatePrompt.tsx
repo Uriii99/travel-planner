@@ -14,6 +14,8 @@ const CHECK_EVERY_MS = 30 * 60 * 1000;
  *  login screen. Check again when the app comes back to the foreground or back online,
  *  at most once per this gap. */
 const MIN_CHECK_GAP_MS = 5 * 60 * 1000;
+/** A check that could not reach the server (#101) is retried once after this long. */
+const RETRY_MS = 15_000;
 /** "Tải lại" normally reloads when the new worker takes control. If that never happens
  *  (another tab already activated it, or the browser dropped the waiting worker), reload
  *  anyway after this long instead of spinning forever (review PR #23). */
@@ -25,14 +27,20 @@ const INSTALL_WAIT_MS = 20_000;
 // One set of checks per page, even if registration runs twice (StrictMode in dev).
 let checkTimer: ReturnType<typeof setInterval> | undefined;
 let lastCheck = 0;
+let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
-/** Ask for a newer sw.js unless offline or checked within MIN_CHECK_GAP_MS. */
-function checkForUpdate(registration: ServiceWorkerRegistration, force = false) {
+/** Ask for a newer sw.js unless offline or checked within MIN_CHECK_GAP_MS. A check that
+ *  fails to reach the server does not count and is retried once (#101). */
+function checkForUpdate(registration: ServiceWorkerRegistration, force = false, isRetry = false) {
   if (!navigator.onLine) return;
   const now = Date.now();
   if (!force && now - lastCheck < MIN_CHECK_GAP_MS) return;
   lastCheck = now;
-  void registration.update().catch(() => {});
+  void registration.update().catch(() => {
+    lastCheck = 0;
+    clearTimeout(retryTimer);
+    if (!isRetry) retryTimer = setTimeout(() => checkForUpdate(registration, true, true), RETRY_MS);
+  });
 }
 
 /**
@@ -60,7 +68,7 @@ export function UpdatePrompt() {
       registration.current = reg;
       if (!reg || checkTimer) return;
       // Registering came with a navigation, which already checked.
-      lastCheck = Date.now();
+      lastCheck = navigator.onLine ? Date.now() : 0;
       checkTimer = setInterval(() => checkForUpdate(reg, true), CHECK_EVERY_MS);
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') checkForUpdate(reg);
