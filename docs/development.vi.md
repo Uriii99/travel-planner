@@ -142,7 +142,7 @@ Quy tắc:
 - Sau khi thêm secret cho Worker, chạy `npm run cf-typegen`.
 - Nếu secret của Worker bị lộ, thay ngay bằng `wrangler secret put`. Thay `SESSION_SECRET` sẽ đăng xuất mọi người.
 - Nếu token CI (`CLOUDFLARE_API_TOKEN` hoặc `CF_ANALYTICS_TOKEN`) bị lộ, thu hồi ngay trong dashboard Cloudflare (*My Profile → API Tokens*) và tạo token mới. Sau đó lưu giá trị mới bằng `gh secret set <TÊN> --repo Uriii99/travel-planner`. `wrangler secret put` không đổi secret GitHub, và chỉ xóa secret trên GitHub thì token cũ vẫn còn hiệu lực.
-- Nếu khóa riêng `age` bị lộ, tạo cặp khóa mới, đặt khóa công khai mới bằng `gh variable set BACKUP_AGE_RECIPIENT`, và coi mọi bản sao lưu mã hóa bằng khóa cũ là đã lộ. Xóa ngay các artifact `d1-backup-*` đang có (Actions → từng lần chạy → Artifacts; trước khi bị xóa hoặc hết hạn sau 30 ngày, chúng vẫn đọc được bằng khóa cũ), rồi chạy **Backup D1** thủ công để có bản sao lưu bằng khóa mới.
+- Nếu khóa riêng `age` bị lộ, tạo cặp khóa mới, đặt khóa công khai mới bằng `gh variable set BACKUP_AGE_RECIPIENT`, và coi mọi bản sao lưu mã hóa bằng khóa cũ là đã lộ. Xóa ngay các artifact `d1-backup-*` đang có (Actions → từng lần chạy → Artifacts; trước khi bị xóa hoặc hết hạn sau 30 ngày, chúng vẫn đọc được bằng khóa cũ), rồi chạy **Backup D1** thủ công để có bản sao lưu bằng khóa mới. Nếu repo là public, hoặc có người ngoài chủ repo có thể đã tải artifact, hãy coi dữ liệu là đã lộ: đổi `SESSION_SECRET` (việc này đăng xuất mọi người), đặt lại mật khẩu của từng người dùng, và báo cho người dùng biết.
 - Hai secret GitHub `CLOUDFLARE_API_TOKEN` và `CF_ANALYTICS_TOKEN` chỉ dùng cho CI, không phải secret của Worker. `BACKUP_AGE_RECIPIENT` là khóa công khai đặt làm biến, không phải secret.
 
 Tạo API token Cloudflare tại *My Profile → API Tokens*, với quyền Workers Scripts (edit) và D1 (edit), giới hạn trong tài khoản.
@@ -248,7 +248,7 @@ Workflow **Audit watch** chạy `npm audit --audit-level=high` mỗi sáng 08:00
 
 ## 10. Theo dõi vận hành
 
-Có ba workflow chạy theo lịch trên GitHub Actions. Mỗi loại sự cố giữ một issue có nhãn `ops-alert` đang mở khi sự cố còn, và đóng khi sự cố hết. GitHub gửi email cho chủ repo khi issue được mở. Lần chạy theo lịch có thể bắt đầu trễ nhiều giờ trên GitHub, nên các mốc giờ dưới đây là mục tiêu, không phải cam kết. Nếu cần biết ngay khi dịch vụ sập, hãy thêm dịch vụ giám sát bên ngoài (uptime monitor).
+Có ba workflow chạy theo lịch trên GitHub Actions. Mỗi loại sự cố giữ một issue có nhãn `ops-alert` đang mở khi sự cố còn, và đóng khi sự cố hết. GitHub gửi email cho chủ repo khi issue được mở. Lần chạy theo lịch có thể bắt đầu trễ nhiều giờ trên GitHub, nên các mốc giờ dưới đây là mục tiêu, không phải cam kết. Nếu cần biết ngay khi dịch vụ sập, hãy thêm dịch vụ giám sát bên ngoài (uptime monitor). Với repo public, GitHub tự tắt workflow theo lịch sau 60 ngày không có hoạt động trong repo; khi đó không có lần kiểm tra nào và không có cảnh báo, nên hãy xem tab Actions sau một thời gian dài không có commit.
 
 | Tiêu đề issue | Mở khi | Đóng khi |
 | :--- | :--- | :--- |

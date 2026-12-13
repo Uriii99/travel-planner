@@ -142,7 +142,7 @@ Rules:
 - After adding a Worker secret, run `npm run cf-typegen`.
 - If a Worker secret leaks, replace it at once with `wrangler secret put`. Replacing `SESSION_SECRET` signs everyone out.
 - If a CI token leaks (`CLOUDFLARE_API_TOKEN` or `CF_ANALYTICS_TOKEN`), revoke it at once in the Cloudflare dashboard (*My Profile → API Tokens*) and create a new one. Then store the new value with `gh secret set <NAME> --repo Uriii99/travel-planner`. `wrangler secret put` does not change GitHub secrets, and deleting the GitHub secret alone does not stop the old token from working.
-- If the `age` private key leaks, create a new key pair, set the new public key with `gh variable set BACKUP_AGE_RECIPIENT`, and treat every backup encrypted with the old key as exposed. Delete the existing `d1-backup-*` artifacts at once (Actions → each run → Artifacts; they stay readable with the old key until deleted or expired after 30 days), then run **Backup D1** manually so a backup exists with the new key.
+- If the `age` private key leaks, create a new key pair, set the new public key with `gh variable set BACKUP_AGE_RECIPIENT`, and treat every backup encrypted with the old key as exposed. Delete the existing `d1-backup-*` artifacts at once (Actions → each run → Artifacts; they stay readable with the old key until deleted or expired after 30 days), then run **Backup D1** manually so a backup exists with the new key. If the repository is public, or anyone outside the owner may have downloaded an artifact, treat the data as disclosed: change `SESSION_SECRET` (this signs everyone out), reset every user's password, and tell the users.
 - The GitHub secrets `CLOUDFLARE_API_TOKEN` and `CF_ANALYTICS_TOKEN` are for CI only. They are not Worker secrets. `BACKUP_AGE_RECIPIENT` is a public key kept as a variable, not a secret.
 
 Create the Cloudflare API token under *My Profile → API Tokens* with permissions for Workers Scripts (edit) and D1 (edit), limited to the account.
@@ -248,7 +248,7 @@ The **Audit watch** workflow runs `npm audit --audit-level=high` every morning a
 
 ## 10. Operations watch
 
-Three scheduled workflows run on GitHub Actions. Each kind of problem keeps one issue labelled `ops-alert` open while it lasts, and closes it when it is gone. GitHub emails the repository owner when an issue opens. Scheduled runs can start hours late on GitHub, so the times below are targets, not guarantees. If you need to know at once when the service is down, add an external uptime monitor.
+Three scheduled workflows run on GitHub Actions. Each kind of problem keeps one issue labelled `ops-alert` open while it lasts, and closes it when it is gone. GitHub emails the repository owner when an issue opens. Scheduled runs can start hours late on GitHub, so the times below are targets, not guarantees. If you need to know at once when the service is down, add an external uptime monitor. In a public repository GitHub turns off scheduled workflows after 60 days without repository activity; then no check runs and no alert is sent, so look at the Actions tab after a long pause.
 
 | Issue title | Opened when | Closed when |
 | :--- | :--- | :--- |

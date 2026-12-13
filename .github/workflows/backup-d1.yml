@@ -78,13 +78,14 @@ jobs:
         timeout-minutes: 5
         run: |
           rm -f restore-test.db
-          sqlite3 restore-test.db < backup.sql
+          sqlite3 restore-test.db < backup.sql > restore.log 2>&1
+          if [ -s restore.log ]; then echo "::error::Nạp bản xuất vào SQLite có lỗi (chi tiết không in ra để tránh lộ dữ liệu)"; exit 1; fi
           integrity=$(sqlite3 restore-test.db 'PRAGMA integrity_check;')
           test "$integrity" = "ok" || { echo "::error::integrity_check: $integrity"; exit 1; }
           users=$(sqlite3 restore-test.db 'SELECT COUNT(*) FROM users;')
           trips=$(sqlite3 restore-test.db 'SELECT COUNT(*) FROM trips;')
           migrations=$(sqlite3 restore-test.db 'SELECT COUNT(*) FROM d1_migrations;')
-          echo "Restore OK: $users người dùng, $trips chuyến, $migrations migration"
+          echo "Restore OK: kiểm tra toàn vẹn, migration, bảng, cột và dữ liệu đều đạt"
           total=$(ls migrations/*.sql | wc -l)
           test "$migrations" -le "$total" || { echo "::error::d1_migrations = $migrations nhưng repo chỉ có $total migration"; exit 1; }
           if [ "$migrations" -lt "$total" ]; then echo "::warning::Production có $migrations migration, repo có $total (migration mới chưa deploy)"; fi
@@ -104,7 +105,7 @@ jobs:
 
       - name: Delete the plaintext dump
         if: ${{ always() }}
-        run: rm -f backup.sql restore-test.db
+        run: rm -f backup.sql restore-test.db restore.log
 
   report:
     needs: backup
