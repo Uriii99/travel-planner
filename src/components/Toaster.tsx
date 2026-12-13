@@ -78,8 +78,9 @@ export function Toaster({ atEdge = false }: { atEdge?: boolean }) {
       data-raised={raised || undefined}
       style={{ zIndex: Z.toast }}
       className={`fixed inset-x-3 ${updateBar ? TOAST_OVER_UPDATE_BAR : atEdge ? TOAST_AT_EDGE : TOAST_OVER_NAV} mx-auto flex max-w-md items-center gap-3 rounded-card bg-brand-800 px-4 py-3 text-sm text-white shadow-lg ${
-        // Desktop: above Hành lý's sticky add bar (~62 px) instead of covering it (B8).
-        raised ? TOAST_RAISED_DESKTOP : TOAST_DESKTOP
+        // Desktop: above Hành lý's sticky add bar (~62 px) instead of covering it (B8), and
+        // above the update bar, which sits at the same desktop spot.
+        raised || updateBar ? TOAST_RAISED_DESKTOP : TOAST_DESKTOP
       } ${two ? 'flex-wrap' : ''}`}
     >
       <span className="min-w-0 flex-1">{toast.message}</span>

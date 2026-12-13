@@ -73,6 +73,17 @@ describe('#102 · toast sits at the bottom edge on screens without the tab bar',
     expect(box.className).not.toContain('calc(0.75rem');
   });
 
+  it('on desktop the toast lifts above the update bar while it is up (same spot otherwise)', () => {
+    useToast.setState({ updateBar: true });
+    showToast('Đã nhân bản “Chuyến”.', () => {});
+    const { unmount } = render(<Toaster atEdge />);
+    expect(screen.getByRole('status').className).toContain('lg:bottom-24');
+    unmount();
+    useToast.setState({ updateBar: false });
+    render(<Toaster atEdge />);
+    expect(screen.getByRole('status').className).toContain('lg:bottom-6');
+  });
+
   it('on the trip screen the toast also lifts above the update bar while it is up', () => {
     useToast.setState({ updateBar: true });
     showToast('Đã xóa “Đi bộ quanh hồ”', () => {});
