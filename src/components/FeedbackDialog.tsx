@@ -76,14 +76,15 @@ const subscribeOnline = (cb: () => void) => {
 };
 const navigatorOnline = () => navigator.onLine;
 
-/** A newer build is installed and waiting for this tab to reload. */
+/** A newer build is installed and waiting for this tab to reload. Answers "no" after a second
+ *  rather than holding the send up when the service worker never answers. */
+const WAITING_CHECK_MS = 1000;
 async function isWaitingUpdate(): Promise<boolean> {
-  try {
-    const reg = await navigator.serviceWorker?.getRegistration();
-    return Boolean(reg?.waiting);
-  } catch {
-    return false;
-  }
+  const check =
+    navigator.serviceWorker?.getRegistration().then((reg) => Boolean(reg?.waiting)) ??
+    Promise.resolve(false);
+  const timeout = new Promise<boolean>((done) => setTimeout(() => done(false), WAITING_CHECK_MS));
+  return Promise.race([check, timeout]).catch(() => false);
 }
 
 /**

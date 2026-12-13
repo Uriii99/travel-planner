@@ -95,6 +95,24 @@ describe('POST /api/feedback', () => {
     expect(issue.body).toContain('- TypeError: x is undefined · at itineraryXlsx');
   });
 
+  it('a report from a tab on an older build says what it does not know, and a waiting build', async () => {
+    const e = env();
+    const cookie = await signedIn(e);
+    const fetchMock = githubOk();
+    await send(e, cookie, {
+      ...report,
+      tech: { ...report.tech, build: undefined, display: undefined, pendingUpdate: undefined },
+    });
+    const old = JSON.parse(fetchMock.mock.calls[0]![1]!.body as string) as { body: string };
+    expect(old.body).toContain('Bản build: không rõ (báo cáo từ bản cũ)');
+    expect(old.body).toContain('Màn hình thật: không rõ');
+    expect(old.body).toContain('Bản mới đang chờ: không rõ');
+    fetchMock.mockClear();
+    await send(e, cookie, { ...report, tech: { ...report.tech, pendingUpdate: true } });
+    const waiting = JSON.parse(fetchMock.mock.calls[0]![1]!.body as string) as { body: string };
+    expect(waiting.body).toContain('Bản mới đang chờ: có');
+  });
+
   it('a suggestion gets only the report label', async () => {
     const e = env();
     const cookie = await signedIn(e);

@@ -73,6 +73,8 @@ describe('FeedbackDialog', () => {
       }),
     );
     expect(onSent).toHaveBeenCalled();
+    // Sent: the draft is gone.
+    expect(localStorage.getItem(FEEDBACK_DRAFT_KEY)).toBeNull();
   });
 
   it('sends the errors logged while the dialog was open (read at the moment of sending)', async () => {
@@ -89,8 +91,6 @@ describe('FeedbackDialog', () => {
         }),
       }),
     );
-    // Sent: the draft is gone.
-    expect(localStorage.getItem(FEEDBACK_DRAFT_KEY)).toBeNull();
   });
 
   it('touch targets are 44 px below lg: the close button and the "Xem sẽ gửi gì" toggle', () => {
@@ -99,6 +99,49 @@ describe('FeedbackDialog', () => {
     expect(screen.getByRole('button', { name: /Xem sẽ gửi gì/ }).className).toContain(
       'max-lg:min-h-11',
     );
+  });
+
+  it('a newer build waiting for this tab is reported as pendingUpdate: true', async () => {
+    Object.defineProperty(navigator, 'serviceWorker', {
+      value: { getRegistration: () => Promise.resolve({ waiting: {} }) },
+      configurable: true,
+    });
+    try {
+      const call = vi.spyOn(api, 'sendFeedback').mockResolvedValue({ ok: true });
+      openDialog();
+      fireEvent.click(screen.getByRole('button', { name: 'Góp ý' }));
+      fireEvent.change(field(), { target: { value: 'Muốn chia tiền theo nhóm' } });
+      await act(async () => fireEvent.click(sendBtn()));
+      expect(call).toHaveBeenCalledWith(
+        expect.objectContaining({ tech: expect.objectContaining({ pendingUpdate: true }) }),
+      );
+    } finally {
+      Reflect.deleteProperty(navigator, 'serviceWorker');
+    }
+  });
+
+  it('a service worker that never answers does not hold the send up: after 1 s it counts as "no"', async () => {
+    vi.useFakeTimers();
+    Object.defineProperty(navigator, 'serviceWorker', {
+      value: { getRegistration: () => new Promise(() => {}) },
+      configurable: true,
+    });
+    try {
+      const call = vi.spyOn(api, 'sendFeedback').mockResolvedValue({ ok: true });
+      openDialog();
+      fireEvent.click(screen.getByRole('button', { name: 'Góp ý' }));
+      fireEvent.change(field(), { target: { value: 'Muốn chia tiền theo nhóm' } });
+      await act(async () => {
+        fireEvent.click(sendBtn());
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+      expect(call).toHaveBeenCalledWith(
+        expect.objectContaining({ tech: expect.objectContaining({ pendingUpdate: false }) }),
+      );
+    } finally {
+      vi.useRealTimers();
+      Reflect.deleteProperty(navigator, 'serviceWorker');
+    }
   });
 
   it('"Báo lỗi" is picked by default and technical details are ticked', () => {
