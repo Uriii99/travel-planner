@@ -253,7 +253,7 @@ Có ba workflow chạy theo lịch trên GitHub Actions. Mỗi loại sự cố 
 | Tiêu đề issue | Mở khi | Đóng khi |
 | :--- | :--- | :--- |
 | 🟡 / 🔴 / ⛔ `Quota D1: …%` | Hôm qua hoặc hôm nay (UTC) đạt 50% hạn mức miễn phí trong ngày | Cả hôm qua và hôm nay đều dưới 50% |
-| 🔴 `Quota watch không chạy được` | Đọc số liệu Cloudflare thất bại | Một lần chạy sau đọc được số liệu |
+| 🔴 `Quota watch không chạy được` | Một lần chạy quota không hoàn tất: đọc số liệu, cập nhật issue, hoặc hết thời gian | Một lần chạy sau đọc được số liệu |
 | 🔴 `/api/health lỗi` | Cả ba lần thử trong một lần chạy đều lỗi | `/api/health` trả ok |
 | 🔴 `Bản sao lưu cũ hơn 8 ngày` | Không có lần sao lưu thành công trong 8 ngày | Có một lần sao lưu thành công |
 | 🔴 `Sao lưu D1 thất bại` | Một lần sao lưu không thành công | Lần sao lưu kế tiếp thành công |

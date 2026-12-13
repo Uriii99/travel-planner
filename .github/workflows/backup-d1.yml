@@ -85,15 +85,16 @@ jobs:
           trips=$(sqlite3 restore-test.db 'SELECT COUNT(*) FROM trips;')
           migrations=$(sqlite3 restore-test.db 'SELECT COUNT(*) FROM d1_migrations;')
           echo "Restore OK: $users người dùng, $trips chuyến, $migrations migration"
-          expected=$(ls migrations/*.sql | wc -l)
-          test "$migrations" -eq "$expected" || { echo "::error::d1_migrations = $migrations, repo có $expected migration"; exit 1; }
+          total=$(ls migrations/*.sql | wc -l)
+          test "$migrations" -le "$total" || { echo "::error::d1_migrations = $migrations nhưng repo chỉ có $total migration"; exit 1; }
+          if [ "$migrations" -lt "$total" ]; then echo "::warning::Production có $migrations migration, repo có $total (migration mới chưa deploy)"; fi
           rm -f expected.db
-          for f in migrations/*.sql; do sqlite3 expected.db < "$f"; done
-          tables="SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name <> 'd1_migrations' ORDER BY name;"
-          sqlite3 expected.db "$tables" > expected-tables.txt
-          sqlite3 restore-test.db "$tables" > restored-tables.txt
-          diff expected-tables.txt restored-tables.txt || { echo "::error::Danh sách bảng khôi phục không khớp với migration trong repo"; exit 1; }
-          rm -f expected.db expected-tables.txt restored-tables.txt
+          for f in $(ls migrations/*.sql | head -n "$migrations"); do sqlite3 expected.db < "$f"; done
+          objects="SELECT type, name FROM sqlite_master WHERE type IN ('table','index') AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name <> 'd1_migrations' ORDER BY type, name;"
+          sqlite3 expected.db "$objects" > expected-objects.txt
+          sqlite3 restore-test.db "$objects" > restored-objects.txt
+          diff expected-objects.txt restored-objects.txt || { echo "::error::Bảng hoặc index khôi phục không khớp với migration đã áp dụng"; exit 1; }
+          rm -f expected.db expected-objects.txt restored-objects.txt
           test "$users" -ge 1 || { echo "::error::Bảng users trống sau khi khôi phục"; exit 1; }
           test "$trips" -ge 1 || { echo "::error::Bảng trips trống sau khi khôi phục"; exit 1; }
 
