@@ -133,7 +133,8 @@ git push origin --delete phase-1
 | `.dev.vars` (ignored by git) | Local development | `SESSION_SECRET=…` |
 | `npx wrangler secret put <NAME>` | Production Worker | `npx wrangler secret put SESSION_SECRET` |
 | `GITHUB_FEEDBACK_TOKEN` (Worker secret, optional) | "Góp ý / Báo lỗi" → GitHub issue (issue #99). Fine-grained token: this repo only, Issues read and write, nothing else. Create it from an account with write access to the repo — GitHub silently drops the labels otherwise; check that the first real report carries `User-report`. Unset or rejected: the dialog says feedback is not enabled | Leave unset locally; tests mock GitHub |
-| GitHub → Settings → Secrets → Actions | CI deployment only | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` |
+| GitHub → Settings → Secrets → Actions | CI only: deployment, D1 export and quota check | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` (deploy and export), `CF_ANALYTICS_TOKEN` (read-only analytics and D1, quota check) |
+| GitHub → Settings → Variables → Actions | CI only: public key for backup encryption (not secret) | `BACKUP_AGE_RECIPIENT` (an `age1…` public key) |
 
 Rules:
 
@@ -247,11 +248,11 @@ Three scheduled workflows run on GitHub Actions. Each keeps one issue labelled `
 | :--- | :--- | :--- |
 | `quota-watch.yml` | Daily, 08:30 Vietnam time | D1 rows read and written yesterday, against the Workers Free limits (5 000 000 and 100 000). Opens an issue at 50% and escalates at 80%. |
 | `health-watch.yml` | Hourly | `GET /api/health` must return `{"ok":true}`. Three attempts per run; the issue opens only when all three fail. |
-| `backup-d1.yml` | Weekly, Monday 02:00 Vietnam time | Exports the production D1 database, restores the dump into a scratch SQLite file, and keeps the dump as an artifact for 90 days. |
+| `backup-d1.yml` | Weekly, Monday 02:00 Vietnam time | Exports the production D1 database, encrypts it with `age`, uploads the encrypted dump as an artifact kept 30 days, and restores the plaintext dump into a scratch SQLite file as a check. Any failure opens an issue. |
 
-The backup is an artifact of the workflow run (Actions → the run → Artifacts). It contains personal data, so it stays inside the repository and is never committed. Actions minutes on this private repository are limited to 2 000 a month on GitHub Free; the hourly schedule is set with that in mind.
+The backup is an encrypted artifact of the workflow run (Actions → the run → Artifacts). The dump holds personal data and password hashes, so it is encrypted to a public key before upload; the private key stays with the owner and is never stored on GitHub. To read a backup: `age -d -i <private key file> backup.sql.age > backup.sql`. It is never committed. Actions minutes on this private repository are limited to 2 000 a month on GitHub Free; the hourly schedule is set with that in mind.
 
-Secrets used: `CF_ANALYTICS_TOKEN` (read-only analytics and D1, for the quota check), `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (export). Test any workflow by hand with Actions → the workflow → **Run workflow**.
+Secrets and variables used: `CF_ANALYTICS_TOKEN` (read-only analytics and D1, for the quota check), `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (export only), and the variable `BACKUP_AGE_RECIPIENT` (public key). The Cloudflare token is passed only to the export step. Test any workflow by hand with Actions → the workflow → **Run workflow**.
 
 ## 11. Troubleshooting
 

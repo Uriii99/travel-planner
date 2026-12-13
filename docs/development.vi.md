@@ -133,7 +133,8 @@ git push origin --delete phase-1
 | `.dev.vars` (git bỏ qua) | Phát triển cục bộ | `SESSION_SECRET=…` |
 | `npx wrangler secret put <TÊN>` | Worker production | `npx wrangler secret put SESSION_SECRET` |
 | `GITHUB_FEEDBACK_TOKEN` (secret Worker, không bắt buộc) | "Góp ý / Báo lỗi" → issue GitHub (issue #99). Token fine-grained: chỉ repo này, quyền Issues đọc và ghi, không gì khác. Tạo từ tài khoản có quyền ghi vào repo — nếu không GitHub lặng lẽ bỏ nhãn; kiểm tra báo cáo thật đầu tiên có nhãn `User-report`. Không đặt hoặc bị từ chối: hộp thoại báo tính năng góp ý chưa được bật | Để trống khi chạy cục bộ; test giả lập GitHub |
-| GitHub → Settings → Secrets → Actions | Chỉ để CI deploy | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` |
+| GitHub → Settings → Secrets → Actions | Chỉ CI: deploy, xuất D1 và kiểm tra hạn mức | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` (deploy và xuất), `CF_ANALYTICS_TOKEN` (chỉ đọc analytics và D1, kiểm tra hạn mức) |
+| GitHub → Settings → Variables → Actions | Chỉ CI: khóa công khai mã hóa bản sao lưu (không bí mật) | `BACKUP_AGE_RECIPIENT` (khóa công khai `age1…`) |
 
 Quy tắc:
 
@@ -247,11 +248,11 @@ Có ba workflow chạy theo lịch trên GitHub Actions. Mỗi workflow giữ m�
 | :--- | :--- | :--- |
 | `quota-watch.yml` | Hằng ngày, 08:30 giờ Việt Nam | Số hàng D1 đọc và ghi hôm qua, so với hạn mức gói miễn phí của Workers (5 000 000 và 100 000). Mở issue khi đạt 50%, nâng mức khi đạt 80%. |
 | `health-watch.yml` | Mỗi giờ | `GET /api/health` phải trả về `{"ok":true}`. Mỗi lần chạy thử ba lần; chỉ mở issue khi cả ba lần đều lỗi. |
-| `backup-d1.yml` | Hằng tuần, thứ Hai 02:00 giờ Việt Nam | Xuất D1 production, khôi phục bản xuất vào một file SQLite tạm, và giữ bản xuất làm artifact trong 90 ngày. |
+| `backup-d1.yml` | Hằng tuần, thứ Hai 02:00 giờ Việt Nam | Xuất D1 production, mã hóa bằng `age`, tải bản đã mã hóa lên làm artifact giữ 30 ngày, và khôi phục bản rõ vào một file SQLite tạm để kiểm tra. Lỗi ở bất kỳ bước nào sẽ mở issue. |
 
-Bản sao lưu là artifact của lần chạy workflow (Actions → lần chạy → Artifacts). Nó chứa dữ liệu cá nhân, nên chỉ nằm trong repo và không bao giờ được commit. Repo này là private, nên GitHub Free giới hạn 2 000 phút Actions mỗi tháng; lịch chạy mỗi giờ được đặt theo giới hạn đó.
+Bản sao lưu là artifact đã mã hóa của lần chạy workflow (Actions → lần chạy → Artifacts). Bản xuất chứa dữ liệu cá nhân và băm mật khẩu, nên được mã hóa bằng khóa công khai trước khi tải lên; khóa riêng do chủ repo giữ và không bao giờ lưu trên GitHub. Để đọc bản sao lưu: `age -d -i <file khóa riêng> backup.sql.age > backup.sql`. Không bao giờ được commit. Repo này là private, nên GitHub Free giới hạn 2 000 phút Actions mỗi tháng; lịch chạy mỗi giờ được đặt theo giới hạn đó.
 
-Secret dùng: `CF_ANALYTICS_TOKEN` (chỉ đọc analytics và D1, cho việc kiểm tra hạn mức), `CLOUDFLARE_API_TOKEN` và `CLOUDFLARE_ACCOUNT_ID` (cho việc xuất). Chạy thử từng workflow bằng tay: Actions → workflow → **Run workflow**.
+Secret và biến dùng: `CF_ANALYTICS_TOKEN` (chỉ đọc analytics và D1, cho việc kiểm tra hạn mức), `CLOUDFLARE_API_TOKEN` và `CLOUDFLARE_ACCOUNT_ID` (chỉ cho việc xuất), và biến `BACKUP_AGE_RECIPIENT` (khóa công khai). Token Cloudflare chỉ được truyền cho bước xuất. Chạy thử từng workflow bằng tay: Actions → workflow → **Run workflow**.
 
 ## 11. Xử lý sự cố
 

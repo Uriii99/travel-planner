@@ -30,6 +30,7 @@ jobs:
       CF_ANALYTICS_TOKEN: ${{ secrets.CF_ANALYTICS_TOKEN }}
       CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       - name: Read yesterday's D1 usage
@@ -46,6 +47,10 @@ jobs:
           if [ "$(jq '.errors | length' graphql.json)" != "0" ]; then
             jq '.errors' graphql.json
             echo "::error::GraphQL trả về lỗi, xem log"
+            exit 1
+          fi
+          if [ "$(jq '.data.viewer.accounts | length' graphql.json)" = "0" ]; then
+            echo "::error::Không thấy tài khoản $CF_ACCOUNT_ID — kiểm tra CLOUDFLARE_ACCOUNT_ID và quyền của CF_ANALYTICS_TOKEN"
             exit 1
           fi
           read_rows=$(jq '[.data.viewer.accounts[0].d1AnalyticsAdaptiveGroups[]?.sum.rowsRead] | add // 0' graphql.json)
