@@ -142,7 +142,7 @@ Quy tắc:
 - Sau khi thêm secret cho Worker, chạy `npm run cf-typegen`.
 - Nếu secret của Worker bị lộ, thay ngay bằng `wrangler secret put`. Thay `SESSION_SECRET` sẽ đăng xuất mọi người.
 - Nếu token CI (`CLOUDFLARE_API_TOKEN` hoặc `CF_ANALYTICS_TOKEN`) bị lộ, thu hồi ngay trong dashboard Cloudflare (*My Profile → API Tokens*) và tạo token mới. Sau đó lưu giá trị mới bằng `gh secret set <TÊN> --repo Uriii99/travel-planner`. `wrangler secret put` không đổi secret GitHub, và chỉ xóa secret trên GitHub thì token cũ vẫn còn hiệu lực.
-- Nếu khóa riêng `age` bị lộ, tạo cặp khóa mới, đặt khóa công khai mới bằng `gh variable set BACKUP_AGE_RECIPIENT`, và coi mọi bản sao lưu mã hóa bằng khóa cũ là đã lộ. Xóa ngay các artifact `d1-backup-*` đang có (Actions → từng lần chạy → Artifacts; trước khi bị xóa hoặc hết hạn sau 30 ngày, chúng vẫn đọc được bằng khóa cũ), rồi chạy **Backup D1** thủ công để có bản sao lưu bằng khóa mới. Nếu repo là public, hoặc có người ngoài chủ repo có thể đã tải artifact, hãy coi dữ liệu là đã lộ: đổi `SESSION_SECRET` (việc này đăng xuất mọi người), đặt lại mật khẩu của từng người dùng, và báo cho người dùng biết.
+- Nếu khóa riêng `age` bị lộ, tạo cặp khóa mới, đặt khóa công khai mới bằng `gh variable set BACKUP_AGE_RECIPIENT`, và coi mọi bản sao lưu mã hóa bằng khóa cũ là đã lộ. Xóa ngay các artifact `d1-backup-*` đang có (Actions → từng lần chạy → Artifacts; trước khi bị xóa hoặc hết hạn sau 8 ngày, chúng vẫn đọc được bằng khóa cũ), rồi chạy **Backup D1** thủ công để có bản sao lưu bằng khóa mới. Nếu repo là public, hoặc có người ngoài chủ repo có thể đã tải artifact, hãy coi dữ liệu là đã lộ: đổi `SESSION_SECRET` (việc này đăng xuất mọi người), đặt lại mật khẩu của từng người dùng, và báo cho người dùng biết.
 - Hai secret GitHub `CLOUDFLARE_API_TOKEN` và `CF_ANALYTICS_TOKEN` chỉ dùng cho CI, không phải secret của Worker. `BACKUP_AGE_RECIPIENT` là khóa công khai đặt làm biến, không phải secret.
 
 Tạo API token Cloudflare tại *My Profile → API Tokens*, với quyền Workers Scripts (edit) và D1 (edit), giới hạn trong tài khoản.
@@ -173,7 +173,7 @@ npx wrangler d1 export travel-planner --remote --output backups/travel-planner-Y
 
 ### 7.3 Khôi phục
 
-- Về một thời điểm trong quá khứ (D1 Time Travel: 7 ngày gần nhất với gói Workers Free, 30 ngày với gói Paid). Dữ liệu cũ hơn cửa sổ đó chỉ còn trong bản sao lưu đã mã hóa (mục 10), và artifact chỉ giữ 30 ngày, nên phải sửa ngay khi sao lưu hằng tuần lỗi:
+- Về một thời điểm trong quá khứ (D1 Time Travel: 7 ngày gần nhất với gói Workers Free, 30 ngày với gói Paid). Dữ liệu cũ hơn cửa sổ đó chỉ còn trong bản sao lưu đã mã hóa (mục 10), và artifact chỉ giữ 8 ngày, nên phải sửa ngay khi sao lưu hằng tuần lỗi:
 
   ```powershell
   npx wrangler d1 time-travel info travel-planner
@@ -265,7 +265,7 @@ Có ba workflow chạy theo lịch trên GitHub Actions. Mỗi loại sự cố 
 | :--- | :--- | :--- |
 | `quota-watch.yml` | Mỗi 4 giờ (07:30, 11:30, 15:30, 19:30, 23:30, 03:30 giờ Việt Nam) và lúc 06:50 giờ Việt Nam (mục tiêu) | Số hàng D1 đọc và ghi hôm qua và hôm nay (UTC), so với hạn mức gói miễn phí của Workers (5 000 000 và 100 000). Mở issue khi đạt 50%, nâng mức khi đạt 80%. |
 | `health-watch.yml` | Mỗi 3 giờ (mục tiêu) | `GET /api/health` phải trả về `{"ok":true}`. Mỗi lần chạy thử ba lần; chỉ mở issue khi cả ba lần đều lỗi, và ghi lại HTTP status cùng nội dung phản hồi gần nhất. Lịch này cũng kiểm tra có bản sao lưu thành công trong 8 ngày gần nhất. |
-| `backup-d1.yml` | Hằng tuần, mục tiêu thứ Hai 02:23 giờ Việt Nam (có thể trễ nhiều giờ) | Xuất D1 production, mã hóa bằng `age`, tải bản đã mã hóa lên làm artifact giữ 30 ngày, và khôi phục bản rõ vào một file SQLite tạm để kiểm tra. Lỗi ở bất kỳ bước nào sẽ mở issue. |
+| `backup-d1.yml` | Hằng tuần, mục tiêu thứ Hai 02:23 giờ Việt Nam (có thể trễ nhiều giờ) | Xuất D1 production, mã hóa bằng `age`, tải bản đã mã hóa lên làm artifact giữ 8 ngày, và khôi phục bản rõ vào một file SQLite tạm để kiểm tra. Lỗi ở bất kỳ bước nào sẽ mở issue. |
 
 Bản sao lưu là artifact đã mã hóa của lần chạy workflow (Actions → lần chạy → Artifacts). Bản xuất chứa dữ liệu cá nhân và băm mật khẩu, nên được mã hóa bằng khóa công khai trước khi tải lên; khóa riêng do chủ repo giữ và không bao giờ lưu trên GitHub. Để đọc bản sao lưu: tạo thư mục một lần (`mkdir backups`), rồi chạy `age -d -i <file khóa riêng> -o backups/backup.sql backup.sql.age`. Không bao giờ được commit. Repo này là private, nên GitHub Free giới hạn 2 000 phút Actions mỗi tháng; ba lịch chạy này dùng khoảng 460–710 phút mỗi tháng (quota khoảng 210, health khoảng 240–480 kể cả thử lại, sao lưu khoảng 5 phút mỗi tuần).
 

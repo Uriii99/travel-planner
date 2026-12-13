@@ -142,7 +142,7 @@ Rules:
 - After adding a Worker secret, run `npm run cf-typegen`.
 - If a Worker secret leaks, replace it at once with `wrangler secret put`. Replacing `SESSION_SECRET` signs everyone out.
 - If a CI token leaks (`CLOUDFLARE_API_TOKEN` or `CF_ANALYTICS_TOKEN`), revoke it at once in the Cloudflare dashboard (*My Profile → API Tokens*) and create a new one. Then store the new value with `gh secret set <NAME> --repo Uriii99/travel-planner`. `wrangler secret put` does not change GitHub secrets, and deleting the GitHub secret alone does not stop the old token from working.
-- If the `age` private key leaks, create a new key pair, set the new public key with `gh variable set BACKUP_AGE_RECIPIENT`, and treat every backup encrypted with the old key as exposed. Delete the existing `d1-backup-*` artifacts at once (Actions → each run → Artifacts; they stay readable with the old key until deleted or expired after 30 days), then run **Backup D1** manually so a backup exists with the new key. If the repository is public, or anyone outside the owner may have downloaded an artifact, treat the data as disclosed: change `SESSION_SECRET` (this signs everyone out), reset every user's password, and tell the users.
+- If the `age` private key leaks, create a new key pair, set the new public key with `gh variable set BACKUP_AGE_RECIPIENT`, and treat every backup encrypted with the old key as exposed. Delete the existing `d1-backup-*` artifacts at once (Actions → each run → Artifacts; they stay readable with the old key until deleted or expired after 8 days), then run **Backup D1** manually so a backup exists with the new key. If the repository is public, or anyone outside the owner may have downloaded an artifact, treat the data as disclosed: change `SESSION_SECRET` (this signs everyone out), reset every user's password, and tell the users.
 - The GitHub secrets `CLOUDFLARE_API_TOKEN` and `CF_ANALYTICS_TOKEN` are for CI only. They are not Worker secrets. `BACKUP_AGE_RECIPIENT` is a public key kept as a variable, not a secret.
 
 Create the Cloudflare API token under *My Profile → API Tokens* with permissions for Workers Scripts (edit) and D1 (edit), limited to the account.
@@ -173,7 +173,7 @@ npx wrangler d1 export travel-planner --remote --output backups/travel-planner-Y
 
 ### 7.3 Restore
 
-- To a point in time (D1 Time Travel: the last 7 days on the Workers Free plan, 30 days on Paid). Data older than that window exists only in the encrypted weekly backups (§10), which are kept 30 days, so a failing backup must be fixed the same week:
+- To a point in time (D1 Time Travel: the last 7 days on the Workers Free plan, 30 days on Paid). Data older than that window exists only in the encrypted weekly backups (§10), which are kept 8 days, so a failing backup must be fixed the same week:
 
   ```powershell
   npx wrangler d1 time-travel info travel-planner
@@ -265,7 +265,7 @@ The health check URL is the production address. If the Worker or its workers.dev
 | :--- | :--- | :--- |
 | `quota-watch.yml` | Every 4 hours (07:30, 11:30, 15:30, 19:30, 23:30, 03:30 Vietnam time) and at 06:50 Vietnam time (targets) | D1 rows read and written yesterday and today (UTC), against the Workers Free limits (5 000 000 and 100 000). Opens an issue at 50% and escalates at 80%. |
 | `health-watch.yml` | Every 3 hours (target) | `GET /api/health` must return `{"ok":true}`. Three attempts per run; the issue opens only when all three fail, and records the last HTTP status and body. It also checks that a weekly backup succeeded in the last 8 days. |
-| `backup-d1.yml` | Weekly, target Monday 02:23 Vietnam time (can start hours late) | Exports the production D1 database, encrypts it with `age`, uploads the encrypted dump as an artifact kept 30 days, and restores the plaintext dump into a scratch SQLite file as a check. Any failure opens an issue. |
+| `backup-d1.yml` | Weekly, target Monday 02:23 Vietnam time (can start hours late) | Exports the production D1 database, encrypts it with `age`, uploads the encrypted dump as an artifact kept 8 days, and restores the plaintext dump into a scratch SQLite file as a check. Any failure opens an issue. |
 
 The backup is an encrypted artifact of the workflow run (Actions → the run → Artifacts). The dump holds personal data and password hashes, so it is encrypted to a public key before upload; the private key stays with the owner and is never stored on GitHub. To read a backup: create the folder once (`mkdir backups`), then run `age -d -i <private key file> -o backups/backup.sql backup.sql.age`. It is never committed. Actions minutes on this private repository are limited to 2 000 a month on GitHub Free; the three watches use roughly 460–710 of them a month (quota about 210, health about 240–480 with retries, backup about 5 a week).
 
