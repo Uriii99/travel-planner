@@ -26,7 +26,7 @@
     "auth:setup": "node scripts/setup-secrets.mjs"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^1.72.1",
+    "@cloudflare/vite-plugin": "^2.0.3",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.65.2",
     "@tailwindcss/vite": "^4.3.5",
