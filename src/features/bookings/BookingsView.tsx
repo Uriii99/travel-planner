@@ -26,7 +26,11 @@ import {
   restoreBooking,
   roomFor,
   updateBooking,
+  updateExpense,
 } from '../../store/tripOps';
+import { isFixed } from '../../lib/expenseGroups';
+import { expenseSource, findUnlinkedTwin, isUnlinkedTwin } from '../../lib/expenseDuplicate';
+import { DuplicateExpenseDialog } from '../expenses/DuplicateExpenseDialog';
 import { showToast, useToast } from '../../store/toast';
 import { useTrips } from '../../store/trips';
 import type { Booking, Expense, Trip } from '../../types/trip';
@@ -91,6 +95,16 @@ export function BookingsView({
 }) {
   const updateTrip = useTrips((s) => s.updateTrip);
   const [form, setForm] = useState<{ edit?: Booking } | null>(null);
+  // Issue #108 R4: "Ghi chi" next to a hand-logged entry of the same amount and category.
+  const [twinOf, setTwinOf] = useState<{ booking: Booking; expense: Expense } | null>(null);
+  // The add toast's "Xem" may be tapped after this view is gone (its action is `keep`).
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const { upcoming, past } = splitBookings(trip.bookings, nowInVietnamLocal());
   // Nothing ahead any more (after the trip): show the history open.
   const [pastOpen, setPastOpen] = useState(upcoming.length === 0);
@@ -219,22 +233,71 @@ export function BookingsView({
     );
   };
 
+  const logBookingCost = (b: Booking, allowTwin = false) =>
+    b.cost &&
+    bookingExpenseAction(
+      (fn) => updateTrip(trip.id, fn),
+      b.id,
+      b.cost,
+      b.title,
+      expenseEditor,
+      allowTwin,
+    ).onClick();
+
+  /** R4 "Không – gắn khoản đó vào đặt chỗ": the hand-logged entry becomes this booking's
+   *  (the card turns "Đã ghi chi"); no new money. Its fixed / daily standing is kept as the
+   *  user left it — the link alone would make it count as fixed (isFixed). Checked again
+   *  on the trip as it is NOW (review PR #115): another tab or device may have logged the
+   *  booking, deleted it or used the entry while the dialog was open — one booking never
+   *  gets two expenses, and the toast says what really happened. */
+  const linkTwin = (b: Booking, e: Expense) => {
+    const out: { result: 'ok' | 'gone' | 'linked' | 'used'; was?: Expense } = { result: 'gone' };
+    updateTrip(trip.id, (t) => {
+      const booking = t.bookings.find((x) => x.id === b.id);
+      if (!booking?.cost) return t; // deleted, or its price removed
+      if (t.expenses.some((x) => x.bookingId === b.id)) {
+        out.result = 'linked';
+        return t;
+      }
+      // Still the entry the dialog showed: same price and category as the booking now, and
+      // tied to nothing (review PR #115) — an edit meanwhile must not link the wrong money.
+      const cur = t.expenses.find((x) => x.id === e.id);
+      if (!cur || !isUnlinkedTwin(cur, booking)) {
+        out.result = 'used';
+        return t;
+      }
+      out.result = 'ok';
+      out.was = cur;
+      return updateExpense(t, cur.id, { bookingId: b.id, fixed: isFixed(cur) });
+    });
+    const was = out.was;
+    if (out.result === 'ok' && was)
+      showToast(`Đã gắn khoản ${formatVnd(was.amount)} vào “${b.title}”`, () =>
+        updateTrip(trip.id, (t) =>
+          // Only while it is still this booking's: never undo a later change.
+          t.expenses.some((x) => x.id === was.id && x.bookingId === b.id)
+            ? updateExpense(t, was.id, { bookingId: undefined, fixed: was.fixed })
+            : t,
+        ),
+      );
+    else if (out.result === 'linked') showToast('Khoản chi của đặt chỗ này đã được ghi rồi');
+    else if (out.result === 'used')
+      showToast('Không gắn được — khoản đó vừa bị sửa, xóa hoặc đã được gắn chỗ khác');
+    else showToast('Không gắn được — đặt chỗ này đã bị xóa hoặc không còn giá');
+  };
+
   const card = (b: Booking) => (
     <TicketCard
       key={b.id}
       b={b}
       outside={bookingOutsideTrip(trip, b)}
       expenseId={trip.expenses.find((e) => e.bookingId === b.id)?.id}
-      onLogExpense={() =>
-        b.cost &&
-        bookingExpenseAction(
-          (fn) => updateTrip(trip.id, fn),
-          b.id,
-          b.cost,
-          b.title,
-          expenseEditor,
-        ).onClick()
-      }
+      onLogExpense={() => {
+        if (!b.cost) return;
+        const twin = findUnlinkedTwin(trip, b);
+        if (twin) setTwinOf({ booking: b, expense: twin });
+        else logBookingCost(b);
+      }}
       onOpenExpense={onOpenExpense}
       onEdit={() => setForm({ edit: b })}
       onDelete={removeBooking}
@@ -293,6 +356,22 @@ export function BookingsView({
         </section>
       )}
 
+      {twinOf && (
+        <DuplicateExpenseDialog
+          lead={
+            twinOf.expense.source === 'import'
+              ? 'Đã có khoản nhập từ file trùng số tiền và nhóm:'
+              : 'Đã có khoản chưa gắn đặt chỗ nào, trùng số tiền và nhóm:'
+          }
+          amount={twinOf.expense.amount}
+          date={twinOf.expense.date}
+          category={twinOf.expense.category}
+          source={expenseSource(trip, twinOf.expense)}
+          onLink={() => linkTwin(twinOf.booking, twinOf.expense)}
+          onContinue={() => logBookingCost(twinOf.booking, true)}
+          onClose={() => setTwinOf(null)}
+        />
+      )}
       {form && (
         <BookingForm
           trip={trip}
@@ -338,9 +417,10 @@ export function BookingsView({
               // Every add confirms with "Hoàn tác", like the speed-dial path; "Ghi chi …"
               // rides along only when a price was typed (review PR #55).
               const id = addedId;
+              const undoAdd = () => updateTrip(trip.id, (t) => deleteBooking(t, id));
               showToast(
                 `Đã thêm đặt chỗ “${input.title}”`,
-                () => updateTrip(trip.id, (t) => deleteBooking(t, id)),
+                undoAdd,
                 input.cost
                   ? bookingExpenseAction(
                       (fn) => updateTrip(trip.id, fn),
@@ -348,6 +428,22 @@ export function BookingsView({
                       input.cost,
                       input.title,
                       expenseEditor,
+                      false,
+                      // A twin stops "Ghi chi": keep this add's undo, "Xem" opens the card's
+                      // "Khoản ghi trùng?" right here (review PR #115).
+                      {
+                        undo: undoAdd,
+                        view: () =>
+                          mounted.current
+                            ? (twin) => {
+                                const b = useTrips
+                                  .getState()
+                                  .trips.find((t) => t.id === trip.id)
+                                  ?.bookings.find((x) => x.id === id);
+                                if (b) setTwinOf({ booking: b, expense: twin });
+                              }
+                            : undefined,
+                      },
                     )
                   : undefined,
               );

@@ -1,5 +1,7 @@
 import { rememberedMethod } from '../expenses/paymentMemory';
 import { bookingExpenseFields } from '../../lib/bookingSpread';
+import { formatDayMonth } from '../../lib/dates';
+import { findUnlinkedTwin } from '../../lib/expenseDuplicate';
 import { formatVnd, formatVndShort } from '../../lib/money';
 import { paymentMethodLabel } from '../expenses/categories';
 import { dismissToast, showToast, useToast } from '../../store/toast';
@@ -51,6 +53,18 @@ export function bookingExpenseAction(
    *  is tapped: that can be after the page has gone (the action is `keep`), and then it
    *  returns undefined — no "Sửa" that would open nothing (review PR #82). */
   editor?: () => ((expenseId: string) => void) | undefined,
+  /** Issue #108: log even next to a hand-logged twin — the card's "Khoản ghi trùng?" said
+   *  "Tiếp tục ghi khoản mới". Otherwise such a twin stops it (the toast cannot ask). */
+  allowTwin = false,
+  /** The add-booking toast's own pieces for the "twin" outcome (review PR #115): that toast
+   *  replaces "Đã thêm đặt chỗ", so it keeps its "Hoàn tác" (`undo`, the add's — its text
+   *  says the booking was added) and offers "Xem". `view` returns undefined once the page
+   *  that would show the choice is gone — asked when the toast is made AND again on the
+   *  "Xem" tap, which can come later. */
+  onTwin?: {
+    undo?: () => void;
+    view?: () => ((twin: Expense) => void) | undefined;
+  },
 ) {
   return {
     label: `Ghi chi ${formatVnd(cost)}`,
@@ -59,7 +73,10 @@ export function bookingExpenseAction(
     onClick: () => {
       // An object, not a let: TypeScript cannot see assignments made inside the updater
       // closure and would narrow a plain variable to its initial value.
-      const out: { result: 'ok' | 'gone' | 'nocost' | 'linked' | 'full' } = { result: 'gone' };
+      const out: {
+        result: 'ok' | 'gone' | 'nocost' | 'linked' | 'full' | 'twin';
+        twin?: Expense;
+      } = { result: 'gone' };
       let expenseId: string | undefined;
       let method: Expense['paymentMethod'] | undefined;
       let amount = cost;
@@ -72,6 +89,12 @@ export function bookingExpenseAction(
         }
         if (t.expenses.some((e) => e.bookingId === bookingId)) {
           out.result = 'linked';
+          return t;
+        }
+        const twin = allowTwin ? undefined : findUnlinkedTwin(t, booking);
+        if (twin) {
+          out.result = 'twin';
+          out.twin = twin;
           return t;
         }
         const next = logBookingExpenseOnce(t, booking);
@@ -112,7 +135,32 @@ export function bookingExpenseAction(
       } else if (r === 'full') showToast('Không ghi được — đã đủ số khoản chi tối đa');
       else if (r === 'linked') showToast('Khoản chi của đặt chỗ này đã được ghi rồi');
       else if (r === 'nocost') showToast('Không ghi được — đặt chỗ này không còn giá');
-      else showToast('Không ghi được — đặt chỗ này đã bị xóa');
+      else if (r === 'twin' && out.twin) {
+        const twin = out.twin;
+        const view = onTwin?.view?.();
+        // Not "ghi tay": an entry left by a deleted booking is tied to nothing too.
+        const how = twin.source === 'import' ? 'nhập từ file' : 'chưa gắn đặt chỗ';
+        const had = `${formatVnd(twin.amount)} ngày ${formatDayMonth(twin.date)} (${how})`;
+        const next = view ? 'Bấm “Xem” để chọn.' : 'Mở thẻ đặt chỗ để chọn.';
+        showToast(
+          // With the add's "Hoàn tác" the text leads with the add, so that button reads as
+          // undoing it — not as "never mind the expense" (nothing was logged).
+          onTwin?.undo
+            ? `Đã thêm đặt chỗ “${title}”, chưa ghi chi — đã có ${had}. ${next}`
+            : `Khoản ghi trùng? Đã có ${had} — chưa ghi thêm. ${next}`,
+          onTwin?.undo,
+          view
+            ? {
+                label: 'Xem',
+                onClick: () => {
+                  const now = onTwin?.view?.();
+                  if (now) now(twin);
+                  else showToast('Mở thẻ đặt chỗ để chọn khoản ghi trùng.');
+                },
+              }
+            : undefined,
+        );
+      } else showToast('Không ghi được — đặt chỗ này đã bị xóa');
     },
   };
 }

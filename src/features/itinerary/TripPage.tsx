@@ -551,6 +551,7 @@ export function TripPage({ id }: { id: string }) {
             // "Ghi chi …" in the toast. Never automatic — a booking is not a payment
             // (hotels are often paid at check-out). The bookingId link is the duplicate
             // guard: once an entry carries it, the offer cannot recreate the money.
+            const undoAdd = () => updateTrip(trip.id, (t) => deleteBooking(t, id));
             const action = input.cost
               ? bookingExpenseAction(
                   (fn) => updateTrip(trip.id, fn),
@@ -558,6 +559,19 @@ export function TripPage({ id }: { id: string }) {
                   input.cost,
                   input.title,
                   expenseEditor,
+                  false,
+                  // A twin stops "Ghi chi": keep this add's undo, "Xem" shows the card,
+                  // whose "Ghi chi" asks (review PR #115).
+                  {
+                    undo: undoAdd,
+                    view: () =>
+                      live.current
+                        ? () => {
+                            setScreen('bookings');
+                            setReveal({ tab: 'bookings', id });
+                          }
+                        : undefined,
+                  },
                 )
               : {
                   label: 'Xem',
@@ -566,12 +580,7 @@ export function TripPage({ id }: { id: string }) {
                     setReveal({ tab: 'bookings', id });
                   },
                 };
-            const id2 = id;
-            showToast(
-              `Đã thêm đặt chỗ “${input.title}”`,
-              () => updateTrip(trip.id, (t) => deleteBooking(t, id2)),
-              action,
-            );
+            showToast(`Đã thêm đặt chỗ “${input.title}”`, undoAdd, action);
             setReveal({ tab: 'bookings', id, auto: true });
           }}
         />

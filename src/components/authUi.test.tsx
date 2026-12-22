@@ -45,12 +45,12 @@ describe('AccountMenu', () => {
     render(<AccountMenu />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Tài khoản bob' }));
-    // Issue #99: "Góp ý / Báo lỗi" is the first item now, "Thoát" the second.
+    // Issue #99: "Góp ý / Báo lỗi" is the first item now; issue #109 "Đổi mật khẩu" second.
     const first = screen.getByRole('menuitem', { name: 'Góp ý / Báo lỗi' });
     expect(document.activeElement).toBe(first);
 
     fireEvent.keyDown(document, { key: 'ArrowDown' });
-    const second = screen.getByRole('menuitem', { name: 'Thoát' });
+    const second = screen.getByRole('menuitem', { name: /^Đổi mật khẩu/ });
     expect(document.activeElement).toBe(second);
 
     fireEvent.keyDown(document, { key: 'ArrowUp' });
@@ -77,8 +77,8 @@ describe('AccountMenu', () => {
     expect(menu.textContent).not.toContain('Phiên bản');
     expect(menu.nextElementSibling?.textContent).toBe(`Phiên bản ${APP_VERSION}`);
     // #install-guide: the account menu gained one item (Cài lên màn hình chính); issue #99
-    // another (Góp ý / Báo lỗi).
-    expect(screen.getAllByRole('menuitem')).toHaveLength(6);
+    // another (Góp ý / Báo lỗi); issue #109 another (Đổi mật khẩu).
+    expect(screen.getAllByRole('menuitem')).toHaveLength(7);
   });
 });
 

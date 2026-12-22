@@ -8,6 +8,8 @@ import { addDays, formatDayMonth, todayInVietnam } from '../../lib/dates';
 import { isOutsideTrip } from '../../lib/tripRange';
 import { formatVnd, readMoney } from '../../lib/money';
 import { useTimeFields } from '../../lib/useTimeFields';
+import { findLikelyDuplicate, type DuplicateHit } from '../../lib/expenseDuplicate';
+import { ExpenseTwinDialog } from './DuplicateExpenseDialog';
 import { showToast } from '../../store/toast';
 import { addExpense, deleteExpense, roomFor, updateExpense } from '../../store/tripOps';
 import { isValidDate } from '../../types/tripSchema';
@@ -97,8 +99,19 @@ export function ExpenseForm({
   const canSave = amount !== null && amount > 0 && dateOk && spreadOk && !full;
 
   const times = useTimeFields();
+  // Issue #108: a likely twin of an entry already recorded (or of a planned cost) asks
+  // first — new entries only; "Tiếp tục ghi" runs the very same save as before.
+  const [twin, setTwin] = useState<DuplicateHit | null>(null);
   const save = () => {
     if (!canSave || times.blockSave()) return;
+    const hit = editing
+      ? null
+      : findLikelyDuplicate(trip, { date, amount, category, activityId: prefill.activityId });
+    if (hit) setTwin(hit);
+    else commit();
+  };
+  const commit = () => {
+    if (!canSave) return;
     try {
       // A new entry, or a method changed by hand: that is the "last hand-logged" one. Saving
       // an edit unchanged (e.g. "Sửa" on a booking's entry, whose method came from the
@@ -143,7 +156,7 @@ export function ExpenseForm({
     onClose();
   };
 
-  return (
+  const form = (
     <Dialog open onClose={onClose} title={editing ? 'Sửa khoản chi' : 'Ghi chi tiêu'}>
       <div className="pt-1">
         <label className="block text-sm font-medium" htmlFor="exp-amount">
@@ -321,5 +334,18 @@ export function ExpenseForm({
         </div>
       </div>
     </Dialog>
+  );
+  return (
+    <>
+      {form}
+      {twin && (
+        <ExpenseTwinDialog
+          trip={trip}
+          hit={twin}
+          onContinue={commit}
+          onClose={() => setTwin(null)}
+        />
+      )}
+    </>
   );
 }

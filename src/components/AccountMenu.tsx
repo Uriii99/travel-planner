@@ -1,4 +1,5 @@
 import {
+  KeyRound,
   LogOut,
   MessageSquareWarning,
   MonitorSmartphone,
@@ -13,6 +14,7 @@ import { Z } from '../lib/z';
 import { useAuth } from '../store/auth';
 import { useSync } from '../store/sync';
 import { showToast } from '../store/toast';
+import { ChangePasswordDialog } from './ChangePasswordDialog';
 import { DeleteAccountDialog } from './DeleteAccountDialog';
 import { FeedbackDialog } from './FeedbackDialog';
 import { InstallGuideDialog } from './InstallGuideDialog';
@@ -36,6 +38,7 @@ export function AccountMenu() {
   const [deleting, setDeleting] = useState(false);
   const [installing, setInstalling] = useState(false);
   const [reporting, setReporting] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
   // F20: the three sign-out actions confirm in the app's own ConfirmDialog instead of
   // window.confirm — same look as every other destructive/important choice in the app.
   const [confirm, setConfirm] = useState<'logout' | 'wipe' | 'others' | null>(null);
@@ -184,6 +187,26 @@ export function AccountMenu() {
               <MessageSquareWarning size={16} aria-hidden="true" />
               Góp ý / Báo lỗi
             </button>
+            {/* Issue #109: an everyday account action — neutral, beside "Góp ý", away from
+                the sign-out / delete group. Needs the server, so off while offline. */}
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                pick();
+                setChangingPassword(true);
+              }}
+              disabled={offline}
+              className={`${menuItemCls('default')} items-start text-slate-700 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent`}
+            >
+              <KeyRound size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
+              <span className="font-medium">
+                Đổi mật khẩu
+                <span className="block text-xs font-normal text-slate-500">
+                  {offline ? 'Cần mạng để làm việc này' : 'các thiết bị khác sẽ phải đăng nhập lại'}
+                </span>
+              </span>
+            </button>
             <div className="my-1 border-t border-slate-100" role="separator" />
             <button
               type="button"
@@ -301,6 +324,19 @@ export function AccountMenu() {
           tone={confirmProps[confirm].tone}
           onConfirm={confirmProps[confirm].onConfirm}
           onClose={closeConfirm}
+        />
+      )}
+      {changingPassword && (
+        <ChangePasswordDialog
+          onClose={() => {
+            setChangingPassword(false);
+            focusTriggerSoon();
+          }}
+          onDone={() => {
+            setChangingPassword(false);
+            focusTriggerSoon();
+            showToast('Đã đổi mật khẩu. Các thiết bị khác đã được đăng xuất.');
+          }}
         />
       )}
       {deleting && (

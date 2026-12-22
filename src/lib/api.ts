@@ -21,7 +21,12 @@ export function isNetworkError(err: unknown): boolean {
   return err instanceof TypeError;
 }
 
-async function req<T>(path: string, init?: RequestInit): Promise<T> {
+async function req<T>(
+  path: string,
+  init?: RequestInit,
+  /** Success is the status alone — the body is not read (see changePassword). */
+  statusOnly = false,
+): Promise<T> {
   // Pin the page-load's user id: the server rejects the call if the cookie meanwhile
   // switched to another account (multi-account shared-browser protection, review 1.5).
   const uid = cachedUserId();
@@ -44,6 +49,7 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
         : `HTTP ${res.status}`;
     throw new ApiError(res.status, message, body);
   }
+  if (statusOnly) return undefined as T;
   return (await res.json()) as T;
 }
 
@@ -79,6 +85,22 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ username, password }),
     }),
+  /** Issue #109: new password with the current one; other sessions end, this one gets a
+   *  fresh cookie. */
+  // Done once the 200 is in (its Set-Cookie is applied with the headers): a body lost
+  // after that must not read as "no answer — maybe not changed" (review PR #115). Capped
+  // at a minute: a stalled connection must not keep the dialog (and this tab's 401
+  // re-checks, which wait for it) hanging — it ends as "không rõ" like no answer.
+  changePassword: (currentPassword: string, newPassword: string) =>
+    req<void>(
+      '/api/auth/change-password',
+      {
+        method: 'POST',
+        body: JSON.stringify({ currentPassword, newPassword }),
+        signal: AbortSignal.timeout(60_000),
+      },
+      true,
+    ),
   resetPassword: (username: string, password: string, resetCode: string) =>
     req<{ ok: true }>('/api/auth/reset-password', {
       method: 'POST',

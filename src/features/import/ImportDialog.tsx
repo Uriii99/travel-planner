@@ -2,7 +2,7 @@ import { Check, ClipboardPaste, FileUp, LoaderCircle, Undo2 } from 'lucide-react
 import { useMemo, useRef, useState } from 'react';
 import { ConfirmDialog, Dialog, labelCls } from '../../components/Dialog';
 import { btnPrimary, btnSecondary, INPUT_CLS } from '../../components/ui';
-import { addDays, formatDateRange, todayInVietnam } from '../../lib/dates';
+import { addDays, formatDateRange, isValidDate, todayInVietnam, weekdayVi } from '../../lib/dates';
 import {
   annotateForTarget,
   applyImport,
@@ -457,7 +457,10 @@ export default function ImportDialog({
 
         {step.name === 'preview' && (
           <>
-            <fieldset className="space-y-2 rounded-card bg-slate-50 p-3 text-sm">
+            {/* min-w-0 here and grid-cols-1 below: a fieldset and an auto grid column both
+                grow to their content by default — the "Ngày 1 là" row pushed them past a
+                phone's edge, cutting the weekday off. */}
+            <fieldset className="min-w-0 space-y-2 rounded-card bg-slate-50 p-3 text-sm">
               <legend className="sr-only">Nhập vào đâu</legend>
               {trip && (
                 <label className="flex items-center gap-2">
@@ -485,7 +488,7 @@ export default function ImportDialog({
                 Tạo kế hoạch mới
               </label>
               {mode === 'new' && (
-                <div className="ml-6 grid gap-2 sm:grid-cols-2">
+                <div className="ml-6 grid grid-cols-1 gap-2 sm:grid-cols-2 sm:items-end">
                   <input
                     aria-label="Tên kế hoạch"
                     className={INPUT_CLS}
@@ -493,16 +496,26 @@ export default function ImportDialog({
                     maxLength={MAX_NAME_LENGTH}
                     onChange={(e) => setNewName(e.target.value)}
                   />
-                  <label className="flex items-center gap-2 text-slate-600">
-                    <span className="whitespace-nowrap">Ngày 1 là</span>
+                  {/* The weekday beside the label, not the field (as #107's BookingForm):
+                      label + field + weekday on one row cut the date on a 320px phone. */}
+                  <div className="text-slate-600">
+                    <div className="flex items-baseline justify-between gap-2">
+                      {/* A real label: tapping "Ngày 1 là" still focuses the date. */}
+                      <label htmlFor="imp-start">Ngày 1 là</label>
+                      {isValidDate(newStart || defaultStart) && (
+                        <span className="text-xs text-slate-500">
+                          {weekdayVi(newStart || defaultStart)}
+                        </span>
+                      )}
+                    </div>
                     <DateInput
+                      id="imp-start"
                       aria-label="Ngày bắt đầu"
                       className={INPUT_CLS}
                       value={newStart || defaultStart}
                       onChange={setNewStart}
-                      showWeekday
                     />
-                  </label>
+                  </div>
                 </div>
               )}
               {annotated.some((r) => r.paid !== undefined) && (
@@ -534,9 +547,13 @@ export default function ImportDialog({
                     value={bulkDate || startForPreview}
                     onChange={setBulkDate}
                     className="rounded-btn border border-amber-300 bg-white px-1.5 py-1"
-                    showWeekday
                   />
                 </span>
+                {/* The weekday outside the fixed-width box (as #107): inside it took the room
+                    the date needs — "20/12/202" on a phone. */}
+                {isValidDate(bulkDate || startForPreview) && (
+                  <span className="text-xs">{weekdayVi(bulkDate || startForPreview)}</span>
+                )}
                 <button
                   type="button"
                   className={btnSecondary}

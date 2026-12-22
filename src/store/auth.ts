@@ -12,6 +12,59 @@ import {
 type AuthStatus = 'unknown' | 'authed' | 'guest';
 
 let checkInFlight: Promise<void> | null = null;
+/** A password change on its way (#109): it bumps token_version, so a sync request sent
+ *  with the old cookie meanwhile gets 401 — its re-check waits for this to settle (the new
+ *  cookie is stored by then) instead of signing out right after "Đã đổi mật khẩu". */
+let passwordChange: Promise<unknown> | null = null;
+/** The same for the OTHER tabs of this browser (they share the cookie): a mark
+ *  "<start time>:<token>" while a change is on its way. A tab whose request got 401
+ *  meanwhile waits for it to go — at most CHANGE_WAIT_MS, so a tab closed mid-change
+ *  cannot hold it. Each change removes only its own mark: a later change in another tab
+ *  has replaced it and is still running (review PR #115). */
+const CHANGE_MARK = 'travel-planner:password-change';
+const CHANGE_WAIT_MS = 30_000;
+function markPasswordChange(): () => void {
+  const mark = `${Date.now()}:${Math.random().toString(36).slice(2)}`;
+  try {
+    localStorage.setItem(CHANGE_MARK, mark);
+  } catch {
+    // Storage off (private mode): only this tab is covered.
+  }
+  const unmark = () => {
+    removeEventListener('pagehide', unmark);
+    try {
+      if (localStorage.getItem(CHANGE_MARK) === mark) localStorage.removeItem(CHANGE_MARK);
+    } catch {
+      // As above.
+    }
+  };
+  // A tab closed mid-change must not leave its mark making the other tabs' sign-out
+  // checks wait (review PR #115).
+  addEventListener('pagehide', unmark);
+  return unmark;
+}
+function otherTabChanging(): boolean {
+  try {
+    const at = Number(localStorage.getItem(CHANGE_MARK)?.split(':')[0]);
+    return at > 0 && Date.now() - at < CHANGE_WAIT_MS;
+  } catch {
+    return false;
+  }
+}
+async function passwordChangeSettled(): Promise<void> {
+  if (passwordChange) await passwordChange;
+  while (otherTabChanging()) await new Promise((r) => setTimeout(r, 200));
+}
+/** "Không rõ đã đổi chưa" is on screen (#109): a sign-out now would close the dialog
+ *  before the user reads which password to try — it waits until the dialog goes. Set by
+ *  the dialog itself (holdExpiry), only while it is open, so its unmount always clears it
+ *  (review PR #115). */
+let expiryHeld = false;
+let expiryPending = false;
+
+/** #109: the change may or may not have gone through — which password to try. */
+export const PASSWORD_UNCLEAR =
+  'Chưa nhận được xác nhận từ máy chủ — không rõ mật khẩu đã được đổi hay chưa. Nếu phải đăng nhập lại: thử mật khẩu mới trước, không được thì dùng mật khẩu cũ.';
 
 type AuthState = {
   status: AuthStatus;
@@ -40,8 +93,25 @@ type AuthState = {
   /** Issue #45: delete the account on the server, then wipe this device and reload.
    *  Returns an error message, or null on success (the page reloads). */
   deleteAccount: (username: string, password: string) => Promise<string | null>;
+  /** Issue #109 "Đổi mật khẩu": null on success (other devices are signed out, this one
+   *  stays in), else the message and the field it belongs to. */
+  changePassword: (
+    currentPassword: string,
+    newPassword: string,
+  ) => Promise<{
+    message: string;
+    field?: 'current' | 'new';
+    /** The change may have gone through (no answer, timeout, 5xx). */
+    unclear?: true;
+    /** 401: this session is gone. */
+    expired?: true;
+  } | null>;
   /** A 401 happened anywhere: the session is gone. Dirty data is NOT touched. */
   expire: () => void;
+  /** The change-password dialog shows "không rõ": hold any sign-out until releaseExpiry. */
+  holdExpiry: () => void;
+  /** The change-password dialog closed: a sign-out held back meanwhile happens now. */
+  releaseExpiry: () => void;
   /**
    * A 401 on a request that may have left with a cookie another tab just replaced
    * ("Thoát trên các thiết bị khác" re-issues it, review PR #29): ask /me once with the
@@ -256,7 +326,68 @@ export const useAuth = create<AuthState>()((set, get) => ({
     if (typeof location !== 'undefined') location.reload();
     return null;
   },
+  changePassword: async (currentPassword, newPassword) => {
+    const unmark = markPasswordChange();
+    const request = api.changePassword(currentPassword, newPassword);
+    const settled = request.catch(() => undefined);
+    passwordChange = settled;
+    void settled.then(() => {
+      unmark();
+      if (passwordChange === settled) passwordChange = null;
+    });
+    try {
+      await request;
+      return null;
+    } catch (err) {
+      // No answer — no status at all (a 200 is success even if its body was lost, see
+      // api.changePassword), or the request timed out: the server may or may not have
+      // changed it, and may still be doing it (two PBKDF2 runs) — no check made now can
+      // prove it did not (review PR #115). Say it is unclear and which password to try,
+      // instead of a "not changed" that sends the user back with the old one; the dialog
+      // holds any sign-out until it closes, so this is read.
+      if (!(err instanceof ApiError)) return { unclear: true, message: PASSWORD_UNCLEAR };
+      const error = (err.body as { error?: string } | undefined)?.error;
+      // A 403 is a wrong password only when the endpoint says so: the Origin check answers
+      // 403 "Forbidden" too, and must not clear a correct password (review PR #115).
+      if (err.status === 403)
+        return error === 'Invalid credentials'
+          ? { message: 'Mật khẩu hiện tại không đúng.', field: 'current' }
+          : { message: 'Máy chủ từ chối yêu cầu — tải lại trang rồi thử lại.' };
+      // 401 = the session itself is gone, not a wrong password (as for deleteAccount).
+      if (err.status === 401) {
+        const expired = await get().expireUnlessRotated();
+        return {
+          // The dialog keeps the "không rõ" advice when an earlier try was unclear: that
+          // change may be what ended this session (review PR #115).
+          ...(expired ? { expired: true as const } : {}),
+          message: expired
+            ? 'Phiên đăng nhập hết hạn — đăng nhập lại rồi thử lại.'
+            : 'Phiên vừa được làm mới — thử lại.',
+        };
+      }
+      if (err.status === 429)
+        return { message: 'Thử quá nhiều lần — tạm khóa khoảng 15 phút, thử lại sau.' };
+      // 409: the password or the sessions changed on another device during this request
+      // (review PR #115) — nothing was written here.
+      if (err.status === 409)
+        return {
+          message:
+            'Mật khẩu vừa được đổi hoặc phiên vừa được thoát trên thiết bị khác — chưa đổi gì. Đăng nhập lại rồi thử lại.',
+        };
+      if (err.status === 400) {
+        const same = error === 'Same password';
+        return same
+          ? { message: 'Mật khẩu mới phải khác mật khẩu hiện tại.', field: 'new' }
+          : { message: INVALID_INPUT };
+      }
+      // A 5xx or anything else unexpected: the write may have committed before it failed
+      // (e.g. D1 "Network connection lost" after the batch, an edge 502/524) — as unclear
+      // as no answer at all (review PR #115).
+      return { unclear: true, message: PASSWORD_UNCLEAR };
+    }
+  },
   expireUnlessRotated: async () => {
+    await passwordChangeSettled();
     if ((await get().checkSession()) !== 'expired') return false;
     get().expire();
     return true;
@@ -270,8 +401,21 @@ export const useAuth = create<AuthState>()((set, get) => ({
       return err instanceof ApiError && err.status === 401 ? 'expired' : 'unknown';
     }
   },
+  holdExpiry: () => {
+    expiryHeld = true;
+  },
   expire: () => {
+    if (expiryHeld) {
+      expiryPending = true;
+      return;
+    }
     if (get().status === 'authed') set({ status: 'guest', user: null, expired: true });
+  },
+  releaseExpiry: () => {
+    expiryHeld = false;
+    if (!expiryPending) return;
+    expiryPending = false;
+    get().expire();
   },
   expired: false,
   openLocal: () => {
