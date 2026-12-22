@@ -112,7 +112,7 @@ export function ExpenseTwinDialog({
   if (hit.kind === 'planned')
     return (
       <DuplicateExpenseDialog
-        lead="Khoản bạn đang ghi trùng số tiền và ngày với chi phí dự kiến trong lịch trình:"
+        lead="Khoản bạn đang ghi trùng số tiền, ngày và nhóm với chi phí dự kiến trong lịch trình:"
         amount={hit.activity.plannedCost ?? 0}
         date={hit.date}
         category={plannedCategory(hit.activity)}

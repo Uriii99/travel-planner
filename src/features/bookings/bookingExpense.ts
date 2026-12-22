@@ -56,6 +56,14 @@ export function bookingExpenseAction(
   /** Issue #108: log even next to a hand-logged twin — the card's "Khoản ghi trùng?" said
    *  "Tiếp tục ghi khoản mới". Otherwise such a twin stops it (the toast cannot ask). */
   allowTwin = false,
+  /** The add-booking toast's own pieces for the "twin" outcome (review PR #115): that toast
+   *  replaces "Đã thêm đặt chỗ", so it keeps its "Hoàn tác" (`undo`) and offers "Xem" —
+   *  `view` is asked when it happens and returns undefined once the page that would show the
+   *  choice is gone. */
+  onTwin?: {
+    undo?: () => void;
+    view?: () => ((twin: Expense) => void) | undefined;
+  },
 ) {
   return {
     label: `Ghi chi ${formatVnd(cost)}`,
@@ -126,11 +134,16 @@ export function bookingExpenseAction(
       } else if (r === 'full') showToast('Không ghi được — đã đủ số khoản chi tối đa');
       else if (r === 'linked') showToast('Khoản chi của đặt chỗ này đã được ghi rồi');
       else if (r === 'nocost') showToast('Không ghi được — đặt chỗ này không còn giá');
-      else if (r === 'twin' && out.twin)
+      else if (r === 'twin' && out.twin) {
+        const twin = out.twin;
+        const view = onTwin?.view?.();
+        const how = twin.source === 'import' ? 'nhập từ file' : 'ghi tay';
         showToast(
-          `Khoản ghi trùng? Đã có ${formatVnd(out.twin.amount)} ghi tay ngày ${formatDayMonth(out.twin.date)} — chưa ghi thêm. Mở thẻ đặt chỗ để chọn.`,
+          `Khoản ghi trùng? Đã có ${formatVnd(twin.amount)} ${how} ngày ${formatDayMonth(twin.date)} — chưa ghi thêm. ${view ? 'Bấm “Xem” để chọn.' : 'Mở thẻ đặt chỗ để chọn.'}`,
+          onTwin?.undo,
+          view ? { label: 'Xem', onClick: () => view(twin) } : undefined,
         );
-      else showToast('Không ghi được — đặt chỗ này đã bị xóa');
+      } else showToast('Không ghi được — đặt chỗ này đã bị xóa');
     },
   };
 }

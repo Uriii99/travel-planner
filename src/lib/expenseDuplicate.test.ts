@@ -78,12 +78,28 @@ describe('findLikelyDuplicate', () => {
     expect(findLikelyDuplicate(t, { ...draft, amount: 250_001 })).toBeNull();
   });
 
+  it('R3: an import whose activity was deleted still counts — and is not "Ghi tay"', () => {
+    // deleteActivity drops only the activityId; source 'import' stays.
+    const orphan = exp({ id: 'e1', amount: 250_000, source: 'import', note: 'Cáp treo' });
+    expect(findLikelyDuplicate(trip([orphan]), draft)).toMatchObject({
+      rule: 'linked',
+      expense: { id: 'e1' },
+      source: 'Nhập từ file: Cáp treo',
+    });
+  });
+
   it('planned cost: by hand, same amount + day as an activity with no expense yet', () => {
     const t = trip([], [cable]);
     expect(findLikelyDuplicate(t, draft)).toMatchObject({ kind: 'planned', activity: cable });
     // The activity already has its expense: R3 asks instead (or nothing if it differs).
     const logged = trip([exp({ id: 'e1', amount: 250_000, activityId: 'a1' })], [cable]);
     expect(findLikelyDuplicate(logged, draft)).toMatchObject({ kind: 'expense' });
+  });
+
+  it('planned cost: not a skipped activity, not another category', () => {
+    expect(findLikelyDuplicate(trip([], [{ ...cable, status: 'skipped' }]), draft)).toBeNull();
+    // A sight is logged as "ticket": 250k of food that day is other money.
+    expect(findLikelyDuplicate(trip([], [cable]), { ...draft, category: 'food' })).toBeNull();
   });
 
   it('two hand-logged entries are never compared (the morning coffee)', () => {
@@ -113,10 +129,15 @@ describe('findUnlinkedTwin (R4)', () => {
     expect(findUnlinkedTwin(t, hotel)?.id).toBe('e1');
   });
 
-  it('ignores linked, imported, other-category and other-amount entries', () => {
+  it('an import whose activity was deleted is tied to nothing either: offered', () => {
+    const t = trip([exp({ id: 'i', amount: 2_450_000, category: 'stay', source: 'import' })]);
+    expect(findUnlinkedTwin(t, hotel)?.id).toBe('i');
+  });
+
+  it('ignores linked, other-category and other-amount entries', () => {
     const t = trip([
       exp({ id: 'a', amount: 2_450_000, category: 'stay', activityId: 'x' }),
-      exp({ id: 'i', amount: 2_450_000, category: 'stay', source: 'import' }),
+      exp({ id: 'i', amount: 2_450_000, category: 'stay', source: 'import', activityId: 'x' }),
       exp({ id: 'c', amount: 2_450_000, category: 'food' }),
       exp({ id: 'n', amount: 2_400_000, category: 'stay' }),
     ]);

@@ -269,7 +269,13 @@ export const useAuth = create<AuthState>()((set, get) => ({
     } catch (err) {
       if (!(err instanceof ApiError))
         return { message: 'Không kết nối được máy chủ — cần mạng để đổi mật khẩu.' };
-      if (err.status === 403) return { message: 'Mật khẩu hiện tại không đúng.', field: 'current' };
+      const error = (err.body as { error?: string } | undefined)?.error;
+      // A 403 is a wrong password only when the endpoint says so: the Origin check answers
+      // 403 "Forbidden" too, and must not clear a correct password (review PR #115).
+      if (err.status === 403)
+        return error === 'Invalid credentials'
+          ? { message: 'Mật khẩu hiện tại không đúng.', field: 'current' }
+          : { message: 'Máy chủ từ chối yêu cầu — tải lại trang rồi thử lại.' };
       // 401 = the session itself is gone, not a wrong password (as for deleteAccount).
       if (err.status === 401) {
         const expired = await get().expireUnlessRotated();
@@ -289,7 +295,7 @@ export const useAuth = create<AuthState>()((set, get) => ({
             'Mật khẩu vừa được đổi hoặc phiên vừa được thoát trên thiết bị khác — chưa đổi gì. Đăng nhập lại rồi thử lại.',
         };
       if (err.status === 400) {
-        const same = (err.body as { error?: string } | undefined)?.error === 'Same password';
+        const same = error === 'Same password';
         return same
           ? { message: 'Mật khẩu mới phải khác mật khẩu hiện tại.', field: 'new' }
           : { message: INVALID_INPUT };

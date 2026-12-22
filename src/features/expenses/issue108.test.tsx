@@ -125,6 +125,8 @@ describe('expense form', () => {
     useTrips.setState({ trips: [trip] });
     render(<ExpenseForm trip={trip} prefill={{ date: '2026-12-15' }} onClose={vi.fn()} />);
     fireEvent.change(screen.getByLabelText('Số tiền'), { target: { value: '250k' } });
+    // A sight's cost is logged as a ticket — the planned check needs the same category.
+    fireEvent.click(screen.getByRole('button', { name: 'Vé tham quan' }));
     act(() => {
       fireEvent.click(screen.getByRole('button', { name: 'Ghi lại' }));
     });
@@ -208,7 +210,22 @@ describe('booking "Ghi chi" next to a hand-logged twin (R4)', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Không – gắn khoản đó vào đặt chỗ' }));
     });
     expect(stored().expenses).toHaveLength(0);
-    expect(toast()?.message).toMatch(/^Không gắn được — khoản ghi tay đó đã bị xóa/);
+    expect(toast()?.message).toMatch(/^Không gắn được — khoản đó vừa bị sửa, xóa/);
+  });
+
+  it("checked again on click: the entry's amount was edited meanwhile → not linked", () => {
+    seed([hand()]);
+    tapGhiChi();
+    act(() => {
+      useTrips.setState({
+        trips: [{ ...stored(), expenses: [{ ...stored().expenses[0]!, amount: 2_000_000 }] }],
+      });
+    });
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Không – gắn khoản đó vào đặt chỗ' }));
+    });
+    expect(stored().expenses[0]!.bookingId).toBeUndefined();
+    expect(toast()?.message).toMatch(/^Không gắn được — khoản đó vừa bị sửa, xóa/);
   });
 
   it('"Tiếp tục ghi khoản mới" logs the booking as before', () => {
@@ -229,6 +246,25 @@ describe('booking "Ghi chi" next to a hand-logged twin (R4)', () => {
     });
     expect(stored().expenses).toHaveLength(1);
     expect(toast()?.message).toMatch(/^Khoản ghi trùng\? Đã có 2\.450\.000.*15\/12/);
+  });
+
+  it('the add toast\'s twin keeps the booking-add undo and offers "Xem" (review PR #115)', () => {
+    seed([hand()]);
+    const update = (fn: (t: Trip) => Trip) => useTrips.setState({ trips: [fn(stored())] });
+    const undo = vi.fn();
+    const view = vi.fn();
+    act(() => {
+      bookingExpenseAction(update, 'b1', 2_450_000, hotel.title, undefined, false, {
+        undo,
+        view: () => view,
+      }).onClick();
+    });
+    expect(toast()?.message).toMatch(/Bấm “Xem” để chọn\.$/);
+    expect(toast()?.undo).toBe(undo);
+    act(() => {
+      toast()!.action!.onClick();
+    });
+    expect(view).toHaveBeenCalledWith(expect.objectContaining({ id: 'e1' }));
   });
 
   it('no twin: "Ghi chi" logs at once, as before', () => {

@@ -85,7 +85,9 @@ describe('#109 · Đổi mật khẩu', () => {
   });
 
   it('a wrong current password shows under that field and clears it', async () => {
-    vi.spyOn(api, 'changePassword').mockRejectedValue(new ApiError(403, 'Invalid credentials'));
+    vi.spyOn(api, 'changePassword').mockRejectedValue(
+      new ApiError(403, 'Invalid credentials', { error: 'Invalid credentials' }),
+    );
     openDialog();
     type('Mật khẩu hiện tại', OLD);
     type('Mật khẩu mới', NEW);
@@ -95,6 +97,20 @@ describe('#109 · Đổi mật khẩu', () => {
     expect(field.getAttribute('aria-invalid')).toBe('true');
     expect(screen.getByText('Mật khẩu hiện tại không đúng.').id).toBe('cp-current-error');
     expect(screen.getByRole('dialog', { name: 'Đổi mật khẩu' })).toBeTruthy();
+  });
+
+  it('another 403 (the Origin check) is not "wrong password": the field is kept', async () => {
+    vi.spyOn(api, 'changePassword').mockRejectedValue(
+      new ApiError(403, 'Forbidden', { error: 'Forbidden' }),
+    );
+    openDialog();
+    type('Mật khẩu hiện tại', OLD);
+    type('Mật khẩu mới', NEW);
+    await submit();
+    const field = screen.getByLabelText('Mật khẩu hiện tại') as HTMLInputElement;
+    expect(field.value).toBe(OLD);
+    expect(screen.queryByText('Mật khẩu hiện tại không đúng.')).toBeNull();
+    expect(screen.getByRole('alert').textContent).toContain('Máy chủ từ chối yêu cầu');
   });
 
   it('too many attempts: a general message, the dialog stays', async () => {

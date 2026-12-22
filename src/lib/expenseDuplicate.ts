@@ -35,9 +35,14 @@ export function expenseSource(trip: Trip, e: Expense): string {
     const b = trip.bookings.find((x) => x.id === e.bookingId);
     return b ? `Đặt chỗ: ${b.title}` : 'Ghi từ đặt chỗ';
   }
+  // An import stays an import after its activity is deleted (deleteActivity drops only
+  // the activityId) — never "Ghi tay" (review PR #115).
+  if (e.source === 'import') {
+    const a = e.activityId ? activityById(trip, e.activityId) : undefined;
+    return `Nhập từ file: ${a?.title ?? e.note ?? ''}`.trim();
+  }
   if (e.activityId) {
     const a = activityById(trip, e.activityId);
-    if (e.source === 'import') return `Nhập từ file: ${a?.title ?? e.note ?? ''}`.trim();
     return a ? `Lịch trình: ${a.title}` : 'Ghi từ lịch trình';
   }
   return e.note ? `Ghi tay: “${e.note}”` : 'Ghi tay';
@@ -51,9 +56,9 @@ export function expenseSource(trip: Trip, e: Expense): string {
  *   dated on check-in / departure, a hand entry on the day it was paid (R2);
  * - by hand: same amount + day + category as an activity's or an import's expense (R3) —
  *   not across activities: two 100k museum tickets are two tickets;
- * - by hand: no expense matches, but an activity that day planned exactly this amount and
- *   has no expense yet — planned costs are not spending, so it may well be the real
- *   payment: the dialog says so.
+ * - by hand: no expense matches, but an activity that day (not skipped) planned exactly
+ *   this amount in this category and has no expense yet — planned costs are not spending,
+ *   so it may well be the real payment: the dialog says so.
  */
 export function findLikelyDuplicate(trip: Trip, draft: Draft): DuplicateHit | null {
   const hit = (e: Expense | undefined, rule: 'activity' | 'booking' | 'linked') =>
@@ -65,36 +70,45 @@ export function findLikelyDuplicate(trip: Trip, draft: Draft): DuplicateHit | nu
   const same = (e: Expense) => e.amount === draft.amount && e.category === draft.category;
   const booking = newest(trip.expenses.filter((e) => e.bookingId && same(e)));
   if (booking) return hit(booking, 'booking');
+  // An import counts even once its activity is gone (only the activityId is dropped then).
   const linked = newest(
-    trip.expenses.filter((e) => e.activityId && !e.bookingId && same(e) && e.date === draft.date),
+    trip.expenses.filter(
+      (e) =>
+        (e.activityId || e.source === 'import') && !e.bookingId && same(e) && e.date === draft.date,
+    ),
   );
   if (linked) return hit(linked, 'linked');
 
   const day = trip.days.find((d) => d.date === draft.date);
   const planned = day?.activities.find(
-    (a) => a.plannedCost === draft.amount && !trip.expenses.some((e) => e.activityId === a.id),
+    (a) =>
+      a.status !== 'skipped' &&
+      a.plannedCost === draft.amount &&
+      plannedCategory(a) === draft.category &&
+      !trip.expenses.some((e) => e.activityId === a.id),
   );
   return planned ? { kind: 'planned', activity: planned, date: draft.date } : null;
 }
 
 /**
- * R4: a booking's "Ghi chi" while a hand-logged entry (no booking, activity or import
- * link) of the same amount and category exists — any day: it was likely paid ahead and
- * logged by hand, so the card still said "Chưa ghi chi". Newest first.
+ * R4's match: an entry tied to nothing (no booking, no activity) — hand-logged, or an
+ * import whose activity was deleted (review PR #115) — of the booking's exact price and
+ * category, any day: it was likely paid ahead, so the card still said "Chưa ghi chi".
+ * Also the re-check when "Gắn khoản đó" is tapped (the entry may have changed meanwhile).
  */
-export function findUnlinkedTwin(trip: Trip, booking: Booking): Expense | undefined {
-  if (!booking.cost) return undefined;
-  const category: ExpenseCategory = bookingExpenseFields(booking).category;
-  return newest(
-    trip.expenses.filter(
-      (e) =>
-        !e.bookingId &&
-        !e.activityId &&
-        e.source !== 'import' &&
-        e.amount === booking.cost &&
-        e.category === category,
-    ),
+export function isUnlinkedTwin(e: Expense, booking: Booking): boolean {
+  return (
+    !!booking.cost &&
+    !e.bookingId &&
+    !e.activityId &&
+    e.amount === booking.cost &&
+    e.category === bookingExpenseFields(booking).category
   );
+}
+
+/** R4: a booking's "Ghi chi" next to such an entry. Newest first. */
+export function findUnlinkedTwin(trip: Trip, booking: Booking): Expense | undefined {
+  return newest(trip.expenses.filter((e) => isUnlinkedTwin(e, booking)));
 }
 
 /** The category an activity's planned cost would be logged under (for the dialog card). */
