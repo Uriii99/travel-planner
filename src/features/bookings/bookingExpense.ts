@@ -57,9 +57,10 @@ export function bookingExpenseAction(
    *  "Tiếp tục ghi khoản mới". Otherwise such a twin stops it (the toast cannot ask). */
   allowTwin = false,
   /** The add-booking toast's own pieces for the "twin" outcome (review PR #115): that toast
-   *  replaces "Đã thêm đặt chỗ", so it keeps its "Hoàn tác" (`undo`) and offers "Xem" —
-   *  `view` is asked when it happens and returns undefined once the page that would show the
-   *  choice is gone. */
+   *  replaces "Đã thêm đặt chỗ", so it keeps its "Hoàn tác" (`undo`, the add's — its text
+   *  says the booking was added) and offers "Xem". `view` returns undefined once the page
+   *  that would show the choice is gone — asked when the toast is made AND again on the
+   *  "Xem" tap, which can come later. */
   onTwin?: {
     undo?: () => void;
     view?: () => ((twin: Expense) => void) | undefined;
@@ -138,10 +139,25 @@ export function bookingExpenseAction(
         const twin = out.twin;
         const view = onTwin?.view?.();
         const how = twin.source === 'import' ? 'nhập từ file' : 'ghi tay';
+        const had = `${formatVnd(twin.amount)} ${how} ngày ${formatDayMonth(twin.date)}`;
+        const next = view ? 'Bấm “Xem” để chọn.' : 'Mở thẻ đặt chỗ để chọn.';
         showToast(
-          `Khoản ghi trùng? Đã có ${formatVnd(twin.amount)} ${how} ngày ${formatDayMonth(twin.date)} — chưa ghi thêm. ${view ? 'Bấm “Xem” để chọn.' : 'Mở thẻ đặt chỗ để chọn.'}`,
+          // With the add's "Hoàn tác" the text leads with the add, so that button reads as
+          // undoing it — not as "never mind the expense" (nothing was logged).
+          onTwin?.undo
+            ? `Đã thêm đặt chỗ “${title}”, chưa ghi chi — đã có ${had}. ${next}`
+            : `Khoản ghi trùng? Đã có ${had} — chưa ghi thêm. ${next}`,
           onTwin?.undo,
-          view ? { label: 'Xem', onClick: () => view(twin) } : undefined,
+          view
+            ? {
+                label: 'Xem',
+                onClick: () => {
+                  const now = onTwin?.view?.();
+                  if (now) now(twin);
+                  else showToast('Mở thẻ đặt chỗ để chọn khoản ghi trùng.');
+                },
+              }
+            : undefined,
         );
       } else showToast('Không ghi được — đặt chỗ này đã bị xóa');
     },

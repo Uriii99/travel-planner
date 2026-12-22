@@ -132,25 +132,60 @@ describe('#109 · Đổi mật khẩu', () => {
     expect(useToast.getState().toast).toBeNull();
   });
 
-  it('answer lost: the session is dead → may be changed, use the new password', async () => {
+  it('no answer and the session is dead: unclear — try the new password, then the old', async () => {
     vi.spyOn(api, 'changePassword').mockRejectedValue(new TypeError('Failed to fetch'));
     vi.spyOn(api, 'me').mockRejectedValue(new ApiError(401, 'Unauthorized'));
     openDialog();
     type('Mật khẩu hiện tại', OLD);
     type('Mật khẩu mới', NEW);
     await submit();
-    expect(screen.getByRole('alert').textContent).toContain('dùng mật khẩu mới');
+    expect(screen.getByRole('alert').textContent).toContain(
+      'không rõ mật khẩu đã được đổi hay chưa',
+    );
     // Still open, so the message is read; the next request signs out as usual.
     expect(useAuth.getState().status).toBe('authed');
   });
 
-  it('no answer and the session still alive: nothing was changed — "cần mạng"', async () => {
+  it('no answer and /me unreachable too: still unclear, never "cần mạng"', async () => {
     vi.spyOn(api, 'changePassword').mockRejectedValue(new TypeError('Failed to fetch'));
     vi.spyOn(api, 'me').mockRejectedValue(new TypeError('Failed to fetch'));
     openDialog();
     type('Mật khẩu hiện tại', OLD);
     type('Mật khẩu mới', NEW);
     await submit();
+    expect(screen.getByRole('alert').textContent).toContain('thử mật khẩu mới trước');
+  });
+
+  it('no answer but the session is alive: it was not changed — "cần mạng"', async () => {
+    vi.spyOn(api, 'changePassword').mockRejectedValue(new TypeError('Failed to fetch'));
+    vi.spyOn(api, 'me').mockResolvedValue({ user: useAuth.getState().user! });
+    openDialog();
+    type('Mật khẩu hiện tại', OLD);
+    type('Mật khẩu mới', NEW);
+    await submit();
     expect(screen.getByRole('alert').textContent).toContain('cần mạng để đổi mật khẩu');
+  });
+
+  it('a sync 401 during the change re-checks only after it settles (new cookie by then)', async () => {
+    let finish!: (v: { ok: true }) => void;
+    vi.spyOn(api, 'changePassword').mockReturnValue(new Promise((r) => (finish = r)));
+    // The old cookie is dead until the change answers; afterwards the new one is in.
+    let changed = false;
+    vi.spyOn(api, 'me').mockImplementation(() =>
+      changed
+        ? Promise.resolve({ user: useAuth.getState().user! })
+        : Promise.reject(new ApiError(401, 'x')),
+    );
+    const pending = useAuth.getState().changePassword(OLD, NEW);
+    const recheck = useAuth.getState().expireUnlessRotated();
+    await Promise.resolve();
+    expect(api.me).not.toHaveBeenCalled();
+    changed = true;
+    finish({ ok: true });
+    await act(async () => {
+      expect(await pending).toBeNull();
+      expect(await recheck).toBe(false);
+    });
+    expect(useAuth.getState().status).toBe('authed');
   });
 });

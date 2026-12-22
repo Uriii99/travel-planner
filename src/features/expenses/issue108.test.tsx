@@ -259,12 +259,34 @@ describe('booking "Ghi chi" next to a hand-logged twin (R4)', () => {
         view: () => view,
       }).onClick();
     });
-    expect(toast()?.message).toMatch(/Bấm “Xem” để chọn\.$/);
+    // Leads with the add, so its "Hoàn tác" reads as undoing the add.
+    expect(toast()?.message).toMatch(
+      /^Đã thêm đặt chỗ “.*”, chưa ghi chi — .*Bấm “Xem” để chọn\.$/,
+    );
     expect(toast()?.undo).toBe(undo);
     act(() => {
       toast()!.action!.onClick();
     });
     expect(view).toHaveBeenCalledWith(expect.objectContaining({ id: 'e1' }));
+  });
+
+  it('"Xem" asks again on tap: the view that would show the choice is gone → says where', () => {
+    seed([hand()]);
+    const update = (fn: (t: Trip) => Trip) => useTrips.setState({ trips: [fn(stored())] });
+    let mounted = true;
+    const open = vi.fn();
+    act(() => {
+      bookingExpenseAction(update, 'b1', 2_450_000, hotel.title, undefined, false, {
+        undo: vi.fn(),
+        view: () => (mounted ? open : undefined),
+      }).onClick();
+    });
+    mounted = false; // e.g. switched to another tab of the trip
+    act(() => {
+      toast()!.action!.onClick();
+    });
+    expect(open).not.toHaveBeenCalled();
+    expect(toast()?.message).toBe('Mở thẻ đặt chỗ để chọn khoản ghi trùng.');
   });
 
   it('no twin: "Ghi chi" logs at once, as before', () => {

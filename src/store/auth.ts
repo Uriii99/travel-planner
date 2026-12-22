@@ -12,6 +12,10 @@ import {
 type AuthStatus = 'unknown' | 'authed' | 'guest';
 
 let checkInFlight: Promise<void> | null = null;
+/** A password change on its way (#109): it bumps token_version, so a sync request sent
+ *  with the old cookie meanwhile gets 401 — its re-check waits for this to settle (the new
+ *  cookie is stored by then) instead of signing out right after "Đã đổi mật khẩu". */
+let passwordChange: Promise<unknown> | null = null;
 
 type AuthState = {
   status: AuthStatus;
@@ -263,21 +267,28 @@ export const useAuth = create<AuthState>()((set, get) => ({
     return null;
   },
   changePassword: async (currentPassword, newPassword) => {
+    const request = api.changePassword(currentPassword, newPassword);
+    const settled = request.catch(() => undefined);
+    passwordChange = settled;
+    void settled.then(() => {
+      if (passwordChange === settled) passwordChange = null;
+    });
     try {
-      await api.changePassword(currentPassword, newPassword);
+      await request;
       return null;
     } catch (err) {
       if (!(err instanceof ApiError)) {
-        // The answer may have been lost AFTER the server changed it: this device then holds
-        // a dead session (no new cookie) — say so here, where it is read, instead of a "not
-        // changed" that sends the user back with the old password. Not expire(): that
-        // would close this dialog; the next request signs out as usual.
-        if ((await get().checkSession()) === 'expired')
-          return {
-            message:
-              'Mật khẩu có thể đã được đổi nhưng máy chưa nhận được xác nhận. Khi phải đăng nhập lại, hãy dùng mật khẩu mới.',
-          };
-        return { message: 'Không kết nối được máy chủ — cần mạng để đổi mật khẩu.' };
+        // No answer: the server may or may not have changed it (the answer can be lost
+        // after the write). Only a session still alive proves it was NOT changed — the
+        // change ends it, and no new cookie came. Dead or unknown: say it is unclear and
+        // which password to try, instead of a "not changed" that sends the user back with
+        // the old one. Not expire(): that would close this dialog before it is read.
+        if ((await get().checkSession()) === 'ok')
+          return { message: 'Không kết nối được máy chủ — cần mạng để đổi mật khẩu.' };
+        return {
+          message:
+            'Mất kết nối giữa chừng — không rõ mật khẩu đã được đổi hay chưa. Nếu phải đăng nhập lại: thử mật khẩu mới trước, không được thì dùng mật khẩu cũ.',
+        };
       }
       const error = (err.body as { error?: string } | undefined)?.error;
       // A 403 is a wrong password only when the endpoint says so: the Origin check answers
@@ -314,6 +325,7 @@ export const useAuth = create<AuthState>()((set, get) => ({
     }
   },
   expireUnlessRotated: async () => {
+    if (passwordChange) await passwordChange;
     if ((await get().checkSession()) !== 'expired') return false;
     get().expire();
     return true;

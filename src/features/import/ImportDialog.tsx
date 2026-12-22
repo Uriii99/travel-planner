@@ -488,7 +488,7 @@ export default function ImportDialog({
                 Tạo kế hoạch mới
               </label>
               {mode === 'new' && (
-                <div className="ml-6 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div className="ml-6 grid grid-cols-1 gap-2 sm:grid-cols-2 sm:items-end">
                   <input
                     aria-label="Tên kế hoạch"
                     className={INPUT_CLS}
@@ -496,16 +496,24 @@ export default function ImportDialog({
                     maxLength={MAX_NAME_LENGTH}
                     onChange={(e) => setNewName(e.target.value)}
                   />
-                  <label className="flex items-center gap-2 text-slate-600">
-                    <span className="whitespace-nowrap">Ngày 1 là</span>
+                  {/* The weekday beside the label, not the field (as #107's BookingForm):
+                      label + field + weekday on one row cut the date on a 320px phone. */}
+                  <div className="text-slate-600">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span>Ngày 1 là</span>
+                      {isValidDate(newStart || defaultStart) && (
+                        <span className="text-xs text-slate-500">
+                          {weekdayVi(newStart || defaultStart)}
+                        </span>
+                      )}
+                    </div>
                     <DateInput
                       aria-label="Ngày bắt đầu"
                       className={INPUT_CLS}
                       value={newStart || defaultStart}
                       onChange={setNewStart}
-                      showWeekday
                     />
-                  </label>
+                  </div>
                 </div>
               )}
               {annotated.some((r) => r.paid !== undefined) && (
