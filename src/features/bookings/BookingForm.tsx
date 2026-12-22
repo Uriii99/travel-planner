@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Dialog, labelCls } from '../../components/Dialog';
 import { normName, useDuplicateConfirm } from '../../components/useDuplicateConfirm';
 import { btnPrimary, INPUT_CLS, pickerCls } from '../../components/ui';
@@ -15,7 +15,7 @@ import {
   followsBooking,
   isStayLike,
 } from '../../lib/bookingSpread';
-import { addDays, formatDayMonth } from '../../lib/dates';
+import { addDays, formatDayMonth, isValidDate, weekdayVi } from '../../lib/dates';
 import { readMoney } from '../../lib/money';
 import { PAYMENT_METHOD_LABEL, PAYMENT_METHODS } from '../expenses/categories';
 import { bookingSpreadUnit, perDayText } from './bookingExpense';
@@ -168,9 +168,9 @@ export function BookingForm({
             part follows the browser locale (6:30 AM/PM) — a flight time is exactly where
             an AM/PM slip costs the most. Stored value unchanged: "YYYY-MM-DDTHH:MM". */}
           <div>
-            <span className={labelCls} id="bk-start-label">
+            <DateLabel id="bk-start-label" date={v.start.slice(0, 10)}>
               {words.start}
-            </span>
+            </DateLabel>
             <div className="flex gap-2">
               <div className="min-w-0 flex-1">
                 <DateInput
@@ -179,7 +179,6 @@ export function BookingForm({
                   value={v.start.slice(0, 10)}
                   onValidityChange={times.track('bk-start')}
                   onChange={(d) => set({ start: joinDateTime(d, v.start.slice(11, 16)) })}
-                  showWeekday
                   className={INPUT_CLS}
                 />
               </div>
@@ -200,9 +199,9 @@ export function BookingForm({
             <OutsideRangeNote trip={trip} date={v.start.slice(0, 10)} />
           </div>
           <div>
-            <span className={labelCls}>
+            <DateLabel date={v.end.slice(0, 10)}>
               {words.end} <span className="font-normal text-slate-500">(tuỳ chọn)</span>
-            </span>
+            </DateLabel>
             <div className="flex gap-2">
               <div className="min-w-0 flex-1">
                 <DateInput
@@ -213,7 +212,6 @@ export function BookingForm({
                   allowEmpty
                   onValidityChange={times.track('bk-end')}
                   onChange={(d) => set({ end: joinDateTime(d, v.end.slice(11, 16)) })}
-                  showWeekday
                   className={INPUT_CLS}
                 />
               </div>
@@ -338,5 +336,22 @@ export function BookingForm({
       </Dialog>
       {dupDialog}
     </>
+  );
+}
+
+/**
+ * A date field's label with the date's weekday at its right (issue #107). Beside the date
+ * field the weekday took the room the date text needs on a phone: on a Sunday ("Chủ nhật")
+ * the field showed "20/12/202". Up here it costs no width, and the day–weekday check at a
+ * glance (why the form shows it) stays.
+ */
+function DateLabel({ id, date, children }: { id?: string; date: string; children: ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-2">
+      <span className={labelCls} id={id}>
+        {children}
+      </span>
+      {isValidDate(date) && <span className="text-xs text-slate-500">{weekdayVi(date)}</span>}
+    </div>
   );
 }

@@ -1,0 +1,202 @@
+// @vitest-environment jsdom
+/**
+ * Issue #108 "Khoản ghi trùng?": the expense form asks before logging a likely twin, and a
+ * booking's "Ghi chi" next to a hand-logged twin offers to link it. All data invented.
+ */
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useToast } from '../../store/toast';
+import { createTrip } from '../../store/tripOps';
+import { useTrips } from '../../store/trips';
+import { stubDialog, stubMatchMedia } from '../../test/jsdom';
+import type { Booking, Expense, Trip } from '../../types/trip';
+import { BookingsView } from '../bookings/BookingsView';
+import { bookingExpenseAction } from '../bookings/bookingExpense';
+import { ExpenseForm } from './ExpenseForm';
+
+const hotel: Booking = {
+  id: 'b1',
+  type: 'hotel',
+  title: 'Khách sạn Mường Thanh',
+  start: '2026-12-20T14:00',
+  end: '2026-12-22T12:00',
+  cost: 2_450_000,
+};
+const exp = (over: Partial<Expense> & { id: string; amount: number }): Expense => ({
+  date: '2026-12-15',
+  category: 'stay',
+  paymentMethod: 'transfer',
+  createdAt: '2026-12-15T00:00:00.000Z',
+  ...over,
+});
+
+function seed(expenses: Expense[]): Trip {
+  const trip = {
+    ...createTrip({ name: 'Đà Nẵng', startDate: '2026-12-13', endDate: '2026-12-22' }),
+    bookings: [hotel],
+    expenses,
+  };
+  useTrips.setState({ trips: [trip], hydrated: true });
+  return trip;
+}
+const stored = (): Trip => useTrips.getState().trips[0]!;
+const toast = () => useToast.getState().toast;
+const twinDialog = () => screen.queryByRole('dialog', { name: 'Khoản ghi trùng?' });
+
+function LiveBookings() {
+  const trip = useTrips((s) => s.trips[0]!);
+  return <BookingsView trip={trip} />;
+}
+
+// Before the stay: the booking is upcoming, whatever day the suite runs.
+const NOW = new Date('2026-12-14T09:00:00+07:00');
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+  stubMatchMedia(false);
+  stubDialog();
+  useToast.setState({ toast: null });
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe('expense form', () => {
+  const logStay = (trip: Trip, onClose = vi.fn()) => {
+    render(<ExpenseForm trip={trip} prefill={{ date: '2026-12-15' }} onClose={onClose} />);
+    fireEvent.change(screen.getByLabelText('Số tiền'), { target: { value: '2450000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu trú' }));
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Ghi lại' }));
+    });
+    return onClose;
+  };
+
+  it('asks before logging the money of a booking already logged; "Không ghi" keeps the form', () => {
+    const trip = seed([exp({ id: 'e1', amount: 2_450_000, date: '2026-12-20', bookingId: 'b1' })]);
+    const onClose = logStay(trip);
+    const dialog = twinDialog()!;
+    expect(dialog.textContent).toContain('2.450.000');
+    expect(dialog.textContent).toContain('Đặt chỗ: Khách sạn Mường Thanh');
+    expect(dialog.textContent).toContain('Bạn muốn tiếp tục ghi?');
+    // The safe choice has focus: a second Enter never logs it twice.
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Không ghi' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Không ghi' }));
+    expect(twinDialog()).toBeNull();
+    expect(stored().expenses).toHaveLength(1);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('"Tiếp tục ghi" logs it exactly as before (one entry, undo toast)', () => {
+    const trip = seed([exp({ id: 'e1', amount: 2_450_000, date: '2026-12-20', bookingId: 'b1' })]);
+    const onClose = logStay(trip);
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục ghi' }));
+    });
+    expect(stored().expenses).toHaveLength(2);
+    expect(toast()?.message).toMatch(/^Đã ghi 2\.450\.000/);
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('a planned cost explains that plans are not spending', () => {
+    const base = seed([]);
+    const trip: Trip = {
+      ...base,
+      days: base.days.map((d) =>
+        d.date === '2026-12-15'
+          ? {
+              ...d,
+              activities: [
+                {
+                  id: 'a1',
+                  title: 'Cáp treo Bà Nà',
+                  category: 'sight',
+                  status: 'planned',
+                  plannedCost: 250_000,
+                },
+              ],
+            }
+          : d,
+      ),
+    };
+    useTrips.setState({ trips: [trip] });
+    render(<ExpenseForm trip={trip} prefill={{ date: '2026-12-15' }} onClose={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText('Số tiền'), { target: { value: '250k' } });
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Ghi lại' }));
+    });
+    const text = twinDialog()!.textContent!;
+    expect(text).toContain('Dự kiến: Cáp treo Bà Nà');
+    expect(text).toContain('Dự kiến không tính vào tổng chi');
+  });
+
+  it('two hand-logged entries never ask, and an edit never asks', () => {
+    const trip = seed([exp({ id: 'e1', amount: 2_450_000 })]);
+    logStay(trip);
+    expect(twinDialog()).toBeNull();
+    expect(stored().expenses).toHaveLength(2);
+    cleanup();
+    const edit = stored().expenses[1]!;
+    render(<ExpenseForm trip={stored()} prefill={{ edit }} onClose={vi.fn()} />);
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
+    });
+    expect(twinDialog()).toBeNull();
+  });
+});
+
+describe('booking "Ghi chi" next to a hand-logged twin (R4)', () => {
+  const hand = () => exp({ id: 'e1', amount: 2_450_000, note: 'cọc ks' });
+  const tapGhiChi = () => {
+    render(<LiveBookings />);
+    fireEvent.click(screen.getByRole('button', { name: 'Ghi chi' }));
+  };
+
+  it('"gắn khoản đó" links the entry instead of adding one — undo unlinks', () => {
+    seed([hand()]);
+    tapGhiChi();
+    expect(twinDialog()!.textContent).toContain('Ghi tay: “cọc ks”');
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Không – gắn khoản đó vào đặt chỗ' }));
+    });
+    expect(stored().expenses).toHaveLength(1);
+    // Linked, and still counted as the user left it (not fixed).
+    expect(stored().expenses[0]).toMatchObject({ id: 'e1', bookingId: 'b1', fixed: false });
+    expect(screen.getByText('Đã ghi chi')).toBeTruthy();
+    act(() => {
+      toast()!.undo!();
+    });
+    expect(stored().expenses[0]!.bookingId).toBeUndefined();
+    expect(stored().expenses[0]!.fixed).toBeUndefined();
+  });
+
+  it('"Tiếp tục ghi khoản mới" logs the booking as before', () => {
+    seed([hand()]);
+    tapGhiChi();
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục ghi khoản mới' }));
+    });
+    expect(stored().expenses).toHaveLength(2);
+    expect(stored().expenses[1]).toMatchObject({ bookingId: 'b1', amount: 2_450_000 });
+  });
+
+  it('the toast action cannot ask: it logs nothing and says why', () => {
+    seed([hand()]);
+    const update = (fn: (t: Trip) => Trip) => useTrips.setState({ trips: [fn(stored())] });
+    act(() => {
+      bookingExpenseAction(update, 'b1', 2_450_000, hotel.title).onClick();
+    });
+    expect(stored().expenses).toHaveLength(1);
+    expect(toast()?.message).toMatch(/^Khoản ghi trùng\? Đã có 2\.450\.000.*15\/12/);
+  });
+
+  it('no twin: "Ghi chi" logs at once, as before', () => {
+    seed([]);
+    tapGhiChi();
+    expect(twinDialog()).toBeNull();
+    expect(stored().expenses).toHaveLength(1);
+  });
+});

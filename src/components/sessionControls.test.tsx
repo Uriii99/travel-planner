@@ -46,6 +46,8 @@ describe('S1 · Thoát trên các thiết bị khác', () => {
     expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual([
       // Issue #99: "Góp ý / Báo lỗi" first, ruled off from the sign-out group.
       'Góp ý / Báo lỗi',
+      // Issue #109: beside "Góp ý", before the sign-out group.
+      expect.stringMatching(/^Đổi mật khẩu/),
       'Thoát',
       expect.stringMatching(/^Thoát trên các thiết bị khác/),
       expect.stringMatching(/^Thoát và xóa dữ liệu/),

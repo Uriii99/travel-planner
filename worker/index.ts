@@ -108,6 +108,12 @@ const deleteAccountBody = z.object({
   username: usernameSchema,
   password: z.string().min(1).max(200),
 });
+// Issue #109: changing the password needs the current one (signed in is not enough — a
+// borrowed unlocked phone must not be able to lock the owner out) and a valid new one.
+const changePasswordBody = z.object({
+  currentPassword: z.string().min(1).max(200),
+  newPassword: passwordSchema,
+});
 // Register and reset share the exact same shape; `code` is the invite for register,
 // the admin reset code for reset-password.
 const credentialsBody = z.object({
@@ -453,24 +459,78 @@ app.post('/auth/logout-others', async (c) => {
     .bind(user.userId)
     .first<{ token_version: number }>();
   if (!row) return c.json({ error: 'Unauthorized' }, 401);
-  // The other sessions' rows go too (issue #44); this one stays, re-issued with the new tv.
-  await c.env.DB.prepare('DELETE FROM sessions WHERE user_id = ? AND id != ?')
+  c.header(
+    'Set-Cookie',
+    await keepOnlyThisSession(c.env.DB, c.env.SESSION_SECRET, user, row.token_version),
+  );
+  return c.json({ ok: true });
+});
+
+/**
+ * After a token_version bump ("Thoát trên các thiết bị khác", "Đổi mật khẩu" #109): the
+ * other sessions' rows go too (issue #44); this one stays, re-issued with the new version,
+ * its remember choice and its absolute expiry. Returns the Set-Cookie value — the caller's
+ * c.header replaces the renewal cookie the middleware may have set: exactly one leaves.
+ */
+async function keepOnlyThisSession(
+  db: D1Database,
+  secret: string,
+  user: SessionUser,
+  tokenVersion: number,
+): Promise<string> {
+  await db
+    .prepare('DELETE FROM sessions WHERE user_id = ? AND id != ?')
     .bind(user.userId, user.sid)
     .run();
-  const session = await c.env.DB.prepare('SELECT expires_at FROM sessions WHERE id = ?')
+  const session = await db
+    .prepare('SELECT expires_at FROM sessions WHERE id = ?')
     .bind(user.sid)
     .first<{ expires_at: number }>();
   const now = Date.now();
   const notAfter = Number(session?.expires_at ?? now + SESSION_MAX_MS);
-  const token = await createSessionToken(
-    c.env.SESSION_SECRET,
-    { ...user, tv: row.token_version },
-    now,
-    notAfter,
-  );
+  const token = await createSessionToken(secret, { ...user, tv: tokenVersion }, now, notAfter);
+  return sessionCookie(token, user.rm !== false, Math.min(SESSION_TTL_MS, notAfter - now));
+}
+
+/**
+ * Issue #109 "Đổi mật khẩu": the signed-in user sets a new password with the current one.
+ * Attempts share the login rate limit (no password oracle); a wrong current password is
+ * 403, not 401 — a 401 means the SESSION is dead and the client would sign out (as for
+ * delete-account). Every other device is signed out (token_version + their session rows):
+ * a password is changed when it may have leaked. This device stays signed in.
+ */
+app.post('/auth/change-password', async (c) => {
+  const user = c.get('user');
+  if (!c.env.SESSION_SECRET) return c.json({ error: 'Unauthorized' }, 401);
+  const raw = await readJson(c);
+  if (raw === null) return c.json({ error: 'Invalid body' }, 400);
+  const parsed = changePasswordBody.safeParse(raw);
+  if (!parsed.success) return c.json({ error: 'Invalid body' }, 400);
+  const body = parsed.data;
+  if (body.newPassword === body.currentPassword) return c.json({ error: 'Same password' }, 400);
+
+  const ip = clientIp(c);
+  if (await hitAuthKeys(c.env.DB, ip, user.username, Date.now()))
+    return c.json({ error: 'Too many attempts, try again later' }, 429);
+  const row = await c.env.DB.prepare('SELECT password_hash FROM users WHERE id = ?')
+    .bind(user.userId)
+    .first<{ password_hash: string }>();
+  const ok = await verifyPassword(body.currentPassword, row?.password_hash ?? DUMMY_HASH);
+  if (!row || !ok) return c.json({ error: 'Invalid credentials' }, 403);
+
+  // The second PBKDF2 run only after the current password checked out: a wrong guess
+  // costs one run, like a login.
+  const newHash = await hashPassword(body.newPassword);
+  const bumped = await c.env.DB.prepare(
+    'UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ? RETURNING token_version',
+  )
+    .bind(newHash, user.userId)
+    .first<{ token_version: number }>();
+  if (!bumped) return c.json({ error: 'Unauthorized' }, 401);
+  await clearAuthKeys(c.env.DB, ip, user.username);
   c.header(
     'Set-Cookie',
-    sessionCookie(token, user.rm !== false, Math.min(SESSION_TTL_MS, notAfter - now)),
+    await keepOnlyThisSession(c.env.DB, c.env.SESSION_SECRET, user, bumped.token_version),
   );
   return c.json({ ok: true });
 });

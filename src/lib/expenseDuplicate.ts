@@ -1,0 +1,101 @@
+import { bookingExpenseFields } from './bookingSpread';
+import { activityToExpenseCategory } from './expenseStats';
+import type { Activity, Booking, Expense, ExpenseCategory, Trip } from '../types/trip';
+
+/**
+ * Issue #108: "Khoản ghi trùng?" — a soft check before a NEW expense is saved (edits are
+ * never checked). Exact amounts only: no "close enough" that would ask about the wrong
+ * money. Two hand-logged entries are never compared — the same coffee every morning is
+ * real life (owner decision in useDuplicateConfirm) — only an entry tied to an activity, a
+ * booking or an import, where a twin is almost surely the same money logged twice.
+ */
+export type DuplicateHit =
+  /** An expense already recorded — with where it came from, for the dialog's card. */
+  | { kind: 'expense'; expense: Expense; rule: 'activity' | 'booking' | 'linked'; source: string }
+  /** No expense yet, but the itinerary planned this amount on this day. */
+  | { kind: 'planned'; activity: Activity; date: string };
+
+type Draft = Pick<Expense, 'date' | 'amount' | 'category' | 'activityId'>;
+
+/** Newest first: when several match, the dialog shows the latest one. */
+const newest = (xs: Expense[]): Expense | undefined =>
+  xs.reduce<Expense | undefined>((a, b) => (!a || b.createdAt > a.createdAt ? b : a), undefined);
+
+function activityById(trip: Trip, id: string): Activity | undefined {
+  for (const d of trip.days) {
+    const a = d.activities.find((x) => x.id === id);
+    if (a) return a;
+  }
+  return undefined;
+}
+
+/** Where an expense came from, as the dialog's chip says it. */
+export function expenseSource(trip: Trip, e: Expense): string {
+  if (e.bookingId) {
+    const b = trip.bookings.find((x) => x.id === e.bookingId);
+    return b ? `Đặt chỗ: ${b.title}` : 'Ghi từ đặt chỗ';
+  }
+  if (e.activityId) {
+    const a = activityById(trip, e.activityId);
+    if (e.source === 'import') return `Nhập từ file: ${a?.title ?? e.note ?? ''}`.trim();
+    return a ? `Lịch trình: ${a.title}` : 'Ghi từ lịch trình';
+  }
+  return e.note ? `Ghi tay: “${e.note}”` : 'Ghi tay';
+}
+
+/**
+ * The expense form's check (rules R1–R3 + the planned cost, issue #108 mockup):
+ * - from an activity's "Chi phí": that activity already has an expense (R1) — any amount:
+ *   a deposit then the rest is fine, the dialog lets it through;
+ * - by hand: same amount + category as a booking's expense, ANY day — a booking's entry is
+ *   dated on check-in / departure, a hand entry on the day it was paid (R2);
+ * - by hand: same amount + day + category as an activity's or an import's expense (R3) —
+ *   not across activities: two 100k museum tickets are two tickets;
+ * - by hand: no expense matches, but an activity that day planned exactly this amount and
+ *   has no expense yet — planned costs are not spending, so it may well be the real
+ *   payment: the dialog says so.
+ */
+export function findLikelyDuplicate(trip: Trip, draft: Draft): DuplicateHit | null {
+  const hit = (e: Expense | undefined, rule: 'activity' | 'booking' | 'linked') =>
+    e ? ({ kind: 'expense', expense: e, rule, source: expenseSource(trip, e) } as const) : null;
+
+  if (draft.activityId)
+    return hit(newest(trip.expenses.filter((e) => e.activityId === draft.activityId)), 'activity');
+
+  const same = (e: Expense) => e.amount === draft.amount && e.category === draft.category;
+  const booking = newest(trip.expenses.filter((e) => e.bookingId && same(e)));
+  if (booking) return hit(booking, 'booking');
+  const linked = newest(
+    trip.expenses.filter((e) => e.activityId && !e.bookingId && same(e) && e.date === draft.date),
+  );
+  if (linked) return hit(linked, 'linked');
+
+  const day = trip.days.find((d) => d.date === draft.date);
+  const planned = day?.activities.find(
+    (a) => a.plannedCost === draft.amount && !trip.expenses.some((e) => e.activityId === a.id),
+  );
+  return planned ? { kind: 'planned', activity: planned, date: draft.date } : null;
+}
+
+/**
+ * R4: a booking's "Ghi chi" while a hand-logged entry (no booking, activity or import
+ * link) of the same amount and category exists — any day: it was likely paid ahead and
+ * logged by hand, so the card still said "Chưa ghi chi". Newest first.
+ */
+export function findUnlinkedTwin(trip: Trip, booking: Booking): Expense | undefined {
+  if (!booking.cost) return undefined;
+  const category: ExpenseCategory = bookingExpenseFields(booking).category;
+  return newest(
+    trip.expenses.filter(
+      (e) =>
+        !e.bookingId &&
+        !e.activityId &&
+        e.source !== 'import' &&
+        e.amount === booking.cost &&
+        e.category === category,
+    ),
+  );
+}
+
+/** The category an activity's planned cost would be logged under (for the dialog card). */
+export const plannedCategory = (a: Activity): ExpenseCategory => activityToExpenseCategory(a);

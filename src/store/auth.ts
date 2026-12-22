@@ -40,6 +40,12 @@ type AuthState = {
   /** Issue #45: delete the account on the server, then wipe this device and reload.
    *  Returns an error message, or null on success (the page reloads). */
   deleteAccount: (username: string, password: string) => Promise<string | null>;
+  /** Issue #109 "Đổi mật khẩu": null on success (other devices are signed out, this one
+   *  stays in), else the message and the field it belongs to. */
+  changePassword: (
+    currentPassword: string,
+    newPassword: string,
+  ) => Promise<{ message: string; field?: 'current' | 'new' } | null>;
   /** A 401 happened anywhere: the session is gone. Dirty data is NOT touched. */
   expire: () => void;
   /**
@@ -255,6 +261,34 @@ export const useAuth = create<AuthState>()((set, get) => ({
     set({ status: 'guest', user: null });
     if (typeof location !== 'undefined') location.reload();
     return null;
+  },
+  changePassword: async (currentPassword, newPassword) => {
+    try {
+      await api.changePassword(currentPassword, newPassword);
+      return null;
+    } catch (err) {
+      if (!(err instanceof ApiError))
+        return { message: 'Không kết nối được máy chủ — cần mạng để đổi mật khẩu.' };
+      if (err.status === 403) return { message: 'Mật khẩu hiện tại không đúng.', field: 'current' };
+      // 401 = the session itself is gone, not a wrong password (as for deleteAccount).
+      if (err.status === 401) {
+        const expired = await get().expireUnlessRotated();
+        return {
+          message: expired
+            ? 'Phiên đăng nhập hết hạn — đăng nhập lại rồi thử lại.'
+            : 'Phiên vừa được làm mới — thử lại.',
+        };
+      }
+      if (err.status === 429)
+        return { message: 'Thử quá nhiều lần — tạm khóa khoảng 15 phút, thử lại sau.' };
+      if (err.status === 400) {
+        const same = (err.body as { error?: string } | undefined)?.error === 'Same password';
+        return same
+          ? { message: 'Mật khẩu mới phải khác mật khẩu hiện tại.', field: 'new' }
+          : { message: INVALID_INPUT };
+      }
+      return { message: 'Máy chủ đang gặp sự cố — thử lại sau.' };
+    }
   },
   expireUnlessRotated: async () => {
     if ((await get().checkSession()) !== 'expired') return false;

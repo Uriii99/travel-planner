@@ -10,8 +10,10 @@ export const normName = (s: string) => s.normalize('NFC').trim().replace(/\s+/g,
  * Soft-duplicate guard shared by the quick-add forms (owner decision, review round 5):
  * an exact-name repeat in a packing list, a same-day itinerary or the booking list is
  * almost always a slip of the finger, so the add pauses on a confirm instead of silently
- * stacking twins. Expenses are EXEMPT — same-amount same-note repeats are legitimate
- * daily life (the morning coffee). Cancelling keeps the form open so the name can be
+ * stacking twins. Expenses are EXEMPT here — same-amount same-note repeats are legitimate
+ * daily life (the morning coffee); two hand-logged entries are still never compared, and
+ * only a twin of an entry tied to an activity / booking / import asks first (issue #108,
+ * lib/expenseDuplicate.ts). Cancelling keeps the form open so the name can be
  * edited; confirming proceeds with the add. The confirm uses tone="primary" — adding is
  * not a destructive action (skill: reserve red for irreversible).
  */

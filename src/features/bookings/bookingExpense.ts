@@ -1,5 +1,7 @@
 import { rememberedMethod } from '../expenses/paymentMemory';
 import { bookingExpenseFields } from '../../lib/bookingSpread';
+import { formatDayMonth } from '../../lib/dates';
+import { findUnlinkedTwin } from '../../lib/expenseDuplicate';
 import { formatVnd, formatVndShort } from '../../lib/money';
 import { paymentMethodLabel } from '../expenses/categories';
 import { dismissToast, showToast, useToast } from '../../store/toast';
@@ -51,6 +53,9 @@ export function bookingExpenseAction(
    *  is tapped: that can be after the page has gone (the action is `keep`), and then it
    *  returns undefined — no "Sửa" that would open nothing (review PR #82). */
   editor?: () => ((expenseId: string) => void) | undefined,
+  /** Issue #108: log even next to a hand-logged twin — the card's "Khoản ghi trùng?" said
+   *  "Tiếp tục ghi khoản mới". Otherwise such a twin stops it (the toast cannot ask). */
+  allowTwin = false,
 ) {
   return {
     label: `Ghi chi ${formatVnd(cost)}`,
@@ -59,7 +64,10 @@ export function bookingExpenseAction(
     onClick: () => {
       // An object, not a let: TypeScript cannot see assignments made inside the updater
       // closure and would narrow a plain variable to its initial value.
-      const out: { result: 'ok' | 'gone' | 'nocost' | 'linked' | 'full' } = { result: 'gone' };
+      const out: {
+        result: 'ok' | 'gone' | 'nocost' | 'linked' | 'full' | 'twin';
+        twin?: Expense;
+      } = { result: 'gone' };
       let expenseId: string | undefined;
       let method: Expense['paymentMethod'] | undefined;
       let amount = cost;
@@ -72,6 +80,12 @@ export function bookingExpenseAction(
         }
         if (t.expenses.some((e) => e.bookingId === bookingId)) {
           out.result = 'linked';
+          return t;
+        }
+        const twin = allowTwin ? undefined : findUnlinkedTwin(t, booking);
+        if (twin) {
+          out.result = 'twin';
+          out.twin = twin;
           return t;
         }
         const next = logBookingExpenseOnce(t, booking);
@@ -112,6 +126,10 @@ export function bookingExpenseAction(
       } else if (r === 'full') showToast('Không ghi được — đã đủ số khoản chi tối đa');
       else if (r === 'linked') showToast('Khoản chi của đặt chỗ này đã được ghi rồi');
       else if (r === 'nocost') showToast('Không ghi được — đặt chỗ này không còn giá');
+      else if (r === 'twin' && out.twin)
+        showToast(
+          `Khoản ghi trùng? Đã có ${formatVnd(out.twin.amount)} ghi tay ngày ${formatDayMonth(out.twin.date)} — chưa ghi thêm. Mở thẻ đặt chỗ để chọn.`,
+        );
       else showToast('Không ghi được — đặt chỗ này đã bị xóa');
     },
   };

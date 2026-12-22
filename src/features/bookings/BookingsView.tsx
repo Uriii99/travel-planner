@@ -26,7 +26,11 @@ import {
   restoreBooking,
   roomFor,
   updateBooking,
+  updateExpense,
 } from '../../store/tripOps';
+import { isFixed } from '../../lib/expenseGroups';
+import { expenseSource, findUnlinkedTwin } from '../../lib/expenseDuplicate';
+import { DuplicateExpenseDialog } from '../expenses/DuplicateExpenseDialog';
 import { showToast, useToast } from '../../store/toast';
 import { useTrips } from '../../store/trips';
 import type { Booking, Expense, Trip } from '../../types/trip';
@@ -91,6 +95,8 @@ export function BookingsView({
 }) {
   const updateTrip = useTrips((s) => s.updateTrip);
   const [form, setForm] = useState<{ edit?: Booking } | null>(null);
+  // Issue #108 R4: "Ghi chi" next to a hand-logged entry of the same amount and category.
+  const [twinOf, setTwinOf] = useState<{ booking: Booking; expense: Expense } | null>(null);
   const { upcoming, past } = splitBookings(trip.bookings, nowInVietnamLocal());
   // Nothing ahead any more (after the trip): show the history open.
   const [pastOpen, setPastOpen] = useState(upcoming.length === 0);
@@ -219,22 +225,39 @@ export function BookingsView({
     );
   };
 
+  const logBookingCost = (b: Booking, allowTwin = false) =>
+    b.cost &&
+    bookingExpenseAction(
+      (fn) => updateTrip(trip.id, fn),
+      b.id,
+      b.cost,
+      b.title,
+      expenseEditor,
+      allowTwin,
+    ).onClick();
+
+  /** R4 "Không – gắn khoản đó vào đặt chỗ": the hand-logged entry becomes this booking's
+   *  (the card turns "Đã ghi chi"); no new money. Its fixed / daily standing is kept as the
+   *  user left it — the link alone would make it count as fixed (isFixed). */
+  const linkTwin = (b: Booking, e: Expense) => {
+    updateTrip(trip.id, (t) => updateExpense(t, e.id, { bookingId: b.id, fixed: isFixed(e) }));
+    showToast(`Đã gắn khoản ${formatVnd(e.amount)} vào “${b.title}”`, () =>
+      updateTrip(trip.id, (t) => updateExpense(t, e.id, { bookingId: undefined, fixed: e.fixed })),
+    );
+  };
+
   const card = (b: Booking) => (
     <TicketCard
       key={b.id}
       b={b}
       outside={bookingOutsideTrip(trip, b)}
       expenseId={trip.expenses.find((e) => e.bookingId === b.id)?.id}
-      onLogExpense={() =>
-        b.cost &&
-        bookingExpenseAction(
-          (fn) => updateTrip(trip.id, fn),
-          b.id,
-          b.cost,
-          b.title,
-          expenseEditor,
-        ).onClick()
-      }
+      onLogExpense={() => {
+        if (!b.cost) return;
+        const twin = findUnlinkedTwin(trip, b);
+        if (twin) setTwinOf({ booking: b, expense: twin });
+        else logBookingCost(b);
+      }}
       onOpenExpense={onOpenExpense}
       onEdit={() => setForm({ edit: b })}
       onDelete={removeBooking}
@@ -293,6 +316,18 @@ export function BookingsView({
         </section>
       )}
 
+      {twinOf && (
+        <DuplicateExpenseDialog
+          lead="Đã có khoản ghi tay trùng số tiền và nhóm:"
+          amount={twinOf.expense.amount}
+          date={twinOf.expense.date}
+          category={twinOf.expense.category}
+          source={expenseSource(trip, twinOf.expense)}
+          onLink={() => linkTwin(twinOf.booking, twinOf.expense)}
+          onContinue={() => logBookingCost(twinOf.booking, true)}
+          onClose={() => setTwinOf(null)}
+        />
+      )}
       {form && (
         <BookingForm
           trip={trip}

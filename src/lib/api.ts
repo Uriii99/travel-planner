@@ -79,6 +79,13 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ username, password }),
     }),
+  /** Issue #109: new password with the current one; other sessions end, this one gets a
+   *  fresh cookie. */
+  changePassword: (currentPassword: string, newPassword: string) =>
+    req<{ ok: true }>('/api/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword }),
+    }),
   resetPassword: (username: string, password: string, resetCode: string) =>
     req<{ ok: true }>('/api/auth/reset-password', {
       method: 'POST',
