@@ -30,13 +30,18 @@ function markPasswordChange(): () => void {
   } catch {
     // Storage off (private mode): only this tab is covered.
   }
-  return () => {
+  const unmark = () => {
+    removeEventListener('pagehide', unmark);
     try {
       if (localStorage.getItem(CHANGE_MARK) === mark) localStorage.removeItem(CHANGE_MARK);
     } catch {
       // As above.
     }
   };
+  // A tab closed mid-change must not leave its mark making the other tabs' sign-out
+  // checks wait (review PR #115).
+  addEventListener('pagehide', unmark);
+  return unmark;
 }
 function otherTabChanging(): boolean {
   try {
@@ -56,6 +61,10 @@ async function passwordChangeSettled(): Promise<void> {
  *  (review PR #115). */
 let expiryHeld = false;
 let expiryPending = false;
+
+/** #109: the change may or may not have gone through — which password to try. */
+export const PASSWORD_UNCLEAR =
+  'Chưa nhận được xác nhận từ máy chủ — không rõ mật khẩu đã được đổi hay chưa. Nếu phải đăng nhập lại: thử mật khẩu mới trước, không được thì dùng mật khẩu cũ.';
 
 type AuthState = {
   status: AuthStatus;
@@ -89,7 +98,14 @@ type AuthState = {
   changePassword: (
     currentPassword: string,
     newPassword: string,
-  ) => Promise<{ message: string; field?: 'current' | 'new'; unclear?: true } | null>;
+  ) => Promise<{
+    message: string;
+    field?: 'current' | 'new';
+    /** The change may have gone through (no answer, timeout, 5xx). */
+    unclear?: true;
+    /** 401: this session is gone. */
+    expired?: true;
+  } | null>;
   /** A 401 happened anywhere: the session is gone. Dirty data is NOT touched. */
   expire: () => void;
   /** The change-password dialog shows "không rõ": hold any sign-out until releaseExpiry. */
@@ -323,19 +339,13 @@ export const useAuth = create<AuthState>()((set, get) => ({
       await request;
       return null;
     } catch (err) {
-      if (!(err instanceof ApiError)) {
-        // No answer (no status at all — a 200 is success even if its body was lost, see
-        // api.changePassword): the server may or may not have changed it, and may still be
-        // doing it (two PBKDF2 runs) — no check made now can prove it did not (review PR
-        // #115). Say it is unclear and which password to try, instead of a "not changed"
-        // that sends the user back with the old one; the dialog holds any sign-out until
-        // it closes, so this is read.
-        return {
-          unclear: true,
-          message:
-            'Mất kết nối giữa chừng — không rõ mật khẩu đã được đổi hay chưa. Nếu phải đăng nhập lại: thử mật khẩu mới trước, không được thì dùng mật khẩu cũ.',
-        };
-      }
+      // No answer — no status at all (a 200 is success even if its body was lost, see
+      // api.changePassword), or the request timed out: the server may or may not have
+      // changed it, and may still be doing it (two PBKDF2 runs) — no check made now can
+      // prove it did not (review PR #115). Say it is unclear and which password to try,
+      // instead of a "not changed" that sends the user back with the old one; the dialog
+      // holds any sign-out until it closes, so this is read.
+      if (!(err instanceof ApiError)) return { unclear: true, message: PASSWORD_UNCLEAR };
       const error = (err.body as { error?: string } | undefined)?.error;
       // A 403 is a wrong password only when the endpoint says so: the Origin check answers
       // 403 "Forbidden" too, and must not clear a correct password (review PR #115).
@@ -347,6 +357,9 @@ export const useAuth = create<AuthState>()((set, get) => ({
       if (err.status === 401) {
         const expired = await get().expireUnlessRotated();
         return {
+          // The dialog keeps the "không rõ" advice when an earlier try was unclear: that
+          // change may be what ended this session (review PR #115).
+          ...(expired ? { expired: true as const } : {}),
           message: expired
             ? 'Phiên đăng nhập hết hạn — đăng nhập lại rồi thử lại.'
             : 'Phiên vừa được làm mới — thử lại.',
@@ -367,7 +380,10 @@ export const useAuth = create<AuthState>()((set, get) => ({
           ? { message: 'Mật khẩu mới phải khác mật khẩu hiện tại.', field: 'new' }
           : { message: INVALID_INPUT };
       }
-      return { message: 'Máy chủ đang gặp sự cố — thử lại sau.' };
+      // A 5xx or anything else unexpected: the write may have committed before it failed
+      // (e.g. D1 "Network connection lost" after the batch, an edge 502/524) — as unclear
+      // as no answer at all (review PR #115).
+      return { unclear: true, message: PASSWORD_UNCLEAR };
     }
   },
   expireUnlessRotated: async () => {

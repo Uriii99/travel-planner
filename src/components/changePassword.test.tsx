@@ -285,4 +285,58 @@ describe('#109 · Đổi mật khẩu', () => {
     });
     expect(screen.getByRole('alert').textContent).toContain('Thử quá nhiều lần');
   });
+
+  it('a 5xx is unclear too: the write may have committed before the error', async () => {
+    vi.spyOn(api, 'changePassword').mockRejectedValue(new ApiError(500, 'Internal'));
+    openDialog();
+    type('Mật khẩu hiện tại', OLD);
+    type('Mật khẩu mới', NEW);
+    await submit();
+    expect(screen.getByRole('alert').textContent).toContain('thử mật khẩu mới trước');
+  });
+
+  it('after an unclear try, a 401 on the retry keeps the advice on which password to try', async () => {
+    const call = vi
+      .spyOn(api, 'changePassword')
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockRejectedValueOnce(new ApiError(401, 'Unauthorized'));
+    vi.spyOn(api, 'me').mockRejectedValue(new ApiError(401, 'Unauthorized'));
+    openDialog();
+    type('Mật khẩu hiện tại', OLD);
+    type('Mật khẩu mới', NEW);
+    await submit();
+    await submit();
+    expect(call).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('alert').textContent).toContain('thử mật khẩu mới trước');
+    expect(screen.getByRole('alert').textContent).not.toContain('Phiên đăng nhập hết hạn');
+  });
+
+  it('closed natively mid-change (a second Esc): shown again, never left hidden', async () => {
+    vi.spyOn(api, 'changePassword').mockReturnValue(new Promise(() => {}));
+    const dialog = openDialog() as HTMLDialogElement;
+    type('Mật khẩu hiện tại', OLD);
+    type('Mật khẩu mới', NEW);
+    await submit();
+    act(() => {
+      dialog.close();
+      fireEvent(dialog, new Event('close'));
+    });
+    expect(dialog.hasAttribute('open')).toBe(true);
+  });
+
+  it('the change request is capped in time (a stalled one ends as "không rõ")', async () => {
+    const fetch = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response(null, { status: 200 }));
+    await api.changePassword(OLD, NEW);
+    expect(fetch.mock.calls[0]![1]!.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('a tab closed mid-change takes its mark with it', () => {
+    vi.spyOn(api, 'changePassword').mockReturnValue(new Promise(() => {}));
+    void useAuth.getState().changePassword(OLD, NEW);
+    expect(localStorage.getItem('travel-planner:password-change')).toBeTruthy();
+    window.dispatchEvent(new Event('pagehide'));
+    expect(localStorage.getItem('travel-planner:password-change')).toBeNull();
+  });
 });

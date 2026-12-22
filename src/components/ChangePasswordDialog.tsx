@@ -1,7 +1,7 @@
 import { Eye, EyeOff } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { PASSWORD_MIN, passwordCounter, passwordError } from '../lib/authValidation';
-import { useAuth } from '../store/auth';
+import { PASSWORD_UNCLEAR, useAuth } from '../store/auth';
 import { useSync } from '../store/sync';
 import { Dialog, labelCls } from './Dialog';
 import { btnPrimary, btnSecondary, INPUT_CLS } from './ui';
@@ -42,10 +42,16 @@ export function ChangePasswordDialog({
     };
   }, []);
   // Not closable while the change is on its way: its answer (an error, or "không rõ") has
-  // nowhere else to go (review PR #115).
+  // nowhere else to go (review PR #115). A second Esc closes the native <dialog> without a
+  // cancel event — it is shown again, never left closed while React still holds it open.
   const close = () => {
-    if (!busy) onClose();
+    if (!busy) return onClose();
+    const dialog = document.getElementById('cp-current')?.closest('dialog');
+    if (dialog && !dialog.open) dialog.showModal();
   };
+  // An earlier try said "không rõ": a 401 now may be that very change having ended this
+  // session — keep the advice on which password to try, not "đăng nhập lại rồi thử lại".
+  const wasUnclear = useRef(false);
 
   const fail = (field: Field, message: string) => {
     setFieldError({ field, message });
@@ -68,9 +74,10 @@ export function ChangePasswordDialog({
       held.current = true;
       useAuth.getState().holdExpiry();
     }
+    if (err.unclear) wasUnclear.current = true;
     if (err.field === 'current') setCurrent('');
     if (err.field) fail(err.field, err.message);
-    else setError(err.message);
+    else setError(err.expired && wasUnclear.current ? PASSWORD_UNCLEAR : err.message);
   };
 
   const count = passwordCounter(next);

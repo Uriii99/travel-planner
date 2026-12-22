@@ -88,11 +88,17 @@ export const api = {
   /** Issue #109: new password with the current one; other sessions end, this one gets a
    *  fresh cookie. */
   // Done once the 200 is in (its Set-Cookie is applied with the headers): a body lost
-  // after that must not read as "no answer — maybe not changed" (review PR #115).
+  // after that must not read as "no answer — maybe not changed" (review PR #115). Capped
+  // at a minute: a stalled connection must not keep the dialog (and this tab's 401
+  // re-checks, which wait for it) hanging — it ends as "không rõ" like no answer.
   changePassword: (currentPassword: string, newPassword: string) =>
     req<void>(
       '/api/auth/change-password',
-      { method: 'POST', body: JSON.stringify({ currentPassword, newPassword }) },
+      {
+        method: 'POST',
+        body: JSON.stringify({ currentPassword, newPassword }),
+        signal: AbortSignal.timeout(60_000),
+      },
       true,
     ),
   resetPassword: (username: string, password: string, resetCode: string) =>
