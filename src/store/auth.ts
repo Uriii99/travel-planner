@@ -267,8 +267,18 @@ export const useAuth = create<AuthState>()((set, get) => ({
       await api.changePassword(currentPassword, newPassword);
       return null;
     } catch (err) {
-      if (!(err instanceof ApiError))
+      if (!(err instanceof ApiError)) {
+        // The answer may have been lost AFTER the server changed it: this device then holds
+        // a dead session (no new cookie) — say so here, where it is read, instead of a "not
+        // changed" that sends the user back with the old password. Not expire(): that
+        // would close this dialog; the next request signs out as usual.
+        if ((await get().checkSession()) === 'expired')
+          return {
+            message:
+              'Mật khẩu có thể đã được đổi nhưng máy chưa nhận được xác nhận. Khi phải đăng nhập lại, hãy dùng mật khẩu mới.',
+          };
         return { message: 'Không kết nối được máy chủ — cần mạng để đổi mật khẩu.' };
+      }
       const error = (err.body as { error?: string } | undefined)?.error;
       // A 403 is a wrong password only when the endpoint says so: the Origin check answers
       // 403 "Forbidden" too, and must not clear a correct password (review PR #115).

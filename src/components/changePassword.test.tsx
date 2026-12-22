@@ -131,4 +131,26 @@ describe('#109 · Đổi mật khẩu', () => {
     expect(screen.getByRole('alert').textContent).toContain('chưa đổi gì');
     expect(useToast.getState().toast).toBeNull();
   });
+
+  it('answer lost: the session is dead → may be changed, use the new password', async () => {
+    vi.spyOn(api, 'changePassword').mockRejectedValue(new TypeError('Failed to fetch'));
+    vi.spyOn(api, 'me').mockRejectedValue(new ApiError(401, 'Unauthorized'));
+    openDialog();
+    type('Mật khẩu hiện tại', OLD);
+    type('Mật khẩu mới', NEW);
+    await submit();
+    expect(screen.getByRole('alert').textContent).toContain('dùng mật khẩu mới');
+    // Still open, so the message is read; the next request signs out as usual.
+    expect(useAuth.getState().status).toBe('authed');
+  });
+
+  it('no answer and the session still alive: nothing was changed — "cần mạng"', async () => {
+    vi.spyOn(api, 'changePassword').mockRejectedValue(new TypeError('Failed to fetch'));
+    vi.spyOn(api, 'me').mockRejectedValue(new TypeError('Failed to fetch'));
+    openDialog();
+    type('Mật khẩu hiện tại', OLD);
+    type('Mật khẩu mới', NEW);
+    await submit();
+    expect(screen.getByRole('alert').textContent).toContain('cần mạng để đổi mật khẩu');
+  });
 });
