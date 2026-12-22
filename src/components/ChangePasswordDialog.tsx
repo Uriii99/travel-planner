@@ -1,5 +1,5 @@
 import { Eye, EyeOff } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { PASSWORD_MIN, passwordCounter, passwordError } from '../lib/authValidation';
 import { useAuth } from '../store/auth';
 import { useSync } from '../store/sync';
@@ -28,6 +28,13 @@ export function ChangePasswordDialog({
   const [fieldError, setFieldError] = useState<{ field: Field; message: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // A sign-out held back while "không rõ đã đổi chưa" was shown happens once this closes.
+  useEffect(() => () => useAuth.getState().releaseExpiry(), []);
+  // Not closable while the change is on its way: its answer (an error, or "không rõ") has
+  // nowhere else to go (review PR #115).
+  const close = () => {
+    if (!busy) onClose();
+  };
 
   const fail = (field: Field, message: string) => {
     setFieldError({ field, message });
@@ -53,7 +60,7 @@ export function ChangePasswordDialog({
 
   const count = passwordCounter(next);
   return (
-    <Dialog open onClose={onClose} title="Đổi mật khẩu">
+    <Dialog open onClose={close} title="Đổi mật khẩu">
       <form onSubmit={submit} noValidate className="space-y-4">
         {/* For password managers (iOS Keychain…): which account's saved password to update. */}
         <input type="text" hidden readOnly autoComplete="username" value={username} />
@@ -92,7 +99,7 @@ export function ChangePasswordDialog({
         )}
         {!online && <p className="text-sm text-slate-600">Cần mạng để đổi mật khẩu.</p>}
         <div className="flex justify-end gap-2">
-          <button type="button" onClick={onClose} className={btnSecondary}>
+          <button type="button" onClick={close} disabled={busy} className={btnSecondary}>
             Hủy
           </button>
           <button

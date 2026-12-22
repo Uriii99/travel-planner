@@ -71,7 +71,7 @@ describe('#109 · Đổi mật khẩu', () => {
   });
 
   it('success: closes, says other devices were signed out, keeps this session', async () => {
-    const call = vi.spyOn(api, 'changePassword').mockResolvedValue({ ok: true });
+    const call = vi.spyOn(api, 'changePassword').mockResolvedValue(undefined);
     openDialog();
     type('Mật khẩu hiện tại', OLD);
     type('Mật khẩu mới', NEW);
@@ -167,7 +167,7 @@ describe('#109 · Đổi mật khẩu', () => {
   });
 
   it('a sync 401 during the change re-checks only after it settles (new cookie by then)', async () => {
-    let finish!: (v: { ok: true }) => void;
+    let finish!: () => void;
     vi.spyOn(api, 'changePassword').mockReturnValue(new Promise((r) => (finish = r)));
     // The old cookie is dead until the change answers; afterwards the new one is in.
     let changed = false;
@@ -181,11 +181,71 @@ describe('#109 · Đổi mật khẩu', () => {
     await Promise.resolve();
     expect(api.me).not.toHaveBeenCalled();
     changed = true;
-    finish({ ok: true });
+    finish();
     await act(async () => {
       expect(await pending).toBeNull();
       expect(await recheck).toBe(false);
     });
     expect(useAuth.getState().status).toBe('authed');
+  });
+
+  it('a 200 whose body is lost is still a success (its cookie came with the headers)', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{"ok":tr', { status: 200 }));
+    await expect(api.changePassword(OLD, NEW)).resolves.toBeUndefined();
+  });
+
+  it('another tab changing the password: a 401 re-check here waits for its mark to go', async () => {
+    vi.spyOn(api, 'me').mockResolvedValue({ user: useAuth.getState().user! });
+    localStorage.setItem('travel-planner:password-change', String(Date.now()));
+    let done = false;
+    const recheck = useAuth
+      .getState()
+      .expireUnlessRotated()
+      .then((v) => {
+        done = true;
+        return v;
+      });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(done).toBe(false);
+    expect(api.me).not.toHaveBeenCalled();
+    localStorage.removeItem('travel-planner:password-change');
+    expect(await recheck).toBe(false);
+    expect(api.me).toHaveBeenCalledTimes(1);
+  });
+
+  it('"không rõ" on screen: a sign-out waits until the dialog is closed', async () => {
+    vi.spyOn(api, 'changePassword').mockRejectedValue(new TypeError('Failed to fetch'));
+    vi.spyOn(api, 'me').mockRejectedValue(new ApiError(401, 'Unauthorized'));
+    openDialog();
+    type('Mật khẩu hiện tại', OLD);
+    type('Mật khẩu mới', NEW);
+    await submit();
+    act(() => {
+      useAuth.getState().expire(); // e.g. a sync 401
+    });
+    expect(useAuth.getState().status).toBe('authed');
+    expect(screen.getByRole('alert').textContent).toContain('không rõ');
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Hủy' }));
+    });
+    expect(useAuth.getState().status).toBe('guest');
+  });
+
+  it('cannot be closed while the change is on its way — its answer must be shown', async () => {
+    let fail!: (e: unknown) => void;
+    vi.spyOn(api, 'changePassword').mockReturnValue(new Promise((_, r) => (fail = r)));
+    openDialog();
+    type('Mật khẩu hiện tại', OLD);
+    type('Mật khẩu mới', NEW);
+    await submit();
+    expect((screen.getByRole('button', { name: 'Hủy' }) as HTMLButtonElement).disabled).toBe(true);
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Đóng' }));
+    });
+    expect(screen.getByRole('dialog', { name: 'Đổi mật khẩu' })).toBeTruthy();
+    await act(async () => {
+      fail(new ApiError(429, 'Too many'));
+    });
+    expect(screen.getByRole('alert').textContent).toContain('Thử quá nhiều lần');
   });
 });

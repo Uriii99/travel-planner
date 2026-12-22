@@ -532,6 +532,16 @@ app.post('/auth/change-password', async (c) => {
   // The second PBKDF2 run only after the current password checked out: a wrong guess
   // costs one run, like a login.
   const newHash = await hashPassword(body.newPassword);
+  // Everything else BEFORE the write (review PR #115): once it commits, this session's old
+  // cookie is dead for every tab of this browser — the new one must leave at once, not
+  // after more D1 round trips. A failed read only costs the cookie its exact expiry (the
+  // session row still enforces it); the correct current password resets the counters, as
+  // a login does, whatever the write below then finds.
+  const session = await c.env.DB.prepare('SELECT expires_at FROM sessions WHERE id = ?')
+    .bind(user.sid)
+    .first<{ expires_at: number }>()
+    .catch(() => null);
+  await clearAuthKeys(c.env.DB, ip, user.username).catch(() => {});
   // Written only if nothing moved during the two PBKDF2 runs (review PR #115): the
   // password is still the one just checked and this session's version still current — a
   // change made meanwhile from another device is never overwritten, and a session revoked
@@ -547,14 +557,6 @@ app.post('/auth/change-password', async (c) => {
   ]);
   if (!updated?.meta.changes) return c.json({ error: 'Changed elsewhere' }, 409);
 
-  // The new password is in place: from here on, answer success whatever happens. A failed
-  // read only costs the cookie its exact expiry (the session row still enforces it), a
-  // failed counter reset only leaves the counter to expire.
-  const session = await c.env.DB.prepare('SELECT expires_at FROM sessions WHERE id = ?')
-    .bind(user.sid)
-    .first<{ expires_at: number }>()
-    .catch(() => null);
-  await clearAuthKeys(c.env.DB, ip, user.username).catch(() => {});
   c.header(
     'Set-Cookie',
     await thisSessionCookie(c.env.SESSION_SECRET, user, user.tv + 1, session?.expires_at),

@@ -138,8 +138,9 @@ export function bookingExpenseAction(
       else if (r === 'twin' && out.twin) {
         const twin = out.twin;
         const view = onTwin?.view?.();
-        const how = twin.source === 'import' ? 'nhập từ file' : 'ghi tay';
-        const had = `${formatVnd(twin.amount)} ${how} ngày ${formatDayMonth(twin.date)}`;
+        // Not "ghi tay": an entry left by a deleted booking is tied to nothing too.
+        const how = twin.source === 'import' ? 'nhập từ file' : 'chưa gắn đặt chỗ';
+        const had = `${formatVnd(twin.amount)} ngày ${formatDayMonth(twin.date)} (${how})`;
         const next = view ? 'Bấm “Xem” để chọn.' : 'Mở thẻ đặt chỗ để chọn.';
         showToast(
           // With the add's "Hoàn tác" the text leads with the add, so that button reads as

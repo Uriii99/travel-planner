@@ -45,7 +45,9 @@ export function expenseSource(trip: Trip, e: Expense): string {
     const a = activityById(trip, e.activityId);
     return a ? `Lịch trình: ${a.title}` : 'Ghi từ lịch trình';
   }
-  return e.note ? `Ghi tay: “${e.note}”` : 'Ghi tay';
+  // Tied to nothing: hand-logged — or left behind by a deleted booking (deleteBooking
+  // keeps its entry), so not called "Ghi tay" (review PR #115). Only R4 shows these.
+  return e.note ? `Ghi chú: “${e.note}”` : 'Không có ghi chú';
 }
 
 /**

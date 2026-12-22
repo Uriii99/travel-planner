@@ -500,7 +500,8 @@ export default function ImportDialog({
                       label + field + weekday on one row cut the date on a 320px phone. */}
                   <div className="text-slate-600">
                     <div className="flex items-baseline justify-between gap-2">
-                      <span>Ngày 1 là</span>
+                      {/* A real label: tapping "Ngày 1 là" still focuses the date. */}
+                      <label htmlFor="imp-start">Ngày 1 là</label>
                       {isValidDate(newStart || defaultStart) && (
                         <span className="text-xs text-slate-500">
                           {weekdayVi(newStart || defaultStart)}
@@ -508,6 +509,7 @@ export default function ImportDialog({
                       )}
                     </div>
                     <DateInput
+                      id="imp-start"
                       aria-label="Ngày bắt đầu"
                       className={INPUT_CLS}
                       value={newStart || defaultStart}

@@ -160,7 +160,8 @@ describe('booking "Ghi chi" next to a hand-logged twin (R4)', () => {
   it('"gắn khoản đó" links the entry instead of adding one — undo unlinks', () => {
     seed([hand()]);
     tapGhiChi();
-    expect(twinDialog()!.textContent).toContain('Ghi tay: “cọc ks”');
+    expect(twinDialog()!.textContent).toContain('Ghi chú: “cọc ks”');
+    expect(twinDialog()!.textContent).toContain('chưa gắn đặt chỗ nào');
     act(() => {
       fireEvent.click(screen.getByRole('button', { name: 'Không – gắn khoản đó vào đặt chỗ' }));
     });

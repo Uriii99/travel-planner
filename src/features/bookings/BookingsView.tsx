@@ -361,7 +361,7 @@ export function BookingsView({
           lead={
             twinOf.expense.source === 'import'
               ? 'Đã có khoản nhập từ file trùng số tiền và nhóm:'
-              : 'Đã có khoản ghi tay trùng số tiền và nhóm:'
+              : 'Đã có khoản chưa gắn đặt chỗ nào, trùng số tiền và nhóm:'
           }
           amount={twinOf.expense.amount}
           date={twinOf.expense.date}
