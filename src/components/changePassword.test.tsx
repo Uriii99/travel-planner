@@ -105,4 +105,14 @@ describe('#109 · Đổi mật khẩu', () => {
     await submit();
     expect(screen.getByRole('alert').textContent).toContain('Thử quá nhiều lần');
   });
+
+  it('changed on another device meanwhile (409): says nothing was changed', async () => {
+    vi.spyOn(api, 'changePassword').mockRejectedValue(new ApiError(409, 'Changed elsewhere'));
+    openDialog();
+    type('Mật khẩu hiện tại', OLD);
+    type('Mật khẩu mới', NEW);
+    await submit();
+    expect(screen.getByRole('alert').textContent).toContain('chưa đổi gì');
+    expect(useToast.getState().toast).toBeNull();
+  });
 });

@@ -100,4 +100,36 @@ describe('#109 · change-password', () => {
     }
     expect(last).toBe(429);
   });
+
+  it('two changes at once (review PR #115): one wins, the other writes nothing (409)', async () => {
+    const e = env();
+    const a = await register(e); // the owner
+    const b = cookieOf(await login(e, OLD)); // someone else who knows the old password
+    const [ra, rb] = await Promise.all([
+      change(e, a, { currentPassword: OLD, newPassword: NEW }),
+      change(e, b, { currentPassword: OLD, newPassword: 'mat-khau-cua-ke-xau-789' }),
+    ]);
+    const statuses = [ra.status, rb.status].sort();
+    expect(statuses).toEqual([200, 409]);
+    const winner = ra.status === 200 ? NEW : 'mat-khau-cua-ke-xau-789';
+    const loser = ra.status === 200 ? 'mat-khau-cua-ke-xau-789' : NEW;
+    expect((await login(e, winner)).status).toBe(200);
+    expect((await login(e, loser)).status).toBe(401);
+    // The loser got no cookie: its 409 sets nothing.
+    expect((ra.status === 409 ? ra : rb).headers.get('set-cookie')).toBeNull();
+  });
+
+  it('a session revoked meanwhile cannot change the password (409, nothing written)', async () => {
+    const e = env();
+    const a = await register(e);
+    const b = cookieOf(await login(e, OLD));
+    // B's request is in flight when A signs the other devices out.
+    const pending = change(e, b, { currentPassword: OLD, newPassword: NEW });
+    const out = await post(e, '/api/auth/logout-others', {}, a);
+    expect(out.status).toBe(200);
+    const res = await pending;
+    expect([401, 409]).toContain(res.status); // 401 if the middleware already saw it
+    expect((await login(e, OLD)).status).toBe(200);
+    expect((await login(e, NEW)).status).toBe(401);
+  });
 });

@@ -173,6 +173,44 @@ describe('booking "Ghi chi" next to a hand-logged twin (R4)', () => {
     expect(stored().expenses[0]!.fixed).toBeUndefined();
   });
 
+  it('checked again on click (review PR #115): logged elsewhere meanwhile → no second link', () => {
+    seed([hand()]);
+    tapGhiChi();
+    // Another tab logged the booking while the dialog was open.
+    act(() => {
+      useTrips.setState({
+        trips: [
+          {
+            ...stored(),
+            expenses: [
+              ...stored().expenses,
+              exp({ id: 'e2', amount: 2_450_000, date: '2026-12-20', bookingId: 'b1' }),
+            ],
+          },
+        ],
+      });
+    });
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Không – gắn khoản đó vào đặt chỗ' }));
+    });
+    expect(stored().expenses.filter((e) => e.bookingId === 'b1')).toHaveLength(1);
+    expect(stored().expenses.find((e) => e.id === 'e1')!.bookingId).toBeUndefined();
+    expect(toast()?.message).toBe('Khoản chi của đặt chỗ này đã được ghi rồi');
+  });
+
+  it('checked again on click: the hand-logged entry was deleted meanwhile → says so', () => {
+    seed([hand()]);
+    tapGhiChi();
+    act(() => {
+      useTrips.setState({ trips: [{ ...stored(), expenses: [] }] });
+    });
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Không – gắn khoản đó vào đặt chỗ' }));
+    });
+    expect(stored().expenses).toHaveLength(0);
+    expect(toast()?.message).toMatch(/^Không gắn được — khoản ghi tay đó đã bị xóa/);
+  });
+
   it('"Tiếp tục ghi khoản mới" logs the booking as before', () => {
     seed([hand()]);
     tapGhiChi();

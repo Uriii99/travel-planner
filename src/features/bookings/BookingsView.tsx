@@ -238,12 +238,41 @@ export function BookingsView({
 
   /** R4 "Không – gắn khoản đó vào đặt chỗ": the hand-logged entry becomes this booking's
    *  (the card turns "Đã ghi chi"); no new money. Its fixed / daily standing is kept as the
-   *  user left it — the link alone would make it count as fixed (isFixed). */
+   *  user left it — the link alone would make it count as fixed (isFixed). Checked again
+   *  on the trip as it is NOW (review PR #115): another tab or device may have logged the
+   *  booking, deleted it or used the entry while the dialog was open — one booking never
+   *  gets two expenses, and the toast says what really happened. */
   const linkTwin = (b: Booking, e: Expense) => {
-    updateTrip(trip.id, (t) => updateExpense(t, e.id, { bookingId: b.id, fixed: isFixed(e) }));
-    showToast(`Đã gắn khoản ${formatVnd(e.amount)} vào “${b.title}”`, () =>
-      updateTrip(trip.id, (t) => updateExpense(t, e.id, { bookingId: undefined, fixed: e.fixed })),
-    );
+    const out: { result: 'ok' | 'gone' | 'linked' | 'used'; was?: Expense } = { result: 'gone' };
+    updateTrip(trip.id, (t) => {
+      if (!t.bookings.some((x) => x.id === b.id)) return t;
+      if (t.expenses.some((x) => x.bookingId === b.id)) {
+        out.result = 'linked';
+        return t;
+      }
+      const cur = t.expenses.find((x) => x.id === e.id);
+      if (!cur || cur.bookingId || cur.activityId) {
+        out.result = 'used';
+        return t;
+      }
+      out.result = 'ok';
+      out.was = cur;
+      return updateExpense(t, cur.id, { bookingId: b.id, fixed: isFixed(cur) });
+    });
+    const was = out.was;
+    if (out.result === 'ok' && was)
+      showToast(`Đã gắn khoản ${formatVnd(was.amount)} vào “${b.title}”`, () =>
+        updateTrip(trip.id, (t) =>
+          // Only while it is still this booking's: never undo a later change.
+          t.expenses.some((x) => x.id === was.id && x.bookingId === b.id)
+            ? updateExpense(t, was.id, { bookingId: undefined, fixed: was.fixed })
+            : t,
+        ),
+      );
+    else if (out.result === 'linked') showToast('Khoản chi của đặt chỗ này đã được ghi rồi');
+    else if (out.result === 'used')
+      showToast('Không gắn được — khoản ghi tay đó đã bị xóa hoặc đã được gắn chỗ khác');
+    else showToast('Không gắn được — đặt chỗ này đã bị xóa');
   };
 
   const card = (b: Booking) => (

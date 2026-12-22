@@ -486,8 +486,19 @@ async function keepOnlyThisSession(
     .prepare('SELECT expires_at FROM sessions WHERE id = ?')
     .bind(user.sid)
     .first<{ expires_at: number }>();
+  return thisSessionCookie(secret, user, tokenVersion, session?.expires_at);
+}
+
+/** This session's cookie under a new token_version, keeping its remember choice and its
+ *  absolute expiry (`expiresAt` from its row; unknown → the full cap). */
+async function thisSessionCookie(
+  secret: string,
+  user: SessionUser,
+  tokenVersion: number,
+  expiresAt: number | undefined,
+): Promise<string> {
   const now = Date.now();
-  const notAfter = Number(session?.expires_at ?? now + SESSION_MAX_MS);
+  const notAfter = Number(expiresAt ?? now + SESSION_MAX_MS);
   const token = await createSessionToken(secret, { ...user, tv: tokenVersion }, now, notAfter);
   return sessionCookie(token, user.rm !== false, Math.min(SESSION_TTL_MS, notAfter - now));
 }
@@ -521,16 +532,32 @@ app.post('/auth/change-password', async (c) => {
   // The second PBKDF2 run only after the current password checked out: a wrong guess
   // costs one run, like a login.
   const newHash = await hashPassword(body.newPassword);
-  const bumped = await c.env.DB.prepare(
-    'UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ? RETURNING token_version',
-  )
-    .bind(newHash, user.userId)
-    .first<{ token_version: number }>();
-  if (!bumped) return c.json({ error: 'Unauthorized' }, 401);
-  await clearAuthKeys(c.env.DB, ip, user.username);
+  // Written only if nothing moved during the two PBKDF2 runs (review PR #115): the
+  // password is still the one just checked and this session's version still current — a
+  // change made meanwhile from another device is never overwritten, and a session revoked
+  // meanwhile cannot change it. One batch = one transaction: the other sessions go only
+  // together with the new password (the DELETE checks the new hash is in place).
+  const [updated] = await c.env.DB.batch([
+    c.env.DB.prepare(
+      'UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ? AND password_hash = ? AND token_version = ?',
+    ).bind(newHash, user.userId, row.password_hash, user.tv),
+    c.env.DB.prepare(
+      'DELETE FROM sessions WHERE user_id = ? AND id != ? AND EXISTS (SELECT 1 FROM users WHERE id = ? AND password_hash = ?)',
+    ).bind(user.userId, user.sid, user.userId, newHash),
+  ]);
+  if (!updated?.meta.changes) return c.json({ error: 'Changed elsewhere' }, 409);
+
+  // The new password is in place: from here on, answer success whatever happens. A failed
+  // read only costs the cookie its exact expiry (the session row still enforces it), a
+  // failed counter reset only leaves the counter to expire.
+  const session = await c.env.DB.prepare('SELECT expires_at FROM sessions WHERE id = ?')
+    .bind(user.sid)
+    .first<{ expires_at: number }>()
+    .catch(() => null);
+  await clearAuthKeys(c.env.DB, ip, user.username).catch(() => {});
   c.header(
     'Set-Cookie',
-    await keepOnlyThisSession(c.env.DB, c.env.SESSION_SECRET, user, bumped.token_version),
+    await thisSessionCookie(c.env.SESSION_SECRET, user, user.tv + 1, session?.expires_at),
   );
   return c.json({ ok: true });
 });

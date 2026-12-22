@@ -281,6 +281,13 @@ export const useAuth = create<AuthState>()((set, get) => ({
       }
       if (err.status === 429)
         return { message: 'Thử quá nhiều lần — tạm khóa khoảng 15 phút, thử lại sau.' };
+      // 409: the password or the sessions changed on another device during this request
+      // (review PR #115) — nothing was written here.
+      if (err.status === 409)
+        return {
+          message:
+            'Mật khẩu vừa được đổi hoặc phiên vừa được thoát trên thiết bị khác — chưa đổi gì. Đăng nhập lại rồi thử lại.',
+        };
       if (err.status === 400) {
         const same = (err.body as { error?: string } | undefined)?.error === 'Same password';
         return same
