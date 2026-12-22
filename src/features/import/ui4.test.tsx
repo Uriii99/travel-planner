@@ -314,11 +314,11 @@ describe('Sheet', () => {
 
   it('a short pull springs back; pulling up does nothing; ✕ closes', () => {
     const { onClose, handle } = renderSheet();
-    fireEvent.pointerDown(handle, { clientY: 100 });
-    fireEvent.pointerMove(handle, { clientY: 40 }); // upwards: clamped to 0
+    fireEvent.pointerDown(handle, { clientY: 100, pointerId: 1 });
+    fireEvent.pointerMove(handle, { clientY: 40, pointerId: 1 }); // upwards: clamped to 0
     expect(handle.closest('dialog')!.style.transform).toBe('translateY(0px)');
-    fireEvent.pointerMove(handle, { clientY: 150 });
-    fireEvent.pointerUp(handle, { clientY: 150 });
+    fireEvent.pointerMove(handle, { clientY: 150, pointerId: 1 });
+    fireEvent.pointerUp(handle, { clientY: 150, pointerId: 1 });
     expect(onClose).not.toHaveBeenCalled();
     expect(handle.closest('dialog')!.style.transform).toBe('');
     fireEvent.click(screen.getByRole('button', { name: 'Đóng' }));
