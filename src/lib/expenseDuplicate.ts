@@ -39,7 +39,8 @@ export function expenseSource(trip: Trip, e: Expense): string {
   // the activityId) — never "Ghi tay" (review PR #115).
   if (e.source === 'import') {
     const a = e.activityId ? activityById(trip, e.activityId) : undefined;
-    return `Nhập từ file: ${a?.title ?? e.note ?? ''}`.trim();
+    const name = a?.title ?? e.note;
+    return name ? `Nhập từ file: ${name}` : 'Nhập từ file';
   }
   if (e.activityId) {
     const a = activityById(trip, e.activityId);

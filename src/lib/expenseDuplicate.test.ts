@@ -86,6 +86,9 @@ describe('findLikelyDuplicate', () => {
       expense: { id: 'e1' },
       source: 'Nhập từ file: Cáp treo',
     });
+    // No title and no note: no dangling colon.
+    const bare = exp({ id: 'e2', amount: 250_000, source: 'import' });
+    expect(findLikelyDuplicate(trip([bare]), draft)).toMatchObject({ source: 'Nhập từ file' });
   });
 
   it('planned cost: by hand, same amount + day as an activity with no expense yet', () => {

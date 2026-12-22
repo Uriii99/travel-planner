@@ -1,5 +1,5 @@
 import { Eye, EyeOff } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { PASSWORD_MIN, passwordCounter, passwordError } from '../lib/authValidation';
 import { useAuth } from '../store/auth';
 import { useSync } from '../store/sync';
@@ -28,8 +28,19 @@ export function ChangePasswordDialog({
   const [fieldError, setFieldError] = useState<{ field: Field; message: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // A sign-out held back while "không rõ đã đổi chưa" was shown happens once this closes.
-  useEffect(() => () => useAuth.getState().releaseExpiry(), []);
+  // "Không rõ đã đổi chưa" holds any sign-out while it is on screen; it happens once this
+  // closes. Held only by a dialog still open when the answer came — one signed out
+  // meanwhile is gone and could never release it (review PR #115).
+  const open = useRef(true);
+  const held = useRef(false);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+      if (held.current) useAuth.getState().releaseExpiry();
+      held.current = false;
+    };
+  }, []);
   // Not closable while the change is on its way: its answer (an error, or "không rõ") has
   // nowhere else to go (review PR #115).
   const close = () => {
@@ -53,6 +64,10 @@ export function ChangePasswordDialog({
     const err = await changePassword(current, next);
     setBusy(false);
     if (!err) return onDone();
+    if (err.unclear && open.current && !held.current) {
+      held.current = true;
+      useAuth.getState().holdExpiry();
+    }
     if (err.field === 'current') setCurrent('');
     if (err.field) fail(err.field, err.message);
     else setError(err.message);

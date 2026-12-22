@@ -12,6 +12,7 @@ import { stubDialog, stubMatchMedia } from '../../test/jsdom';
 import type { Booking, Expense, Trip } from '../../types/trip';
 import { BookingsView } from '../bookings/BookingsView';
 import { bookingExpenseAction } from '../bookings/bookingExpense';
+import { ExpenseTwinDialog } from './DuplicateExpenseDialog';
 import { ExpenseForm } from './ExpenseForm';
 
 const hotel: Booking = {
@@ -295,5 +296,33 @@ describe('booking "Ghi chi" next to a hand-logged twin (R4)', () => {
     tapGhiChi();
     expect(twinDialog()).toBeNull();
     expect(stored().expenses).toHaveLength(1);
+  });
+});
+
+describe('R1 chip (review PR #115)', () => {
+  it('an imported entry of the activity is shown as "Nhập từ file", not "Ghi từ lịch trình"', () => {
+    const base = seed([]);
+    const trip: Trip = {
+      ...base,
+      days: base.days.map((d, i) =>
+        i === 0
+          ? {
+              ...d,
+              activities: [{ id: 'a1', title: 'Cáp treo', category: 'sight', status: 'planned' }],
+            }
+          : d,
+      ),
+    };
+    const e = exp({ id: 'e1', amount: 250_000, activityId: 'a1', source: 'import' });
+    render(
+      <ExpenseTwinDialog
+        trip={trip}
+        hit={{ kind: 'expense', expense: e, rule: 'activity', source: 'Nhập từ file: Cáp treo' }}
+        onContinue={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(twinDialog()!.textContent).toContain('Nhập từ file: Cáp treo');
+    expect(twinDialog()!.textContent).not.toContain('Ghi từ lịch trình');
   });
 });

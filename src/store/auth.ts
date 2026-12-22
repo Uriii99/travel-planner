@@ -16,22 +16,31 @@ let checkInFlight: Promise<void> | null = null;
  *  with the old cookie meanwhile gets 401 — its re-check waits for this to settle (the new
  *  cookie is stored by then) instead of signing out right after "Đã đổi mật khẩu". */
 let passwordChange: Promise<unknown> | null = null;
-/** The same for the OTHER tabs of this browser (they share the cookie): a mark with its
- *  start time while a change is on its way. A tab whose request got 401 meanwhile waits
- *  for it to go — at most CHANGE_WAIT_MS, so a tab closed mid-change cannot hold it. */
+/** The same for the OTHER tabs of this browser (they share the cookie): a mark
+ *  "<start time>:<token>" while a change is on its way. A tab whose request got 401
+ *  meanwhile waits for it to go — at most CHANGE_WAIT_MS, so a tab closed mid-change
+ *  cannot hold it. Each change removes only its own mark: a later change in another tab
+ *  has replaced it and is still running (review PR #115). */
 const CHANGE_MARK = 'travel-planner:password-change';
 const CHANGE_WAIT_MS = 30_000;
-function markPasswordChange(on: boolean): void {
+function markPasswordChange(): () => void {
+  const mark = `${Date.now()}:${Math.random().toString(36).slice(2)}`;
   try {
-    if (on) localStorage.setItem(CHANGE_MARK, String(Date.now()));
-    else localStorage.removeItem(CHANGE_MARK);
+    localStorage.setItem(CHANGE_MARK, mark);
   } catch {
     // Storage off (private mode): only this tab is covered.
   }
+  return () => {
+    try {
+      if (localStorage.getItem(CHANGE_MARK) === mark) localStorage.removeItem(CHANGE_MARK);
+    } catch {
+      // As above.
+    }
+  };
 }
 function otherTabChanging(): boolean {
   try {
-    const at = Number(localStorage.getItem(CHANGE_MARK));
+    const at = Number(localStorage.getItem(CHANGE_MARK)?.split(':')[0]);
     return at > 0 && Date.now() - at < CHANGE_WAIT_MS;
   } catch {
     return false;
@@ -42,7 +51,9 @@ async function passwordChangeSettled(): Promise<void> {
   while (otherTabChanging()) await new Promise((r) => setTimeout(r, 200));
 }
 /** "Không rõ đã đổi chưa" is on screen (#109): a sign-out now would close the dialog
- *  before the user reads which password to try — it waits until the dialog goes. */
+ *  before the user reads which password to try — it waits until the dialog goes. Set by
+ *  the dialog itself (holdExpiry), only while it is open, so its unmount always clears it
+ *  (review PR #115). */
 let expiryHeld = false;
 let expiryPending = false;
 
@@ -78,9 +89,11 @@ type AuthState = {
   changePassword: (
     currentPassword: string,
     newPassword: string,
-  ) => Promise<{ message: string; field?: 'current' | 'new' } | null>;
+  ) => Promise<{ message: string; field?: 'current' | 'new'; unclear?: true } | null>;
   /** A 401 happened anywhere: the session is gone. Dirty data is NOT touched. */
   expire: () => void;
+  /** The change-password dialog shows "không rõ": hold any sign-out until releaseExpiry. */
+  holdExpiry: () => void;
   /** The change-password dialog closed: a sign-out held back meanwhile happens now. */
   releaseExpiry: () => void;
   /**
@@ -298,12 +311,12 @@ export const useAuth = create<AuthState>()((set, get) => ({
     return null;
   },
   changePassword: async (currentPassword, newPassword) => {
-    markPasswordChange(true);
+    const unmark = markPasswordChange();
     const request = api.changePassword(currentPassword, newPassword);
     const settled = request.catch(() => undefined);
     passwordChange = settled;
     void settled.then(() => {
-      markPasswordChange(false);
+      unmark();
       if (passwordChange === settled) passwordChange = null;
     });
     try {
@@ -312,15 +325,13 @@ export const useAuth = create<AuthState>()((set, get) => ({
     } catch (err) {
       if (!(err instanceof ApiError)) {
         // No answer (no status at all — a 200 is success even if its body was lost, see
-        // api.changePassword): the server may or may not have changed it. Only a session
-        // still alive proves it was NOT changed — the change ends it, and no new cookie
-        // came. Dead or unknown: say it is unclear and which password to try, instead of a
-        // "not changed" that sends the user back with the old one — and hold any sign-out
-        // until the dialog closes, so this is read (releaseExpiry).
-        if ((await get().checkSession()) === 'ok')
-          return { message: 'Không kết nối được máy chủ — cần mạng để đổi mật khẩu.' };
-        expiryHeld = true;
+        // api.changePassword): the server may or may not have changed it, and may still be
+        // doing it (two PBKDF2 runs) — no check made now can prove it did not (review PR
+        // #115). Say it is unclear and which password to try, instead of a "not changed"
+        // that sends the user back with the old one; the dialog holds any sign-out until
+        // it closes, so this is read.
         return {
+          unclear: true,
           message:
             'Mất kết nối giữa chừng — không rõ mật khẩu đã được đổi hay chưa. Nếu phải đăng nhập lại: thử mật khẩu mới trước, không được thì dùng mật khẩu cũ.',
         };
@@ -373,6 +384,9 @@ export const useAuth = create<AuthState>()((set, get) => ({
     } catch (err) {
       return err instanceof ApiError && err.status === 401 ? 'expired' : 'unknown';
     }
+  },
+  holdExpiry: () => {
+    expiryHeld = true;
   },
   expire: () => {
     if (expiryHeld) {

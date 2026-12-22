@@ -156,14 +156,51 @@ describe('#109 · Đổi mật khẩu', () => {
     expect(screen.getByRole('alert').textContent).toContain('thử mật khẩu mới trước');
   });
 
-  it('no answer but the session is alive: it was not changed — "cần mạng"', async () => {
+  it('no answer, even with the session still alive: unclear — the server may still be at it', async () => {
     vi.spyOn(api, 'changePassword').mockRejectedValue(new TypeError('Failed to fetch'));
     vi.spyOn(api, 'me').mockResolvedValue({ user: useAuth.getState().user! });
     openDialog();
     type('Mật khẩu hiện tại', OLD);
     type('Mật khẩu mới', NEW);
     await submit();
-    expect(screen.getByRole('alert').textContent).toContain('cần mạng để đổi mật khẩu');
+    expect(screen.getByRole('alert').textContent).toContain('không rõ');
+    expect(api.me).not.toHaveBeenCalled();
+  });
+
+  it('signed out before the answer came: no hold is left behind for later sessions', async () => {
+    let fail!: (e: unknown) => void;
+    vi.spyOn(api, 'changePassword').mockReturnValue(new Promise((_, r) => (fail = r)));
+    openDialog();
+    type('Mật khẩu hiện tại', OLD);
+    type('Mật khẩu mới', NEW);
+    await submit();
+    // A sync 401 signs out first; the menu and the dialog go.
+    act(() => {
+      useAuth.getState().expire();
+    });
+    cleanup();
+    await act(async () => {
+      fail(new TypeError('Failed to fetch'));
+    });
+    // Signed in again: a later 401 must still sign out.
+    useAuth.setState({ status: 'authed', user: { id: 'u1', username: 'bob' }, expired: false });
+    act(() => {
+      useAuth.getState().expire();
+    });
+    expect(useAuth.getState().status).toBe('guest');
+  });
+
+  it("another tab's later change keeps its mark when this one settles", async () => {
+    let finish!: () => void;
+    vi.spyOn(api, 'changePassword').mockReturnValue(new Promise((r) => (finish = r)));
+    const pending = useAuth.getState().changePassword(OLD, NEW);
+    const theirs = `${Date.now()}:other-tab`;
+    localStorage.setItem('travel-planner:password-change', theirs);
+    finish();
+    await pending;
+    await Promise.resolve();
+    expect(localStorage.getItem('travel-planner:password-change')).toBe(theirs);
+    localStorage.removeItem('travel-planner:password-change');
   });
 
   it('a sync 401 during the change re-checks only after it settles (new cookie by then)', async () => {

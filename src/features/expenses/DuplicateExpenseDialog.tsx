@@ -144,7 +144,9 @@ export function ExpenseTwinDialog({
       amount={e.amount}
       date={e.date}
       category={e.category}
-      source={hit.rule === 'activity' ? 'Ghi từ lịch trình' : hit.source}
+      // The lead already names the activity; the chip says how the entry got there — an
+      // import stays "Nhập từ file" (review PR #115).
+      source={hit.rule === 'activity' && e.source !== 'import' ? 'Ghi từ lịch trình' : hit.source}
       note={hit.rule === 'activity' ? 'Ví dụ trả cọc rồi trả nốt thì cứ ghi tiếp.' : undefined}
       onContinue={onContinue}
       onClose={onClose}
